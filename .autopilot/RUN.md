@@ -44,4 +44,15 @@ Lane: B-470
   Call: unknown display scale (<=0 or non-finite) falls back to 2x in the loader — agent-decided implementation
   Note: reverted a stray ios Package.resolved change the iOS build left in the lane (not part of the item)
   Tokens: 9.69M in (9.28M cache read), ≥51.3k out, 105 requests
+Lane: B-471
+  Branch: autopilot-lane/B-471
+  Base: 15b9ec8130ef1045ac8290efc25d8a8388c81b29
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-28T23:51:42Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
