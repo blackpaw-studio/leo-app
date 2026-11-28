@@ -32,7 +32,7 @@ Lane: B-470
   Branch: autopilot-lane/B-470
   Base: 00d90d45cd2806327cb6c83d14d007e32b87f54d
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 1
   Wip: none
   Reverifies: 0
@@ -43,4 +43,5 @@ Lane: B-470
   Call: LeoChatThumbnailLoader.shared is the app-wide cache; Mac views take an injectable loader — agent-decided implementation
   Call: unknown display scale (<=0 or non-finite) falls back to 2x in the loader — agent-decided implementation
   Note: reverted a stray ios Package.resolved change the iOS build left in the lane (not part of the item)
-
+  Tokens: 9.69M in (9.28M cache read), ≥51.3k out, 105 requests
+Finished 1: B-470 landed 2a5d67a49 · not visually verified
