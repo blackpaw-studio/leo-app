@@ -225,8 +225,8 @@ final class ChatMessageCell: UICollectionViewCell {
     private static let chipBackground = UIColor.white.withAlphaComponent(0.2)
     private static let taskCardRadius: CGFloat = 18
 
-    /// Thumbnail bounds: wide enough that a tall image's cropped frame stays sharp.
-    private static let imageThumbnailBounds = CGSize(width: 600, height: 4096)
+    /// Decoded chat thumbnails, cached by file and display scale.
+    private static let thumbnails = LeoChatThumbnailLoader.shared
 
     private static func isMine(_ message: LeoChatMessage) -> Bool {
         message.direction == .inbound && message.kind != .system && message.kind != .task
@@ -298,9 +298,20 @@ final class ChatMessageCell: UICollectionViewCell {
         let file = model.files[attachment.id]
         if attachment.isImage {
             // Sized from the file's own pixels, not the thumbnail, so a tall image isn't judged by a squeezed one.
-            if case .loaded(let url) = file, let pixels = LeoChatImageLayout.pixelSize(ofImageAt: url),
-                let image = UIImage(contentsOfFile: url.path())?.preparingThumbnail(of: Self.imageThumbnailBounds) {
-                let imageView = UIImageView(image: image)
+            if case .loaded(let url) = file, let pixels = LeoChatImageLayout.pixelSize(ofImageAt: url) {
+                // A cell not yet in a window can report 0; the window's screen is the better source, and the loader sanitizes the rest.
+                let scale = window?.screen.scale ?? traitCollection.displayScale
+                let imageView = UIImageView()
+                if let thumbnail = Self.thumbnails.cached(for: url, scale: scale) {
+                    imageView.image = UIImage(cgImage: thumbnail.image, scale: scale, orientation: .up)
+                } else {
+                    // Decoded off the main thread; the frame is already sized from the file's header, so nothing shifts.
+                    imageView.backgroundColor = .tertiarySystemFill
+                    Task { [weak imageView] in
+                        guard let thumbnail = await Self.thumbnails.thumbnail(for: url, scale: scale) else { return }
+                        imageView?.image = UIImage(cgImage: thumbnail.image, scale: scale, orientation: .up)
+                    }
+                }
                 imageView.contentMode = .scaleAspectFill
                 imageView.layer.cornerRadius = 12
                 imageView.clipsToBounds = true

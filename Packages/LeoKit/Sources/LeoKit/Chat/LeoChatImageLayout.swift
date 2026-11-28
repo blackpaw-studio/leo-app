@@ -36,13 +36,27 @@ public enum LeoChatImageLayout {
     /// The upright pixel size of the image file at `url`, read from its
     /// header, or `nil` when it isn't an image.
     public static func pixelSize(ofImageAt url: URL) -> CGSize? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(pixelSize(of:))
+    }
+
+    static func pixelSize(of source: CGImageSource) -> CGSize? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
             let height = properties[kCGImagePropertyPixelHeight] as? CGFloat
         else { return nil }
         let orientation = properties[kCGImagePropertyOrientation] as? UInt32 ?? 1
         // EXIF orientations 5...8 are rotated a quarter turn.
         return (5...8).contains(orientation) ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+    }
+
+    /// The longest side, in pixels, to decode an image of `pixelSize` at when
+    /// it is drawn aspect-fill in its `frameSize` on a screen of `scale`: just
+    /// enough to cover the frame, never more than the file has.
+    public static func thumbnailMaxPixel(for pixelSize: CGSize, scale: CGFloat) -> Int {
+        let frame = frameSize(for: pixelSize)
+        guard pixelSize.width > 0, pixelSize.height > 0, frame.width > 0 else { return 1 }
+        let fill = max(frame.width / pixelSize.width, frame.height / pixelSize.height)
+        let decodeScale = min(1, fill * max(scale, 1))
+        return max(1, Int((max(pixelSize.width, pixelSize.height) * decodeScale).rounded(.up)))
     }
 }
