@@ -60,6 +60,20 @@ struct LeoChatThumbnailLoaderTests {
         #expect(counter.scales == [1, 2])
     }
 
+    // A cell not yet in a window reports a display scale of 0; that must not become its own blurry 1x entry.
+    @Test func anUnknownDisplayScaleIsTreatedAsTheSharedDefault() async throws {
+        let url = try writePNG(width: 600, height: 300)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let counter = DecodeCounter()
+        let loader = loader(counting: counter)
+
+        _ = await loader.thumbnail(for: url, scale: 0)
+
+        #expect(counter.scales.allSatisfy { $0 > 0 })
+        #expect(loader.cached(for: url, scale: counter.scales.first ?? 0) != nil)
+        #expect(loader.cached(for: url, scale: 0) != nil)
+    }
+
     @Test func aLargeImageIsDecodedNearDisplaySizeButKeepsItsOwnPixelSize() async throws {
         let url = try writePNG(width: 2000, height: 1000)
         defer { try? FileManager.default.removeItem(at: url) }

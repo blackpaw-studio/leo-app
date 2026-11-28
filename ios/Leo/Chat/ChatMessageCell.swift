@@ -299,7 +299,8 @@ final class ChatMessageCell: UICollectionViewCell {
         if attachment.isImage {
             // Sized from the file's own pixels, not the thumbnail, so a tall image isn't judged by a squeezed one.
             if case .loaded(let url) = file, let pixels = LeoChatImageLayout.pixelSize(ofImageAt: url) {
-                let scale = traitCollection.displayScale
+                // A cell not yet in a window can report 0; the window's screen is the better source, and the loader sanitizes the rest.
+                let scale = window?.screen.scale ?? traitCollection.displayScale
                 let imageView = UIImageView()
                 if let thumbnail = Self.thumbnails.cached(for: url, scale: scale) {
                     imageView.image = UIImage(cgImage: thumbnail.image, scale: scale, orientation: .up)

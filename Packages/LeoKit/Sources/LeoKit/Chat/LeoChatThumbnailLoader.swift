@@ -35,13 +35,22 @@ public final class LeoChatThumbnailLoader: @unchecked Sendable {
         cache.totalCostLimit = byteLimit
     }
 
+    /// The scale assumed when a view can't say (a cell not yet in a window reports 0).
+    public static let fallbackScale: CGFloat = 2
+
+    /// `scale` if it is a real display scale, else `fallbackScale`, so an unknown one never decodes at 1x under its own cache key.
+    public static func sanitized(scale: CGFloat) -> CGFloat {
+        scale.isFinite && scale > 0 ? scale : fallbackScale
+    }
+
     /// The thumbnail if it was already decoded, so a row can draw it on its first frame.
     public func cached(for url: URL, scale: CGFloat) -> Thumbnail? {
-        cache.object(forKey: Self.key(url, scale))?.thumbnail
+        cache.object(forKey: Self.key(url, Self.sanitized(scale: scale)))?.thumbnail
     }
 
     /// The thumbnail for `url`, decoded off the calling thread on a cache miss.
     public func thumbnail(for url: URL, scale: CGFloat) async -> Thumbnail? {
+        let scale = Self.sanitized(scale: scale)
         if let hit = cached(for: url, scale: scale) { return hit }
         let decode = decode
         guard let thumbnail = await Task.detached(priority: .utility, operation: { decode(url, scale) }).value else { return nil }
