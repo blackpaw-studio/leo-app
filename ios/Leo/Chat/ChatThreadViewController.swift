@@ -52,6 +52,7 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
     private let voice = VoicePlayer()
     private var shownIDs: [String] = []
     private var shownItems: [String: LeoChatTranscript.Item] = [:]
+    private var shownSignatures: [String: ChatRowSignature] = [:]
     /// The gap above each shown item (`LeoChatTranscript.spacing`).
     private var shownSpacing: [String: CGFloat] = [:]
     private var pendingPlay: String?
@@ -213,18 +214,22 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         let items = LeoChatTranscript.items(for: Array(store.messages))
         let ids = items.map(\.id)
         let newItems = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-        let changed = ids.filter { shownItems[$0] != newItems[$0] }
         let prepended = !shownIDs.isEmpty && ids.count > shownIDs.count && ids.last == shownIDs.last
         let previousHeight = collectionView.contentSize.height
         shownItems = newItems
         shownSpacing = Dictionary(uniqueKeysWithValues: items.enumerated().map { index, item in
             (item.id, LeoChatTranscript.spacing(above: item, after: index > 0 ? items[index - 1] : nil))
         })
+        let signatures = ChatRowSignature.signatures(
+            items: items, spacing: shownSpacing.mapValues(Double.init), state: store.withState { $0 }, playingAttachmentID: voice.playingID
+        )
+        let changed = ChatRowSignature.changedIDs(previous: shownSignatures, current: signatures)
+        shownSignatures = signatures
 
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(ids)
-        snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { changed.contains($0) || shownIDs.contains($0) })
+        snapshot.reconfigureItems(ids.filter { changed.contains($0) })
         dataSource.apply(snapshot, animatingDifferences: false)
         let isFirstFill = shownIDs.isEmpty && !ids.isEmpty
         // Any send (text or voice note) starts as the composer's draft going out.

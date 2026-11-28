@@ -1,5 +1,5 @@
 {
-  "originHash" : "fde0c447e0bf8182574381fc7b0c12e480a334e87f642cc3c104596170fb9415",
+  "originHash" : "43b27ef567382c5898b75d2167e136be7cd46f82e203f28afaef11776d0a27d7",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -92,6 +92,15 @@
       }
     },
     {
+      "identity" : "swift-issue-reporting",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pointfreeco/swift-issue-reporting",
+      "state" : {
+        "revision" : "b23bb4493c439d3e05152bc167014235ba3d47fc",
+        "version" : "2.1.2"
+      }
+    },
+    {
       "identity" : "swift-navigation",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-navigation",
@@ -134,15 +143,6 @@
       "state" : {
         "revision" : "464df5207fc2432e16c9a23abe538187196daf5f",
         "version" : "1.19.0"
-      }
-    },
-    {
-      "identity" : "xctest-dynamic-overlay",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/xctest-dynamic-overlay",
-      "state" : {
-        "revision" : "d9308ad679143c26a30dec52daefe82f54af2b82",
-        "version" : "1.13.1"
       }
     }
   ],
