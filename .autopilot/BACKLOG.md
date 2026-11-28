@@ -3698,6 +3698,7 @@ Note: after ⌫ dismisses the last blocked inbox row, selection lands on the unr
 Source: autopilot polish (B-465)
 
 ## B-469 · [perf audit 2026-11-28, P1, Mac] Sidebar never idles with active…   [ready]
+Issue: #434
 Type: bug
 Report: [perf audit 2026-11-28, P1, Mac] Sidebar never idles with active agents: every agent_activity flush, turn completion, brief/usage event calls requestMetadataRefresh() (LeoSidebarFeed+Metadata.swift:26; callers in +Activity:57, +Turns:36/41, +Brief, +Appearance), and metadataRefreshPending chains the next full /state fetch the instant one finishes — back-to-back full /state fetch + decode + 6 index rebuilds per machine with ~50 agents. Each emit() (LeoSidebarFeed.swift:462) also republishes the whole snapshot so the SwiftUI List re-diffs continuously; agent_state_changed/spawned/stopped additionally refetch the full list (LeoSidebarFeed.swift:497-504, LeoPollScheduler.swift:147). Fix: trailing throttle (>=1 s between /state fetch starts), patch rows from event payloads where possible, skip emit() when the overlaid snapshot equals the last emitted one. Accept: an idle-ish fleet of 50 noisy agents does not fetch /state more than ~1/s; no visible sidebar staleness regression.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3705,6 +3706,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712103509Z-215f0e21#1
 
 ## B-470 · [perf audit 2026-11-28, P1, both] Chat image thumbnails decode…   [ready]
+Issue: #435
 Type: bug
 Report: [perf audit 2026-11-28, P1, both] Chat image thumbnails decode full-res with no cache. Mac: LeoChatImage does NSImage(contentsOf:) in .task(id:) on every row appearance (LeoChatAttachmentView.swift:148-151), LazyVStack recreates rows on scroll. iOS: ChatMessageCell.configure runs UIImage(contentsOfFile:)?.preparingThumbnail on the main thread every configure (ChatMessageCell.swift:302). Chats full of 5K screenshots -> repeated large decodes, hitches, hundreds of MB. Fix: shared LeoKit thumbnail loader using CGImageSourceCreateThumbnailAtIndex at display size, off-main, size-bounded NSCache keyed by URL+size (iOS ChatImagePageController.swift:129 already has the CGImageSource path).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3712,6 +3714,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712176901Z-c1dafcd7#1
 
 ## B-471 · [perf audit 2026-11-28, P1, iOS] ChatThreadViewController.render()…   [ready]
+Issue: #436
 Type: bug
 Report: [perf audit 2026-11-28, P1, iOS] ChatThreadViewController.render() (ChatThreadViewController.swift:227) reconfigures every already-shown row (changed.contains || shownIDs.contains), not just changed ones, and the filter is O(n^2) since shownIDs is an Array; each reconfigure rebuilds all subviews (ChatMessageCell.swift:130). render runs on every live message, page load and fleet agent change (AppFeature+Routing.swift:138). Also ChatThread.merge (LeoFeatures/Features/ChatThread.swift:97) re-sorts the whole messages array per live event and loadOlder pages are never capped. Fix: reconfigure only changed IDs (Set), binary-insert new messages, cap/window older pages in memory.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3719,6 +3722,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712248103Z-71cfe14f#1
 
 ## B-472 · [stability audit 2026-11-28, P1, iOS] Attaching a large file can…   [ready]
+Issue: #437
 Type: bug
 Report: [stability audit 2026-11-28, P1, iOS] Attaching a large file can jetsam the app: AttachmentPickerDelegate (ios/Leo/Chat/AttachmentPickerDelegate.swift:46,86,121) reads picked/pasted files whole with Data(contentsOf:) then rewrites them, and the upload reads them whole again (ChatClient.swift:69); no size check. A few-hundred-MB video/PDF needs 2-3x its size in RAM. Fix: FileManager.copyItem in the picker callback, enforce a size cap with a clear error, stream the upload from file (upload(fromFile:)).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3726,6 +3730,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712320850Z-8c14a1f1#1
 
 ## B-473 · [stability audit 2026-11-28, P2, LeoKit] LeoHTTP chunked decoder…   [ready]
+Issue: #438
 Type: bug
 Report: [stability audit 2026-11-28, P2, LeoKit] LeoHTTP chunked decoder crashes on a malformed chunk-size line: line.split(separator: ";")[0] (Packages/LeoKit/Sources/LeoKit/Daemon/LeoHTTP.swift:107) traps when the line is empty or ';'-only because split returns []. A bad proxy/daemon response crashes the app instead of throwing. Fix: split(omittingEmptySubsequences:false).first + Int(radix:16) guard, throw on failure; add a test with an empty chunk-size line.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3733,6 +3738,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712399897Z-e01ac81e#1
 
 ## B-474 · [perf audit 2026-11-28, P2, LeoKit] Remote SSE paths read one byte per…   [ready]
+Issue: #439
 Type: bug
 Report: [perf audit 2026-11-28, P2, LeoKit] Remote SSE paths read one byte per async iteration: LeoActivityClient.swift:228-231 (URLSession) and Remote/LeoHTTPSTransport.swift:113 do 'for try await byte in bytes' with append + suffix(2) per byte — one async hop per byte, multiplied per remote machine. Local socket path is chunked and fine. Fix: AsyncBytes.lines or a delegate delivering Data chunks.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3740,6 +3746,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712477318Z-c6abb8fc#1
 
 ## B-475 · [stability audit 2026-11-28, P2, LeoKit] Reconnect backoff resets on…   [ready]
+Issue: #440
 Type: bug
 Report: [stability audit 2026-11-28, P2, LeoKit] Reconnect backoff resets on every hello (LeoActivityClient.swift:294, ClientTools/LeoClientToolsSession.swift:206): a daemon that crash-loops (hello then drop) gets reconnected ~1/s forever with a fetchState per gap — battery/CPU drain on iOS and remote Mac machines. Fix: reset backoff only after the stream stays up N seconds. (Mac local socket uses manual Retry per D-048; check which paths still back off.)
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3747,6 +3754,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712553842Z-e61a4e6d#1
 
 ## B-476 · [perf audit 2026-11-28, P2, Mac] Long chat threads get slow:…   [ready]
+Issue: #441
 Type: bug
 Report: [perf audit 2026-11-28, P2, Mac] Long chat threads get slow: LeoChatTimeline merge rebuilds a whole-timeline dictionary and re-sorts per live message (LeoChatTimeline.swift:51-58); LeoChatThreadView.body rebuilds LeoChatTranscript.items over all messages on every scroll-metrics preference change (LeoChatThreadView.swift:23); every LeoChatMessageRow takes @ObservedObject chat so any LeoChatPaneModel publish invalidates all visible rows; LeoChatText link detection recomputes each URL offset from message start, uncached (LeoKit Chat/LeoChatText.swift:37-42, called from LeoChatMessageRow.swift:105). Fix: binary-insert, memoize items per timeline revision, pass per-row values not the model, running-offset link scan + per-message cache, cap loaded history.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3754,6 +3762,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712632899Z-1a10796b#1
 
 ## B-477 · [perf audit 2026-11-28, P2, Mac/LeoKit] Plugin watchdog prevents idle:…   [ready]
+Issue: #442
 Type: bug
 Report: [perf audit 2026-11-28, P2, Mac/LeoKit] Plugin watchdog prevents idle: each plugin host runs a 4 Hz DispatchSource timer with no leeway calling proc_pid_rusage for its whole life, even when the app is backgrounded (LeoKit Plugins/LeoPluginWatchdog.swift:46, LeoPluginHostConnection.swift:265). Fix: add leeway (~100 ms) and drop to 1 s (or pause) while no handler call is pending.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3761,6 +3770,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712714545Z-a7b90c25#1
 
 ## B-478 · [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs…   [ready]
+Issue: #443
 Type: bug
 Report: [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs TimelineView(.periodic(by: 0.25)) even when nothing plays (LeoChatAttachmentView.swift:188) — ~80 view updates/s with 20 voice notes on screen. Fix: only use the TimelineView while player.isPlaying.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3768,6 +3778,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712796683Z-4ebbb853#1
 
 ## B-479 · [stability audit 2026-11-28, P2, Mac] Relaunch can freeze silently:…   [ready]
+Issue: #444
 Type: bug
 Report: [stability audit 2026-11-28, P2, Mac] Relaunch can freeze silently: LeoSingleInstance.waitForExit (LeoSingleInstance.swift:141) blocks on kevent with no timeout on the main thread before any UI. If the old copy hangs during quit and the user relaunches, the new copy shows nothing. Deliberate per the 'principle 5' comment (B-118 context), so fix as UX: after ~5 s show the existing can't-start alert with a 'Force quit the old copy' option.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3775,6 +3786,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712890821Z-b91639fb#1
 
 ## B-480 · [stability audit 2026-11-28, P2, Mac] LeoSidebarFeed.bufferedActivity…   [ready]
+Issue: #445
 Type: bug
 Report: [stability audit 2026-11-28, P2, Mac] LeoSidebarFeed.bufferedActivity (LeoSidebarFeed.swift:361) grows one entry per activity event while recovering is true, unbounded: if the stream stays up but the list refresh keeps failing (host list endpoint 500s), recovering never clears and memory grows. Fix: keep only the latest entry per agent (or reuse activityCoalescer).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3782,6 +3794,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712966059Z-2c1de090#1
 
 ## B-481 · [stability audit 2026-11-28, P2, Mac] LeoTunnel start() error paths…   [ready]
+Issue: #446
 Type: bug
 Report: [stability audit 2026-11-28, P2, Mac] LeoTunnel start() error paths call terminateAndWait, which Thread.sleep-polls up to 1 s on the Swift concurrency cooperative pool (LeoTunnel.swift:143, :344). Several machines failing at once (wake from sleep, network blip) starve the pool for ~1 s each. Fix: run terminateAndWait on a GCD queue like LeoMachineConnection.terminate.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3789,6 +3802,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224713046987Z-932f226d#1
 
 ## B-482 · [stability audit 2026-11-28, P2, iOS] ChatList loadOpenAsks .run has…   [ready]
+Issue: #447
 Type: bug
 Report: [stability audit 2026-11-28, P2, iOS] ChatList loadOpenAsks .run has no cancellable id (LeoFeatures/Features/ChatList.swift:334) but re-fires on every Chats entry and daemon .connected (AppFeature.swift:149, :182); a reconnect while Chats is open can land a stale openAsksResponse after a newer one and show outdated asks. Fix: .cancellable(id: per daemonID, cancelInFlight: true).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
