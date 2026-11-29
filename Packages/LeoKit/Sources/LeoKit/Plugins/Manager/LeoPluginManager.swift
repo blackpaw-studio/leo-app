@@ -56,11 +56,13 @@ public struct LeoPluginInfo: Equatable, Sendable, Identifiable {
 public enum LeoPluginManagerError: Error, Equatable, LocalizedError, Sendable {
     case unknownPlugin(String)
     case cannotUninstallBundled(String)
+    case keyNotDeleted
 
     public var errorDescription: String? {
         switch self {
         case .unknownPlugin(let id): "There is no plugin '\(id)'."
         case .cannotUninstallBundled: "Built-in plugins can be turned off but not removed."
+        case .keyNotDeleted: "Leo couldn't delete the API key from the Keychain, so it's still there. Try again."
         }
     }
 }
@@ -218,11 +220,27 @@ public struct LeoPluginManagerDependencies {
         publish()
     }
 
-    /// Forgets one account the user granted the plugin. Its next credential
-    /// fetch with that id is refused as unknown.
+    /// Forgets one account or API key the user granted the plugin. Its next
+    /// credential fetch with that id is refused as unknown. An API key's
+    /// Keychain item is deleted first; if that fails the grant stays and
+    /// `keyNotDeleted` is thrown, so Settings can say so and the user can retry.
     public func removeCredentialGrant(_ id: String, grantID: String) throws {
+        let removed = deps.store.registry.grants(for: id).first { $0.id == grantID }
+        if removed?.apiKeyProvider != nil { try deleteAPIKey(pluginID: id, grantID: grantID) }
         try deps.store.update { $0.removeGrant(pluginID: id, grantID: grantID) }
         publish()
+    }
+
+    /// A missing item counts as deleted.
+    private func deleteAPIKey(pluginID: String, grantID: String) throws {
+        guard let vault = deps.credentials?.apiKeys else { throw LeoPluginManagerError.keyNotDeleted }
+        do {
+            try vault.delete(pluginID: pluginID, grantID: grantID)
+        } catch {
+            Self.logger.warning(
+                "couldn't delete an API key item for \(pluginID, privacy: .public): \(String(describing: error), privacy: .public)")
+            throw LeoPluginManagerError.keyNotDeleted
+        }
     }
 
     /// Removes a plugin: stops it, moves its folder to the Trash, deletes its
@@ -234,6 +252,13 @@ public struct LeoPluginManagerDependencies {
         drop(id)
         let secrets = try LeoPluginSecrets(pluginID: id, engine: LeoPluginPermissionEngine(permissions: .none), keychain: deps.keychain)
         try secrets.removeAll()
+        // Before the record goes, so a failed delete can be retried by uninstalling again.
+        if let vault = deps.credentials?.apiKeys {
+            for grant in record.credentialGrants where grant.apiKeyProvider != nil {
+                try vault.delete(pluginID: id, grantID: grant.id)
+            }
+            try vault.deleteAll(pluginID: id)
+        }
         if case .git = record.source {
             let folder = deps.store.root.appendingPathComponent(id)
             if FileManager.default.fileExists(atPath: folder.path) { try deps.trash.moveToTrash(folder) }
@@ -393,7 +418,7 @@ public struct LeoPluginManagerDependencies {
                         grants: LeoPluginPublishingGrantStore(base: services.grants) { [weak self] in
                             Task { @MainActor in self?.publish() }
                         },
-                        home: services.home, remote: services.remote)
+                        home: services.home, remote: services.remote, apiKeys: services.apiKeys)
                 },
                 usage: { [agents = deps.agents] in agents.usage(for: $0) },
                 homeDirectory: deps.agents.homeDirectory))
@@ -503,6 +528,7 @@ public struct LeoPluginManagerDependencies {
         let current = Dictionary(records.map { ($0.id, $0.credentialGrants) }, uniquingKeysWith: { first, _ in first })
         defer { publishedGrants = current }
         guard let previous = publishedGrants else { return }
+        deleteDroppedAPIKeys(previous: previous, current: current)
         for (id, grants) in current where grants != previous[id] ?? [] {
             guard let entry = entries[id], (entry.manifest?.apiVersion ?? 1) >= Self.credentialsChangedAPIVersion else { continue }
             deliver(.credentialsChanged, to: entry)
@@ -510,6 +536,31 @@ public struct LeoPluginManagerDependencies {
     }
 
     static let credentialsChangedAPIVersion = 2
+
+    /// API-key grants the registry no longer has, however they went (an
+    /// approval that dropped the provider or moved its host, a reinstall, an
+    /// update), take their Keychain items with them.
+    private func deleteDroppedAPIKeys(previous: [String: [LeoPluginCredentialGrant]], current: [String: [LeoPluginCredentialGrant]]) {
+        for (pluginID, grants) in previous {
+            let kept = Set((current[pluginID] ?? []).map(\.id))
+            let dropped = grants.filter { $0.apiKeyProvider != nil && !kept.contains($0.id) }.map(\.id)
+            if !dropped.isEmpty { deleteAPIKeys(pluginID: pluginID, grantIDs: dropped) }
+        }
+    }
+
+    /// Best effort for grants that are already gone (their approval changed):
+    /// an item that can't be deleted now is swept on uninstall.
+    private func deleteAPIKeys(pluginID: String, grantIDs: [String]) {
+        guard let vault = deps.credentials?.apiKeys else { return }
+        for grantID in grantIDs {
+            do {
+                try vault.delete(pluginID: pluginID, grantID: grantID)
+            } catch {
+                Self.logger.warning(
+                    "couldn't delete an API key item for \(pluginID, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
 }
 
 extension LeoPluginRunState {
