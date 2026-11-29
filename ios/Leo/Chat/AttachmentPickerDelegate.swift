@@ -117,15 +117,9 @@ final class AttachmentPickerDelegate: NSObject, UIImagePickerControllerDelegate,
         }
     }
 
+    /// Saves in-memory bytes (a camera shot, a pasted image) under the same size cap as a picked file.
     private func store(_ data: Data, name: String, mime: String, kind: ChatFile.Kind) {
-        let url = Self.uniqueFolder().appending(path: name)
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
-            picked(ChatFile(id: UUID(), url: url, filename: name, mime: mime, kind: kind))
-        } catch {
-            Self.logger.error("chat: saving a picked photo failed \(error.localizedDescription, privacy: .public)")
-        }
+        finish(Result { try LeoChatFileIntake.write(data, to: Self.uniqueFolder().appending(path: name)) }, name: name, mime: mime, kind: kind)
     }
 
     /// Copies a picked file into its own folder on disk (never into memory),
@@ -154,7 +148,10 @@ final class AttachmentPickerDelegate: NSObject, UIImagePickerControllerDelegate,
     }
 
     private nonisolated static func reason(for error: any Error, name: String) -> String {
-        if case LeoChatUpload.Failure.tooLarge = error { return "\(name): \(error.localizedDescription)" }
-        return String(localized: "Couldn't attach \(name).")
+        switch error {
+        case LeoChatUpload.Failure.tooLarge: "\(name): \(error.localizedDescription)"
+        case LeoChatUpload.Failure.notAFile: error.localizedDescription  // already names it
+        default: String(localized: "Couldn't attach \(name).")
+        }
     }
 }

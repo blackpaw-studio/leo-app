@@ -66,6 +66,16 @@ public enum LeoChatFileIntake {
         return destination
     }
 
+    /// Writes in-memory bytes (a camera shot, a pasted image) to `destination`
+    /// (creating its folder) after the same cap check as `copy`.
+    @discardableResult
+    public static func write(_ data: Data, to destination: URL, maximumBytes: Int = LeoChatUpload.maximumBytes) throws -> URL {
+        guard data.count <= maximumBytes else { throw LeoChatUpload.Failure.tooLarge(bytes: data.count, limit: maximumBytes) }
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: destination, options: .completeFileProtectionUntilFirstUserAuthentication)
+        return destination
+    }
+
     /// The size of a regular file; a folder, package or anything without a
     /// size is `notAFile`, so it can never slip under the cap as 0 bytes.
     static func size(of url: URL) throws -> Int {

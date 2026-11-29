@@ -64,6 +64,26 @@ struct LeoChatFileUploadTests {
         #expect(LeoChatUpload.Failure.notAFile(name: "Album").errorDescription == "Album is a folder, not a file.")
     }
 
+    @Test func intakeWriteStoresBytesAndCreatesTheFolder() throws {
+        let destination = URL.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "Photo.jpg")
+
+        let written = try LeoChatFileIntake.write(Data([4, 5, 6]), to: destination)
+
+        #expect(written == destination)
+        #expect(try Data(contentsOf: destination) == Data([4, 5, 6]))
+    }
+
+    @Test func intakeWriteRefusesOversizeBytesWithoutWriting() {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let destination = folder.appending(path: "Photo.jpg")
+
+        #expect(throws: LeoChatUpload.Failure.tooLarge(bytes: 2, limit: 1)) {
+            try LeoChatFileIntake.write(Data(count: 2), to: destination, maximumBytes: 1)
+        }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
     // MARK: Uploading: stream from the file
 
     @Test func aFileUploadOverTheCapIsRefusedFromItsSizeAlone() throws {
