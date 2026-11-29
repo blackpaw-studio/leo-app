@@ -65,6 +65,45 @@ struct LeoHTTPSTransportTests {
         #expect(recorder.requests.first?.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
     }
 
+    /// The report: the SSE paths took one async hop per byte. A stream
+    /// built on whole network reads hands over one chunk per read; a
+    /// per-byte loop re-chunks by event (or by line) instead.
+    @Test func activityStreamYieldsOneChunkPerNetworkRead() async throws {
+        let body = "event: hello\ndata: {\"seq\":1}\n\n: ping\n\nevent: agent_stopped\ndata: {\"seq\":2}\n\n"
+        _ = StubURLProtocol.install { _ in (200, Data(body.utf8), [:]) }
+        let transport = LeoURLSessionActivityTransport(session: StubURLProtocol.session)
+        var chunks: [Data] = []
+        for try await chunk in transport.stream(URLRequest(url: URL(string: "https://leo.example.com/api/v1/events")!)) { chunks.append(chunk) }
+
+        #expect(chunks == [Data(body.utf8)])
+    }
+
+    @Test func activityStreamStillRejectsANonSuccessStatus() async {
+        _ = StubURLProtocol.install { _ in (503, Data("down".utf8), [:]) }
+        let transport = LeoURLSessionActivityTransport(session: StubURLProtocol.session)
+        await #expect(throws: LeoDaemonError.self) {
+            for try await _ in transport.stream(URLRequest(url: URL(string: "https://leo.example.com/api/v1/events")!)) {}
+        }
+    }
+
+    @Test func streamsALargeBodyWithoutLosingOrReorderingEvents() async throws {
+        let count = 3_000
+        let body = (1...count).map { "event: tick\ndata: {\"seq\":\($0)}\n\n" }.joined()
+        _ = StubURLProtocol.install { _ in (200, Data(body.utf8), [:]) }
+        var seqs: [String] = []
+        for try await event in Self.transport().events(path: "/api/v1/events") { seqs.append(event.data) }
+
+        #expect(seqs == (1...count).map { #"{"seq":\#($0)}"# })
+    }
+
+    @Test func aTrailingEventWithoutABlankLineIsStillDelivered() async throws {
+        _ = StubURLProtocol.install { _ in (200, Data("event: bye\ndata: {\"seq\":9}".utf8), [:]) }
+        var events: [LeoSSEEvent] = []
+        for try await event in Self.transport().events(path: "/api/v1/events") { events.append(event) }
+
+        #expect(events.map(\.name) == ["bye"])
+    }
+
     @Test func eventStreamFailsWithTheHTTPStatusCode() async {
         _ = StubURLProtocol.install { _ in (401, Data(#"{"ok":false,"error":"invalid bearer token"}"#.utf8), [:]) }
         await #expect(throws: LeoDaemonError.daemon(code: "unauthorized", message: "HTTP 401", matches: [])) {
