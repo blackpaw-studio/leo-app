@@ -224,9 +224,9 @@ Lane: B-481
   State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 0
+  Reverifies: 1
   Reviewed-tip: bb0ce4d6baeabba9c096233150bc3cab5b3b9eaa
-  Dispatched: 2026-11-29T06:37:01Z
+  Dispatched: 2026-11-29T07:09:20Z
   Call: Mac only: LeoTunnel and its ssh Process are Mac-app code — AGENTS.md parity rule
   Call: Helper LeoTunnelProcess.terminateOffCooperativePool() replaces LeoMachineConnection.terminate so the GCD hop lives in one place — AUTONOMY implementation approach
   Call: onCancel only queues termination on GCD; the catch block still awaits the confirmed exit, so start() never throws with a live child — AUTONOMY bug fix
