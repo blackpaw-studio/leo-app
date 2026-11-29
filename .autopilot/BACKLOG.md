@@ -3850,3 +3850,7 @@ Source: autopilot polish (B-472)
 ## B-488 · iOS: add an AttachmentPickerDelegate test for copy + size-cap rejection   [idea]
 Note: B-472's copyItem path and size-cap error are covered only via LeoKit intake/transport tests; an iOS-side test would guard the attach fix against regression.
 Source: autopilot polish (B-472)
+
+## B-489 · iOS LeoFeatures TerminalTests flake under host load   [idea]
+Note: 6 timing issues on a loaded first run, passed on rerun (seen during B-472 verify); likely real-clock waits — inject a clock. Suite stability, no user-visible effect.
+Source: autopilot polish (B-472)
