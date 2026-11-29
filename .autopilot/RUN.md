@@ -116,12 +116,16 @@ Lane: B-475
   Branch: autopilot-lane/B-475
   Base: 4a7e2ea8aecf630184222a9f07bdd7322b6ded0f
   Tier: light
-  State: building
-  Fixes: 0
+  State: verifying
+  Fixes: 2
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 451adecf2ccf05fd2d8eaa8b8e6c2ea9623e6341
   Dispatched: 2026-11-29T01:19:36Z
+  Call: Both Mac and iOS: shared LeoKit transport code plus the iOS Fleet reducer — AGENTS.md parity rule
+  Call: Backoff resets only after the stream has stayed up 30 s past its hello (injected clock, LeoReconnectBackoff) — AUTONOMY implementation approach
+  Call: Mac local socket (LeoSocketActivityClient) untouched: manual Retry — D-048
+  Call: iOS Fleet uses a cancellable timer on the injected continuousClock, cancelled on drop, scene-inactive, re-pair and remove — AUTONOMY implementation approach
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
