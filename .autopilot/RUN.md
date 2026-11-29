@@ -205,12 +205,15 @@ Lane: B-480
   Branch: autopilot-lane/B-480
   Base: 1a3c2b8a2742257f1d8be63d51b78da5bfb65b08
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 3ae8b835f842908ac074d31469cd32934201308c
   Dispatched: 2026-11-29T06:08:05Z
+  Call: Reused LeoActivityCoalescer (latest event per agent) instead of new dedupe — AUTONOMY implementation approach
+  Call: Mac only (sidebar feed is Mac-only code) — AGENTS.md parity rule
+  Call: Retry stays manual, no timers added — D-048 / VISION 5
 
 Lane: B-481
   Branch: autopilot-lane/B-481
