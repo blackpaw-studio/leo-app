@@ -103,6 +103,10 @@ final class LeoTunnel: @unchecked Sendable {
         self.clockBox = leoTunnelMakeClockBox(clock)
     }
 
+    /// Throws only once a launched child is confirmed gone. Every error path
+    /// waits for that on a GCD thread (`terminateOffCooperativePool()`), never
+    /// on the thread `start()` runs on, and cancelling `start()` only queues
+    /// the termination.
     func start() async throws {
         try removeStaleSocket()
         installHandlers()
@@ -114,13 +118,16 @@ final class LeoTunnel: @unchecked Sendable {
         do {
             try await withTaskCancellationHandler(
                 operation: { try await awaitReadiness(origin: readinessOrigin) },
-                onCancel: { self.terminateAndWait() }
+                // Runs synchronously inside whoever calls `cancel()`, which
+                // can be the main actor, so it only queues the termination.
+                // The catch below waits for the exit.
+                onCancel: { DispatchQueue.global(qos: .userInitiated).async { self.terminateAndWait() } }
             )
         } catch {
             // Any failure out of the readiness wait -- including a probe that
             // throws CancellationError on its own, which `onCancel` above would
             // not otherwise observe -- must not leak the child process.
-            terminateAndWait()
+            await terminateOffCooperativePool()
             throw error
         }
     }
@@ -130,7 +137,9 @@ final class LeoTunnel: @unchecked Sendable {
     /// `onExit` delivery (which happens on `exitQueue`, not here), so it cannot
     /// deadlock against it. Every caller returns only once the process is
     /// confirmed gone: SIGTERM, wait up to 1s, SIGKILL, then wait unbounded
-    /// (SIGKILL cannot be ignored).
+    /// (SIGKILL cannot be ignored). It blocks its thread for that long, so
+    /// async code calls `terminateOffCooperativePool()` instead; only
+    /// synchronous callers (app termination, tests) call this directly.
     func terminateAndWait() {
         lock.lock()
         let wasLaunched = launched
@@ -169,12 +178,14 @@ final class LeoTunnel: @unchecked Sendable {
             Self.logger.error("launch failed executable=\(self.executable.path, privacy: .public) argv=\(self.arguments.joined(separator: " "), privacy: .public) error=\(error.localizedDescription, privacy: .public)")
             throw LeoTunnelError.launchFailed(error.localizedDescription)
         }
+        // Still under the lock that covered the `terminationRequested` check,
+        // so a `terminateAndWait()` either landed before it (the guard threw)
+        // or runs after this and finds the child launched.
         launched = true
         let launchedPID = process.processIdentifier
         pidValue = launchedPID
         let launchedStartTime = Self.startTime(of: launchedPID)
         startTimeValue = launchedStartTime
-        let terminateNow = terminationRequested
         let launchCallback = onLaunchCallback
         lock.unlock()
 
@@ -182,10 +193,6 @@ final class LeoTunnel: @unchecked Sendable {
 
         if let launchCallback, let launchedStartTime {
             launchCallback(launchedPID, launchedStartTime)
-        }
-
-        if terminateNow {
-            terminateAndWait()
         }
     }
 
@@ -229,7 +236,7 @@ final class LeoTunnel: @unchecked Sendable {
             }
             try Task.checkCancellation()
             guard clockBox.elapsed() < deadline else {
-                terminateAndWait()
+                await terminateOffCooperativePool()
                 throw LeoTunnelError.notReady(stderrTail: currentStderrTail())
             }
             let healthy = try await raceProbe(deadline: deadline)
@@ -241,7 +248,7 @@ final class LeoTunnel: @unchecked Sendable {
                 return
             }
             if healthy == nil {
-                terminateAndWait()
+                await terminateOffCooperativePool()
                 throw LeoTunnelError.notReady(stderrTail: currentStderrTail())
             }
             let nextElapsed = min(clockBox.elapsed() + .milliseconds(100), deadline)

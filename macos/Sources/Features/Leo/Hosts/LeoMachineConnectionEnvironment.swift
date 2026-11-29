@@ -16,6 +16,21 @@ protocol LeoTunnelProcess: AnyObject, Sendable {
 
 extension LeoTunnel: LeoTunnelProcess {}
 
+extension LeoTunnelProcess {
+    /// `terminateAndWait()` blocks (SIGTERM, up to 1s, then SIGKILL), so it
+    /// runs on a GCD thread: tunnels failing or tearing down at once must
+    /// never hold the cooperative pool's threads. Returns once the process is
+    /// confirmed gone.
+    func terminateOffCooperativePool() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                self.terminateAndWait()
+                continuation.resume()
+            }
+        }
+    }
+}
+
 /// Everything needed to build one machine's tunnel.
 struct LeoTunnelLaunch: Sendable {
     let host: LeoHostID
