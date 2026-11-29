@@ -15,6 +15,7 @@ Self-filed: B-476 → B-490 bug — Mac chat: Load Earlier spinner can stick aft
 Self-filed: B-476 → dropped (over cap) — Load Earlier lands at the top of the new page instead of holding the reading position
 Self-filed: B-476 → dropped (dup of B-484, widened to Mac) — Mac chat history cap
 Self-filed: B-479 → dropped (over cap) — Quit on the stuck-copy alert brings the hung old copy forward before exiting
+Self-filed: B-481 → dropped (over cap) — LeoPortForwardRunner.swift:243 blocks a cooperative-pool thread up to 1 s on failed port-forwards (same class as B-481)
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -220,23 +221,29 @@ Lane: B-481
   Branch: autopilot-lane/B-481
   Base: a205642a3649fd0b68454ae3dce27436ce9bd352
   Tier: full
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 0
-  Reviewed-tip: none
-  Dispatched: 2026-11-29T06:37:01Z
+  Reverifies: 1
+  Reviewed-tip: bb0ce4d6baeabba9c096233150bc3cab5b3b9eaa
+  Dispatched: 2026-11-29T07:09:20Z
+  Call: Mac only: LeoTunnel and its ssh Process are Mac-app code — AGENTS.md parity rule
+  Call: Helper LeoTunnelProcess.terminateOffCooperativePool() replaces LeoMachineConnection.terminate so the GCD hop lives in one place — AUTONOMY implementation approach
+  Call: onCancel only queues termination on GCD; the catch block still awaits the confirmed exit, so start() never throws with a live child — AUTONOMY bug fix
+  Call: Removed the unreachable terminate-now branch in launchProcess (reviewer confirmed dead) — AUTONOMY
 
 Lane: B-482
   Branch: autopilot-lane/B-482
   Base: 012c96f04689943d521b02882d8d1007418953ef
   Tier: light
-  State: building
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 1986066c7905fbf07620713029dd2ec3925ccb61
   Dispatched: 2026-11-29T06:57:18Z
+  Call: iOS only: ChatList is the iOS TCA feature, Mac has no equivalent — AGENTS.md parity rule
+  Tokens: 4.05M in (3.81M cache read), ≥22.7k out, 50 requests
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
@@ -252,3 +259,4 @@ Finished 10: B-478 landed 19201ba4e · not visually verified
 Note: B-479 verifier verdict was partial — alert appears (Keep Waiting default), auto-closes when the old copy exits, launch continues; the three button clicks and the 5 s re-ask were NOT driven (auto-mode denied the global keypress; alert panel unreachable by peekaboo/System Events). Button logic is unit-tested. Landed with that gap flagged for review.
 Finished 11: B-479 landed dc0321fb7 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png
 Finished 12: B-480 landed c3a073af2 · not visually verified
+Finished 13: B-482 landed e06194061 · not visually verified

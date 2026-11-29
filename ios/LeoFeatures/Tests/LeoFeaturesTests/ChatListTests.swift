@@ -331,6 +331,39 @@ struct ChatListTests {
         #expect(store.state.openAsks.threads.isEmpty)
     }
 
+    @Test func aSlowerEarlierOpenAsksLoadNeverOverwritesANewerOne() async {
+        // The first load stalls; a reconnect starts a second that answers at once.
+        let (gate, release) = AsyncStream.makeStream(of: Void.self)
+        let calls = LockIsolated(0)
+        let stale = Self.ask("stale")
+        let fresh = Self.ask("fresh")
+        let store = TestStore(initialState: Self.listState()) { ChatList() } withDependencies: {
+            $0.secrets.load = { _ in DaemonSecrets(token: "t") }
+            $0.chatClient.threads = { _ in [] }
+            $0.chatClient.seen = { _ in nil }
+            $0.inboxSeenStore.load = { LeoInboxSeenState() }
+            $0.inboxSeenStore.save = { _ in }
+            $0.chatClient.openAsks = { _ in
+                let call = calls.withValue { $0 += 1; return $0 }
+                guard call == 1 else { return [fresh] }
+                for await _ in gate {}
+                return [stale]
+            }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.refresh([.dionysus]))
+        await store.send(.refresh([.dionysus]))
+        await store.receive(\.openAsksResponse)
+        #expect(store.state.openAsks.threads.values.flatMap(\.asks).map(\.id) == ["fresh"])
+
+        release.yield()
+        release.finish()
+        await store.finish()
+        await store.skipReceivedActions(strict: false) // a late stale response, if one still lands, is applied here
+        #expect(store.state.openAsks.threads.values.flatMap(\.asks).map(\.id) == ["fresh"])
+    }
+
     @Test func anAskAnsweredElsewhereSettlesAndReloadsTheOpenSet() async {
         let store = TestStore(initialState: Self.listState(asks: [Self.ask("q1")])) { ChatList() } withDependencies: {
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
