@@ -3829,8 +3829,9 @@ Inbox: 20261128T224713128013Z-8d3225a5#1
 Note: LeoChatImage .task(id: url) doesn't re-run when displayScale changes, so the thumbnail stays soft until the row is rebuilt; key the task on url + scale.
 Source: autopilot polish (B-470)
 
-## B-484 · iOS chat: cap or window older loadOlder pages kept in memory   [idea]
+## B-484 · Chat (iOS + Mac): cap or window older loadOlder pages kept in memory   [idea]
 Note: In-memory chat history grows without bound in long threads (ChatThread messages); needs a scroll-anchoring and hasMore design before building. Split from B-471.
+Update (2026-11-28): Mac needs the same cap — B-476 left the Mac history cap out for the same scroll-anchoring/hasMore reason.
 Source: autopilot polish (B-471)
 
 ## B-485 · Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list   [ready (next run)]
@@ -3857,3 +3858,9 @@ Source: autopilot polish (B-472)
 ## B-489 · iOS LeoFeatures TerminalTests flake under host load   [idea]
 Note: 6 timing issues on a loaded first run, passed on rerun (seen during B-472 verify); likely real-clock waits — inject a clock. Suite stability, no user-visible effect.
 Source: autopilot polish (B-472)
+
+## B-490 · Mac chat: Load Earlier spinner can stick after a failed fetch   [ready (next run)]
+Type: bug
+Report: loadOlder() returns before isLoadingOlder = false on a failed fetch, so a user who hits a network error sees the Load Earlier spinner stuck (pre-existing; found by B-476's verifier).
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-476)
