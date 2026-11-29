@@ -46,11 +46,22 @@ def publish(path, text):
     os.replace(staging, path)
 
 
+def ignore_term(marker):
+    """Ignore SIGTERM. With `marker` set, each SIGTERM also creates that file,
+    so a test can tell the signal arrived without timing it."""
+
+    def handler(_signal, _frame):
+        if marker:
+            publish(marker, "TERM")
+
+    signal.signal(signal.SIGTERM, handler)
+
+
 def main():
     # Installed before anything below can block, per the contract every fixture
     # variant is expected to satisfy.
     if os.environ.get("FAKE_SSH_IGNORE_TERM"):
-        signal.signal(signal.SIGTERM, lambda _signal, _frame: None)
+        ignore_term(os.environ.get("FAKE_SSH_TERM_MARKER"))
 
     argv_file = os.environ.get("FAKE_SSH_ARGV_FILE")
     if argv_file:

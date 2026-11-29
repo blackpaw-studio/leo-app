@@ -372,3 +372,94 @@ private final class ReadinessOutcome: @unchecked Sendable {
     var value: String? { lock.withLock { stored } }
     func set(_ text: String) { lock.withLock { stored = text } }
 }
+
+/// B-481: `start()`'s error paths must not hold the thread they run on while
+/// a child gets its 1 s SIGTERM grace. The child here ignores SIGTERM, so
+/// that grace is always spent in full.
+@Suite(.serialized)
+struct LeoTunnelTerminationThreadTests {
+    @Test func readinessTimeoutTerminationLeavesStartsExecutorFree() async throws {
+        let child = TermIgnoringChild()
+        defer { child.removeFiles() }
+        let clock = LeoTunnelManualClock()
+        let tunnel = try child.tunnel(clock: clock, healthProbe: { _ in false })
+        defer { tunnel.terminateAndWait() }
+        let executor = LeoSerialTaskExecutor()
+        let task = Task(executorPreference: executor) { try await tunnel.start() }
+        defer { task.cancel() }
+        await awaitCondition { child.isReady }
+        let pid = try #require(tunnel.pid)
+
+        // Keep advancing: an advance that lands before `start()` anchors its
+        // readiness origin only moves the deadline, and the next one passes it.
+        await awaitCondition {
+            clock.advance(by: .seconds(6))
+            return child.receivedTerm
+        }
+        let aliveWhenTheExecutorRanAgain = await Task(executorPreference: executor) { Darwin.kill(pid, 0) == 0 }.value
+
+        #expect(aliveWhenTheExecutorRanAgain, "start() held its executor until the child was dead")
+        await #expect(throws: LeoTunnelError.notReady(stderrTail: "")) { try await task.value }
+        #expect(isGone(pid), "start() threw while the child was still running")
+    }
+
+    @Test func cancellingStartReturnsWithoutWaitingForTheChild() async throws {
+        let child = TermIgnoringChild()
+        defer { child.removeFiles() }
+        let gate = ProbeGate()
+        let tunnel = try child.tunnel(clock: LeoTunnelManualClock(), healthProbe: { _ in try await gate.enterAndWait() })
+        defer { tunnel.terminateAndWait() }
+        let task = Task { try await tunnel.start() }
+        defer { task.cancel() }
+        await awaitCondition { child.isReady }
+        await gate.waitUntilEntered()
+        let pid = try #require(tunnel.pid)
+
+        task.cancel()
+        let aliveWhenCancelReturned = Darwin.kill(pid, 0) == 0
+
+        #expect(aliveWhenCancelReturned, "cancel() blocked until the child was dead")
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(isGone(pid), "start() threw while the child was still running")
+    }
+
+    private func isGone(_ pid: Int32) -> Bool {
+        Darwin.kill(pid, 0) == -1 && errno == ESRCH
+    }
+}
+
+/// A fake ssh that ignores SIGTERM. It writes `readyFile` once that handler
+/// is installed and `termMarker` when a SIGTERM arrives. Its environment is
+/// passed through `/usr/bin/env` (which execs, so the pid is the fixture's),
+/// never `setenv`: other suites' process-global `FAKE_SSH_*` toggles can't
+/// reach it, and its own can't reach them.
+private struct TermIgnoringChild: Sendable {
+    private static let otherToggles = [
+        "FAKE_SSH_ARGV_FILE", "FAKE_SSH_EXIT_IMMEDIATELY", "FAKE_SSH_NEVER_BIND",
+        "FAKE_SSH_STDERR_BYTES", "FAKE_SSH_STDERR_MESSAGE", "FAKE_SSH_UNHEALTHY", "FAKE_SSH_VERSION",
+    ]
+
+    let readyFile = FileManager.default.temporaryDirectory.appendingPathComponent("lt-ready-\(UUID().uuidString)").path
+    let termMarker = FileManager.default.temporaryDirectory.appendingPathComponent("lt-term-\(UUID().uuidString)").path
+
+    var isReady: Bool { FileManager.default.fileExists(atPath: readyFile) }
+    var receivedTerm: Bool { FileManager.default.fileExists(atPath: termMarker) }
+
+    func tunnel(clock: LeoTunnelManualClock, healthProbe: @escaping @Sendable (String) async throws -> Bool) throws -> LeoTunnel {
+        let path = LeoTunnelTestSupport.socketPath()
+        let unsets = Self.otherToggles.flatMap { ["-u", $0] }
+        let toggles = ["FAKE_SSH_IGNORE_TERM=1", "FAKE_SSH_PID_FILE=\(readyFile)", "FAKE_SSH_TERM_MARKER=\(termMarker)"]
+        return LeoTunnel(
+            executable: URL(fileURLWithPath: "/usr/bin/env"),
+            arguments: unsets + toggles + ["/usr/bin/python3"] + (try LeoTunnelTestSupport.arguments(socketPath: path)),
+            localSocketPath: path,
+            healthProbe: healthProbe,
+            clock: clock
+        )
+    }
+
+    func removeFiles() {
+        try? FileManager.default.removeItem(atPath: readyFile)
+        try? FileManager.default.removeItem(atPath: termMarker)
+    }
+}
