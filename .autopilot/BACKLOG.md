@@ -3706,6 +3706,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712103509Z-215f0e21#1
 Done: 72a030813 afcb73a84 (landed 221ccb621). Sidebar /state fetches throttled to a 1 s cooldown and identical emits skipped; list-refetch part split to B-485. D-1066..D-1068.
 Verified: not visually verified — no UI change; Mac suite 5281 pass
+Reviewed: accepted 2026-11-29 — 221ccb621a97
 
 ## B-470 · [perf audit 2026-11-28, P1, both] Chat image thumbnails decode…   [done]
 Issue: #435
