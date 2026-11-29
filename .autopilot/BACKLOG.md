@@ -3772,6 +3772,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712553842Z-e61a4e6d#1
 Done: d30325b45 0697c69c5 451adecf2 (landed f5e5ad58f). Reconnect backoff resets only after the stream stays up 30 s past hello (LeoActivityClient, LeoClientToolsSession, iOS Fleet); Mac local socket unchanged (manual Retry). D-1075..D-1078.
 Verified: not visually verified — no UI change; LeoKit 2260, LeoFeatures 608, Mac 5281 pass
+Reviewed: accepted 2026-11-29 — f5e5ad58f930
 
 ## B-476 · [perf audit 2026-11-28, P2, Mac] Long chat threads get slow:…   [done]
 Issue: #441
