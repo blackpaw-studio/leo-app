@@ -75,7 +75,7 @@ Lane: B-472
   Fixes: 0
   Wip: none
   Reverifies: 2
-  Reviewed-tip: cddb85b967ea31bdbd6aad250e5e1c1c4f9bf997
+  Reviewed-tip: 2679e0d426f7ee4623946782c646e0ccf22d58c5
   Dispatched: 2026-11-29T02:18:48Z
   Call: iOS only; the Mac chat path uses its own FileReader; shared logic in LeoKit — repo Mac/iOS rule
   Call: Kept the existing 50 MB cap, now checked before any bytes are copied — AUTONOMY bug fix approach
