@@ -82,6 +82,10 @@ struct LeoSidebarFeedAttentionRaceTests {
         await harness.activity.setState([observed("alpha", .working, 2)])
         await harness.activity.send(.hello(seq: 1, at: nil, version: nil, serverTime: nil, bootID: "boot-b"))
         await harness.activity.send(.agentActivity(seq: 2, at: nil, agent: "alpha", activity: .idle, currentAction: nil))
+        // The idle event replaces alpha's buffered one (latest per agent), so
+        // the count no longer shows it arrived. Events are handled in order:
+        // once a marker for another agent is buffered, so is the idle event.
+        await harness.activity.send(.agentActivity(seq: 3, at: nil, agent: "marker", activity: .idle, currentAction: nil))
         try await until { await harness.feed.bufferedActivity.count == 2 }
         #expect(await harness.feed.recovering, "the hello must arrive while the list is in flight")
         // Only the held list is released; the next one (the restart's

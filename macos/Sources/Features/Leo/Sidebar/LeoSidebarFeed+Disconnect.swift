@@ -31,7 +31,7 @@ extension LeoSidebarFeed {
         resetMetadata()
         resetTurns()
         resetCompactions()
-        bufferedActivity = []
+        bufferedActivity = LeoActivityCoalescer()
         attention.disconnect()
         scheduleAttentionTick()
         needsState = true

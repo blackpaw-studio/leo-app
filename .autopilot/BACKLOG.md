@@ -3807,13 +3807,15 @@ Inbox: 20261128T224712890821Z-b91639fb#1
 Done: 1b139a93d 603d8f804 61b4ea2de ba11075d4 (landed dc0321fb7). After 5 s waiting on a quitting old copy, a 'Leo can't start yet' alert offers Keep Waiting (default) / Quit / Force Quit; closes itself when the old copy exits. Button clicks not GUI-driven (unit-tested). D-1096..D-1100.
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png
 
-## B-480 · [stability audit 2026-11-28, P2, Mac] LeoSidebarFeed.bufferedActivity…   [ready]
+## B-480 · [stability audit 2026-11-28, P2, Mac] LeoSidebarFeed.bufferedActivity…   [done]
 Issue: #445
 Type: bug
 Report: [stability audit 2026-11-28, P2, Mac] LeoSidebarFeed.bufferedActivity (LeoSidebarFeed.swift:361) grows one entry per activity event while recovering is true, unbounded: if the stream stays up but the list refresh keeps failing (host list endpoint 500s), recovering never clears and memory grows. Fix: keep only the latest entry per agent (or reuse activityCoalescer).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712966059Z-2c1de090#1
+Done: f8530e444 (landed c3a073af2). Sidebar feed's recovery activity buffer bounded to the latest event per agent (reuses LeoActivityCoalescer). D-1101..D-1103.
+Verified: not visually verified — no UI change; Mac 5302 (1 unrelated flake, passed on rerun)
 
 ## B-481 · [stability audit 2026-11-28, P2, Mac] LeoTunnel start() error paths…   [ready]
 Issue: #446
