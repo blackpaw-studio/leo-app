@@ -2831,3 +2831,27 @@ Chose: iOS only: ChatList is the iOS TCA feature, Mac has no equivalent
 Why: AGENTS.md parity rule
 Commit: a394e10cc
 Veto: [ ]
+
+## D-1105 · 2026-11-29 · B-481: Mac only: LeoTunnel and its ssh Process are Mac-app code
+Chose: Mac only: LeoTunnel and its ssh Process are Mac-app code
+Why: AGENTS.md parity rule
+Commit: dca5d8387 807bd4d68
+Veto: [ ]
+
+## D-1106 · 2026-11-29 · B-481: Helper LeoTunnelProcess.terminateOffCooperativePool()…
+Chose: Helper LeoTunnelProcess.terminateOffCooperativePool() replaces LeoMachineConnection.terminate so the GCD hop lives in one place
+Why: AUTONOMY implementation approach
+Commit: dca5d8387 807bd4d68
+Veto: [ ]
+
+## D-1107 · 2026-11-29 · B-481: onCancel only queues termination on GCD; the catch block…
+Chose: onCancel only queues termination on GCD; the catch block still awaits the confirmed exit, so start() never throws with a live child
+Why: AUTONOMY bug fix
+Commit: dca5d8387 807bd4d68
+Veto: [ ]
+
+## D-1108 · 2026-11-29 · B-481: Removed the unreachable terminate-now branch in…
+Chose: Removed the unreachable terminate-now branch in launchProcess (reviewer confirmed dead)
+Why: AUTONOMY
+Commit: dca5d8387 807bd4d68
+Veto: [ ]

@@ -3817,13 +3817,15 @@ Inbox: 20261128T224712966059Z-2c1de090#1
 Done: f8530e444 (landed c3a073af2). Sidebar feed's recovery activity buffer bounded to the latest event per agent (reuses LeoActivityCoalescer). D-1101..D-1103.
 Verified: not visually verified — no UI change; Mac 5302 (1 unrelated flake, passed on rerun)
 
-## B-481 · [stability audit 2026-11-28, P2, Mac] LeoTunnel start() error paths…   [ready]
+## B-481 · [stability audit 2026-11-28, P2, Mac] LeoTunnel start() error paths…   [done]
 Issue: #446
 Type: bug
 Report: [stability audit 2026-11-28, P2, Mac] LeoTunnel start() error paths call terminateAndWait, which Thread.sleep-polls up to 1 s on the Swift concurrency cooperative pool (LeoTunnel.swift:143, :344). Several machines failing at once (wake from sleep, network blip) starve the pool for ~1 s each. Fix: run terminateAndWait on a GCD queue like LeoMachineConnection.terminate.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224713046987Z-932f226d#1
+Done: dca5d8387 807bd4d68 (landed 31fb8eeb1). LeoTunnel waits for a failed child's exit off the cooperative pool (shared GCD helper); cancel only queues termination. D-1105..D-1108.
+Verified: not visually verified — no UI change; Mac 5304 pass
 
 ## B-482 · [stability audit 2026-11-28, P2, iOS] ChatList loadOpenAsks .run has…   [done]
 Issue: #447

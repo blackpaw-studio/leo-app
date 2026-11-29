@@ -232,6 +232,7 @@ Lane: B-481
   Call: Helper LeoTunnelProcess.terminateOffCooperativePool() replaces LeoMachineConnection.terminate so the GCD hop lives in one place — AUTONOMY implementation approach
   Call: onCancel only queues termination on GCD; the catch block still awaits the confirmed exit, so start() never throws with a live child — AUTONOMY bug fix
   Call: Removed the unreachable terminate-now branch in launchProcess (reviewer confirmed dead) — AUTONOMY
+  Tokens: 13M in (12.4M cache read), ≥89.4k out, 127 requests
 
 Lane: B-482
   Branch: autopilot-lane/B-482
@@ -261,3 +262,4 @@ Note: B-479 verifier verdict was partial — alert appears (Keep Waiting default
 Finished 11: B-479 landed dc0321fb7 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png
 Finished 12: B-480 landed c3a073af2 · not visually verified
 Finished 13: B-482 landed e06194061 · not visually verified
+Finished 14: B-481 landed 31fb8eeb1 · not visually verified
