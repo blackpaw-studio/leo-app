@@ -3816,6 +3816,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712890821Z-b91639fb#1
 Done: 1b139a93d 603d8f804 61b4ea2de ba11075d4 (landed dc0321fb7). After 5 s waiting on a quitting old copy, a 'Leo can't start yet' alert offers Keep Waiting (default) / Quit / Force Quit; closes itself when the old copy exits. Button clicks not GUI-driven (unit-tested). D-1096..D-1100.
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png
+Reviewed: accepted 2026-11-29 — dc0321fb7692
 
 ## B-480 · [stability audit 2026-11-28, P2, Mac] LeoSidebarFeed.bufferedActivity…   [done]
 Issue: #445
