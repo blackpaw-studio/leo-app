@@ -3840,6 +3840,7 @@ Source: autopilot bug (B-469)
 ## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [ready (next run)]
 Type: bug
 Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
+Update (2026-11-28): the Mac app hits the same Xcode 27.2 error at macos/Sources/Features/Leo/AgentBrowser/LeoAgentBrowser.swift:424 (WKUIDelegate geolocation) — found by B-477; fix both platforms.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-472)
 

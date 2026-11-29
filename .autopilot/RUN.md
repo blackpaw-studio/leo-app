@@ -147,12 +147,15 @@ Lane: B-477
   Branch: autopilot-lane/B-477
   Base: 65807d352ef3f32d14f9e5c3cfddbb088991e029
   Tier: light
-  State: building
-  Fixes: 0
+  State: verifying
+  Fixes: 1
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 0efb8a6cc7cf7dadfd2a6e7414e025f714e92e3f
   Dispatched: 2026-11-29T02:51:41Z
+  Call: Idle cadence is 1 s with 100 ms leeway rather than pausing the timer (a pause would starve the idle-CPU and memory checks) — AUTONOMY bug-fix approach
+  Call: Poll intervals are configurable on the host connection so tests can shrink them — AUTONOMY test infrastructure
+  Call: Mac only (iOS has no plugin host); policy in LeoKit, timer glue in the app — repo Mac+iOS rule
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
