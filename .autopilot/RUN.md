@@ -231,7 +231,7 @@ Lane: B-482
   Branch: autopilot-lane/B-482
   Base: 012c96f04689943d521b02882d8d1007418953ef
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 0
