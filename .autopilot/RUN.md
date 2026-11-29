@@ -238,6 +238,7 @@ Lane: B-482
   Reviewed-tip: 1986066c7905fbf07620713029dd2ec3925ccb61
   Dispatched: 2026-11-29T06:57:18Z
   Call: iOS only: ChatList is the iOS TCA feature, Mac has no equivalent — AGENTS.md parity rule
+  Tokens: 4.05M in (3.81M cache read), ≥22.7k out, 50 requests
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
@@ -253,3 +254,4 @@ Finished 10: B-478 landed 19201ba4e · not visually verified
 Note: B-479 verifier verdict was partial — alert appears (Keep Waiting default), auto-closes when the old copy exits, launch continues; the three button clicks and the 5 s re-ask were NOT driven (auto-mode denied the global keypress; alert panel unreachable by peekaboo/System Events). Button logic is unit-tested. Landed with that gap flagged for review.
 Finished 11: B-479 landed dc0321fb7 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png
 Finished 12: B-480 landed c3a073af2 · not visually verified
+Finished 13: B-482 landed e06194061 · not visually verified

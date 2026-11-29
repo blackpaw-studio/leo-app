@@ -2825,3 +2825,9 @@ Chose: Retry stays manual, no timers added
 Why: D-048 / VISION 5
 Commit: f8530e444
 Veto: [ ]
+
+## D-1104 · 2026-11-29 · B-482: iOS only: ChatList is the iOS TCA feature, Mac has no…
+Chose: iOS only: ChatList is the iOS TCA feature, Mac has no equivalent
+Why: AGENTS.md parity rule
+Commit: a394e10cc
+Veto: [ ]

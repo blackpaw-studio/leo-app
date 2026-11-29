@@ -3825,13 +3825,15 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224713046987Z-932f226d#1
 
-## B-482 · [stability audit 2026-11-28, P2, iOS] ChatList loadOpenAsks .run has…   [ready]
+## B-482 · [stability audit 2026-11-28, P2, iOS] ChatList loadOpenAsks .run has…   [done]
 Issue: #447
 Type: bug
 Report: [stability audit 2026-11-28, P2, iOS] ChatList loadOpenAsks .run has no cancellable id (LeoFeatures/Features/ChatList.swift:334) but re-fires on every Chats entry and daemon .connected (AppFeature.swift:149, :182); a reconnect while Chats is open can land a stale openAsksResponse after a newer one and show outdated asks. Fix: .cancellable(id: per daemonID, cancelInFlight: true).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224713128013Z-8d3225a5#1
+Done: a394e10cc (landed e06194061). ChatList open-asks load is cancellable per daemon with cancelInFlight, so a superseded response can't overwrite a newer one. D-1104.
+Verified: not visually verified — no UI change; LeoFeatures 610, LeoKit 2297 pass, iOS build ok
 
 ## B-483 · Mac chat thumbnail stays soft after moving between 1x and Retina screens   [idea]
 Note: LeoChatImage .task(id: url) doesn't re-run when displayScale changes, so the thumbnail stays soft until the row is rebuilt; key the task on url + scale.
