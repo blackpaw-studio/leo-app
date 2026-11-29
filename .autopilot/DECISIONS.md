@@ -2645,3 +2645,9 @@ Chose: Per-task URLSessionDataDelegate chunk stream instead of AsyncBytes.lines,
 Why: AUTONOMY implementation approach
 Commit: a982026c0
 Veto: [ ]
+
+## D-1074 · 2026-11-28 · B-475: keep the existing auto-reconnect, reset its backoff only after a stable stream
+Chose: Fix B-475 as reported — reset the reconnect backoff only after the stream has stayed up N seconds, so a crash-looping daemon backs off instead of being hit ~1/s. Don't remove the iOS/remote auto-reconnect here.
+Why: VISION 5 (manual recovery, never timers): this shrinks an existing loop and adds none; removing auto-reconnect from iOS/remote paths would be a behavior/direction change that's the owner's call.
+Commit:
+Veto: [ ]
