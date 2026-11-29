@@ -3844,3 +3844,7 @@ Source: autopilot bug (B-472)
 ## B-487 · Mac test LeoUnixSocketTransportTests.secondReceiveChunk… can hang the suite 900 s   [idea]
 Note: Known NWConnection silent-hang mode; add a per-test timeout so a hang fails fast instead of eating the whole Mac suite run. Flaky CI/test runs, no user-visible effect.
 Source: autopilot polish (B-472)
+
+## B-488 · iOS: add an AttachmentPickerDelegate test for copy + size-cap rejection   [idea]
+Note: B-472's copyItem path and size-cap error are covered only via LeoKit intake/transport tests; an iOS-side test would guard the attach fix against regression.
+Source: autopilot polish (B-472)

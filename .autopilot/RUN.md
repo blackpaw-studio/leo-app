@@ -2,12 +2,15 @@ Status: running
 Started: 2026-11-28T23:00:44Z
 Budget: 20 items, until 2026-11-29T11:00:44Z
 Digested-through: 5
-Filed: 2/3 bugs, 3/5 ideas
+Filed: 2/3 bugs, 4/5 ideas
 Self-filed: B-470 → B-483 idea — Mac chat thumbnail stays soft after moving between 1x and Retina screens
 Self-filed: B-471 → B-484 idea — iOS chat: cap or window older loadOlder pages kept in memory
 Self-filed: B-469 → B-485 bug — Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list
 Self-filed: B-472 → B-486 bug — iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)
 Self-filed: B-472 → B-487 idea — Mac test LeoUnixSocketTransportTests.secondReceiveChunk… can hang the suite 900 s
+Self-filed: B-472 → B-488 idea — iOS: add an AttachmentPickerDelegate test for copy + size-cap rejection
+Self-filed: B-472 → dropped (dup of B-080) — TerminalTests timing flake under load
+Self-filed: B-472 → dropped (local build env, not a product issue) — stale toolchain .build in ios/LeoFeatures
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -75,7 +78,7 @@ Lane: B-472
   Fixes: 0
   Wip: none
   Reverifies: 3
-  Reviewed-tip: 2679e0d426f7ee4623946782c646e0ccf22d58c5
+  Reviewed-tip: d253445a8f770bcecab8d29b1b0ce20ee49b70c5
   Dispatched: 2026-11-29T02:39:58Z
   Call: iOS only; the Mac chat path uses its own FileReader; shared logic in LeoKit — repo Mac/iOS rule
   Call: Kept the existing 50 MB cap, now checked before any bytes are copied — AUTONOMY bug fix approach
