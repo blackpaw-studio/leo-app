@@ -234,9 +234,12 @@ public struct Fleet {
                 } else {
                     state.sessions.append(DaemonSession(daemon: daemon))
                 }
-                // A re-paired daemon starts over: its old poll must not feed
-                // the new session.
-                return .merge(.cancel(id: CancelID.stats(daemon.id)), save(state), connect(daemon.id, state: &state))
+                // A re-paired daemon starts over: its old poll and stability
+                // timer must not feed the new session.
+                return .merge(
+                    .cancel(id: CancelID.stats(daemon.id)), .cancel(id: CancelID.stable(daemon.id)),
+                    save(state), connect(daemon.id, state: &state)
+                )
 
             case .daemonRemoved(let id):
                 state.sessions.remove(id: id)
@@ -244,6 +247,7 @@ public struct Fleet {
                 return .merge(
                     .cancel(id: CancelID.connection(id)),
                     .cancel(id: CancelID.stats(id)),
+                    .cancel(id: CancelID.stable(id)),
                     save(state),
                     .run { _ in await clientTools.removed(id) },
                     .run { _ in try secrets.delete(id) }

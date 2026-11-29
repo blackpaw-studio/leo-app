@@ -90,6 +90,7 @@ struct AppFeaturePushTests {
         let store = TestStore(initialState: initial) {
             AppFeature()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.daemonClient.deletePush = { _, deviceID in deletes.withValue { $0.append(deviceID) } }
         }
@@ -99,6 +100,7 @@ struct AppFeaturePushTests {
         }
         await store.receive(\.push.unregistered) { $0.push.$pendingUnregister.withLock { $0 = [] } }
         #expect(deletes.value == ["dev-1"])
+        await store.skipInFlightEffects()
     }
 
     // MARK: Deep links
@@ -139,6 +141,7 @@ struct AppFeaturePushTests {
         let store = TestStore(initialState: AppFeature.State()) {
             AppFeature()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.pushClient = .granted
             $0.pushCleanup = .inMemory(LockIsolated([:]))
         }
@@ -163,6 +166,7 @@ struct AppFeaturePushTests {
             $0.detail = AgentDetail.State(daemon: .dionysus, agent: Agent(.make("zeus")), connection: .connected)
             $0.chats.filter = .all
         }
+        await store.skipInFlightEffects()
     }
 
     @Test func aTapForAnUnpairedDaemonIsDropped() async {
@@ -179,7 +183,11 @@ struct AppFeaturePushTests {
         initial.fleet = Fleet.State(daemons: [.dionysus])
         initial.hasLoadedDaemons = true
         initial.chats.filter = .all
-        let store = TestStore(initialState: initial) { AppFeature() }
+        let store = TestStore(initialState: initial) {
+            AppFeature()
+        } withDependencies: {
+            $0.continuousClock = TestClock()
+        }
         let id = PairedDaemon.dionysus.id
 
         await store.send(.notificationOpened(Self.zeus)) {
@@ -192,6 +200,7 @@ struct AppFeaturePushTests {
             $0.fleet.sessions[0].agents = [Agent(.make("hera"))]
             $0.pendingAgent = nil
         }
+        await store.skipInFlightEffects()
     }
 
     @Test func choosingAnotherAgentCancelsAPendingTap() async {

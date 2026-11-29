@@ -509,6 +509,52 @@ struct FleetTests {
         #expect(store.state.sessions.map(\.daemon) == [updated, .hestia])
     }
 
+    /// B-475: the stability timer belongs to the stream it was started for.
+    /// Re-pairing or removing a connected daemon must not leave it running to
+    /// fire into the new session.
+    @Test(arguments: [true, false])
+    func aStaleStabilityTimerNeverFiresIntoARePairedOrRemovedSession(isRePair: Bool) async {
+        var updated = PairedDaemon.dionysus
+        updated.deviceID = "dev-9"
+        let clock = TestClock()
+        let streams = StreamQueue(count: 2)
+        let store = TestStore(initialState: Fleet.State(daemons: [.dionysus])) {
+            Fleet()
+        } withDependencies: {
+            $0.continuousClock = clock
+            $0.secrets.load = { _ in DaemonSecrets(token: "t") }
+            $0.secrets.delete = { _ in }
+            $0.pairedDaemons.save = { _ in }
+            $0.daemonClient.events = { streams.next($0) }
+            $0.daemonClient.fetchState = { _ in LeoObservedState(agents: []) }
+        }
+        let id = PairedDaemon.dionysus.id
+        await store.send(.scenePhaseChanged(isActive: true)) {
+            $0.isActive = true
+            $0.sessions[id: id]?.connection = .connecting
+        }
+        streams[0].yield(.hello(seq: 1, at: nil, version: nil, serverTime: nil))
+        await store.receive(\.connected) {
+            $0.sessions[id: id]?.connection = .connected
+        }
+        if isRePair {
+            await store.send(.daemonAdded(updated)) {
+                $0.sessions[id: id] = DaemonSession(daemon: updated)
+                $0.sessions[id: id]?.connection = .connecting
+            }
+        } else {
+            await store.send(.daemonRemoved(id)) {
+                $0.sessions.remove(id: id)
+            }
+        }
+        // The old stream's window elapses; nothing may fire for it.
+        await clock.advance(by: LeoReconnectBackoff.defaultStableWindow)
+        await store.send(.scenePhaseChanged(isActive: false)) {
+            $0.isActive = false
+            $0.sessions[id: id]?.connection = .offline
+        }
+    }
+
     @Test func loadsThePairedDaemonsAtLaunch() async {
         let store = TestStore(initialState: Fleet.State()) {
             Fleet()

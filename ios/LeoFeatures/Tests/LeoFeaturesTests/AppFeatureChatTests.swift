@@ -249,6 +249,7 @@ struct AppFeatureChatTests {
         let store = TestStore(initialState: state) {
             AppFeature()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.chatClient.threads = { _ in [] }
             $0.chatClient.openAsks = { _ in nil }
@@ -271,6 +272,7 @@ struct AppFeatureChatTests {
         let store = TestStore(initialState: state) {
             AppFeature()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.chatClient.messages = { _, _, _ in LeoChatPage(messages: [], hasMore: false) }
         }
