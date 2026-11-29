@@ -164,8 +164,8 @@ struct LeoSingleInstanceTests {
         let spy = LeoGateSpy()
         let gate = LeoSingleInstance(
             bundleIdentifier: nil, isTestHost: false,
-            acquireLock: { _ in Issue.record("must not lock"); return .busy }, waitForExit: spy.waitForExit, pauseForRelease: spy.pauseForRelease,
-            activateOther: spy.activate, alert: spy.alert, terminate: spy.exit, logError: spy.logError
+            acquireLock: { _ in Issue.record("must not lock"); return .busy }, waitForExit: spy.waitForExit, askAboutStuckHolder: spy.askAboutStuckHolder, forceQuit: spy.forceQuit,
+            pauseForRelease: spy.pauseForRelease, activateOther: spy.activate, alert: spy.alert, terminate: spy.exit, logError: spy.logError
         )
 
         guard case .skipped = gate.claim() else { Issue.record("expected .skipped"); return }
@@ -303,7 +303,8 @@ struct LeoSingleInstanceTests {
         let gate = LeoSingleInstance(
             bundleIdentifier: bundleID, isTestHost: false,
             acquireLock: { [directory, owner] in LeoInstanceLock.acquire(bundleIdentifier: $0, in: directory, owner: owner) },
-            waitForExit: spy.waitForExit, pauseForRelease: spy.pauseForRelease, activateOther: spy.activate, alert: spy.alert, terminate: spy.exit,
+            waitForExit: spy.waitForExit, askAboutStuckHolder: spy.askAboutStuckHolder, forceQuit: spy.forceQuit,
+            pauseForRelease: spy.pauseForRelease, activateOther: spy.activate, alert: spy.alert, terminate: spy.exit,
             logError: spy.logError
         )
 

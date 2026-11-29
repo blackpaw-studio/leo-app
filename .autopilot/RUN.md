@@ -14,6 +14,7 @@ Self-filed: B-472 → dropped (local build env, not a product issue) — stale t
 Self-filed: B-476 → B-490 bug — Mac chat: Load Earlier spinner can stick after a failed fetch
 Self-filed: B-476 → dropped (over cap) — Load Earlier lands at the top of the new page instead of holding the reading position
 Self-filed: B-476 → dropped (dup of B-484, widened to Mac) — Mac chat history cap
+Self-filed: B-479 → dropped (over cap) — Quit on the stuck-copy alert brings the hung old copy forward before exiting
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -171,13 +172,19 @@ Lane: B-477
 Lane: B-479
   Branch: autopilot-lane/B-479
   Base: 38ce603d6409c6eee338d1daf18919f6756ba130
-  Tier: light
-  State: building
+  Tier: light→full
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: de3b3da1ce45deb538663c8721d96a909f8767af
   Dispatched: 2026-11-29T03:54:58Z
+  Call: Mac only: the single-instance gate is Mac-only, iOS has none — AGENTS.md parity rule
+  Call: Separate "Leo can't start yet" alert; Keep Waiting is the default so Return never kills; Keep Waiting, Quit and Force Quit — VISION 5, nothing decided on a timer
+  Call: Alert closes and the launch continues when the old copy exits while it is shown — VISION 2, real exit event
+  Call: Force Quit re-runs the lock attempt and kills only while the lock is still held and marked by the same pid, plus owner and bundle checks — AUTONOMY implementation approach
+  Call: Wait stays on the main thread before launch (moving it needs a run loop before NSApplicationMain) — AUTONOMY implementation approach
+  Tokens: 30.1M in (29.4M cache read), ≥129k out, 232 requests
 
 Lane: B-478
   Branch: autopilot-lane/B-478
@@ -194,6 +201,28 @@ Lane: B-478
   Call: Custom TimelineSchedule instead of an if-isPlaying branch, so the cadence is unit-testable — AUTONOMY implementation approach
   Tokens: 9.92M in (9.61M cache read), ≥27.8k out, 97 requests
 
+Lane: B-480
+  Branch: autopilot-lane/B-480
+  Base: 1a3c2b8a2742257f1d8be63d51b78da5bfb65b08
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T06:08:05Z
+
+Lane: B-481
+  Branch: autopilot-lane/B-481
+  Base: a205642a3649fd0b68454ae3dce27436ce9bd352
+  Tier: full
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T06:37:01Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
@@ -205,3 +234,5 @@ Finished 8: B-477 landed 33aaede55 · not visually verified
 Finished 9: B-476 landed 613d496b8 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-476-5.png
 Note: B-476 re-verify ran app-host tests without the verify lock (lock held by B-479) and the full host run timed out at load ~45; LeoBundledTerminfoTests (2) and LeoSidebarTitlebarStyleTests (1) failures unconfirmed against autopilot — re-check at the merge gate.
 Finished 10: B-478 landed 19201ba4e · not visually verified
+Note: B-479 verifier verdict was partial — alert appears (Keep Waiting default), auto-closes when the old copy exits, launch continues; the three button clicks and the 5 s re-ask were NOT driven (auto-mode denied the global keypress; alert panel unreachable by peekaboo/System Events). Button logic is unit-tested. Landed with that gap flagged for review.
+Finished 11: B-479 landed dc0321fb7 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png

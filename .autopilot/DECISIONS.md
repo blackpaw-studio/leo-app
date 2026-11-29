@@ -2777,3 +2777,33 @@ Chose: Custom TimelineSchedule instead of an if-isPlaying branch, so the cadence
 Why: AUTONOMY implementation approach
 Commit: 51aeff120
 Veto: [ ]
+
+## D-1096 · 2026-11-29 · B-479: Mac only: the single-instance gate is Mac-only, iOS has none
+Chose: Mac only: the single-instance gate is Mac-only, iOS has none
+Why: AGENTS.md parity rule
+Commit: 1b139a93d 603d8f804 61b4ea2de ba11075d4
+Veto: [ ]
+
+## D-1097 · 2026-11-29 · B-479: Separate "Leo can't start yet" alert; Keep Waiting is…
+Chose: Separate "Leo can't start yet" alert; Keep Waiting is the default so Return never kills; Keep Waiting, Quit and Force Quit
+Why: VISION 5, nothing decided on a timer
+Commit: 1b139a93d 603d8f804 61b4ea2de ba11075d4
+Veto: [ ]
+
+## D-1098 · 2026-11-29 · B-479: Alert closes and the launch continues when the old copy…
+Chose: Alert closes and the launch continues when the old copy exits while it is shown
+Why: VISION 2, real exit event
+Commit: 1b139a93d 603d8f804 61b4ea2de ba11075d4
+Veto: [ ]
+
+## D-1099 · 2026-11-29 · B-479: Force Quit re-runs the lock attempt and kills only while…
+Chose: Force Quit re-runs the lock attempt and kills only while the lock is still held and marked by the same pid, plus owner and bundle checks
+Why: AUTONOMY implementation approach
+Commit: 1b139a93d 603d8f804 61b4ea2de ba11075d4
+Veto: [ ]
+
+## D-1100 · 2026-11-29 · B-479: Wait stays on the main thread before launch (moving it…
+Chose: Wait stays on the main thread before launch (moving it needs a run loop before NSApplicationMain)
+Why: AUTONOMY implementation approach
+Commit: 1b139a93d 603d8f804 61b4ea2de ba11075d4
+Veto: [ ]
