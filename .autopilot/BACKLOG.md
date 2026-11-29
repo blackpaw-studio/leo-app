@@ -3827,6 +3827,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712966059Z-2c1de090#1
 Done: f8530e444 (landed c3a073af2). Sidebar feed's recovery activity buffer bounded to the latest event per agent (reuses LeoActivityCoalescer). D-1101..D-1103.
 Verified: not visually verified — no UI change; Mac 5302 (1 unrelated flake, passed on rerun)
+Reviewed: accepted 2026-11-29 — c3a073af2412
 
 ## B-481 · [stability audit 2026-11-28, P2, Mac] LeoTunnel start() error paths…   [done]
 Issue: #446
