@@ -179,6 +179,17 @@ Lane: B-479
   Reviewed-tip: none
   Dispatched: 2026-11-29T03:54:58Z
 
+Lane: B-478
+  Branch: autopilot-lane/B-478
+  Base: 11ca8e41b49c39cfd715ddfe7b380ab2f3b0b7a3
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T04:34:36Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
