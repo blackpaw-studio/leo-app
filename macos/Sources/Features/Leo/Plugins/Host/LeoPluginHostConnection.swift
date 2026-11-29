@@ -17,6 +17,8 @@ import os
 final class LeoPluginHostConnection: LeoPluginHosting, @unchecked Sendable {
     struct Configuration {
         var pollInterval: TimeInterval = LeoPluginWatchdog.pollInterval
+        var idlePollInterval: TimeInterval = LeoPluginWatchdog.idlePollInterval
+        var pollLeeway: TimeInterval = LeoPluginWatchdog.pollLeeway
         var cpuBudgetSeconds: Double = LeoPluginWatchdog.cpuBudgetSeconds
         var memoryLimitBytes: UInt64 = LeoPluginWatchdog.memoryLimitBytes
         var memoryCheckInterval: TimeInterval = LeoPluginWatchdog.memoryCheckInterval
@@ -93,6 +95,8 @@ final class LeoPluginHostConnection: LeoPluginHosting, @unchecked Sendable {
             process = launched
             let pid = launched.pid
             watchdog = LeoPluginWatchdog(
+                pollInterval: configuration.pollInterval,
+                idlePollInterval: configuration.idlePollInterval,
                 cpuBudgetSeconds: configuration.cpuBudgetSeconds,
                 memoryLimitBytes: configuration.memoryLimitBytes,
                 memoryCheckInterval: configuration.memoryCheckInterval,
@@ -190,6 +194,7 @@ final class LeoPluginHostConnection: LeoPluginHosting, @unchecked Sendable {
             guard !hasExited, var dog = watchdog else { return }
             let verdict = dog.handlerFinished(at: clock())
             watchdog = dog
+            if !dog.isHandlerInFlight { reschedulePolling() }
             apply(verdict)
             // Queued behind every request the handler made, on the same queue.
             callbackQueue.async { [weak self] in self?.onHandlerDone?() }
@@ -260,17 +265,31 @@ final class LeoPluginHostConnection: LeoPluginHosting, @unchecked Sendable {
     // MARK: Watchdog (on `queue`)
 
     /// Polls for the helper's whole life: the memory cap and the idle-CPU check
-    /// apply between handlers too, not only while one is running.
+    /// apply between handlers too, not only while one is running. The timer
+    /// runs at the fast cadence only while a handler is pending and carries
+    /// leeway, so an idle (or backgrounded) app isn't woken four times a second.
     private func startPolling() {
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + configuration.pollInterval, repeating: configuration.pollInterval)
         timer.setEventHandler { [weak self] in self?.pollWatchdog() }
         pollTimer = timer
+        reschedulePolling()
         timer.resume()
     }
 
+    /// Re-arms the poll timer for the watchdog's current cadence.
+    private func reschedulePolling() {
+        guard let timer = pollTimer, let interval = watchdog?.nextPollInterval else { return }
+        timer.schedule(
+            deadline: .now() + interval, repeating: interval,
+            leeway: .nanoseconds(Int(configuration.pollLeeway * 1_000_000_000)))
+    }
+
     private func beginHandler() {
-        watchdog?.handlerStarted(at: clock())
+        guard var dog = watchdog else { return }
+        let wasIdle = !dog.isHandlerInFlight
+        dog.handlerStarted(at: clock())
+        watchdog = dog
+        if wasIdle { reschedulePolling() }
     }
 
     private func pollWatchdog() {

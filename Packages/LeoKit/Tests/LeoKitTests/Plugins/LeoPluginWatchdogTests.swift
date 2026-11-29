@@ -181,6 +181,27 @@ struct LeoPluginWatchdogTests {
         if case .kill = dog.poll(at: 1.5) {} else { Issue.record("expected kill for the second handler") }
     }
 
+    @Test func pollsFastOnlyWhileAHandlerIsPending() {
+        let usage = FakeUsage()
+        var dog = makeWatchdog(usage)
+        #expect(dog.nextPollInterval == LeoPluginWatchdog.idlePollInterval)
+        #expect(LeoPluginWatchdog.idlePollInterval > LeoPluginWatchdog.pollInterval)
+
+        dog.handlerStarted(at: 0)
+        #expect(dog.nextPollInterval == LeoPluginWatchdog.pollInterval)
+
+        _ = dog.handlerFinished(at: 0.1)
+        #expect(dog.nextPollInterval == LeoPluginWatchdog.idlePollInterval)
+    }
+
+    @Test func aQueuedHandlerKeepsTheFastPollUntilTheLastOneFinishes() {
+        var dog = makeWatchdog(FakeUsage())
+        dog.handlerStarted(at: 0)
+        dog.handlerStarted(at: 0.1)
+        _ = dog.handlerFinished(at: 0.2)
+        #expect(dog.nextPollInterval == LeoPluginWatchdog.pollInterval)
+    }
+
     @Test func aVanishedProcessIsNotAKill() {
         let usage = FakeUsage()
         var dog = makeWatchdog(usage)
