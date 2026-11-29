@@ -2,9 +2,10 @@ Status: running
 Started: 2026-11-28T23:00:44Z
 Budget: 20 items, until 2026-11-29T11:00:44Z
 Digested-through: 0
-Filed: 0/3 bugs, 2/5 ideas
+Filed: 1/3 bugs, 2/5 ideas
 Self-filed: B-470 → B-483 idea — Mac chat thumbnail stays soft after moving between 1x and Retina screens
 Self-filed: B-471 → B-484 idea — iOS chat: cap or window older loadOlder pages kept in memory
+Self-filed: B-469 → B-485 bug — Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -25,9 +26,9 @@ Lane: B-469
   State: verifying
   Fixes: 1
   Wip: none
-  Reverifies: 0
+  Reverifies: 1
   Reviewed-tip: 90abc502743cdf55312f77131ca20a71ff4336f7
-  Dispatched: 2026-11-28T23:02:37Z
+  Dispatched: 2026-11-29T00:23:29Z
   Call: sleeper-based 1 s cooldown rather than now() (harnesses pin now to 0) — AUTONOMY implementation approach
   Call: Mac only: the sidebar feed is Mac-only code — repo rule
   Call: No event-payload row patching: metadata stays from whole /state snapshots (D-074) — VISION 2

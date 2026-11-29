@@ -3820,3 +3820,9 @@ Source: autopilot polish (B-470)
 ## B-484 · iOS chat: cap or window older loadOlder pages kept in memory   [idea]
 Note: In-memory chat history grows without bound in long threads (ChatThread messages); needs a scroll-anchoring and hasMore design before building. Split from B-471.
 Source: autopilot polish (B-471)
+
+## B-485 · Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list   [ready (next run)]
+Type: bug
+Report: Left over from B-469 — agent_state_changed/spawned/stopped events still trigger a full agent-list refetch per 100 ms burst (LeoSidebarFeed.swift:497-504, LeoPollScheduler.swift:147), and fetchActivityState does its own baseline /state fetch; with ~50 flapping agents the list is refetched continuously. Fix: patch rows from the event or lengthen/throttle the coalescing window like B-469's /state cooldown.
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-469)
