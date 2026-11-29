@@ -183,12 +183,15 @@ Lane: B-478
   Branch: autopilot-lane/B-478
   Base: 11ca8e41b49c39cfd715ddfe7b380ab2f3b0b7a3
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 6032a7b995e1e2c3ecd0b3f02837b5b55d215c9b
   Dispatched: 2026-11-29T04:34:36Z
+  Call: Mac only; iOS has no SwiftUI voice-note row — repo Mac+iOS rule
+  Call: Schedule stays in the Mac app target, not LeoKit, since it is SwiftUI-only — repo Mac+iOS rule
+  Call: Custom TimelineSchedule instead of an if-isPlaying branch, so the cadence is unit-testable — AUTONOMY implementation approach
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
