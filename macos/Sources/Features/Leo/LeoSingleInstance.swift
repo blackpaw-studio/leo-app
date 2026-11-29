@@ -362,7 +362,9 @@ extension LeoInstanceLock {
 /// whichever copy got there first. Yielding to the quitting copy itself
 /// would leave no Leo running. It waits only while that pid is still a copy
 /// of this bundle (B-118): a reused pid running anything else is never
-/// waited on, only given the release moment `attempt` allows.
+/// waited on, only given the release moment `attempt` allows. A quitting copy
+/// still there after `exitWaitTimeout` gets the user asked (B-479): keep
+/// waiting, force quit it, or quit this copy instead.
 ///
 /// Fails closed: when the lock can't be taken safely (an unsafe directory,
 /// a symlinked, foreign or hard-linked lock file), another copy could be
@@ -723,14 +725,25 @@ extension LeoSingleInstance {
             exitWatch.resume()
             defer { exitWatch.cancel() }
             guard !isGone(pid) else { return .keepWaiting }
-            let app = NSApplication.shared
-            app.setActivationPolicy(.regular)
-            if #available(macOS 14.0, *) {
-                app.activate()
-            } else {
-                app.activate(ignoringOtherApps: true)
-            }
+            prepareForPreLaunchAlert()
             return LeoStuckHolderAlert(pid: pid).run()
+        }
+    }
+
+    /// Makes the application object for an alert shown before
+    /// `NSApplicationMain` -- as Leo's own `LeoApplication` (the
+    /// `NSPrincipalClass`), since `NSApplicationMain` keeps whichever object
+    /// exists, and a launch that carries on after the alert needs `NSApp` to
+    /// be one -- then makes it a regular app and brings it forward, so the
+    /// alert is seen.
+    @MainActor
+    private static func prepareForPreLaunchAlert() {
+        let app = LeoApplication.shared
+        app.setActivationPolicy(.regular)
+        if #available(macOS 14.0, *) {
+            app.activate()
+        } else {
+            app.activate(ignoringOtherApps: true)
         }
     }
 
@@ -754,13 +767,7 @@ extension LeoSingleInstance {
     /// Quit. Runs before `NSApplicationMain`, on the main thread.
     private static func presentCannotStart(_ refusal: LeoInstanceLockRefusal) {
         MainActor.assumeIsolated {
-            let app = NSApplication.shared
-            app.setActivationPolicy(.regular)
-            if #available(macOS 14.0, *) {
-                app.activate()
-            } else {
-                app.activate(ignoringOtherApps: true)
-            }
+            prepareForPreLaunchAlert()
             LeoCannotStartAlertPresenter(content: LeoCannotStartAlert(refusal: refusal)).run()
         }
     }
