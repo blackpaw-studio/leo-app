@@ -2,9 +2,10 @@ Status: running
 Started: 2026-11-28T23:00:44Z
 Budget: 20 items, until 2026-11-29T11:00:44Z
 Digested-through: 0
-Filed: 0/3 bugs, 2/5 ideas
+Filed: 1/3 bugs, 2/5 ideas
 Self-filed: B-470 → B-483 idea — Mac chat thumbnail stays soft after moving between 1x and Retina screens
 Self-filed: B-471 → B-484 idea — iOS chat: cap or window older loadOlder pages kept in memory
+Self-filed: B-469 → B-485 bug — Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -22,12 +23,16 @@ Lane: B-469
   Branch: autopilot-lane/B-469
   Base: 00d90d45cd2806327cb6c83d14d007e32b87f54d
   Tier: light
-  State: building
-  Fixes: 0
+  State: landed
+  Fixes: 1
   Wip: none
-  Reverifies: 0
-  Reviewed-tip: none
-  Dispatched: 2026-11-28T23:02:37Z
+  Reverifies: 1
+  Reviewed-tip: 49aea11d87840cd0f1840e900f223fedf440d3e3
+  Dispatched: 2026-11-29T00:23:29Z
+  Call: sleeper-based 1 s cooldown rather than now() (harnesses pin now to 0) — AUTONOMY implementation approach
+  Call: Mac only: the sidebar feed is Mac-only code — repo rule
+  Call: No event-payload row patching: metadata stays from whole /state snapshots (D-074) — VISION 2
+  Tokens: 18.1M in (17.4M cache read), ≥68.7k out, 172 requests
 
 Lane: B-470
   Branch: autopilot-lane/B-470
@@ -60,5 +65,28 @@ Lane: B-471
   Call: Capping/windowing of older pages split out to B-484 (needs scroll-anchoring/hasMore design) — AUTONOMY small scope cut
   Tokens: 6.94M in (6.55M cache read), ≥44.7k out, 82 requests
 
+Lane: B-472
+  Branch: autopilot-lane/B-472
+  Base: 299a4285076d707ce765834f82c08db7363d7b2a
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T00:13:37Z
+
+Lane: B-473
+  Branch: autopilot-lane/B-473
+  Base: 2fc8eaf57e7eb48c12bc859eb618b117907897a5
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T00:31:40Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
+Finished 3: B-469 landed 221ccb621 · not visually verified
