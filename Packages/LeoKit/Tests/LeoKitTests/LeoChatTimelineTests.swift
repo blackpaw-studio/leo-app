@@ -116,4 +116,21 @@ struct LeoChatTimelineTests {
         #expect(timeline.oldest?.id == "a")
         #expect(timeline.newest?.id == "b")
     }
+
+    @Test func aLargePageMergesWithRetimesAndDuplicatesLikeASmallOne() {
+        var timeline = LeoChatTimeline()
+        timeline.merge([Self.message("a", at: 0), Self.message("b", at: 10)])
+        var page = (0..<40).map { Self.message(String(format: "p%02d", $0), at: TimeInterval(100 - $0)) }
+        page.append(Self.message("a", at: 500, text: "moved"))
+        page.append(Self.message("p00", at: 1, text: "later copy"))
+        timeline.merge(page)
+        #expect(timeline.messages.count == 42)
+        #expect(zip(timeline.messages, timeline.messages.dropFirst()).allSatisfy { ($0.ts, $0.id) < ($1.ts, $1.id) })
+        #expect(timeline.newest?.id == "a")
+        #expect(timeline.message(id: "a")?.text == "moved")
+        #expect(timeline.message(id: "p00")?.text == "later copy")
+        timeline.merge([Self.message("p00", at: 2000)])
+        #expect(timeline.newest?.id == "p00")
+        #expect(timeline.messages.count == 42)
+    }
 }
