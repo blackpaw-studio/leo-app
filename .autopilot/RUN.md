@@ -16,6 +16,7 @@ Self-filed: B-476 → dropped (over cap) — Load Earlier lands at the top of th
 Self-filed: B-476 → dropped (dup of B-484, widened to Mac) — Mac chat history cap
 Self-filed: B-479 → dropped (over cap) — Quit on the stuck-copy alert brings the hung old copy forward before exiting
 Self-filed: B-481 → dropped (over cap) — LeoPortForwardRunner.swift:243 blocks a cooperative-pool thread up to 1 s on failed port-forwards (same class as B-481)
+Self-filed: B-481 → dropped (over cap) — LeoTunnel cancel racing readiness success can return success while the queued terminate kills the child (pre-existing)
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -225,7 +226,7 @@ Lane: B-481
   Fixes: 0
   Wip: none
   Reverifies: 1
-  Reviewed-tip: bb0ce4d6baeabba9c096233150bc3cab5b3b9eaa
+  Reviewed-tip: 43f8bb0ea56e30dd1d376604ffd5427e8a61c6fe
   Dispatched: 2026-11-29T07:09:20Z
   Call: Mac only: LeoTunnel and its ssh Process are Mac-app code — AGENTS.md parity rule
   Call: Helper LeoTunnelProcess.terminateOffCooperativePool() replaces LeoMachineConnection.terminate so the GCD hop lives in one place — AUTONOMY implementation approach
