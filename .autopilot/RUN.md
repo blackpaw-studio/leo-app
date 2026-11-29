@@ -158,6 +158,17 @@ Lane: B-477
   Call: Mac only (iOS has no plugin host); policy in LeoKit, timer glue in the app — repo Mac+iOS rule
   Tokens: 11M in (10.5M cache read), ≥39.7k out, 116 requests
 
+Lane: B-479
+  Branch: autopilot-lane/B-479
+  Base: 38ce603d6409c6eee338d1daf18919f6756ba130
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T03:54:58Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
