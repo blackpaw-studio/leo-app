@@ -2,7 +2,7 @@ Status: running
 Started: 2026-11-28T23:00:44Z
 Budget: 20 items, until 2026-11-29T11:00:44Z
 Digested-through: 5
-Filed: 2/3 bugs, 5/5 ideas
+Filed: 3/3 bugs, 5/5 ideas
 Self-filed: B-470 → B-483 idea — Mac chat thumbnail stays soft after moving between 1x and Retina screens
 Self-filed: B-471 → B-484 idea — iOS chat: cap or window older loadOlder pages kept in memory
 Self-filed: B-469 → B-485 bug — Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list
@@ -11,6 +11,9 @@ Self-filed: B-472 → B-487 idea — Mac test LeoUnixSocketTransportTests.second
 Self-filed: B-472 → B-488 idea — iOS: add an AttachmentPickerDelegate test for copy + size-cap rejection
 Self-filed: B-472 → B-489 idea — iOS LeoFeatures TerminalTests flake under host load
 Self-filed: B-472 → dropped (local build env, not a product issue) — stale toolchain .build in ios/LeoFeatures
+Self-filed: B-476 → B-490 bug — Mac chat: Load Earlier spinner can stick after a failed fetch
+Self-filed: B-476 → dropped (over cap) — Load Earlier lands at the top of the new page instead of holding the reading position
+Self-filed: B-476 → dropped (dup of B-484, widened to Mac) — Mac chat history cap
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -135,24 +138,45 @@ Lane: B-475
 Lane: B-476
   Branch: autopilot-lane/B-476
   Base: 83e73b545c97ab496698f3511e52298d29f653e9
-  Tier: light
-  State: building
+  Tier: light→full
+  State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 0
-  Reviewed-tip: none
-  Dispatched: 2026-11-29T02:51:37Z
+  Reverifies: 1
+  Reviewed-tip: 3d15f908a3ed561ec22c75df837b60eb451462f3
+  Dispatched: 2026-11-29T04:03:45Z
+  Call: Mac only for timeline, rows and text-cache work; iOS ChatThread already binary-inserts (B-471, D-1063) — AGENTS.md parity rule
+  Call: Link-scan fix is in shared LeoKit, reaching Mac and iOS — AGENTS.md parity rule
+  Call: History cap left out (needs scroll-anchoring/hasMore design; folded into B-484) — AUTONOMY small scope cut, D-1065
+  Call: Attributed-text cache keyed by text, app-wide static, one cache per bubble side — AUTONOMY implementation approach
+  Call: Scale tests use wall-clock budgets (timeline 1 s, link scan 4 s) with wide margins — AUTONOMY test infrastructure
+  Call: Merges of more than 16 messages still use one sort — AUTONOMY implementation approach
 
 Lane: B-477
   Branch: autopilot-lane/B-477
   Base: 65807d352ef3f32d14f9e5c3cfddbb088991e029
   Tier: light
+  State: landed
+  Fixes: 1
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: 0efb8a6cc7cf7dadfd2a6e7414e025f714e92e3f
+  Dispatched: 2026-11-29T02:51:41Z
+  Call: Idle cadence is 1 s with 100 ms leeway rather than pausing the timer (a pause would starve the idle-CPU and memory checks) — AUTONOMY bug-fix approach
+  Call: Poll intervals are configurable on the host connection so tests can shrink them — AUTONOMY test infrastructure
+  Call: Mac only (iOS has no plugin host); policy in LeoKit, timer glue in the app — repo Mac+iOS rule
+  Tokens: 11M in (10.5M cache read), ≥39.7k out, 116 requests
+
+Lane: B-479
+  Branch: autopilot-lane/B-479
+  Base: 38ce603d6409c6eee338d1daf18919f6756ba130
+  Tier: light
   State: building
   Fixes: 0
   Wip: none
   Reverifies: 0
   Reviewed-tip: none
-  Dispatched: 2026-11-29T02:51:41Z
+  Dispatched: 2026-11-29T03:54:58Z
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
@@ -161,3 +185,4 @@ Finished 4: B-473 landed 656684cf0 · not visually verified
 Finished 5: B-474 landed e6c3bd1a0 · not visually verified
 Finished 6: B-475 landed f5e5ad58f · not visually verified
 Finished 7: B-472 landed cd52cb34a · not visually verified
+Finished 8: B-477 landed 33aaede55 · not visually verified

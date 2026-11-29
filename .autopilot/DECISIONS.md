@@ -2705,3 +2705,21 @@ Chose: Document picker's temp copy is deleted after copying (picker uses asCopy)
 Why: AUTONOMY
 Commit: e0125f142 0f8bccf8d db37e0cc3 ed7fde3e5
 Veto: [ ]
+
+## D-1084 · 2026-11-28 · B-477: Idle cadence is 1 s with 100 ms leeway rather than…
+Chose: Idle cadence is 1 s with 100 ms leeway rather than pausing the timer (a pause would starve the idle-CPU and memory checks)
+Why: AUTONOMY bug-fix approach
+Commit: d7a1c14b7 0efb8a6cc
+Veto: [ ]
+
+## D-1085 · 2026-11-28 · B-477: Poll intervals are configurable on the host connection…
+Chose: Poll intervals are configurable on the host connection so tests can shrink them
+Why: AUTONOMY test infrastructure
+Commit: d7a1c14b7 0efb8a6cc
+Veto: [ ]
+
+## D-1086 · 2026-11-28 · B-477: Mac only (iOS has no plugin host); policy in LeoKit,…
+Chose: Mac only (iOS has no plugin host); policy in LeoKit, timer glue in the app
+Why: repo Mac+iOS rule
+Commit: d7a1c14b7 0efb8a6cc
+Veto: [ ]

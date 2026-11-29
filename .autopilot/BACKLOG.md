@@ -3775,13 +3775,15 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712632899Z-1a10796b#1
 
-## B-477 · [perf audit 2026-11-28, P2, Mac/LeoKit] Plugin watchdog prevents idle:…   [ready]
+## B-477 · [perf audit 2026-11-28, P2, Mac/LeoKit] Plugin watchdog prevents idle:…   [done]
 Issue: #442
 Type: bug
 Report: [perf audit 2026-11-28, P2, Mac/LeoKit] Plugin watchdog prevents idle: each plugin host runs a 4 Hz DispatchSource timer with no leeway calling proc_pid_rusage for its whole life, even when the app is backgrounded (LeoKit Plugins/LeoPluginWatchdog.swift:46, LeoPluginHostConnection.swift:265). Fix: add leeway (~100 ms) and drop to 1 s (or pause) while no handler call is pending.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712714545Z-a7b90c25#1
+Done: d7a1c14b7 0efb8a6cc (landed 33aaede55). Plugin watchdog polls at 1 s with 100 ms leeway while no handler is pending, fast poll only during handler calls. D-1084..D-1086.
+Verified: not visually verified — no UI change; Mac 5282, LeoKit 2276 pass
 
 ## B-478 · [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs…   [ready]
 Issue: #443
@@ -3827,8 +3829,9 @@ Inbox: 20261128T224713128013Z-8d3225a5#1
 Note: LeoChatImage .task(id: url) doesn't re-run when displayScale changes, so the thumbnail stays soft until the row is rebuilt; key the task on url + scale.
 Source: autopilot polish (B-470)
 
-## B-484 · iOS chat: cap or window older loadOlder pages kept in memory   [idea]
+## B-484 · Chat (iOS + Mac): cap or window older loadOlder pages kept in memory   [idea]
 Note: In-memory chat history grows without bound in long threads (ChatThread messages); needs a scroll-anchoring and hasMore design before building. Split from B-471.
+Update (2026-11-28): Mac needs the same cap — B-476 left the Mac history cap out for the same scroll-anchoring/hasMore reason.
 Source: autopilot polish (B-471)
 
 ## B-485 · Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list   [ready (next run)]
@@ -3840,6 +3843,7 @@ Source: autopilot bug (B-469)
 ## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [ready (next run)]
 Type: bug
 Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
+Update (2026-11-28): the Mac app hits the same Xcode 27.2 error at macos/Sources/Features/Leo/AgentBrowser/LeoAgentBrowser.swift:424 (WKUIDelegate geolocation) — found by B-477; fix both platforms.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-472)
 
@@ -3854,3 +3858,9 @@ Source: autopilot polish (B-472)
 ## B-489 · iOS LeoFeatures TerminalTests flake under host load   [idea]
 Note: 6 timing issues on a loaded first run, passed on rerun (seen during B-472 verify); likely real-clock waits — inject a clock. Suite stability, no user-visible effect.
 Source: autopilot polish (B-472)
+
+## B-490 · Mac chat: Load Earlier spinner can stick after a failed fetch   [ready (next run)]
+Type: bug
+Report: loadOlder() returns before isLoadingOlder = false on a failed fetch, so a user who hits a network error sees the Load Earlier spinner stuck (pre-existing; found by B-476's verifier).
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-476)
