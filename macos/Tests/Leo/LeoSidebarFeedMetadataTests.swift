@@ -345,6 +345,42 @@ struct LeoSidebarFeedMetadataTests {
         try await harness.pumpAsync { _ in await harness.activity.fetchCount >= before + 2 }
         await harness.stop()
     }
+
+    /// B-469: a noisy fleet never idles the sidebar, so `/state` fetches may start at most
+    /// once per cooldown; everything asked meanwhile is served by one trailing fetch.
+    @Test func aBurstOfActivityStartsOneStateFetchPerCooldown() async throws {
+        let harness = MetadataHarness(agents: [("alpha", "s1")], state: [observed("alpha", "s1", task: "first")])
+        await harness.start()
+        try await harness.pump { $0.rows.first?.metadata != nil }
+        await harness.settle()
+        let before = await harness.activity.fetchCount
+        let shortSleeps = LeoSidebarFeed.metadataFetchCooldownNanoseconds
+
+        await harness.activity.send(.agentActivity(seq: 2, at: nil, agent: "alpha", activity: .working, currentAction: nil))
+        try await until("the first event's fetch") {
+            await harness.clock.advance(below: shortSleeps)
+            return await harness.activity.fetchCount == before + 1
+        }
+        let requestsAfterFirst = await harness.feed.metadataRequestSeq
+        // Each event flips the row's activity, so its flush shows up as a new snapshot.
+        for seq in 3...8 {
+            let activity: LeoActivity = seq.isMultiple(of: 2) ? .working : .idle
+            await harness.activity.send(.agentActivity(seq: seq, at: nil, agent: "alpha", activity: activity, currentAction: nil))
+            let shown: LeoAgentRow.Activity = activity == .working ? .working : .idle
+            try await until("event \(seq) to flush") {
+                await harness.clock.advance(below: shortSleeps)
+                return await harness.recorder.last?.rows.first?.activity == shown
+            }
+        }
+        #expect(await harness.feed.metadataRequestSeq == requestsAfterFirst, "no later fetch started inside the cooldown")
+        #expect(await harness.activity.fetchCount == before + 1, "the cooldown holds every later fetch")
+
+        await harness.clock.advanceAll()
+        try await until("the trailing fetch") { await harness.activity.fetchCount >= before + 2 }
+        await harness.settle()
+        #expect(await harness.activity.fetchCount == before + 2, "one trailing fetch serves the whole burst")
+        await harness.stop()
+    }
 }
 
 private func observed(
@@ -504,6 +540,7 @@ private actor MetadataRecorder {
 
 private actor MetadataClock {
     private var waiters: [Int: CheckedContinuation<Void, Error>] = [:]
+    private var durations: [Int: UInt64] = [:]
     private var nextID = 0
     func sleep(_ nanoseconds: UInt64) async throws {
         let id = nextID
@@ -511,6 +548,7 @@ private actor MetadataClock {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 waiters[id] = continuation
+                durations[id] = nanoseconds
             }
         } onCancel: {
             Task { await self.cancel(id) }
@@ -519,9 +557,19 @@ private actor MetadataClock {
     func advanceAll() {
         let pending = waiters
         waiters = [:]
+        durations = [:]
         pending.values.forEach { $0.resume() }
     }
+    /// Fires only the sleeps shorter than `nanoseconds`.
+    func advance(below nanoseconds: UInt64) {
+        let ids = waiters.keys.filter { (durations[$0] ?? 0) < nanoseconds }
+        for id in ids {
+            durations[id] = nil
+            waiters.removeValue(forKey: id)?.resume()
+        }
+    }
     private func cancel(_ id: Int) {
+        durations[id] = nil
         guard let continuation = waiters.removeValue(forKey: id) else { return }
         continuation.resume(throwing: CancellationError())
     }

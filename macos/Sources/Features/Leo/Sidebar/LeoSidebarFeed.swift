@@ -62,6 +62,8 @@ actor LeoSidebarFeed {
     var metadataTask: Task<Void, Never>?
     /// The request number of the metadata fetch in flight, if any.
     var metadataInFlight: Int?
+    /// Set from a fetch start until the metadata fetch cooldown passes (B-469).
+    var metadataCooldownTask: Task<Void, Never>?
     /// A snapshot is owed: asked for while one was in flight, or activity
     /// was drained outside a flush. Consumed when the fetch in flight
     /// finishes, after a list refresh, and after a `/state` baseline
@@ -84,6 +86,8 @@ actor LeoSidebarFeed {
     var refreshTask: Task<Void, Never>?
     var activityTask: Task<Void, Never>?
     private var emissionTask: Task<Void, Never>?
+    /// What the sink was last handed; an identical snapshot is not sent again.
+    private var lastEmitted: LeoSidebarSnapshot?
     var pollTask: Task<Void, Never>?
     /// The one wake liveness check in flight, if any (see `checkLiveness`).
     var livenessTask: Task<Void, Never>?
@@ -193,6 +197,7 @@ actor LeoSidebarFeed {
         refreshTask?.cancel()
         activityTask?.cancel()
         emissionTask?.cancel()
+        lastEmitted = nil
         pollTask?.cancel()
         sseRefreshTask?.cancel()
         activityCoalesceTask?.cancel()
@@ -463,6 +468,9 @@ actor LeoSidebarFeed {
         let value = displayedSnapshot.overlayingAttention(attention).overlayingDispatches(dispatchTree)
             .overlayingTurns(turnPreviews, features: daemonFeatures).overlayingCompactions(compactions)
             .advertising(hostFeatures)
+        // Re-handing the sink what it already has makes the list re-diff for nothing (B-469).
+        guard value != lastEmitted else { return }
+        lastEmitted = value
         let previous = emissionTask
         emissionTask = Task { [weak self, sink] in
             await previous?.value

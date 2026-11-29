@@ -4,11 +4,16 @@ import LeoKit
 /// Row metadata (B-011, D-074): last-active time and current task, taken
 /// only from whole `/state` snapshots -- never merged from `agent_activity`
 /// payloads. An activity or lifecycle event only asks for a fresh snapshot
-/// (polls never do): one fetch in flight at a time, with one trailing refetch for
-/// whatever asked meanwhile. Snapshots apply in request order (an older one
-/// landing late is dropped), only within the generation that asked, and
-/// attach to rows by `started_at` (see `LeoAgentMetadataIndex`).
+/// (polls never do): one fetch in flight at a time, fetches starting at
+/// least `metadataFetchCooldownNanoseconds` apart (B-469: a noisy fleet
+/// never idles), and one trailing refetch for whatever asked meanwhile. Snapshots apply in
+/// request order (an older one landing late is dropped), only within the
+/// generation that asked, and attach to rows by `started_at` (see
+/// `LeoAgentMetadataIndex`).
 extension LeoSidebarFeed {
+    /// Least time between two `/state` fetch starts for metadata (B-469).
+    static let metadataFetchCooldownNanoseconds: UInt64 = 1_000_000_000
+
     /// What the rows show: metadata, environments, appearance and display names overlaid
     /// (attention goes on top in `emit`).
     var displayedSnapshot: LeoSidebarSnapshot {
@@ -23,9 +28,11 @@ extension LeoSidebarFeed {
 
     /// Asks for a fresh snapshot. A no-op while recovering or while a
     /// `/state` baseline is pending: that fetch carries the metadata too.
+    /// Asked while one is in flight or cooling down, it waits for the one
+    /// trailing fetch.
     func requestMetadataRefresh() {
         guard running, selectedHostAvailable, !isDisconnected, !recovering, !needsState else { return }
-        guard metadataInFlight == nil else {
+        guard metadataInFlight == nil, metadataCooldownTask == nil else {
             metadataRefreshPending = true
             return
         }
@@ -67,6 +74,7 @@ extension LeoSidebarFeed {
         metadataTask?.cancel()
         metadataTask = nil
         metadataInFlight = nil
+        cancelMetadataCooldown()
         metadataRefreshPending = false
         metadataAppliedSeq = metadataRequestSeq
         metadata = .empty
@@ -77,8 +85,36 @@ extension LeoSidebarFeed {
         harnesses = .empty
     }
 
+    func cancelMetadataCooldown() {
+        metadataCooldownTask?.cancel()
+        metadataCooldownTask = nil
+    }
+
+    /// Holds the next fetch start back for the cooldown, then
+    /// serves whatever asked meanwhile.
+    private func startMetadataCooldown() {
+        metadataCooldownTask?.cancel()
+        metadataCooldownTask = Task { [weak self, sleeper] in
+            do {
+                try await sleeper(Self.metadataFetchCooldownNanoseconds)
+            } catch is CancellationError {
+                return
+            } catch {
+                Self.logger.error("Leo sidebar metadata cooldown sleep failed: \(String(describing: error), privacy: .public)")
+            }
+            guard !Task.isCancelled else { return }
+            await self?.metadataCooldownFinished()
+        }
+    }
+
+    private func metadataCooldownFinished() {
+        metadataCooldownTask = nil
+        if metadataRefreshPending { requestMetadataRefresh() }
+    }
+
     private func startMetadataFetch() {
         metadataRefreshPending = false
+        startMetadataCooldown()
         let request = nextMetadataRequest()
         let generation = snapshot.generation
         let dispatchMark = dispatchTree.mark
