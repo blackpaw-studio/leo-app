@@ -22,8 +22,14 @@ import LeoKit
     @Published private(set) var agent: LeoAgentID?
     /// A prompt that is no longer open loses its ask draft.
     @Published private(set) var timeline = LeoChatTimeline() {
-        didSet { dropSettledAskDrafts() }
+        didSet {
+            transcriptRows = LeoChatTranscript.rows(for: timeline.messages)
+            dropSettledAskDrafts()
+        }
     }
+    /// The thread's rows, rebuilt once per timeline change rather than by
+    /// every view body that reads them.
+    private(set) var transcriptRows: [LeoChatTranscript.Row] = []
     @Published private(set) var isLoading = false
     @Published private(set) var isLoadingOlder = false
     @Published private(set) var loadError: String?
