@@ -69,3 +69,20 @@ struct LeoChatTextTests {
         #expect(String(LeoChatText.attributed("just words\nacross lines").characters) == "just words\nacross lines")
     }
 }
+
+struct LeoChatTextScaleTests {
+    /// A long message with many links must be linked in work linear in its
+    /// length: each link's position used to be re-measured from the start of
+    /// the text. The bound is generous (the linear path takes well under a
+    /// second); the quadratic one is orders of magnitude over it.
+    @Test func aLongMessageWithManyLinksIsLinkedInLinearTime() {
+        let count = 12000
+        let text = (0..<count).map { "see https://example.com/page/\($0) for details" }.joined(separator: "\n")
+        let started = ContinuousClock.now
+        let attributed = LeoChatText.attributed(text)
+        let elapsed = ContinuousClock.now - started
+        let linked = attributed.runs.filter { $0.link != nil }.count
+        #expect(linked == count)
+        #expect(elapsed < .seconds(4))
+    }
+}

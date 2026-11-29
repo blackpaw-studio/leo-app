@@ -3767,13 +3767,15 @@ Inbox: 20261128T224712553842Z-e61a4e6d#1
 Done: d30325b45 0697c69c5 451adecf2 (landed f5e5ad58f). Reconnect backoff resets only after the stream stays up 30 s past hello (LeoActivityClient, LeoClientToolsSession, iOS Fleet); Mac local socket unchanged (manual Retry). D-1075..D-1078.
 Verified: not visually verified — no UI change; LeoKit 2260, LeoFeatures 608, Mac 5281 pass
 
-## B-476 · [perf audit 2026-11-28, P2, Mac] Long chat threads get slow:…   [ready]
+## B-476 · [perf audit 2026-11-28, P2, Mac] Long chat threads get slow:…   [done]
 Issue: #441
 Type: bug
 Report: [perf audit 2026-11-28, P2, Mac] Long chat threads get slow: LeoChatTimeline merge rebuilds a whole-timeline dictionary and re-sorts per live message (LeoChatTimeline.swift:51-58); LeoChatThreadView.body rebuilds LeoChatTranscript.items over all messages on every scroll-metrics preference change (LeoChatThreadView.swift:23); every LeoChatMessageRow takes @ObservedObject chat so any LeoChatPaneModel publish invalidates all visible rows; LeoChatText link detection recomputes each URL offset from message start, uncached (LeoKit Chat/LeoChatText.swift:37-42, called from LeoChatMessageRow.swift:105). Fix: binary-insert, memoize items per timeline revision, pass per-row values not the model, running-offset link scan + per-message cache, cap loaded history.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712632899Z-1a10796b#1
+Done: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130 (landed 613d496b8). Mac chat: binary-insert timeline merge (LeoChatTimeline moved to LeoKit), transcript rows built once per timeline change, attributed-text cache, rows no longer observe the pane model; LeoKit link scan linear-time. D-1087..D-1092.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-476-5.png
 
 ## B-477 · [perf audit 2026-11-28, P2, Mac/LeoKit] Plugin watchdog prevents idle:…   [done]
 Issue: #442
@@ -3785,13 +3787,15 @@ Inbox: 20261128T224712714545Z-a7b90c25#1
 Done: d7a1c14b7 0efb8a6cc (landed 33aaede55). Plugin watchdog polls at 1 s with 100 ms leeway while no handler is pending, fast poll only during handler calls. D-1084..D-1086.
 Verified: not visually verified — no UI change; Mac 5282, LeoKit 2276 pass
 
-## B-478 · [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs…   [ready]
+## B-478 · [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs…   [done]
 Issue: #443
 Type: bug
 Report: [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs TimelineView(.periodic(by: 0.25)) even when nothing plays (LeoChatAttachmentView.swift:188) — ~80 view updates/s with 20 voice notes on screen. Fix: only use the TimelineView while player.isPlaying.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712796683Z-4ebbb853#1
+Done: 51aeff120 (landed 19201ba4e). Voice-note progress TimelineView ticks only while playing (custom TimelineSchedule). D-1093..D-1095.
+Verified: not visually verified — no UI change; Mac 5284 pass
 
 ## B-479 · [stability audit 2026-11-28, P2, Mac] Relaunch can freeze silently:…   [ready]
 Issue: #444
@@ -3829,8 +3833,9 @@ Inbox: 20261128T224713128013Z-8d3225a5#1
 Note: LeoChatImage .task(id: url) doesn't re-run when displayScale changes, so the thumbnail stays soft until the row is rebuilt; key the task on url + scale.
 Source: autopilot polish (B-470)
 
-## B-484 · iOS chat: cap or window older loadOlder pages kept in memory   [idea]
+## B-484 · Chat (iOS + Mac): cap or window older loadOlder pages kept in memory   [idea]
 Note: In-memory chat history grows without bound in long threads (ChatThread messages); needs a scroll-anchoring and hasMore design before building. Split from B-471.
+Update (2026-11-28): Mac needs the same cap — B-476 left the Mac history cap out for the same scroll-anchoring/hasMore reason.
 Source: autopilot polish (B-471)
 
 ## B-485 · Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list   [ready (next run)]
@@ -3857,3 +3862,9 @@ Source: autopilot polish (B-472)
 ## B-489 · iOS LeoFeatures TerminalTests flake under host load   [idea]
 Note: 6 timing issues on a loaded first run, passed on rerun (seen during B-472 verify); likely real-clock waits — inject a clock. Suite stability, no user-visible effect.
 Source: autopilot polish (B-472)
+
+## B-490 · Mac chat: Load Earlier spinner can stick after a failed fetch   [ready (next run)]
+Type: bug
+Report: loadOlder() returns before isLoadingOlder = false on a failed fetch, so a user who hits a network error sees the Load Earlier spinner stuck (pre-existing; found by B-476's verifier).
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-476)

@@ -103,4 +103,21 @@ extension LeoChatTranscript {
         if before.kind == .task, message.continuesPost(after: before) { return taskFollowUpSpacing }
         return groupSpacing
     }
+
+    /// An item with the gap above it, so a view lists rows without
+    /// re-deriving neighbours.
+    public struct Row: Equatable, Identifiable, Sendable {
+        public let item: Item
+        public let spacingAbove: CGFloat
+
+        public var id: String { item.id }
+    }
+
+    /// `items(for:)` with each item's `spacing(above:after:)` resolved.
+    public static func rows(for messages: [LeoChatMessage]) -> [Row] {
+        let items = items(for: messages)
+        return items.enumerated().map { index, item in
+            Row(item: item, spacingAbove: spacing(above: item, after: index > 0 ? items[index - 1] : nil))
+        }
+    }
 }

@@ -9,7 +9,9 @@ import SwiftUI
 struct LeoChatMessageRow: View {
     let message: LeoChatMessage
     let position: LeoChatTranscript.GroupPosition
-    @ObservedObject var chat: LeoChatPaneModel
+    /// Not observed: the row only hands it to children that observe what
+    /// they read, so a pane-model change elsewhere doesn't re-render it.
+    let chat: LeoChatPaneModel
 
     private var isMine: Bool { message.direction == .inbound }
     private var bubbleShape: LeoChatBubbleShape { LeoChatBubbleShape(side: isMine ? .trailing : .leading, position: position) }
@@ -102,7 +104,22 @@ struct LeoChatMarkdownText: View {
 
     static let codeBackgroundOpacity = 0.22
 
+    /// App-wide, like `LeoChatThumbnailLoader.shared`: one per styling, since
+    /// your own bubbles restyle links and code.
+    private static let cacheCountLimit = 500
+    private static let cacheCostLimit = 4_000_000  // UTF-16 units across all entries
+    private static let theirs = LeoChatAttributedTextCache(countLimit: cacheCountLimit, totalCostLimit: cacheCostLimit) {
+        styled($0, isMine: false)
+    }
+    private static let mine = LeoChatAttributedTextCache(countLimit: cacheCountLimit, totalCostLimit: cacheCostLimit) {
+        styled($0, isMine: true)
+    }
+
     static func attributed(_ text: String, isMine: Bool = false) -> AttributedString {
+        (isMine ? mine : theirs).attributed(text)
+    }
+
+    private static func styled(_ text: String, isMine: Bool) -> AttributedString {
         var attributed = LeoChatText.attributed(text)
         guard isMine else { return attributed }
         for run in attributed.runs {
@@ -122,7 +139,8 @@ struct LeoChatMarkdownText: View {
 /// reply carries the run's context.
 struct LeoChatTaskCard: View {
     let message: LeoChatMessage
-    @ObservedObject var chat: LeoChatPaneModel
+    /// Not observed: it only hands `chat` down and calls an action.
+    let chat: LeoChatPaneModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

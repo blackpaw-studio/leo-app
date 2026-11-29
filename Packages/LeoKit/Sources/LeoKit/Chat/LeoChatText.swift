@@ -34,14 +34,22 @@ public enum LeoChatText {
         guard let detector = linkDetector else { return source }
         var result = source
         let whole = NSRange(plain.startIndex..., in: plain)
+        // Matches arrive in order and never overlap, so each position is
+        // reached from the previous one: the scan stays linear in the text
+        // instead of re-measuring every offset from the start.
+        var stringCursor = plain.startIndex
+        var attributedCursor = source.startIndex
         for match in detector.matches(in: plain, options: [], range: whole) {
-            guard let url = match.url, isAllowed(url), let stringRange = Range(match.range, in: plain) else { continue }
-            let lower = result.index(
-                result.startIndex, offsetByCharacters: plain.distance(from: plain.startIndex, to: stringRange.lowerBound))
-            let upper = result.index(
+            guard let url = match.url, isAllowed(url), let stringRange = Range(match.range, in: plain),
+                  stringRange.lowerBound >= stringCursor else { continue }
+            let lower = source.index(
+                attributedCursor, offsetByCharacters: plain.distance(from: stringCursor, to: stringRange.lowerBound))
+            let upper = source.index(
                 lower, offsetByCharacters: plain.distance(from: stringRange.lowerBound, to: stringRange.upperBound))
+            stringCursor = stringRange.upperBound
+            attributedCursor = upper
             let range = lower..<upper
-            guard isLinkable(result[range]) else { continue }
+            guard isLinkable(source[range]) else { continue }
             result[range].link = url
         }
         return result

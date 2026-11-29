@@ -2723,3 +2723,57 @@ Chose: Mac only (iOS has no plugin host); policy in LeoKit, timer glue in the ap
 Why: repo Mac+iOS rule
 Commit: d7a1c14b7 0efb8a6cc
 Veto: [ ]
+
+## D-1087 · 2026-11-28 · B-476: Mac only for timeline, rows and text-cache work; iOS…
+Chose: Mac only for timeline, rows and text-cache work; iOS ChatThread already binary-inserts (B-471, D-1063)
+Why: AGENTS.md parity rule
+Commit: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130
+Veto: [ ]
+
+## D-1088 · 2026-11-28 · B-476: Link-scan fix is in shared LeoKit, reaching Mac and iOS
+Chose: Link-scan fix is in shared LeoKit, reaching Mac and iOS
+Why: AGENTS.md parity rule
+Commit: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130
+Veto: [ ]
+
+## D-1089 · 2026-11-28 · B-476: History cap left out (needs scroll-anchoring/hasMore…
+Chose: History cap left out (needs scroll-anchoring/hasMore design; folded into B-484)
+Why: AUTONOMY small scope cut, D-1065
+Commit: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130
+Veto: [ ]
+
+## D-1090 · 2026-11-28 · B-476: Attributed-text cache keyed by text, app-wide static,…
+Chose: Attributed-text cache keyed by text, app-wide static, one cache per bubble side
+Why: AUTONOMY implementation approach
+Commit: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130
+Veto: [ ]
+
+## D-1091 · 2026-11-28 · B-476: Scale tests use wall-clock budgets (timeline 1 s, link…
+Chose: Scale tests use wall-clock budgets (timeline 1 s, link scan 4 s) with wide margins
+Why: AUTONOMY test infrastructure
+Commit: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130
+Veto: [ ]
+
+## D-1092 · 2026-11-28 · B-476: Merges of more than 16 messages still use one sort
+Chose: Merges of more than 16 messages still use one sort
+Why: AUTONOMY implementation approach
+Commit: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130
+Veto: [ ]
+
+## D-1093 · 2026-11-29 · B-478: Mac only; iOS has no SwiftUI voice-note row
+Chose: Mac only; iOS has no SwiftUI voice-note row
+Why: repo Mac+iOS rule
+Commit: 51aeff120
+Veto: [ ]
+
+## D-1094 · 2026-11-29 · B-478: Schedule stays in the Mac app target, not LeoKit, since…
+Chose: Schedule stays in the Mac app target, not LeoKit, since it is SwiftUI-only
+Why: repo Mac+iOS rule
+Commit: 51aeff120
+Veto: [ ]
+
+## D-1095 · 2026-11-29 · B-478: Custom TimelineSchedule instead of an if-isPlaying…
+Chose: Custom TimelineSchedule instead of an if-isPlaying branch, so the cadence is unit-testable
+Why: AUTONOMY implementation approach
+Commit: 51aeff120
+Veto: [ ]

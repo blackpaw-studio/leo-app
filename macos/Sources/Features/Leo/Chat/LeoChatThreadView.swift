@@ -20,10 +20,8 @@ struct LeoChatThreadView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         olderMessages
-                        let items = LeoChatTranscript.items(for: chat.timeline.messages)
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            row(for: item)
-                                .padding(.top, LeoChatTranscript.spacing(above: item, after: index > 0 ? items[index - 1] : nil))
+                        ForEach(chat.transcriptRows) { transcriptRow in
+                            row(for: transcriptRow.item).padding(.top, transcriptRow.spacingAbove)
                         }
                         Color.clear.frame(height: 1).id(Self.bottomID)
                     }
