@@ -3715,13 +3715,15 @@ Inbox: 20261128T224712176901Z-c1dafcd7#1
 Done: 0babd239f 2dedde1eb (landed 2a5d67a49). Shared LeoKit LeoChatThumbnailLoader: display-size CGImageSource decode off-main with size-bounded cache; Mac + iOS glue. D-1059..D-1062.
 Verified: not visually verified — no isolated chat-with-image fixture; LeoKit 2249 + Mac 5278 tests pass, iOS sim build by implementer
 
-## B-471 · [perf audit 2026-11-28, P1, iOS] ChatThreadViewController.render()…   [ready]
+## B-471 · [perf audit 2026-11-28, P1, iOS] ChatThreadViewController.render()…   [done]
 Issue: #436
 Type: bug
 Report: [perf audit 2026-11-28, P1, iOS] ChatThreadViewController.render() (ChatThreadViewController.swift:227) reconfigures every already-shown row (changed.contains || shownIDs.contains), not just changed ones, and the filter is O(n^2) since shownIDs is an Array; each reconfigure rebuilds all subviews (ChatMessageCell.swift:130). render runs on every live message, page load and fleet agent change (AppFeature+Routing.swift:138). Also ChatThread.merge (LeoFeatures/Features/ChatThread.swift:97) re-sorts the whole messages array per live event and loadOlder pages are never capped. Fix: reconfigure only changed IDs (Set), binary-insert new messages, cap/window older pages in memory.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712248103Z-71cfe14f#1
+Done: f72c22b9e e61938daa (landed c0724a666). iOS chat thread reconfigures only changed rows (ChatRowSignature, Set diff); ChatThread.merge binary-inserts; history cap split to B-484. D-1063..D-1065.
+Verified: not visually verified — iOS-only perf refactor; 606 LeoFeatures tests pass, iOS app builds (Xcode 26.5)
 
 ## B-472 · [stability audit 2026-11-28, P1, iOS] Attaching a large file can…   [ready]
 Issue: #437

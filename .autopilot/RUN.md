@@ -58,5 +58,7 @@ Lane: B-471
   Call: iOS only: the Mac chat path doesn't use this diffable data source or ChatThread — repo Mac/iOS rule
   Call: ChatRowSignature lives in LeoFeatures, not LeoKit, because it depends on ChatThread.AttachmentFile — repo shared-logic rule
   Call: Capping/windowing of older pages split out to B-484 (needs scroll-anchoring/hasMore design) — AUTONOMY small scope cut
+  Tokens: 6.94M in (6.55M cache read), ≥44.7k out, 82 requests
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
+Finished 2: B-471 landed c0724a666 · not visually verified
