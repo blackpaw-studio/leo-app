@@ -212,6 +212,17 @@ Lane: B-480
   Reviewed-tip: none
   Dispatched: 2026-11-29T06:08:05Z
 
+Lane: B-481
+  Branch: autopilot-lane/B-481
+  Base: a205642a3649fd0b68454ae3dce27436ce9bd352
+  Tier: full
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T06:37:01Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
