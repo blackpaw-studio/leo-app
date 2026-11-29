@@ -74,9 +74,9 @@ Lane: B-472
   State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 2
-  Reviewed-tip: cddb85b967ea31bdbd6aad250e5e1c1c4f9bf997
-  Dispatched: 2026-11-29T02:18:48Z
+  Reverifies: 3
+  Reviewed-tip: 2679e0d426f7ee4623946782c646e0ccf22d58c5
+  Dispatched: 2026-11-29T02:39:58Z
   Call: iOS only; the Mac chat path uses its own FileReader; shared logic in LeoKit — repo Mac/iOS rule
   Call: Kept the existing 50 MB cap, now checked before any bytes are copied — AUTONOMY bug fix approach
   Call: Folders and packages picked through Files are refused at pick time with "<name> is a folder, not a file." — AUTONOMY (sending a folder never worked)
@@ -116,15 +116,21 @@ Lane: B-475
   Branch: autopilot-lane/B-475
   Base: 4a7e2ea8aecf630184222a9f07bdd7322b6ded0f
   Tier: light
-  State: building
-  Fixes: 0
+  State: landed
+  Fixes: 2
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 451adecf2ccf05fd2d8eaa8b8e6c2ea9623e6341
   Dispatched: 2026-11-29T01:19:36Z
+  Call: Both Mac and iOS: shared LeoKit transport code plus the iOS Fleet reducer — AGENTS.md parity rule
+  Call: Backoff resets only after the stream has stayed up 30 s past its hello (injected clock, LeoReconnectBackoff) — AUTONOMY implementation approach
+  Call: Mac local socket (LeoSocketActivityClient) untouched: manual Retry — D-048
+  Call: iOS Fleet uses a cancellable timer on the injected continuousClock, cancelled on drop, scene-inactive, re-pair and remove — AUTONOMY implementation approach
+  Tokens: 21.7M in (21M cache read), ≥83.6k out, 191 requests
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
 Finished 4: B-473 landed 656684cf0 · not visually verified
 Finished 5: B-474 landed e6c3bd1a0 · not visually verified
+Finished 6: B-475 landed f5e5ad58f · not visually verified

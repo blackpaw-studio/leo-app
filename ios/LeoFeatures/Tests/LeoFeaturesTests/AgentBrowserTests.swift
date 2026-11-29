@@ -142,7 +142,11 @@ struct AgentBrowserTests {
         initial.fleet = Fleet.State(daemons: [.dionysus])
         initial.fleet.sessions[0].agents = [Agent(name: "zeus")]
         initial.detail = AgentDetail.State(daemon: .dionysus, agent: Agent(name: "zeus"), connection: .offline)
-        let store = TestStore(initialState: initial) { AppFeature() }
+        let store = TestStore(initialState: initial) {
+            AppFeature()
+        } withDependencies: {
+            $0.continuousClock = TestClock()
+        }
         store.exhaustivity = .off
 
         await store.send(.fleet(.connected(
