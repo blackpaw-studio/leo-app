@@ -90,6 +90,17 @@ Lane: B-473
   Call: Both Mac + iOS (shared LeoKit code, no UI change) — repo parity rule
   Tokens: 3.4M in (3.18M cache read), ≥16.1k out, 43 requests
 
+Lane: B-474
+  Branch: autopilot-lane/B-474
+  Base: ebf48dec7dc0030e49439cf4a555942bd3b4720f
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T00:51:08Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
