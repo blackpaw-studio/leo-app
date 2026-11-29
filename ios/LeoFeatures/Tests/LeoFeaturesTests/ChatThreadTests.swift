@@ -638,3 +638,15 @@ struct ChatThreadTests {
         }
     }
 }
+
+extension ChatThreadTests {
+    @Test func mergeKeepsTimeOrderForOutOfOrderAndRetimedMessages() {
+        var state = Self.state()
+        state.merge([.make("03", second: 3), .make("01", second: 1)])
+        state.merge([.make("02", second: 2), .make("03", "edited", second: 3)])
+        #expect(state.messages.map(\.id) == ["01", "02", "03"])
+        #expect(state.messages[id: "03"]?.text == "edited")
+        state.merge([.make("01", second: 9)])
+        #expect(state.messages.map(\.id) == ["02", "03", "01"])
+    }
+}
