@@ -100,7 +100,7 @@ Lane: B-474
   Branch: autopilot-lane/B-474
   Base: ebf48dec7dc0030e49439cf4a555942bd3b4720f
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 0
