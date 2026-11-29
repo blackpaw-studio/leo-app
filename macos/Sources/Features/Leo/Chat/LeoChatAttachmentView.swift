@@ -187,7 +187,7 @@ struct LeoChatAudioPlayer: View {
             .buttonStyle(.borderless)
             .disabled(!attachment.available || chat.attachmentFiles[attachment.id] == .loading)
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            TimelineView(LeoChatAudioProgressSchedule(isPlaying: player.isPlaying)) { _ in
                 ProgressView(value: player.progress).frame(width: 140)
             }
             Text(player.durationText).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
