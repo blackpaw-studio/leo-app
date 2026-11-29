@@ -80,7 +80,7 @@ Lane: B-473
   Branch: autopilot-lane/B-473
   Base: 2fc8eaf57e7eb48c12bc859eb618b117907897a5
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 0
