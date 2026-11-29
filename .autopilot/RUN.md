@@ -143,6 +143,17 @@ Lane: B-476
   Reviewed-tip: none
   Dispatched: 2026-11-29T02:51:37Z
 
+Lane: B-477
+  Branch: autopilot-lane/B-477
+  Base: 65807d352ef3f32d14f9e5c3cfddbb088991e029
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T02:51:41Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
