@@ -90,11 +90,33 @@ public struct ChatThread {
         /// prompt that is no longer open loses its draft.
         mutating func merge(_ incoming: [LeoChatMessage]) {
             for message in incoming {
-                messages[id: message.id] = message
+                upsert(message)
                 if let task = message.task { knownTasks.insert(task) }
                 if !message.isOpen { dropDrafts(of: message.id) }
             }
-            messages.sort { ($0.ts, $0.id) < ($1.ts, $1.id) }
+        }
+
+        /// Replaces in place when the time key is unchanged; otherwise
+        /// binary-inserts, so a live event never re-sorts the array.
+        private mutating func upsert(_ message: LeoChatMessage) {
+            if let index = messages.index(id: message.id) {
+                if Self.areInOrder(messages[index], message) == false, Self.areInOrder(message, messages[index]) == false {
+                    messages[index] = message
+                    return
+                }
+                messages.remove(at: index)
+            }
+            var low = 0
+            var high = messages.count
+            while low < high {
+                let mid = (low + high) / 2
+                if Self.areInOrder(messages[mid], message) { low = mid + 1 } else { high = mid }
+            }
+            messages.insert(message, at: low)
+        }
+
+        private static func areInOrder(_ lhs: LeoChatMessage, _ rhs: LeoChatMessage) -> Bool {
+            (lhs.ts, lhs.id) < (rhs.ts, rhs.id)
         }
 
         /// An open prompt's input and current draft, when it takes input now.

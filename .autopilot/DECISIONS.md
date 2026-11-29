@@ -2579,3 +2579,21 @@ Chose: unknown display scale (<=0 or non-finite) falls back to 2x in the loader
 Why: agent-decided implementation
 Commit: 0babd239f 2dedde1eb
 Veto: [ ]
+
+## D-1063 · 2026-11-28 · B-471: iOS only: the Mac chat path doesn't use this diffable…
+Chose: iOS only: the Mac chat path doesn't use this diffable data source or ChatThread
+Why: repo Mac/iOS rule
+Commit: f72c22b9e e61938daa
+Veto: [ ]
+
+## D-1064 · 2026-11-28 · B-471: ChatRowSignature lives in LeoFeatures, not LeoKit,…
+Chose: ChatRowSignature lives in LeoFeatures, not LeoKit, because it depends on ChatThread.AttachmentFile
+Why: repo shared-logic rule
+Commit: f72c22b9e e61938daa
+Veto: [ ]
+
+## D-1065 · 2026-11-28 · B-471: Capping/windowing of older pages split out to B-484…
+Chose: Capping/windowing of older pages split out to B-484 (needs scroll-anchoring/hasMore design)
+Why: AUTONOMY small scope cut
+Commit: f72c22b9e e61938daa
+Veto: [ ]
