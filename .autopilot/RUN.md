@@ -74,9 +74,9 @@ Lane: B-472
   State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 1
+  Reverifies: 2
   Reviewed-tip: cddb85b967ea31bdbd6aad250e5e1c1c4f9bf997
-  Dispatched: 2026-11-29T01:04:15Z
+  Dispatched: 2026-11-29T02:18:48Z
   Call: iOS only; the Mac chat path uses its own FileReader; shared logic in LeoKit — repo Mac/iOS rule
   Call: Kept the existing 50 MB cap, now checked before any bytes are copied — AUTONOMY bug fix approach
   Call: Folders and packages picked through Files are refused at pick time with "<name> is a folder, not a file." — AUTONOMY (sending a folder never worked)
