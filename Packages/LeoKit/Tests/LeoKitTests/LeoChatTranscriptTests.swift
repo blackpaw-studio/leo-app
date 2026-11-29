@@ -99,6 +99,21 @@ struct LeoChatTranscriptTests {
         let items = LeoChatTranscript.items(for: [Self.message("a", at: 0), Self.message("b", at: 2_000)])
         #expect(items.map(\.id) == ["time-a", "a", "time-b", "b"])
     }
+
+    @Test func rowsCarryEachItemWithItsSpacing() {
+        let messages = [
+            Self.message("a", at: 0), Self.message("b", at: 5), Self.message("c", at: 8),
+            Self.message("d", .text, .inbound, at: 20), Self.message("e", at: 2000), Self.message("t", .task, at: 2010, task: "digest"),
+        ]
+        let items = LeoChatTranscript.items(for: messages)
+        let rows = LeoChatTranscript.rows(for: messages)
+        #expect(rows.map(\.id) == items.map(\.id))
+        #expect(rows.map(\.item) == items)
+        for (index, row) in rows.enumerated() {
+            #expect(row.spacingAbove == LeoChatTranscript.spacing(above: items[index], after: index > 0 ? items[index - 1] : nil))
+        }
+        #expect(LeoChatTranscript.rows(for: []).isEmpty)
+    }
 }
 
 struct LeoChatHeaderTextTests {
