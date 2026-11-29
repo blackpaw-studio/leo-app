@@ -3761,6 +3761,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712477318Z-c6abb8fc#1
 Done: a982026c0 (landed e6c3bd1a0). Remote SSE bodies read as network chunks via a per-task URLSessionDataDelegate stream instead of one async hop per byte. D-1071..D-1073.
 Verified: not visually verified — no UI change; Mac suite 5281 pass
+Reviewed: accepted 2026-11-29 — e6c3bd1a095b
 
 ## B-475 · [stability audit 2026-11-28, P2, LeoKit] Reconnect backoff resets on…   [done]
 Issue: #440
