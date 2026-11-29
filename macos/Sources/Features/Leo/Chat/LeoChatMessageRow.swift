@@ -9,7 +9,9 @@ import SwiftUI
 struct LeoChatMessageRow: View {
     let message: LeoChatMessage
     let position: LeoChatTranscript.GroupPosition
-    @ObservedObject var chat: LeoChatPaneModel
+    /// Not observed: the row only hands it to children that observe what
+    /// they read, so a pane-model change elsewhere doesn't re-render it.
+    let chat: LeoChatPaneModel
 
     private var isMine: Bool { message.direction == .inbound }
     private var bubbleShape: LeoChatBubbleShape { LeoChatBubbleShape(side: isMine ? .trailing : .leading, position: position) }
@@ -137,7 +139,8 @@ struct LeoChatMarkdownText: View {
 /// reply carries the run's context.
 struct LeoChatTaskCard: View {
     let message: LeoChatMessage
-    @ObservedObject var chat: LeoChatPaneModel
+    /// Not observed: it only hands `chat` down and calls an action.
+    let chat: LeoChatPaneModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
