@@ -3849,6 +3849,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224713128013Z-8d3225a5#1
 Done: a394e10cc (landed e06194061). ChatList open-asks load is cancellable per daemon with cancelInFlight, so a superseded response can't overwrite a newer one. D-1104.
 Verified: not visually verified — no UI change; LeoFeatures 610, LeoKit 2297 pass, iOS build ok
+Reviewed: accepted 2026-11-29 — e06194061704
 
 ## B-483 · Mac chat thumbnail stays soft after moving between 1x and Retina screens   [idea]
 Note: LeoChatImage .task(id: url) doesn't re-run when displayScale changes, so the thumbnail stays soft until the row is rebuilt; key the task on url + scale.
