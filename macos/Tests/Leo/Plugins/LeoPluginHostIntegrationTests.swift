@@ -77,7 +77,7 @@ struct LeoPluginHostIntegrationTests {
 
     /// Tight limits so a runaway is caught in tens of milliseconds, not seconds.
     private let fast = LeoPluginHostConnection.Configuration(
-        pollInterval: 0.02, cpuBudgetSeconds: 0.25, memoryLimitBytes: 96 * 1_048_576, memoryCheckInterval: 0.02)
+        pollInterval: 0.02, idlePollInterval: 0.02, pollLeeway: 0, cpuBudgetSeconds: 0.25, memoryLimitBytes: 96 * 1_048_576, memoryCheckInterval: 0.02)
 
     private func makeConnection(
         _ configuration: LeoPluginHostConnection.Configuration = LeoPluginHostConnection.Configuration()

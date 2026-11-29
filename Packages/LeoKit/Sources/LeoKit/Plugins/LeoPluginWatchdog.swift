@@ -42,8 +42,15 @@ public enum LeoPluginWatchdogVerdict: Equatable, Sendable {
 ///   that allocates in a fast handler and returns is caught by the `done` check.
 ///
 /// Polling means a runaway can overshoot its budget by up to one interval.
+/// The interval is ``pollInterval`` while a handler is pending and the slower
+/// ``idlePollInterval`` otherwise (see ``nextPollInterval``).
 public struct LeoPluginWatchdog {
     public static let pollInterval: TimeInterval = 0.25
+    /// Poll cadence with no handler pending: only the memory cap and the idle-CPU
+    /// window (both 1 s) are in play, so a faster timer just burns wakeups.
+    public static let idlePollInterval: TimeInterval = 1
+    /// Timer slack the owner grants the poll so the system can coalesce wakeups.
+    public static let pollLeeway: TimeInterval = 0.1
     public static let cpuBudgetSeconds: Double = 2
     public static let memoryLimitBytes: UInt64 = 256 * 1_048_576
     public static let memoryCheckInterval: TimeInterval = 1
@@ -54,6 +61,8 @@ public struct LeoPluginWatchdog {
     public static let idleCPUFloorSeconds: Double = 0.05
 
     private let readUsage: () -> LeoPluginUsage?
+    private let pollInterval: TimeInterval
+    private let idlePollInterval: TimeInterval
     private let cpuBudgetSeconds: Double
     private let memoryLimitBytes: UInt64
     private let memoryCheckInterval: TimeInterval
@@ -67,6 +76,8 @@ public struct LeoPluginWatchdog {
 
     /// The limits default to the spec's; tests shrink them to run in milliseconds.
     public init(
+        pollInterval: TimeInterval = LeoPluginWatchdog.pollInterval,
+        idlePollInterval: TimeInterval = LeoPluginWatchdog.idlePollInterval,
         cpuBudgetSeconds: Double = LeoPluginWatchdog.cpuBudgetSeconds,
         memoryLimitBytes: UInt64 = LeoPluginWatchdog.memoryLimitBytes,
         memoryCheckInterval: TimeInterval = LeoPluginWatchdog.memoryCheckInterval,
@@ -74,6 +85,8 @@ public struct LeoPluginWatchdog {
         idleCPUWindow: TimeInterval = LeoPluginWatchdog.idleCPUWindow,
         readUsage: @escaping () -> LeoPluginUsage?
     ) {
+        self.pollInterval = pollInterval
+        self.idlePollInterval = idlePollInterval
         self.cpuBudgetSeconds = cpuBudgetSeconds
         self.memoryLimitBytes = memoryLimitBytes
         self.memoryCheckInterval = memoryCheckInterval
@@ -83,6 +96,9 @@ public struct LeoPluginWatchdog {
     }
 
     public var isHandlerInFlight: Bool { pending > 0 }
+
+    /// How long the owner should wait before the next ``poll(at:)``.
+    public var nextPollInterval: TimeInterval { pending > 0 ? pollInterval : idlePollInterval }
 
     /// A handler (or the bundle load) was handed to the host.
     public mutating func handlerStarted(at now: TimeInterval) {
