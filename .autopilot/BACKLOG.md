@@ -3745,13 +3745,15 @@ Inbox: 20261128T224712399897Z-e01ac81e#1
 Done: 5b53b2ee9 (landed 656684cf0). LeoHTTP chunked decoder throws on empty/';'-only/negative chunk-size lines instead of trapping; tests added. D-1069..D-1070.
 Verified: not visually verified — no UI change; LeoKit 2251 + Mac 5281 pass
 
-## B-474 · [perf audit 2026-11-28, P2, LeoKit] Remote SSE paths read one byte per…   [ready]
+## B-474 · [perf audit 2026-11-28, P2, LeoKit] Remote SSE paths read one byte per…   [done]
 Issue: #439
 Type: bug
 Report: [perf audit 2026-11-28, P2, LeoKit] Remote SSE paths read one byte per async iteration: LeoActivityClient.swift:228-231 (URLSession) and Remote/LeoHTTPSTransport.swift:113 do 'for try await byte in bytes' with append + suffix(2) per byte — one async hop per byte, multiplied per remote machine. Local socket path is chunked and fine. Fix: AsyncBytes.lines or a delegate delivering Data chunks.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712477318Z-c6abb8fc#1
+Done: a982026c0 (landed e6c3bd1a0). Remote SSE bodies read as network chunks via a per-task URLSessionDataDelegate stream instead of one async hop per byte. D-1071..D-1073.
+Verified: not visually verified — no UI change; Mac suite 5281 pass
 
 ## B-475 · [stability audit 2026-11-28, P2, LeoKit] Reconnect backoff resets on…   [ready]
 Issue: #440

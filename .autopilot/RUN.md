@@ -109,8 +109,10 @@ Lane: B-474
   Call: Both Mac + iOS: shared LeoKit transport code, no UI change — VISION 3
   Call: Reconnect behavior untouched; Retry stays manual — D-048 / VISION 5
   Call: Per-task URLSessionDataDelegate chunk stream instead of AsyncBytes.lines, which drops the blank lines that end SSE events — AUTONOMY implementation approach
+  Tokens: 4.14M in (3.87M cache read), ≥25k out, 50 requests
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
 Finished 4: B-473 landed 656684cf0 · not visually verified
+Finished 5: B-474 landed e6c3bd1a0 · not visually verified
