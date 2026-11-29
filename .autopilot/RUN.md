@@ -100,12 +100,15 @@ Lane: B-474
   Branch: autopilot-lane/B-474
   Base: ebf48dec7dc0030e49439cf4a555942bd3b4720f
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: ffc1020ff009a4d27672ca835875f418f68c6229
   Dispatched: 2026-11-29T00:51:08Z
+  Call: Both Mac + iOS: shared LeoKit transport code, no UI change — VISION 3
+  Call: Reconnect behavior untouched; Retry stays manual — D-048 / VISION 5
+  Call: Per-task URLSessionDataDelegate chunk stream instead of AsyncBytes.lines, which drops the blank lines that end SSE events — AUTONOMY implementation approach
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
