@@ -49,6 +49,22 @@ struct LeoInstanceLockRefusal: Error, Equatable, Sendable {
     }
 }
 
+/// How a wait on another copy's process ended.
+enum LeoExitWait: Equatable, Sendable {
+    /// Gone, or nothing that could be holding our lock to wait for.
+    case exited
+    /// Still running when the timeout ran out.
+    case timedOut
+}
+
+/// What the user picked when the copy that is quitting won't finish.
+enum LeoStuckHolderChoice: Equatable, Sendable {
+    case keepWaiting
+    case forceQuit
+    /// Give up: this copy exits and leaves the old one alone.
+    case quit
+}
+
 enum LeoInstanceLockAttempt {
     case acquired(LeoInstanceLock)
     /// Another live process holds the lock.
@@ -117,28 +133,55 @@ final class LeoInstanceLock {
         return String(bytes: digits, encoding: .ascii).flatMap { pid_t($0) }
     }
 
-    /// Blocks until process `pid` has exited -- a kqueue `NOTE_EXIT`, no
-    /// timeout (principle 5: a quitting copy that hangs is ended by hand) --
-    /// when it's a copy that could be holding our lock: `owner`'s, and
-    /// `isCopy` (in the app, running this bundle's main executable, B-118).
-    /// Returns at once when it's already gone, is this process, or is
-    /// anything else: a reused pid, which could be any program and run for
-    /// any length of time. "Gone" includes a process that is still exiting:
-    /// the kernel reports that before it releases the process's lock, which
+    /// Blocks until process `pid` has exited -- a kqueue `NOTE_EXIT` -- or
+    /// `timeout` seconds have passed (nil: no timeout), when it's a copy that
+    /// could be holding our lock: `owner`'s, and `isCopy` (in the app, running
+    /// this bundle's main executable, B-118). Returns `.exited` at once when
+    /// it's already gone, is this process, or is anything else: a reused pid,
+    /// which could be any program and run for any length of time. "Gone"
+    /// includes a process that is still exiting: the kernel reports that
+    /// before it releases the process's lock, which
     /// `LeoSingleInstance.attempt` allows for.
     ///
     /// The exit is watched before the checks, so a pid taken over in
     /// between never leaves this waiting on the new process: either the
     /// checks see the process being watched, or it has already ended and
     /// the wait returns at once.
-    static func waitForExit(of pid: pid_t, owner: uid_t = geteuid(), isCopy: (pid_t) -> Bool) {
-        guard pid > 0, pid != getpid() else { return }
+    @discardableResult
+    static func waitForExit(of pid: pid_t, timeout: TimeInterval? = nil, owner: uid_t = geteuid(), isCopy: (pid_t) -> Bool) -> LeoExitWait {
+        guard pid > 0, pid != getpid() else { return .exited }
         let queue = kqueue()
-        guard queue >= 0 else { return }
+        guard queue >= 0 else { return .exited }
         defer { close(queue) }
-        guard watchExit(of: pid, on: queue), isProcess(pid, ownedBy: owner), isCopy(pid) else { return }
+        guard watchExit(of: pid, on: queue), isProcess(pid, ownedBy: owner), isCopy(pid) else { return .exited }
+        let deadline = timeout.map { DispatchTime.now().uptimeNanoseconds + UInt64(max($0, 0) * 1_000_000_000) }
         var event = Darwin.kevent()
-        while kevent(queue, nil, 0, &event, 1, nil) < 0, errno == EINTR {}
+        while true {
+            let ready = waitForEvent(on: queue, into: &event, until: deadline)
+            if ready > 0 { return .exited }
+            if ready == 0 { return .timedOut }
+            // Interrupted: carry on with what's left of the timeout. Any other error is never waited on.
+            guard errno == EINTR else { return .exited }
+        }
+    }
+
+    /// One `kevent` wait, for what's left until `deadline` (uptime
+    /// nanoseconds; nil: no timeout). Zero when that ran out.
+    private static func waitForEvent(on queue: Int32, into event: inout Darwin.kevent, until deadline: UInt64?) -> Int32 {
+        guard let deadline else { return kevent(queue, nil, 0, &event, 1, nil) }
+        let now = DispatchTime.now().uptimeNanoseconds
+        let left = deadline > now ? deadline - now : 0
+        var remaining = timespec(tv_sec: Int(left / 1_000_000_000), tv_nsec: Int(left % 1_000_000_000))
+        return kevent(queue, nil, 0, &event, 1, &remaining)
+    }
+
+    /// SIGKILLs `pid` when it passes the same checks `waitForExit` makes
+    /// (a copy of this bundle, `owner`'s), so a pid reused by another program
+    /// is never killed. True when the signal was sent.
+    @discardableResult
+    static func forceQuit(_ pid: pid_t, owner: uid_t = geteuid(), isCopy: (pid_t) -> Bool) -> Bool {
+        guard pid > 0, pid != getpid(), isProcess(pid, ownedBy: owner), isCopy(pid) else { return false }
+        return kill(pid, SIGKILL) == 0
     }
 
     /// Registers a one-shot `NOTE_EXIT` for `pid` on `queue`. False when
@@ -382,8 +425,13 @@ struct LeoSingleInstance {
     let bundleIdentifier: String?
     let isTestHost: Bool
     let acquireLock: (String) -> LeoInstanceLockAttempt
-    /// Blocks until a process that marked the lock exiting has ended.
-    let waitForExit: (pid_t) -> Void
+    /// Blocks until a process that marked the lock exiting has ended, or
+    /// the user should be told it hasn't.
+    let waitForExit: (pid_t) -> LeoExitWait
+    /// Tells the user the quitting copy (this pid) is stuck and asks what to do.
+    let askAboutStuckHolder: (pid_t) -> LeoStuckHolderChoice
+    /// Force quits the stuck copy.
+    let forceQuit: (pid_t) -> Void
     /// A short pause before trying again while a copy already waited out
     /// still holds its lock (see `maxReleasePauses`).
     let pauseForRelease: () -> Void
@@ -477,7 +525,8 @@ struct LeoSingleInstance {
             guard case .holderExiting(let pid) = attempt else { return attempt }
             if waitedOut.insert(pid).inserted {
                 Self.logger.log("the copy of \(bundleIdentifier, privacy: .public) holding the lock (pid \(pid, privacy: .public)) is quitting; waiting for it to exit")
-                waitForExit(pid)
+                // The user chose to give up on it: `settle` yields, leaving it alone.
+                guard waitOut(pid) else { return attempt }
             } else {
                 guard pauses < Self.maxReleasePauses else {
                     // A live holder that never cleared its mark, or a mark stuck on a
@@ -493,6 +542,25 @@ struct LeoSingleInstance {
                 pauseForRelease()
             }
         }
+    }
+
+    /// `waitForExit` until the quitting copy is gone. When it's still there
+    /// after `exitWaitTimeout`, the user is asked, so a copy hung in its quit
+    /// never leaves this launch looking frozen (B-479): keep waiting (asked
+    /// again at the next timeout), force quit it and wait for it to go, or
+    /// give up (false). Nothing is decided on a timer (VISION 5).
+    private func waitOut(_ pid: pid_t) -> Bool {
+        while waitForExit(pid) == .timedOut {
+            logError("the copy holding the instance lock (pid \(pid)) is still quitting after \(Self.exitWaitTimeout) s; asking the user")
+            switch askAboutStuckHolder(pid) {
+            case .keepWaiting: continue
+            case .forceQuit:
+                Self.logger.log("force quitting the stuck copy (pid \(pid, privacy: .public)) at the user's request")
+                forceQuit(pid)
+            case .quit: return false
+            }
+        }
+        return true
     }
 
     /// Carry on (`.acquired`), yield (D-051) or alert and quit (D-053).
@@ -527,6 +595,9 @@ extension LeoSingleInstance {
     /// already waited out to let go of its lock (see `attempt`), not a
     /// timeout on anything the user waits for.
     static let maxReleasePauses = 2_500
+    /// Seconds a launch waits for a quitting copy before asking the user
+    /// what to do about it (B-479).
+    static let exitWaitTimeout: TimeInterval = 5
     private static let releasePauseMicroseconds: useconds_t = 2_000
 
     /// The real gate: this bundle, the private per-user cache directory,
@@ -535,6 +606,9 @@ extension LeoSingleInstance {
     /// yields or refuses never builds an app delegate, a window or a tunnel.
     static func live() -> LeoSingleInstance {
         let mainBundleIdentifier = Bundle.main.bundleIdentifier
+        let isCopyOfMainBundle: (pid_t) -> Bool = { candidate in
+            mainBundleIdentifier.map { LeoInstanceLock.isCopy(candidate, of: $0) } ?? false
+        }
         return LeoSingleInstance(
             bundleIdentifier: mainBundleIdentifier,
             isTestHost: isRunningAsTestHost(),
@@ -551,9 +625,11 @@ extension LeoSingleInstance {
                 }
             },
             waitForExit: { pid in
-                LeoInstanceLock.waitForExit(of: pid, isCopy: { candidate in
-                    mainBundleIdentifier.map { LeoInstanceLock.isCopy(candidate, of: $0) } ?? false
-                })
+                LeoInstanceLock.waitForExit(of: pid, timeout: exitWaitTimeout, isCopy: isCopyOfMainBundle)
+            },
+            askAboutStuckHolder: presentStuckHolder,
+            forceQuit: { pid in
+                LeoInstanceLock.forceQuit(pid, isCopy: isCopyOfMainBundle)
             },
             pauseForRelease: { usleep(releasePauseMicroseconds) },
             activateOther: activateRunningCopy,
@@ -589,6 +665,22 @@ extension LeoSingleInstance {
             other.activate()
         } else {
             other.activate(options: [])
+        }
+    }
+
+    /// The modal "old copy is still quitting" alert (`LeoStuckHolderAlert`);
+    /// returns the user's pick. Runs before `NSApplicationMain`, on the main
+    /// thread, like `presentCannotStart`.
+    private static func presentStuckHolder(_ pid: pid_t) -> LeoStuckHolderChoice {
+        MainActor.assumeIsolated {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.regular)
+            if #available(macOS 14.0, *) {
+                app.activate()
+            } else {
+                app.activate(ignoringOtherApps: true)
+            }
+            return LeoStuckHolderAlert(pid: pid).run()
         }
     }
 

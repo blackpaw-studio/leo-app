@@ -16,14 +16,35 @@ final class LeoGateSpy {
     /// The pids of quitting holders waited out, in order.
     private(set) var waits: [pid_t] = []
     private(set) var pauses = 0
+    /// The pids the user was asked about as stuck, and the pids force quit.
+    private(set) var asked: [pid_t] = []
+    private(set) var forceQuits: [pid_t] = []
+    /// What each wait reports, in order; `.exited` once they run out.
+    private var waitOutcomes: [LeoExitWait]
+    /// What the user answers each time asked; `.keepWaiting` once they run out.
+    private var choices: [LeoStuckHolderChoice]
     /// Error-level log lines, in order.
     private(set) var errors: [String] = []
+
+    init(waitOutcomes: [LeoExitWait] = [], choices: [LeoStuckHolderChoice] = []) {
+        self.waitOutcomes = waitOutcomes
+        self.choices = choices
+    }
 
     func activate(_ bundleID: String) { activated.append(bundleID) }
     func alert(_ refusal: LeoInstanceLockRefusal) { alerts.append(refusal) }
     func exit(_ status: Int32) { exits.append(status) }
-    /// Records the wait and returns at once, as for a process already gone.
-    func waitForExit(_ pid: pid_t) { waits.append(pid) }
+    /// Records the wait and returns at once: the next scripted outcome, else
+    /// as for a process already gone.
+    func waitForExit(_ pid: pid_t) -> LeoExitWait {
+        waits.append(pid)
+        return waitOutcomes.isEmpty ? .exited : waitOutcomes.removeFirst()
+    }
+    func askAboutStuckHolder(_ pid: pid_t) -> LeoStuckHolderChoice {
+        asked.append(pid)
+        return choices.isEmpty ? .keepWaiting : choices.removeFirst()
+    }
+    func forceQuit(_ pid: pid_t) { forceQuits.append(pid) }
     /// Records the pause and returns at once.
     func pauseForRelease() { pauses += 1 }
     func logError(_ message: String) { errors.append(message) }
@@ -35,14 +56,21 @@ final class LeoGateSpy {
         isTestHost: Bool = false,
         acquire: @escaping (String) -> LeoInstanceLockAttempt,
         onWait: ((pid_t) -> Void)? = nil,
+        onForceQuit: ((pid_t) -> Void)? = nil,
         onPause: (() -> Void)? = nil
     ) -> LeoSingleInstance {
         LeoSingleInstance(
             bundleIdentifier: Self.bundleID, isTestHost: isTestHost,
             acquireLock: acquire,
             waitForExit: { [self] pid in
-                waitForExit(pid)
+                let outcome = waitForExit(pid)
                 onWait?(pid)
+                return outcome
+            },
+            askAboutStuckHolder: askAboutStuckHolder,
+            forceQuit: { [self] pid in
+                forceQuit(pid)
+                onForceQuit?(pid)
             },
             pauseForRelease: { [self] in
                 pauseForRelease()
