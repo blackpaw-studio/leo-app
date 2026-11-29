@@ -3697,13 +3697,15 @@ Source: autopilot polish (B-465)
 Note: after ⌫ dismisses the last blocked inbox row, selection lands on the unread finished row — VISION 1 keyboard-first; owner may prefer no selection
 Source: autopilot polish (B-465)
 
-## B-469 · [perf audit 2026-11-28, P1, Mac] Sidebar never idles with active…   [ready]
+## B-469 · [perf audit 2026-11-28, P1, Mac] Sidebar never idles with active…   [done]
 Issue: #434
 Type: bug
 Report: [perf audit 2026-11-28, P1, Mac] Sidebar never idles with active agents: every agent_activity flush, turn completion, brief/usage event calls requestMetadataRefresh() (LeoSidebarFeed+Metadata.swift:26; callers in +Activity:57, +Turns:36/41, +Brief, +Appearance), and metadataRefreshPending chains the next full /state fetch the instant one finishes — back-to-back full /state fetch + decode + 6 index rebuilds per machine with ~50 agents. Each emit() (LeoSidebarFeed.swift:462) also republishes the whole snapshot so the SwiftUI List re-diffs continuously; agent_state_changed/spawned/stopped additionally refetch the full list (LeoSidebarFeed.swift:497-504, LeoPollScheduler.swift:147). Fix: trailing throttle (>=1 s between /state fetch starts), patch rows from event payloads where possible, skip emit() when the overlaid snapshot equals the last emitted one. Accept: an idle-ish fleet of 50 noisy agents does not fetch /state more than ~1/s; no visible sidebar staleness regression.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712103509Z-215f0e21#1
+Done: 72a030813 afcb73a84 (landed 221ccb621). Sidebar /state fetches throttled to a 1 s cooldown and identical emits skipped; list-refetch part split to B-485. D-1066..D-1068.
+Verified: not visually verified — no UI change; Mac suite 5281 pass
 
 ## B-470 · [perf audit 2026-11-28, P1, both] Chat image thumbnails decode…   [done]
 Issue: #435

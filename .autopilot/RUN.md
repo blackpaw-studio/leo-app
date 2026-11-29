@@ -32,6 +32,7 @@ Lane: B-469
   Call: sleeper-based 1 s cooldown rather than now() (harnesses pin now to 0) — AUTONOMY implementation approach
   Call: Mac only: the sidebar feed is Mac-only code — repo rule
   Call: No event-payload row patching: metadata stays from whole /state snapshots (D-074) — VISION 2
+  Tokens: 18.1M in (17.4M cache read), ≥68.7k out, 172 requests
 
 Lane: B-470
   Branch: autopilot-lane/B-470
@@ -77,3 +78,4 @@ Lane: B-472
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
+Finished 3: B-469 landed 221ccb621 · not visually verified

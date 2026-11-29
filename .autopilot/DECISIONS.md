@@ -2597,3 +2597,21 @@ Chose: Capping/windowing of older pages split out to B-484 (needs scroll-anchori
 Why: AUTONOMY small scope cut
 Commit: f72c22b9e e61938daa
 Veto: [ ]
+
+## D-1066 · 2026-11-28 · B-469: sleeper-based 1 s cooldown rather than now() (harnesses…
+Chose: sleeper-based 1 s cooldown rather than now() (harnesses pin now to 0)
+Why: AUTONOMY implementation approach
+Commit: 72a030813 afcb73a84
+Veto: [ ]
+
+## D-1067 · 2026-11-28 · B-469: Mac only: the sidebar feed is Mac-only code
+Chose: Mac only: the sidebar feed is Mac-only code
+Why: repo rule
+Commit: 72a030813 afcb73a84
+Veto: [ ]
+
+## D-1068 · 2026-11-28 · B-469: No event-payload row patching: metadata stays from whole…
+Chose: No event-payload row patching: metadata stays from whole /state snapshots (D-074)
+Why: VISION 2
+Commit: 72a030813 afcb73a84
+Veto: [ ]
