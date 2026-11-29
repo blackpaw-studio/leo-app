@@ -3750,6 +3750,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712399897Z-e01ac81e#1
 Done: 5b53b2ee9 (landed 656684cf0). LeoHTTP chunked decoder throws on empty/';'-only/negative chunk-size lines instead of trapping; tests added. D-1069..D-1070.
 Verified: not visually verified — no UI change; LeoKit 2251 + Mac 5281 pass
+Reviewed: accepted 2026-11-29 — 656684cf014a
 
 ## B-474 · [perf audit 2026-11-28, P2, LeoKit] Remote SSE paths read one byte per…   [done]
 Issue: #439
