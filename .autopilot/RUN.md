@@ -80,12 +80,14 @@ Lane: B-473
   Branch: autopilot-lane/B-473
   Base: 2fc8eaf57e7eb48c12bc859eb618b117907897a5
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: cae1e7f90a9d68fa03351ad70333d2ec961a524d
   Dispatched: 2026-11-29T00:31:40Z
+  Call: reject negative hex chunk sizes (e.g. "-5") as malformed, a second trap path found while fixing — AUTONOMY bug fixes
+  Call: Both Mac + iOS (shared LeoKit code, no UI change) — repo parity rule
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
