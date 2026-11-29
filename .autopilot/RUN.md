@@ -49,7 +49,7 @@ Lane: B-471
   Branch: autopilot-lane/B-471
   Base: 15b9ec8130ef1045ac8290efc25d8a8388c81b29
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 1
   Wip: none
   Reverifies: 0
