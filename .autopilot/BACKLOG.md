@@ -3838,6 +3838,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224713046987Z-932f226d#1
 Done: dca5d8387 807bd4d68 (landed 31fb8eeb1). LeoTunnel waits for a failed child's exit off the cooperative pool (shared GCD helper); cancel only queues termination. D-1105..D-1108.
 Verified: not visually verified — no UI change; Mac 5304 pass
+Reviewed: accepted 2026-11-29 — 31fb8eeb1387
 
 ## B-482 · [stability audit 2026-11-28, P2, iOS] ChatList loadOpenAsks .run has…   [done]
 Issue: #447
