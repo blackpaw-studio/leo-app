@@ -3814,3 +3814,7 @@ Inbox: 20261128T224713128013Z-8d3225a5#1
 ## B-483 · Mac chat thumbnail stays soft after moving between 1x and Retina screens   [idea]
 Note: LeoChatImage .task(id: url) doesn't re-run when displayScale changes, so the thumbnail stays soft until the row is rebuilt; key the task on url + scale.
 Source: autopilot polish (B-470)
+
+## B-484 · iOS chat: cap or window older loadOlder pages kept in memory   [idea]
+Note: In-memory chat history grows without bound in long threads (ChatThread messages); needs a scroll-anchoring and hasMore design before building. Split from B-471.
+Source: autopilot polish (B-471)

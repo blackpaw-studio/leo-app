@@ -2,8 +2,9 @@ Status: running
 Started: 2026-11-28T23:00:44Z
 Budget: 20 items, until 2026-11-29T11:00:44Z
 Digested-through: 0
-Filed: 0/3 bugs, 1/5 ideas
+Filed: 0/3 bugs, 2/5 ideas
 Self-filed: B-470 → B-483 idea — Mac chat thumbnail stays soft after moving between 1x and Retina screens
+Self-filed: B-471 → B-484 idea — iOS chat: cap or window older loadOlder pages kept in memory
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -48,11 +49,14 @@ Lane: B-471
   Branch: autopilot-lane/B-471
   Base: 15b9ec8130ef1045ac8290efc25d8a8388c81b29
   Tier: light
-  State: building
-  Fixes: 0
+  State: verifying
+  Fixes: 1
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: e61938daa13cbfbeffcc3ae0a2832b94b86c52ae
   Dispatched: 2026-11-28T23:51:42Z
+  Call: iOS only: the Mac chat path doesn't use this diffable data source or ChatThread — repo Mac/iOS rule
+  Call: ChatRowSignature lives in LeoFeatures, not LeoKit, because it depends on ChatThread.AttachmentFile — repo shared-logic rule
+  Call: Capping/windowing of older pages split out to B-484 (needs scroll-anchoring/hasMore design) — AUTONOMY small scope cut
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
