@@ -238,13 +238,20 @@ public actor LeoActivityClient {
     private let transport: any LeoActivityTransport
     private let initialBackoff: UInt64
     private let maximumBackoff: UInt64
+    private let stableAfter: UInt64
+    private let now: @Sendable () -> UInt64
     private let sleeper: @Sendable (UInt64) async throws -> Void
 
-    public init(config: LeoObserveConfig, transport: any LeoActivityTransport = LeoURLSessionActivityTransport(), initialBackoff: UInt64 = 1_000_000_000, maximumBackoff: UInt64 = 30_000_000_000, sleep: @escaping @Sendable (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }) {
+    /// `stableAfter`: how long a stream must stay up after its hello before a
+    /// later drop restarts the backoff at `initialBackoff`; `now` is the
+    /// monotonic clock (nanoseconds) that measures it.
+    public init(config: LeoObserveConfig, transport: any LeoActivityTransport = LeoURLSessionActivityTransport(), initialBackoff: UInt64 = 1_000_000_000, maximumBackoff: UInt64 = 30_000_000_000, stableAfter: UInt64 = 30_000_000_000, now: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }, sleep: @escaping @Sendable (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }) {
         self.config = config
         self.transport = transport
         self.initialBackoff = initialBackoff
         self.maximumBackoff = maximumBackoff
+        self.stableAfter = stableAfter
+        self.now = now
         sleeper = sleep
     }
 
@@ -262,7 +269,7 @@ public actor LeoActivityClient {
     }
 
     private func run(_ continuation: AsyncStream<LeoObserveEvent>.Continuation) async {
-        var backoff = initialBackoff
+        var backoff = LeoReconnectBackoff(initial: initialBackoff, maximum: maximumBackoff, stableAfter: stableAfter)
         var lastSequence: Int?
         while !Task.isCancelled {
             var parser = LeoSSEParser()
@@ -283,7 +290,7 @@ public actor LeoActivityClient {
                         }
                         if sequence >= 0 { lastSequence = sequence }
                         if case .hello(let seq, let at, let version, let serverTime, _, _) = event {
-                            backoff = initialBackoff
+                            backoff.connected(at: now())
                             leoActivityClientLogger.log("activityClient: hello seq=\(seq) version=\(version ?? "nil", privacy: .public) serverTime=\(serverTime ?? "nil", privacy: .public) at=\(at ?? "nil", privacy: .public)")
                             continuation.yield(.connected)
                         }
@@ -297,16 +304,16 @@ public actor LeoActivityClient {
             guard !Task.isCancelled else { break }
             leoActivityClientLogger.log("activityClient: disconnected reason=\(disconnectionReason, privacy: .public)")
             continuation.yield(.disconnected(reason: disconnectionReason))
-            leoActivityClientLogger.log("activityClient: reconnecting backoffNanoseconds=\(backoff)")
+            let delay = backoff.dropped(at: now())
+            leoActivityClientLogger.log("activityClient: reconnecting backoffNanoseconds=\(delay)")
             do {
-                try await sleeper(backoff)
+                try await sleeper(delay)
             } catch is CancellationError {
                 return
             } catch {
                 continuation.yield(.disconnected(reason: Self.reason(for: error)))
                 return
             }
-            backoff = min(backoff * 2, maximumBackoff)
         }
         continuation.finish()
     }
