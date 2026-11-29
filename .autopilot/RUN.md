@@ -76,6 +76,17 @@ Lane: B-472
   Reviewed-tip: none
   Dispatched: 2026-11-29T00:13:37Z
 
+Lane: B-473
+  Branch: autopilot-lane/B-473
+  Base: 2fc8eaf57e7eb48c12bc859eb618b117907897a5
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T00:31:40Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
