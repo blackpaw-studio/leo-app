@@ -97,6 +97,14 @@ public struct LeoHTTPResponse: Equatable, Sendable {
         return Self(status: status, body: rawBody)
     }
 
+    /// Parses the hex size before any `;` chunk extension. Nil for an empty,
+    /// non-hex, or negative size so a malformed line throws instead of trapping.
+    private static func chunkSize(from line: String) -> Int? {
+        let field = line.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        guard let size = Int(field.trimmingCharacters(in: .whitespaces), radix: 16), size >= 0 else { return nil }
+        return size
+    }
+
     private static func decodeChunked(_ data: Data) throws -> Data {
         var output = Data()
         var index = data.startIndex
@@ -104,7 +112,7 @@ public struct LeoHTTPResponse: Equatable, Sendable {
         while index < data.endIndex {
             guard let lineEnd = data.range(of: crlf, in: index..<data.endIndex),
                   let line = String(data: data[index..<lineEnd.lowerBound], encoding: .utf8),
-                  let size = Int(line.split(separator: ";")[0], radix: 16) else {
+                  let size = chunkSize(from: line) else {
                 throw LeoDaemonError.decoding("Invalid chunked HTTP body")
             }
             index = lineEnd.upperBound
