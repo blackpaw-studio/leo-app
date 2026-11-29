@@ -1290,3 +1290,39 @@ Worktree: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree
 Board: https://github.com/orgs/blackpaw-studio/projects/5
 Review: /autopilot-review leoterm
 Merge when happy (from your default branch): git -C /Users/evan/.leo/agents/leoterm merge autopilot
+
+## Run 2026-11-29 (started 2026-11-28T23:00:44Z)
+🛠 leoterm autopilot — 14 fixed, 0 shipped, 0 blocked
+Fixed
+• B-470 Chat thumbnails: display-size, off-main, cached (Mac+iOS) — 2a5d67a49 (not visually verified) · light
+• B-471 iOS chat reconfigures only changed rows — c0724a666 (not visually verified) · light
+• B-469 Sidebar /state fetches throttled to ≤1/s, identical emits skipped — 221ccb621 (not visually verified) · light
+• B-473 LeoHTTP throws on malformed chunk sizes instead of crashing — 656684cf0 (not visually verified) · light
+• B-474 Remote SSE read in network chunks — e6c3bd1a0 (not visually verified) · light
+• B-475 Reconnect backoff resets only after 30 s stable — f5e5ad58f (not visually verified) · light
+• B-472 iOS attachments streamed from file, cap checked first — cd52cb34a (not visually verified) · light→full
+• B-477 Plugin watchdog idles at 1 s — 33aaede55 (not visually verified) · light
+• B-476 Mac long-chat perf (binary insert, row memo, text cache) — 613d496b8 (verified: screenshot) · light→full
+• B-478 Voice-note rows tick only while playing — 19201ba4e (not visually verified) · light
+• B-479 Relaunch freeze → "Leo can't start yet" alert — dc0321fb7 (verified: screenshot, buttons not driven) · light→full
+• B-480 Sidebar recovery buffer bounded per agent — c3a073af2 (not visually verified) · light
+• B-482 iOS open-asks load cancellable — e06194061 (not visually verified) · light
+• B-481 Tunnel teardown off the cooperative pool — 31fb8eeb1 (not visually verified) · full
+Calls I made — reply "veto D-0xx" to undo
+• D-1059–D-1108 (50 calls); key one: D-1074 keep iOS/remote auto-reconnect, fix backoff only — "manual recovery, never timers"
+Needs you
+• B-479: alert buttons + 5 s re-ask never clicked in the real app (auto mode blocked the keypress) — try it before shipping
+• Merge gate: B-476 re-verify ran the test host without the verify lock; LeoBundledTerminfoTests (2) + LeoSidebarTitlebarStyleTests (1) failures unconfirmed
+• Dropped over cap: LeoPortForwardRunner.swift:243 has B-481's pool-blocking bug; LeoTunnel cancel-vs-readiness race (pre-existing)
+Self-filed
+• B-485 bug (from B-469) — list refetch on state/spawn/stop events
+• B-486 bug (from B-472) — iOS + Mac fail to build on Xcode 27.2 (geolocation delegate)
+• B-490 bug (from B-476) — Load Earlier spinner sticks after failed fetch
+• B-483, B-484, B-487, B-488, B-489 ideas
+Next up: B-485, B-486, B-490 (ready next run)
+Spend (estimated, lower bound): ≈$69.56 est.
+Interim updates: 2 posted, through item 10
+Worktree: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree
+Board: GitHub project 5 (leoterm autopilot)
+Review: /autopilot-review leoterm
+Merge when happy (from your default branch): git -C /Users/evan/.leo/agents/leoterm merge autopilot

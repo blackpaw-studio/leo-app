@@ -3847,12 +3847,14 @@ Update (2026-11-28): Mac needs the same cap — B-476 left the Mac history cap o
 Source: autopilot polish (B-471)
 
 ## B-485 · Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list   [ready (next run)]
+Issue: #448
 Type: bug
 Report: Left over from B-469 — agent_state_changed/spawned/stopped events still trigger a full agent-list refetch per 100 ms burst (LeoSidebarFeed.swift:497-504, LeoPollScheduler.swift:147), and fetchActivityState does its own baseline /state fetch; with ~50 flapping agents the list is refetched continuously. Fix: patch rows from the event or lengthen/throttle the coalescing window like B-469's /state cooldown.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-469)
 
 ## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [ready (next run)]
+Issue: #449
 Type: bug
 Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
 Update (2026-11-28): the Mac app hits the same Xcode 27.2 error at macos/Sources/Features/Leo/AgentBrowser/LeoAgentBrowser.swift:424 (WKUIDelegate geolocation) — found by B-477; fix both platforms.
@@ -3872,6 +3874,7 @@ Note: 6 timing issues on a loaded first run, passed on rerun (seen during B-472 
 Source: autopilot polish (B-472)
 
 ## B-490 · Mac chat: Load Earlier spinner can stick after a failed fetch   [ready (next run)]
+Issue: #450
 Type: bug
 Report: loadOlder() returns before isLoadingOlder = false on a failed fetch, so a user who hits a network error sees the Load Earlier spinner stuck (pre-existing; found by B-476's verifier).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
