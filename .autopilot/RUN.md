@@ -194,6 +194,17 @@ Lane: B-478
   Call: Custom TimelineSchedule instead of an if-isPlaying branch, so the cadence is unit-testable — AUTONOMY implementation approach
   Tokens: 9.92M in (9.61M cache read), ≥27.8k out, 97 requests
 
+Lane: B-480
+  Branch: autopilot-lane/B-480
+  Base: 1a3c2b8a2742257f1d8be63d51b78da5bfb65b08
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T06:08:05Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
