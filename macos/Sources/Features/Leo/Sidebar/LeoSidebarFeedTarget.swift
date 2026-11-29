@@ -70,7 +70,7 @@ extension LeoSidebarFeed {
             scheduler.resetConnectionTracking()
             activityByName = [:]
             resetMetadata()
-            bufferedActivity = []
+            bufferedActivity = LeoActivityCoalescer()
             attentionTask?.cancel()
             attentionTask = nil
             needsState = true
