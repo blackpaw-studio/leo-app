@@ -354,19 +354,25 @@ struct LeoSidebarFeedMetadataTests {
         try await harness.pump { $0.rows.first?.metadata != nil }
         await harness.settle()
         let before = await harness.activity.fetchCount
+        let shortSleeps = LeoSidebarFeed.metadataFetchCooldownNanoseconds
 
         await harness.activity.send(.agentActivity(seq: 2, at: nil, agent: "alpha", activity: .working, currentAction: nil))
         try await until("the first event's fetch") {
-            await harness.clock.advance(below: LeoSidebarFeed.metadataFetchCooldownNanoseconds)
+            await harness.clock.advance(below: shortSleeps)
             return await harness.activity.fetchCount == before + 1
         }
+        let requestsAfterFirst = await harness.feed.metadataRequestSeq
+        // Each event flips the row's activity, so its flush shows up as a new snapshot.
         for seq in 3...8 {
-            await harness.activity.send(.agentActivity(seq: seq, at: nil, agent: "alpha", activity: seq.isMultiple(of: 2) ? .idle : .working, currentAction: nil))
-            for _ in 0..<4 {
-                await harness.clock.advance(below: LeoSidebarFeed.metadataFetchCooldownNanoseconds)
-                try? await Task.sleep(nanoseconds: 5_000_000)
+            let activity: LeoActivity = seq.isMultiple(of: 2) ? .working : .idle
+            await harness.activity.send(.agentActivity(seq: seq, at: nil, agent: "alpha", activity: activity, currentAction: nil))
+            let shown: LeoAgentRow.Activity = activity == .working ? .working : .idle
+            try await until("event \(seq) to flush") {
+                await harness.clock.advance(below: shortSleeps)
+                return await harness.recorder.last?.rows.first?.activity == shown
             }
         }
+        #expect(await harness.feed.metadataRequestSeq == requestsAfterFirst, "no later fetch started inside the cooldown")
         #expect(await harness.activity.fetchCount == before + 1, "the cooldown holds every later fetch")
 
         await harness.clock.advanceAll()

@@ -5,14 +5,14 @@ import LeoKit
 /// only from whole `/state` snapshots -- never merged from `agent_activity`
 /// payloads. An activity or lifecycle event only asks for a fresh snapshot
 /// (polls never do): one fetch in flight at a time, fetches starting at
-/// least `metadataFetchCooldown` apart (B-469: a noisy fleet never idles),
-/// and one trailing refetch for whatever asked meanwhile. Snapshots apply in request order (an older one
-/// landing late is dropped), only within the generation that asked, and
-/// attach to rows by `started_at` (see `LeoAgentMetadataIndex`).
+/// least `metadataFetchCooldownNanoseconds` apart (B-469: a noisy fleet
+/// never idles), and one trailing refetch for whatever asked meanwhile. Snapshots apply in
+/// request order (an older one landing late is dropped), only within the
+/// generation that asked, and attach to rows by `started_at` (see
+/// `LeoAgentMetadataIndex`).
 extension LeoSidebarFeed {
     /// Least time between two `/state` fetch starts for metadata (B-469).
-    static let metadataFetchCooldown: TimeInterval = 1
-    static var metadataFetchCooldownNanoseconds: UInt64 { UInt64(metadataFetchCooldown * 1_000_000_000) }
+    static let metadataFetchCooldownNanoseconds: UInt64 = 1_000_000_000
 
     /// What the rows show: metadata, environments, appearance and display names overlaid
     /// (attention goes on top in `emit`).
@@ -90,7 +90,7 @@ extension LeoSidebarFeed {
         metadataCooldownTask = nil
     }
 
-    /// Holds the next fetch start back for `metadataFetchCooldown`, then
+    /// Holds the next fetch start back for the cooldown, then
     /// serves whatever asked meanwhile.
     private func startMetadataCooldown() {
         metadataCooldownTask?.cancel()

@@ -62,7 +62,7 @@ actor LeoSidebarFeed {
     var metadataTask: Task<Void, Never>?
     /// The request number of the metadata fetch in flight, if any.
     var metadataInFlight: Int?
-    /// Set from a fetch start until `metadataFetchCooldown` passes (B-469).
+    /// Set from a fetch start until the metadata fetch cooldown passes (B-469).
     var metadataCooldownTask: Task<Void, Never>?
     /// A snapshot is owed: asked for while one was in flight, or activity
     /// was drained outside a flush. Consumed when the fetch in flight
