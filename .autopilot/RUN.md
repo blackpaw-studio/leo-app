@@ -173,7 +173,7 @@ Lane: B-479
   Branch: autopilot-lane/B-479
   Base: 38ce603d6409c6eee338d1daf18919f6756ba130
   Tier: light→full
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 0
