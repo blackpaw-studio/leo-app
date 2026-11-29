@@ -22,12 +22,15 @@ Lane: B-469
   Branch: autopilot-lane/B-469
   Base: 00d90d45cd2806327cb6c83d14d007e32b87f54d
   Tier: light
-  State: building
-  Fixes: 0
+  State: verifying
+  Fixes: 1
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 90abc502743cdf55312f77131ca20a71ff4336f7
   Dispatched: 2026-11-28T23:02:37Z
+  Call: sleeper-based 1 s cooldown rather than now() (harnesses pin now to 0) — AUTONOMY implementation approach
+  Call: Mac only: the sidebar feed is Mac-only code — repo rule
+  Call: No event-payload row patching: metadata stays from whole /state snapshots (D-074) — VISION 2
 
 Lane: B-470
   Branch: autopilot-lane/B-470
