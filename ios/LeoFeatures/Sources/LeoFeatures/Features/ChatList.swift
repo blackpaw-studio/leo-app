@@ -330,6 +330,10 @@ public struct ChatList {
         }
     }
 
+    /// One in-flight open-asks load per daemon: a newer load replaces an older one,
+    /// so a slow earlier response can't land after a newer one.
+    enum CancelID: Hashable { case openAsks(String) }
+
     /// Loads one host's open asks, remembering chat events that arrive meanwhile.
     private func loadOpenAsks(_ daemonID: String, state: inout State) -> Effect<Action> {
         guard let daemon = state.daemons[daemonID] else { return .none }
@@ -337,6 +341,7 @@ public struct ChatList {
         return .run { [chatClient, secrets] send in
             await send(.openAsksResponse(daemonID, Result { try await chatClient.openAsks(try secrets.connection(for: daemon)) }))
         }
+        .cancellable(id: CancelID.openAsks(daemonID), cancelInFlight: true)
     }
 
     /// What dismissing `item` marks seen: its agent, at least as far as the item's last change.
