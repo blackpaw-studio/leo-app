@@ -3735,13 +3735,15 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712320850Z-8c14a1f1#1
 
-## B-473 · [stability audit 2026-11-28, P2, LeoKit] LeoHTTP chunked decoder…   [ready]
+## B-473 · [stability audit 2026-11-28, P2, LeoKit] LeoHTTP chunked decoder…   [done]
 Issue: #438
 Type: bug
 Report: [stability audit 2026-11-28, P2, LeoKit] LeoHTTP chunked decoder crashes on a malformed chunk-size line: line.split(separator: ";")[0] (Packages/LeoKit/Sources/LeoKit/Daemon/LeoHTTP.swift:107) traps when the line is empty or ';'-only because split returns []. A bad proxy/daemon response crashes the app instead of throwing. Fix: split(omittingEmptySubsequences:false).first + Int(radix:16) guard, throw on failure; add a test with an empty chunk-size line.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712399897Z-e01ac81e#1
+Done: 5b53b2ee9 (landed 656684cf0). LeoHTTP chunked decoder throws on empty/';'-only/negative chunk-size lines instead of trapping; tests added. D-1069..D-1070.
+Verified: not visually verified — no UI change; LeoKit 2251 + Mac 5281 pass
 
 ## B-474 · [perf audit 2026-11-28, P2, LeoKit] Remote SSE paths read one byte per…   [ready]
 Issue: #439
@@ -3828,3 +3830,9 @@ Type: bug
 Report: Left over from B-469 — agent_state_changed/spawned/stopped events still trigger a full agent-list refetch per 100 ms burst (LeoSidebarFeed.swift:497-504, LeoPollScheduler.swift:147), and fetchActivityState does its own baseline /state fetch; with ~50 flapping agents the list is refetched continuously. Fix: patch rows from the event or lengthen/throttle the coalescing window like B-469's /state cooldown.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-469)
+
+## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [ready (next run)]
+Type: bug
+Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-472)

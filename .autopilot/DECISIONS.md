@@ -2615,3 +2615,15 @@ Chose: No event-payload row patching: metadata stays from whole /state snapshots
 Why: VISION 2
 Commit: 72a030813 afcb73a84
 Veto: [ ]
+
+## D-1069 · 2026-11-28 · B-473: reject negative hex chunk sizes (e.g. "-5") as…
+Chose: reject negative hex chunk sizes (e.g. "-5") as malformed, a second trap path found while fixing
+Why: AUTONOMY bug fixes
+Commit: 5b53b2ee9
+Veto: [ ]
+
+## D-1070 · 2026-11-28 · B-473: Both Mac + iOS (shared LeoKit code, no UI change)
+Chose: Both Mac + iOS (shared LeoKit code, no UI change)
+Why: repo parity rule
+Commit: 5b53b2ee9
+Veto: [ ]

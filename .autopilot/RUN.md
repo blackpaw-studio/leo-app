@@ -2,10 +2,11 @@ Status: running
 Started: 2026-11-28T23:00:44Z
 Budget: 20 items, until 2026-11-29T11:00:44Z
 Digested-through: 0
-Filed: 1/3 bugs, 2/5 ideas
+Filed: 2/3 bugs, 2/5 ideas
 Self-filed: B-470 → B-483 idea — Mac chat thumbnail stays soft after moving between 1x and Retina screens
 Self-filed: B-471 → B-484 idea — iOS chat: cap or window older loadOlder pages kept in memory
 Self-filed: B-469 → B-485 bug — Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list
+Self-filed: B-472 → B-486 bug — iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -68,25 +69,45 @@ Lane: B-471
 Lane: B-472
   Branch: autopilot-lane/B-472
   Base: 299a4285076d707ce765834f82c08db7363d7b2a
-  Tier: light
-  State: building
+  Tier: light→full
+  State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 0
-  Reviewed-tip: none
-  Dispatched: 2026-11-29T00:13:37Z
+  Reverifies: 1
+  Reviewed-tip: 0518ccd0c37314bbf8edd9e17aa837ceca80d68f
+  Dispatched: 2026-11-29T01:04:15Z
+  Call: iOS only; the Mac chat path uses its own FileReader; shared logic in LeoKit — repo Mac/iOS rule
+  Call: Kept the existing 50 MB cap, now checked before any bytes are copied — AUTONOMY bug fix approach
+  Call: Folders and packages picked through Files are refused at pick time with "<name> is a folder, not a file." — AUTONOMY (sending a folder never worked)
+  Call: Pasted and camera images stay in memory but get the cap check at attach time — AUTONOMY (pasteboard bounds their size)
+  Call: Document picker's temp copy is deleted after copying (picker uses asCopy) — AUTONOMY
 
 Lane: B-473
   Branch: autopilot-lane/B-473
   Base: 2fc8eaf57e7eb48c12bc859eb618b117907897a5
   Tier: light
+  State: landed
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: cae1e7f90a9d68fa03351ad70333d2ec961a524d
+  Dispatched: 2026-11-29T00:31:40Z
+  Call: reject negative hex chunk sizes (e.g. "-5") as malformed, a second trap path found while fixing — AUTONOMY bug fixes
+  Call: Both Mac + iOS (shared LeoKit code, no UI change) — repo parity rule
+  Tokens: 3.4M in (3.18M cache read), ≥16.1k out, 43 requests
+
+Lane: B-474
+  Branch: autopilot-lane/B-474
+  Base: ebf48dec7dc0030e49439cf4a555942bd3b4720f
+  Tier: light
   State: building
   Fixes: 0
   Wip: none
   Reverifies: 0
   Reviewed-tip: none
-  Dispatched: 2026-11-29T00:31:40Z
+  Dispatched: 2026-11-29T00:51:08Z
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
+Finished 4: B-473 landed 656684cf0 · not visually verified
