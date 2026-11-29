@@ -7,6 +7,8 @@ public struct LeoChatUpload: Equatable, Sendable {
 
     public enum Failure: Error, Equatable, Sendable {
         case tooLarge(bytes: Int, limit: Int)
+        /// A folder or package (or anything else that isn't a regular file).
+        case notAFile(name: String)
     }
 
     public let filename: String
@@ -51,6 +53,8 @@ extension LeoChatUpload.Failure: LocalizedError {
         case .tooLarge(let bytes, let limit):
             let formatter = ByteCountFormatter()
             return String(localized: "\(formatter.string(fromByteCount: Int64(bytes))) is over the \(formatter.string(fromByteCount: Int64(limit))) upload limit.")
+        case .notAFile(let name):
+            return String(localized: "\(name) is a folder, not a file.")
         }
     }
 }

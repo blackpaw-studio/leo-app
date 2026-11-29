@@ -35,6 +35,35 @@ struct LeoChatFileUploadTests {
         #expect(!FileManager.default.fileExists(atPath: destination.path))
     }
 
+    private static func scratchFolder(named name: String = "Album") throws -> URL {
+        let url = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory).appending(path: name, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: url.appending(path: "inside.bin"))
+        return url
+    }
+
+    @Test func intakeRefusesAFolderWithoutCopyingIt() throws {
+        let folder = try Self.scratchFolder()
+        let destination = URL.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "Album")
+
+        #expect(throws: LeoChatUpload.Failure.notAFile(name: "Album")) { try LeoChatFileIntake.copy(folder, to: destination) }
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    @Test func aFolderUploadIsRefusedBeforeTheTransport() async throws {
+        let transport = FileFake()
+        let upload = LeoChatFileUpload(filename: "Album", mime: "application/octet-stream", fileURL: try Self.scratchFolder())
+
+        await #expect(throws: LeoChatUpload.Failure.notAFile(name: "Album")) {
+            try await LeoChatHTTPClient(transport: transport).upload(file: upload)
+        }
+        #expect(await transport.sent.isEmpty)
+    }
+
+    @Test func aFolderErrorSaysSo() {
+        #expect(LeoChatUpload.Failure.notAFile(name: "Album").errorDescription == "Album is a folder, not a file.")
+    }
+
     // MARK: Uploading: stream from the file
 
     @Test func aFileUploadOverTheCapIsRefusedFromItsSizeAlone() throws {

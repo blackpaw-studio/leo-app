@@ -66,7 +66,13 @@ public enum LeoChatFileIntake {
         return destination
     }
 
+    /// The size of a regular file; a folder, package or anything without a
+    /// size is `notAFile`, so it can never slip under the cap as 0 bytes.
     static func size(of url: URL) throws -> Int {
-        try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, let bytes = values.fileSize else {
+            throw LeoChatUpload.Failure.notAFile(name: url.lastPathComponent)
+        }
+        return bytes
     }
 }
