@@ -3805,6 +3805,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712796683Z-4ebbb853#1
 Done: 51aeff120 (landed 19201ba4e). Voice-note progress TimelineView ticks only while playing (custom TimelineSchedule). D-1093..D-1095.
 Verified: not visually verified — no UI change; Mac 5284 pass
+Reviewed: accepted 2026-11-29 — 19201ba4e12c
 
 ## B-479 · [stability audit 2026-11-28, P2, Mac] Relaunch can freeze silently:…   [done]
 Issue: #444
