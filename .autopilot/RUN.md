@@ -147,7 +147,7 @@ Lane: B-477
   Branch: autopilot-lane/B-477
   Base: 65807d352ef3f32d14f9e5c3cfddbb088991e029
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 1
   Wip: none
   Reverifies: 0
