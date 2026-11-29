@@ -3830,3 +3830,9 @@ Type: bug
 Report: Left over from B-469 — agent_state_changed/spawned/stopped events still trigger a full agent-list refetch per 100 ms burst (LeoSidebarFeed.swift:497-504, LeoPollScheduler.swift:147), and fetchActivityState does its own baseline /state fetch; with ~50 flapping agents the list is refetched continuously. Fix: patch rows from the event or lengthen/throttle the coalescing window like B-469's /state cooldown.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-469)
+
+## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [ready (next run)]
+Type: bug
+Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-472)
