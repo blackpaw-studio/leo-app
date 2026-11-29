@@ -3783,6 +3783,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712632899Z-1a10796b#1
 Done: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130 (landed 613d496b8). Mac chat: binary-insert timeline merge (LeoChatTimeline moved to LeoKit), transcript rows built once per timeline change, attributed-text cache, rows no longer observe the pane model; LeoKit link scan linear-time. D-1087..D-1092.
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-476-5.png
+Reviewed: accepted 2026-11-29 — 613d496b8835
 
 ## B-477 · [perf audit 2026-11-28, P2, Mac/LeoKit] Plugin watchdog prevents idle:…   [done]
 Issue: #442
