@@ -111,6 +111,17 @@ Lane: B-474
   Call: Per-task URLSessionDataDelegate chunk stream instead of AsyncBytes.lines, which drops the blank lines that end SSE events — AUTONOMY implementation approach
   Tokens: 4.14M in (3.87M cache read), ≥25k out, 50 requests
 
+Lane: B-475
+  Branch: autopilot-lane/B-475
+  Base: 4a7e2ea8aecf630184222a9f07bdd7322b6ded0f
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T01:19:36Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
