@@ -123,22 +123,10 @@ import LeoKit
         let awaited = retiring
         let barrier = Task.detached(priority: .userInitiated) {
             await awaited?.value
-            if let previousTunnel { await LeoMachineConnection.terminate(previousTunnel) }
+            if let previousTunnel { await previousTunnel.terminateOffCooperativePool() }
         }
         retiring = barrier
         return barrier
-    }
-
-    /// `terminateAndWait()` blocks (SIGTERM, up to 1s, then SIGKILL), so it
-    /// runs on a GCD thread: machines tearing down at once must never hold
-    /// the cooperative pool's threads.
-    nonisolated static func terminate(_ tunnel: any LeoTunnelProcess) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.global(qos: .userInitiated).async {
-                tunnel.terminateAndWait()
-                continuation.resume()
-            }
-        }
     }
 
     private func isCurrent(_ myGeneration: Int) -> Bool {
@@ -180,7 +168,7 @@ import LeoKit
             // dead tunnel never overwrites that with `.connected`.
             guard isCurrent(myGeneration), currentTunnel === tunnel, !tunnel.hasExited else {
                 if let record = orphan.value { environment.orphanStore.clear(matching: record) }
-                await Self.terminate(tunnel)
+                await tunnel.terminateOffCooperativePool()
                 return
             }
             publish(.connected(socketPath: localPath), generation: myGeneration)

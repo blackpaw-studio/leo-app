@@ -46,3 +46,15 @@ enum LeoTunnelTestSupport {
         }
     }
 }
+
+/// A `TaskExecutor` with exactly one thread, a serial `DispatchQueue`. A job
+/// that blocks its thread holds back every other job that prefers this
+/// executor, so a test can model a starved cooperative pool (B-481).
+final class LeoSerialTaskExecutor: TaskExecutor {
+    private let queue = DispatchQueue(label: "studio.blackpaw.leo.tests.serial-task-executor")
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let unownedJob = UnownedJob(job)
+        queue.async { unownedJob.runSynchronously(on: self.asUnownedTaskExecutor()) }
+    }
+}
