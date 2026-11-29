@@ -205,7 +205,7 @@ Lane: B-480
   Branch: autopilot-lane/B-480
   Base: 1a3c2b8a2742257f1d8be63d51b78da5bfb65b08
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 0
