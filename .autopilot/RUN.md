@@ -132,6 +132,28 @@ Lane: B-475
   Call: iOS Fleet uses a cancellable timer on the injected continuousClock, cancelled on drop, scene-inactive, re-pair and remove — AUTONOMY implementation approach
   Tokens: 21.7M in (21M cache read), ≥83.6k out, 191 requests
 
+Lane: B-476
+  Branch: autopilot-lane/B-476
+  Base: 83e73b545c97ab496698f3511e52298d29f653e9
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T02:51:37Z
+
+Lane: B-477
+  Branch: autopilot-lane/B-477
+  Base: 65807d352ef3f32d14f9e5c3cfddbb088991e029
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T02:51:41Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
