@@ -3838,3 +3838,7 @@ Type: bug
 Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-472)
+
+## B-487 · Mac test LeoUnixSocketTransportTests.secondReceiveChunk… can hang the suite 900 s   [idea]
+Note: Known NWConnection silent-hang mode; add a per-test timeout so a hang fails fast instead of eating the whole Mac suite run. Flaky CI/test runs, no user-visible effect.
+Source: autopilot polish (B-472)
