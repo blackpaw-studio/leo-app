@@ -76,6 +76,8 @@ public struct Composer {
 
     public enum Action: BindableAction {
         case attachmentPicked(ChatFile)
+        /// A pick that could not be attached (too large, unreadable); the reason is shown.
+        case attachmentRejected(String)
         case binding(BindingAction<State>)
         case delegate(Delegate)
         /// A tap (not a hold) on the mic.
@@ -113,6 +115,10 @@ public struct Composer {
             case .attachmentPicked(let file):
                 state.attachments.append(file)
                 state.hint = nil
+                return .none
+
+            case .attachmentRejected(let reason):
+                state.hint = .failed(reason)
                 return .none
 
             case .binding(\.text):

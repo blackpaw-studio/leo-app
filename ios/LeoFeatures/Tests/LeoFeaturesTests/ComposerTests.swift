@@ -19,6 +19,14 @@ struct ComposerTests {
         await store.receive(\.delegate.send)
     }
 
+    @Test func aRejectedAttachmentShowsWhyAndAttachesNothing() async {
+        let store = TestStore(initialState: Composer.State()) { Composer() }
+        await store.send(.attachmentRejected("clip.mov is over the upload limit.")) {
+            $0.hint = .failed("clip.mov is over the upload limit.")
+        }
+        #expect(store.state.attachments.isEmpty)
+    }
+
     @Test func nothingToSendDoesNothing() async {
         var state = Composer.State()
         state.text = "   "
