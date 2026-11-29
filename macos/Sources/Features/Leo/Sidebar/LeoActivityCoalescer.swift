@@ -11,6 +11,9 @@ struct LeoActivityCoalescer: Sendable {
     /// True while nothing is currently buffered.
     private(set) var isEmpty = true
 
+    /// How many agents currently have a buffered event.
+    var count: Int { buffered.count }
+
     /// Adds `event` to the buffer, overwriting any earlier event already
     /// buffered for the same agent. Returns `true` exactly when this is the
     /// first event added since the last `drain()` -- the caller uses that

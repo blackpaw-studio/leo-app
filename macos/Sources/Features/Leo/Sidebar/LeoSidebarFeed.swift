@@ -72,7 +72,10 @@ actor LeoSidebarFeed {
     var metadataRefreshPending = false
     var metadataRequestSeq = 0
     var metadataAppliedSeq = 0
-    var bufferedActivity: [LeoObserveEvent] = []
+    /// `agentActivity` events that arrive while recovering, applied after the
+    /// recovery's list lands. Latest event per agent only, so a list that
+    /// keeps failing cannot grow it past the agent count (B-480).
+    var bufferedActivity = LeoActivityCoalescer()
     /// Coalesces `agentActivity` SSE events so a chatty agent applies at
     /// most one merge + emission per `activityCoalesceInterval`, instead of
     /// one per event -- see `LeoActivityCoalescer`.
@@ -363,7 +366,7 @@ actor LeoSidebarFeed {
             requestMetadataRefresh()
         case .agentActivity:
             if recovering {
-                bufferedActivity.append(event)
+                bufferedActivity.add(event)
             } else if activityCoalescer.add(event) {
                 scheduleActivityFlush()
             }
@@ -424,9 +427,7 @@ actor LeoSidebarFeed {
             retainAttention(for: rows, listedSince: membershipMark)
             recovering = false
             drainCoalescedActivity()
-            let buffered = bufferedActivity
-            bufferedActivity = []
-            mergeIntoActivityByName(buffered)
+            mergeIntoActivityByName(bufferedActivity.drain())
             // Still the same successful list refresh as `applyListResult`
             // above -- merging in buffered/coalesced activity must not
             // reset `listRefreshSucceeded` back to its `false` default.
