@@ -142,9 +142,9 @@ Lane: B-476
   State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 0
+  Reverifies: 1
   Reviewed-tip: 3d15f908a3ed561ec22c75df837b60eb451462f3
-  Dispatched: 2026-11-29T02:51:37Z
+  Dispatched: 2026-11-29T04:03:45Z
   Call: Mac only for timeline, rows and text-cache work; iOS ChatThread already binary-inserts (B-471, D-1063) — AGENTS.md parity rule
   Call: Link-scan fix is in shared LeoKit, reaching Mac and iOS — AGENTS.md parity rule
   Call: History cap left out (needs scroll-anchoring/hasMore design; folded into B-484) — AUTONOMY small scope cut, D-1065
