@@ -152,6 +152,7 @@ struct AppFeatureMoveTests {
         let store = TestStore(initialState: Self.state()) {
             AppFeature()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.daemonClient.moveHosts = { _ in .hosts(["nas", "work"]) }
         }

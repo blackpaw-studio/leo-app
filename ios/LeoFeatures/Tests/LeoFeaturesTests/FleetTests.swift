@@ -21,6 +21,7 @@ struct FleetTests {
         let store = TestStore(initialState: Fleet.State(daemons: [.dionysus, .hestia])) {
             Fleet()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.daemonClient.events = { streams[$0.daemonID]!.next($0) }
             $0.daemonClient.fetchState = { snapshots[$0.daemonID]! }
@@ -56,6 +57,7 @@ struct FleetTests {
         let store = TestStore(initialState: Fleet.State(daemons: [.dionysus])) {
             Fleet()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.daemonClient.events = { streams.next($0) }
             $0.daemonClient.fetchState = { _ in LeoObservedState(agents: []) }
@@ -85,6 +87,7 @@ struct FleetTests {
         let store = TestStore(initialState: Fleet.State(daemons: [.dionysus])) {
             Fleet()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.daemonClient.events = { streams.next($0) }
             $0.daemonClient.fetchState = { _ in
@@ -153,6 +156,7 @@ struct FleetTests {
         let store = TestStore(initialState: Fleet.State(daemons: [.dionysus])) {
             Fleet()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.daemonClient.events = { streams.next($0) }
             $0.daemonClient.fetchState = { _ in
@@ -218,13 +222,65 @@ struct FleetTests {
         await clock.advance(by: .seconds(1))
         await store.receive(\.connect)
 
-        // A hello resets the backoff.
+        // A hello alone doesn't reset the backoff (B-475): a daemon that says
+        // hello and drops again keeps climbing.
         streams[2].yield(.hello(seq: 1, at: nil, version: nil, serverTime: nil))
         await store.receive(\.connected) {
-            $0.sessions[id: id]?.failures = 0
             $0.sessions[id: id]?.connection = .connected
         }
         streams[2].finish()
+        await store.receive(\.streamEnded) {
+            $0.sessions[id: id]?.failures = 3
+            $0.sessions[id: id]?.connection = .reconnecting(attempt: 3, reason: "Connection closed")
+        }
+        await clock.advance(by: .seconds(3))
+        #expect(streams.opened.value.count == 3)
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.connect)
+
+        await store.send(.scenePhaseChanged(isActive: false)) {
+            $0.isActive = false
+            $0.sessions[id: id]?.failures = 0
+            $0.sessions[id: id]?.connection = .offline
+        }
+    }
+
+    @Test func aStreamThatStaysUpLongEnoughResetsTheBackoff() async {
+        let clock = TestClock()
+        let streams = StreamQueue(count: 3)
+        let store = TestStore(initialState: Fleet.State(daemons: [.dionysus])) {
+            Fleet()
+        } withDependencies: {
+            $0.continuousClock = clock
+            $0.secrets.load = { _ in DaemonSecrets(token: "t") }
+            $0.daemonClient.events = { streams.next($0) }
+            $0.daemonClient.fetchState = { _ in LeoObservedState(agents: []) }
+        }
+        let id = PairedDaemon.dionysus.id
+        await store.send(.scenePhaseChanged(isActive: true)) {
+            $0.isActive = true
+            $0.sessions[id: id]?.connection = .connecting
+        }
+        streams[0].finish()
+        await store.receive(\.streamEnded) {
+            $0.sessions[id: id]?.failures = 1
+            $0.sessions[id: id]?.connection = .reconnecting(attempt: 1, reason: "Connection closed")
+        }
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.connect)
+
+        streams[1].yield(.hello(seq: 1, at: nil, version: nil, serverTime: nil))
+        await store.receive(\.connected) {
+            $0.sessions[id: id]?.connection = .connected
+        }
+        await clock.advance(by: LeoReconnectBackoff.defaultStableWindow - .milliseconds(1))
+        #expect(store.state.sessions[id: id]?.failures == 1)
+        await clock.advance(by: .milliseconds(1))
+        await store.receive(\.streamStable) {
+            $0.sessions[id: id]?.failures = 0
+        }
+
+        streams[1].finish()
         await store.receive(\.streamEnded) {
             $0.sessions[id: id]?.failures = 1
             $0.sessions[id: id]?.connection = .reconnecting(attempt: 1, reason: "Connection closed")
@@ -280,13 +336,13 @@ struct FleetTests {
         streams[1].yield(.hello(seq: 1, at: nil, version: nil, serverTime: nil, bootID: "boot-2"))
         await store.receive(\.connected) {
             $0.sessions[id: id]?.bootID = "boot-2"
-            $0.sessions[id: id]?.failures = 0
             $0.sessions[id: id]?.connection = .connected
             $0.sessions[id: id]?.agents = [Agent(.make("zeus", attention: .state(.needsInput, 2)))]
         }
 
         await store.send(.scenePhaseChanged(isActive: false)) {
             $0.isActive = false
+            $0.sessions[id: id]?.failures = 0
             $0.sessions[id: id]?.connection = .offline
         }
     }
@@ -333,7 +389,6 @@ struct FleetTests {
         streams[1].yield(.hello(seq: 1, at: nil, version: nil, serverTime: nil, bootID: "boot-2"))
         await store.receive(\.connected) {
             $0.sessions[id: id]?.bootID = "boot-2"
-            $0.sessions[id: id]?.failures = 0
             $0.sessions[id: id]?.connection = .connected
             $0.sessions[id: id]?.agents = [Agent(.make("zeus", attention: .state(.finished, 2)))]
         }
@@ -341,6 +396,7 @@ struct FleetTests {
 
         await store.send(.scenePhaseChanged(isActive: false)) {
             $0.isActive = false
+            $0.sessions[id: id]?.failures = 0
             $0.sessions[id: id]?.connection = .offline
         }
     }
@@ -453,6 +509,52 @@ struct FleetTests {
         #expect(store.state.sessions.map(\.daemon) == [updated, .hestia])
     }
 
+    /// B-475: the stability timer belongs to the stream it was started for.
+    /// Re-pairing or removing a connected daemon must not leave it running to
+    /// fire into the new session.
+    @Test(arguments: [true, false])
+    func aStaleStabilityTimerNeverFiresIntoARePairedOrRemovedSession(isRePair: Bool) async {
+        var updated = PairedDaemon.dionysus
+        updated.deviceID = "dev-9"
+        let clock = TestClock()
+        let streams = StreamQueue(count: 2)
+        let store = TestStore(initialState: Fleet.State(daemons: [.dionysus])) {
+            Fleet()
+        } withDependencies: {
+            $0.continuousClock = clock
+            $0.secrets.load = { _ in DaemonSecrets(token: "t") }
+            $0.secrets.delete = { _ in }
+            $0.pairedDaemons.save = { _ in }
+            $0.daemonClient.events = { streams.next($0) }
+            $0.daemonClient.fetchState = { _ in LeoObservedState(agents: []) }
+        }
+        let id = PairedDaemon.dionysus.id
+        await store.send(.scenePhaseChanged(isActive: true)) {
+            $0.isActive = true
+            $0.sessions[id: id]?.connection = .connecting
+        }
+        streams[0].yield(.hello(seq: 1, at: nil, version: nil, serverTime: nil))
+        await store.receive(\.connected) {
+            $0.sessions[id: id]?.connection = .connected
+        }
+        if isRePair {
+            await store.send(.daemonAdded(updated)) {
+                $0.sessions[id: id] = DaemonSession(daemon: updated)
+                $0.sessions[id: id]?.connection = .connecting
+            }
+        } else {
+            await store.send(.daemonRemoved(id)) {
+                $0.sessions.remove(id: id)
+            }
+        }
+        // The old stream's window elapses; nothing may fire for it.
+        await clock.advance(by: LeoReconnectBackoff.defaultStableWindow)
+        await store.send(.scenePhaseChanged(isActive: false)) {
+            $0.isActive = false
+            $0.sessions[id: id]?.connection = .offline
+        }
+    }
+
     @Test func loadsThePairedDaemonsAtLaunch() async {
         let store = TestStore(initialState: Fleet.State()) {
             Fleet()
@@ -494,6 +596,7 @@ struct FleetBriefTests {
         let store = TestStore(initialState: Fleet.State(daemons: [.dionysus])) {
             Fleet()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.secrets.load = { _ in DaemonSecrets(token: "t") }
             $0.daemonClient.events = { streams.next($0) }
             $0.daemonClient.fetchState = { _ in snapshot() }

@@ -68,6 +68,8 @@ extension LeoClientToolsClient: LeoClientToolsProviding {}
     private let isPlatformSupported: Bool
     private let claimDelay: Duration
     private let sleep: Sleep
+    private let stableAfter: Duration
+    private let now: @Sendable () -> UInt64
 
     private var isStarted = false
     private var isAdvertised = false
@@ -93,7 +95,9 @@ extension LeoClientToolsClient: LeoClientToolsProviding {}
 
     public init(
         host: LeoHostID, client: any LeoClientToolsProviding, executor: any LeoClientToolsExecuting,
-        isPlatformSupported: Bool, claimDelay: Duration = .zero, sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
+        isPlatformSupported: Bool, claimDelay: Duration = .zero, stableAfter: Duration = LeoReconnectBackoff.defaultStableWindow,
+        now: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds },
+        sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
     ) {
         self.host = host
         self.client = client
@@ -101,6 +105,8 @@ extension LeoClientToolsClient: LeoClientToolsProviding {}
         self.isPlatformSupported = isPlatformSupported
         self.claimDelay = claimDelay
         self.sleep = sleep
+        self.stableAfter = stableAfter
+        self.now = now
     }
 
     // MARK: - Lifecycle
@@ -196,14 +202,17 @@ extension LeoClientToolsClient: LeoClientToolsProviding {}
     // MARK: - Stream
 
     private func runStreams() async {
-        var failures = 0
+        var backoff = LeoReconnectBackoff(
+            initial: Self.nanoseconds(.seconds(1)), maximum: Self.nanoseconds(.seconds(Self.maximumBackoff)),
+            stableAfter: Self.nanoseconds(stableAfter)
+        )
         while !Task.isCancelled {
             generation += 1
             let current = generation
             var reason: String?
             for await event in await client.events() {
                 if case .disconnected(let why) = event { reason = why; continue }
-                if case .hello = event { failures = 0 }
+                if case .hello = event { backoff.connected(at: now()) }
                 receive(event, on: current)
             }
             if liveGeneration == current {
@@ -217,9 +226,14 @@ extension LeoClientToolsClient: LeoClientToolsProviding {}
                 streamTask = nil
                 return
             }
-            failures += 1
-            do { try await sleep(.seconds(Self.backoff(after: failures))) } catch { return }
+            let delay = backoff.dropped(at: now())
+            do { try await sleep(.nanoseconds(delay)) } catch { return }
         }
+    }
+
+    private static func nanoseconds(_ duration: Duration) -> UInt64 {
+        let (seconds, attoseconds) = duration.components
+        return UInt64(max(seconds, 0)) * 1_000_000_000 + UInt64(max(attoseconds, 0) / 1_000_000_000)
     }
 
     private static func backoff(after failures: Int) -> Int {

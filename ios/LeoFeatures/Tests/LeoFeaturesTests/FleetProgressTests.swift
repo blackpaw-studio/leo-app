@@ -241,6 +241,7 @@ struct FleetProgressTests {
         let store = TestStore(initialState: state) {
             Fleet()
         } withDependencies: {
+            $0.continuousClock = TestClock()
             $0.progressNow = { Self.now }
         }
         let replay = LeoObservedState(agents: [.make("zeus", tasks: [.make("build", state: .failed, endedAt: Self.now, revision: 3)])])
@@ -250,6 +251,11 @@ struct FleetProgressTests {
         expected.applySnapshot(replay, bootID: bootID, now: Self.now)
         await store.send(.connected(Self.id, bootID: bootID, features: LeoDaemonFeatures([]), replay)) {
             $0.sessions[id: Self.id] = expected
+        }
+        // Tears down the stability timer `.connected` started.
+        await store.send(.scenePhaseChanged(isActive: false)) {
+            $0.isActive = false
+            $0.sessions[id: Self.id]?.connection = .offline
         }
     }
 }
