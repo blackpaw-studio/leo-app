@@ -3767,13 +3767,15 @@ Inbox: 20261128T224712553842Z-e61a4e6d#1
 Done: d30325b45 0697c69c5 451adecf2 (landed f5e5ad58f). Reconnect backoff resets only after the stream stays up 30 s past hello (LeoActivityClient, LeoClientToolsSession, iOS Fleet); Mac local socket unchanged (manual Retry). D-1075..D-1078.
 Verified: not visually verified — no UI change; LeoKit 2260, LeoFeatures 608, Mac 5281 pass
 
-## B-476 · [perf audit 2026-11-28, P2, Mac] Long chat threads get slow:…   [ready]
+## B-476 · [perf audit 2026-11-28, P2, Mac] Long chat threads get slow:…   [done]
 Issue: #441
 Type: bug
 Report: [perf audit 2026-11-28, P2, Mac] Long chat threads get slow: LeoChatTimeline merge rebuilds a whole-timeline dictionary and re-sorts per live message (LeoChatTimeline.swift:51-58); LeoChatThreadView.body rebuilds LeoChatTranscript.items over all messages on every scroll-metrics preference change (LeoChatThreadView.swift:23); every LeoChatMessageRow takes @ObservedObject chat so any LeoChatPaneModel publish invalidates all visible rows; LeoChatText link detection recomputes each URL offset from message start, uncached (LeoKit Chat/LeoChatText.swift:37-42, called from LeoChatMessageRow.swift:105). Fix: binary-insert, memoize items per timeline revision, pass per-row values not the model, running-offset link scan + per-message cache, cap loaded history.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712632899Z-1a10796b#1
+Done: 0199fc386 a42b9428e 38fffd50b dd54ecf8e 37bb1e4b6 6d7684130 (landed 613d496b8). Mac chat: binary-insert timeline merge (LeoChatTimeline moved to LeoKit), transcript rows built once per timeline change, attributed-text cache, rows no longer observe the pane model; LeoKit link scan linear-time. D-1087..D-1092.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-476-5.png
 
 ## B-477 · [perf audit 2026-11-28, P2, Mac/LeoKit] Plugin watchdog prevents idle:…   [done]
 Issue: #442

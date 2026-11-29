@@ -151,6 +151,7 @@ Lane: B-476
   Call: Attributed-text cache keyed by text, app-wide static, one cache per bubble side — AUTONOMY implementation approach
   Call: Scale tests use wall-clock budgets (timeline 1 s, link scan 4 s) with wide margins — AUTONOMY test infrastructure
   Call: Merges of more than 16 messages still use one sort — AUTONOMY implementation approach
+  Tokens: 30.7M in (29.9M cache read), ≥140k out, 276 requests
 
 Lane: B-477
   Branch: autopilot-lane/B-477
@@ -186,3 +187,4 @@ Finished 5: B-474 landed e6c3bd1a0 · not visually verified
 Finished 6: B-475 landed f5e5ad58f · not visually verified
 Finished 7: B-472 landed cd52cb34a · not visually verified
 Finished 8: B-477 landed 33aaede55 · not visually verified
+Finished 9: B-476 landed 613d496b8 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-476-5.png
