@@ -3739,6 +3739,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712320850Z-8c14a1f1#1
 Done: e0125f142 0f8bccf8d db37e0cc3 ed7fde3e5 (landed cd52cb34a). iOS attachments copied/streamed from file with the 50 MB cap checked before any bytes load; folders refused; pasted/camera images capped at attach. D-1079..D-1083.
 Verified: not visually verified — iOS system picker flow not drivable here; LeoKit 2274, LeoFeatures 609, LeoTests 127 pass; Mac 5281 on earlier round
+Reviewed: accepted 2026-11-29 — cd52cb34a5a0
 
 ## B-473 · [stability audit 2026-11-28, P2, LeoKit] LeoHTTP chunked decoder…   [done]
 Issue: #438
