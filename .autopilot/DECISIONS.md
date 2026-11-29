@@ -2555,3 +2555,27 @@ Chose: Mac only, iOS unaffected
 Why: Mac/iOS parity rule
 Commit: 3bea12625
 Veto: [ ]
+
+## D-1059 · 2026-11-28 · B-470: both platforms (Mac + iOS), shared…
+Chose: both platforms (Mac + iOS), shared LeoChatThumbnailLoader in LeoKit, view glue per app
+Why: AGENTS.md Mac/iOS rule
+Commit: 0babd239f 2dedde1eb
+Veto: [ ]
+
+## D-1060 · 2026-11-28 · B-470: added LeoChatImageLayout.thumbnailMaxPixel so tall…
+Chose: added LeoChatImageLayout.thumbnailMaxPixel so tall aspect-fill crops don't blur
+Why: VISION 2 calm UI, agent-decided
+Commit: 0babd239f 2dedde1eb
+Veto: [ ]
+
+## D-1061 · 2026-11-28 · B-470: LeoChatThumbnailLoader.shared is the app-wide cache; Mac…
+Chose: LeoChatThumbnailLoader.shared is the app-wide cache; Mac views take an injectable loader
+Why: agent-decided implementation
+Commit: 0babd239f 2dedde1eb
+Veto: [ ]
+
+## D-1062 · 2026-11-28 · B-470: unknown display scale (<=0 or non-finite) falls back to…
+Chose: unknown display scale (<=0 or non-finite) falls back to 2x in the loader
+Why: agent-decided implementation
+Commit: 0babd239f 2dedde1eb
+Veto: [ ]

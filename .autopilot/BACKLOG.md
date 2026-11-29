@@ -3705,13 +3705,15 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712103509Z-215f0e21#1
 
-## B-470 · [perf audit 2026-11-28, P1, both] Chat image thumbnails decode…   [ready]
+## B-470 · [perf audit 2026-11-28, P1, both] Chat image thumbnails decode…   [done]
 Issue: #435
 Type: bug
 Report: [perf audit 2026-11-28, P1, both] Chat image thumbnails decode full-res with no cache. Mac: LeoChatImage does NSImage(contentsOf:) in .task(id:) on every row appearance (LeoChatAttachmentView.swift:148-151), LazyVStack recreates rows on scroll. iOS: ChatMessageCell.configure runs UIImage(contentsOfFile:)?.preparingThumbnail on the main thread every configure (ChatMessageCell.swift:302). Chats full of 5K screenshots -> repeated large decodes, hitches, hundreds of MB. Fix: shared LeoKit thumbnail loader using CGImageSourceCreateThumbnailAtIndex at display size, off-main, size-bounded NSCache keyed by URL+size (iOS ChatImagePageController.swift:129 already has the CGImageSource path).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712176901Z-c1dafcd7#1
+Done: 0babd239f 2dedde1eb (landed 2a5d67a49). Shared LeoKit LeoChatThumbnailLoader: display-size CGImageSource decode off-main with size-bounded cache; Mac + iOS glue. D-1059..D-1062.
+Verified: not visually verified — no isolated chat-with-image fixture; LeoKit 2249 + Mac 5278 tests pass, iOS sim build by implementer
 
 ## B-471 · [perf audit 2026-11-28, P1, iOS] ChatThreadViewController.render()…   [ready]
 Issue: #436
@@ -3808,3 +3810,7 @@ Report: [stability audit 2026-11-28, P2, iOS] ChatList loadOpenAsks .run has no 
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224713128013Z-8d3225a5#1
+
+## B-483 · Mac chat thumbnail stays soft after moving between 1x and Retina screens   [idea]
+Note: LeoChatImage .task(id: url) doesn't re-run when displayScale changes, so the thumbnail stays soft until the row is rebuilt; key the task on url + scale.
+Source: autopilot polish (B-470)

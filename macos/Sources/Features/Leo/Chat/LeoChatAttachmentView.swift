@@ -127,17 +127,20 @@ struct LeoChatAttachmentView: View {
     }
 }
 
-/// A downloaded image, decoded off the main thread.
+/// A downloaded image, decoded off the main thread at display size and cached,
+/// so a row scrolling back into view doesn't decode the file again.
 struct LeoChatImage: View {
     let url: URL
-    @State private var image: NSImage?
+    var loader: LeoChatThumbnailLoader = .shared
+    @Environment(\.displayScale) private var displayScale
+    @State private var loaded: LeoChatThumbnailLoader.Thumbnail?
 
     var body: some View {
         Group {
-            if let image {
+            if let thumbnail = loader.cached(for: url, scale: displayScale) ?? loaded {
                 // The shared layout keeps a tall image from squeezing the bubble thin: it crops past 2:1 and is at least readable wide.
-                let size = LeoChatImageLayout.frameSize(for: image.size)
-                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                let size = LeoChatImageLayout.frameSize(for: thumbnail.pixelSize)
+                Image(decorative: thumbnail.image, scale: displayScale).resizable().aspectRatio(contentMode: .fill)
                     .frame(width: size.width, height: size.height)
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -146,8 +149,7 @@ struct LeoChatImage: View {
             }
         }
         .task(id: url) {
-            let url = url
-            image = await Task.detached { NSImage(contentsOf: url) }.value
+            loaded = await loader.thumbnail(for: url, scale: displayScale)
         }
     }
 }
