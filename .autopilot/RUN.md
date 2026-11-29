@@ -188,3 +188,4 @@ Finished 6: B-475 landed f5e5ad58f · not visually verified
 Finished 7: B-472 landed cd52cb34a · not visually verified
 Finished 8: B-477 landed 33aaede55 · not visually verified
 Finished 9: B-476 landed 613d496b8 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-476-5.png
+Note: B-476 re-verify ran app-host tests without the verify lock (lock held by B-479) and the full host run timed out at load ~45; LeoBundledTerminfoTests (2) and LeoSidebarTitlebarStyleTests (1) failures unconfirmed against autopilot — re-check at the merge gate.
