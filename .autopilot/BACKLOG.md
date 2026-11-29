@@ -3755,13 +3755,15 @@ Inbox: 20261128T224712477318Z-c6abb8fc#1
 Done: a982026c0 (landed e6c3bd1a0). Remote SSE bodies read as network chunks via a per-task URLSessionDataDelegate stream instead of one async hop per byte. D-1071..D-1073.
 Verified: not visually verified — no UI change; Mac suite 5281 pass
 
-## B-475 · [stability audit 2026-11-28, P2, LeoKit] Reconnect backoff resets on…   [ready]
+## B-475 · [stability audit 2026-11-28, P2, LeoKit] Reconnect backoff resets on…   [done]
 Issue: #440
 Type: bug
 Report: [stability audit 2026-11-28, P2, LeoKit] Reconnect backoff resets on every hello (LeoActivityClient.swift:294, ClientTools/LeoClientToolsSession.swift:206): a daemon that crash-loops (hello then drop) gets reconnected ~1/s forever with a fetchState per gap — battery/CPU drain on iOS and remote Mac machines. Fix: reset backoff only after the stream stays up N seconds. (Mac local socket uses manual Retry per D-048; check which paths still back off.)
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712553842Z-e61a4e6d#1
+Done: d30325b45 0697c69c5 451adecf2 (landed f5e5ad58f). Reconnect backoff resets only after the stream stays up 30 s past hello (LeoActivityClient, LeoClientToolsSession, iOS Fleet); Mac local socket unchanged (manual Retry). D-1075..D-1078.
+Verified: not visually verified — no UI change; LeoKit 2260, LeoFeatures 608, Mac 5281 pass
 
 ## B-476 · [perf audit 2026-11-28, P2, Mac] Long chat threads get slow:…   [ready]
 Issue: #441

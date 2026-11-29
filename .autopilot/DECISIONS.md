@@ -2651,3 +2651,27 @@ Chose: Fix B-475 as reported — reset the reconnect backoff only after the stre
 Why: VISION 5 (manual recovery, never timers): this shrinks an existing loop and adds none; removing auto-reconnect from iOS/remote paths would be a behavior/direction change that's the owner's call.
 Commit:
 Veto: [ ]
+
+## D-1075 · 2026-11-28 · B-475: Both Mac and iOS: shared LeoKit transport code plus the…
+Chose: Both Mac and iOS: shared LeoKit transport code plus the iOS Fleet reducer
+Why: AGENTS.md parity rule
+Commit: d30325b45 0697c69c5 451adecf2
+Veto: [ ]
+
+## D-1076 · 2026-11-28 · B-475: Backoff resets only after the stream has stayed up 30 s…
+Chose: Backoff resets only after the stream has stayed up 30 s past its hello (injected clock, LeoReconnectBackoff)
+Why: AUTONOMY implementation approach
+Commit: d30325b45 0697c69c5 451adecf2
+Veto: [ ]
+
+## D-1077 · 2026-11-28 · B-475: Mac local socket (LeoSocketActivityClient) untouched:…
+Chose: Mac local socket (LeoSocketActivityClient) untouched: manual Retry
+Why: D-048
+Commit: d30325b45 0697c69c5 451adecf2
+Veto: [ ]
+
+## D-1078 · 2026-11-28 · B-475: iOS Fleet uses a cancellable timer on the injected…
+Chose: iOS Fleet uses a cancellable timer on the injected continuousClock, cancelled on drop, scene-inactive, re-pair and remove
+Why: AUTONOMY implementation approach
+Commit: d30325b45 0697c69c5 451adecf2
+Veto: [ ]

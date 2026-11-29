@@ -126,9 +126,11 @@ Lane: B-475
   Call: Backoff resets only after the stream has stayed up 30 s past its hello (injected clock, LeoReconnectBackoff) — AUTONOMY implementation approach
   Call: Mac local socket (LeoSocketActivityClient) untouched: manual Retry — D-048
   Call: iOS Fleet uses a cancellable timer on the injected continuousClock, cancelled on drop, scene-inactive, re-pair and remove — AUTONOMY implementation approach
+  Tokens: 21.7M in (21M cache read), ≥83.6k out, 191 requests
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
 Finished 4: B-473 landed 656684cf0 · not visually verified
 Finished 5: B-474 landed e6c3bd1a0 · not visually verified
+Finished 6: B-475 landed f5e5ad58f · not visually verified
