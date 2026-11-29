@@ -3717,6 +3717,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712176901Z-c1dafcd7#1
 Done: 0babd239f 2dedde1eb (landed 2a5d67a49). Shared LeoKit LeoChatThumbnailLoader: display-size CGImageSource decode off-main with size-bounded cache; Mac + iOS glue. D-1059..D-1062.
 Verified: not visually verified — no isolated chat-with-image fixture; LeoKit 2249 + Mac 5278 tests pass, iOS sim build by implementer
+Reviewed: accepted 2026-11-29 — 2a5d67a49a70
 
 ## B-471 · [perf audit 2026-11-28, P1, iOS] ChatThreadViewController.render()…   [done]
 Issue: #436
