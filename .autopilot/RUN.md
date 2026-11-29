@@ -184,6 +184,7 @@ Lane: B-479
   Call: Alert closes and the launch continues when the old copy exits while it is shown — VISION 2, real exit event
   Call: Force Quit re-runs the lock attempt and kills only while the lock is still held and marked by the same pid, plus owner and bundle checks — AUTONOMY implementation approach
   Call: Wait stays on the main thread before launch (moving it needs a run loop before NSApplicationMain) — AUTONOMY implementation approach
+  Tokens: 30.1M in (29.4M cache read), ≥129k out, 232 requests
 
 Lane: B-478
   Branch: autopilot-lane/B-478
@@ -223,3 +224,4 @@ Finished 9: B-476 landed 613d496b8 · shot /Users/evan/.leo/agents/leoterm/.git/
 Note: B-476 re-verify ran app-host tests without the verify lock (lock held by B-479) and the full host run timed out at load ~45; LeoBundledTerminfoTests (2) and LeoSidebarTitlebarStyleTests (1) failures unconfirmed against autopilot — re-check at the merge gate.
 Finished 10: B-478 landed 19201ba4e · not visually verified
 Note: B-479 verifier verdict was partial — alert appears (Keep Waiting default), auto-closes when the old copy exits, launch continues; the three button clicks and the 5 s re-ask were NOT driven (auto-mode denied the global keypress; alert panel unreachable by peekaboo/System Events). Button logic is unit-tested. Landed with that gap flagged for review.
+Finished 11: B-479 landed dc0321fb7 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png

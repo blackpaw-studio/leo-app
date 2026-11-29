@@ -3797,13 +3797,15 @@ Inbox: 20261128T224712796683Z-4ebbb853#1
 Done: 51aeff120 (landed 19201ba4e). Voice-note progress TimelineView ticks only while playing (custom TimelineSchedule). D-1093..D-1095.
 Verified: not visually verified — no UI change; Mac 5284 pass
 
-## B-479 · [stability audit 2026-11-28, P2, Mac] Relaunch can freeze silently:…   [ready]
+## B-479 · [stability audit 2026-11-28, P2, Mac] Relaunch can freeze silently:…   [done]
 Issue: #444
 Type: bug
 Report: [stability audit 2026-11-28, P2, Mac] Relaunch can freeze silently: LeoSingleInstance.waitForExit (LeoSingleInstance.swift:141) blocks on kevent with no timeout on the main thread before any UI. If the old copy hangs during quit and the user relaunches, the new copy shows nothing. Deliberate per the 'principle 5' comment (B-118 context), so fix as UX: after ~5 s show the existing can't-start alert with a 'Force quit the old copy' option.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712890821Z-b91639fb#1
+Done: 1b139a93d 603d8f804 61b4ea2de ba11075d4 (landed dc0321fb7). After 5 s waiting on a quitting old copy, a 'Leo can't start yet' alert offers Keep Waiting (default) / Quit / Force Quit; closes itself when the old copy exits. Button clicks not GUI-driven (unit-tested). D-1096..D-1100.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png
 
 ## B-480 · [stability audit 2026-11-28, P2, Mac] LeoSidebarFeed.bufferedActivity…   [ready]
 Issue: #445
