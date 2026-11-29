@@ -139,7 +139,7 @@ Lane: B-476
   Branch: autopilot-lane/B-476
   Base: 83e73b545c97ab496698f3511e52298d29f653e9
   Tier: light→full
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 1
