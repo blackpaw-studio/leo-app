@@ -60,5 +60,16 @@ Lane: B-471
   Call: Capping/windowing of older pages split out to B-484 (needs scroll-anchoring/hasMore design) — AUTONOMY small scope cut
   Tokens: 6.94M in (6.55M cache read), ≥44.7k out, 82 requests
 
+Lane: B-472
+  Branch: autopilot-lane/B-472
+  Base: 299a4285076d707ce765834f82c08db7363d7b2a
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-11-29T00:13:37Z
+
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
