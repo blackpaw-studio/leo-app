@@ -95,7 +95,7 @@ extension LeoClientToolsClient: LeoClientToolsProviding {}
 
     public init(
         host: LeoHostID, client: any LeoClientToolsProviding, executor: any LeoClientToolsExecuting,
-        isPlatformSupported: Bool, claimDelay: Duration = .zero, stableAfter: Duration = .seconds(30),
+        isPlatformSupported: Bool, claimDelay: Duration = .zero, stableAfter: Duration = LeoReconnectBackoff.defaultStableWindow,
         now: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds },
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
     ) {

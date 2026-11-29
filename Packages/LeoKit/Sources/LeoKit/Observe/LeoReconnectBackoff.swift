@@ -4,9 +4,11 @@ import Foundation
 /// only by staying up `stableAfter` nanoseconds after its hello; a daemon that
 /// says hello and drops again (a crash loop) keeps climbing to `maximum`
 /// instead of being redialed at the initial rate forever (B-475).
-struct LeoReconnectBackoff: Sendable {
+public struct LeoReconnectBackoff: Sendable {
     /// How long a stream must stay up before the next drop starts over.
-    static let defaultStableAfter: UInt64 = 30_000_000_000
+    public static let defaultStableAfter: UInt64 = 30_000_000_000
+    /// `defaultStableAfter` as a `Duration`.
+    public static let defaultStableWindow: Duration = .nanoseconds(Int64(defaultStableAfter))
 
     private let initial: UInt64
     private let maximum: UInt64

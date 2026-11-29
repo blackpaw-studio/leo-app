@@ -150,6 +150,9 @@ public struct Fleet {
         /// The event stream skipped a sequence number: events were lost, so
         /// anything kept from events (chat threads) should reload.
         case sequenceGap(DaemonSession.ID)
+        /// The connected stream stayed up `LeoReconnectBackoff.defaultStableWindow`
+        /// after its hello, so the next drop starts the backoff over (B-475).
+        case streamStable(DaemonSession.ID)
         case scenePhaseChanged(isActive: Bool)
         case snapshotLoaded(DaemonSession.ID, LeoObservedState)
         /// A poll got no sample (timeout, network); the last one stands until
@@ -175,6 +178,7 @@ public struct Fleet {
     enum CancelID: Hashable {
         case connection(DaemonSession.ID)
         case stats(DaemonSession.ID)
+        case stable(DaemonSession.ID)
         case progressTicker
     }
 
@@ -205,12 +209,24 @@ public struct Fleet {
                 return .none
 
             case .connected(let id, let bootID, let features, let snapshot):
-                state.sessions[id: id]?.failures = 0
+                // `failures` is not reset on hello: a daemon that says hello and
+                // drops again must keep backing off. `.streamStable` resets it.
                 state.sessions[id: id]?.connection = .connected
                 state.sessions[id: id]?.features = features
                 state.sessions[id: id]?.isStatsUnavailable = false
                 state.sessions[id: id]?.applySnapshot(snapshot, bootID: bootID, now: now())
-                return pollStats(id, state: state)
+                return .merge(
+                    pollStats(id, state: state),
+                    .run { [clock] send in
+                        try await clock.sleep(for: LeoReconnectBackoff.defaultStableWindow)
+                        await send(.streamStable(id))
+                    }
+                    .cancellable(id: CancelID.stable(id), cancelInFlight: true)
+                )
+
+            case .streamStable(let id):
+                state.sessions[id: id]?.failures = 0
+                return .none
 
             case .daemonAdded(let daemon):
                 if state.sessions[id: daemon.id] != nil {
@@ -265,7 +281,9 @@ public struct Fleet {
                     state.sessions[id: id]?.connection = .offline
                     state.sessions[id: id]?.stats = nil
                 }
-                return .merge(state.sessions.ids.flatMap { [.cancel(id: CancelID.connection($0)), .cancel(id: CancelID.stats($0))] })
+                return .merge(state.sessions.ids.flatMap {
+                    [.cancel(id: CancelID.connection($0)), .cancel(id: CancelID.stats($0)), .cancel(id: CancelID.stable($0))]
+                })
 
             case .snapshotLoaded(let id, let snapshot):
                 state.sessions[id: id]?.applySnapshot(snapshot, now: now())
@@ -301,7 +319,7 @@ public struct Fleet {
             case .streamEnded(let id, let end):
                 guard state.isActive, state.sessions[id: id] != nil else { return .none }
                 state.sessions[id: id]?.stats = nil
-                let stopStats: Effect<Action> = .cancel(id: CancelID.stats(id))
+                let stopStats: Effect<Action> = .merge(.cancel(id: CancelID.stats(id)), .cancel(id: CancelID.stable(id)))
                 switch end {
                 case .unauthorized:
                     state.sessions[id: id]?.connection = .unauthorized("This device's token was rejected. Pair it again.")

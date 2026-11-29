@@ -245,7 +245,7 @@ public actor LeoActivityClient {
     /// `stableAfter`: how long a stream must stay up after its hello before a
     /// later drop restarts the backoff at `initialBackoff`; `now` is the
     /// monotonic clock (nanoseconds) that measures it.
-    public init(config: LeoObserveConfig, transport: any LeoActivityTransport = LeoURLSessionActivityTransport(), initialBackoff: UInt64 = 1_000_000_000, maximumBackoff: UInt64 = 30_000_000_000, stableAfter: UInt64 = 30_000_000_000, now: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }, sleep: @escaping @Sendable (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }) {
+    public init(config: LeoObserveConfig, transport: any LeoActivityTransport = LeoURLSessionActivityTransport(), initialBackoff: UInt64 = 1_000_000_000, maximumBackoff: UInt64 = 30_000_000_000, stableAfter: UInt64 = LeoReconnectBackoff.defaultStableAfter, now: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds }, sleep: @escaping @Sendable (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }) {
         self.config = config
         self.transport = transport
         self.initialBackoff = initialBackoff
