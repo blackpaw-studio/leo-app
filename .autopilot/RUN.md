@@ -74,7 +74,7 @@ Lane: B-472
   Branch: autopilot-lane/B-472
   Base: 299a4285076d707ce765834f82c08db7363d7b2a
   Tier: light→full
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 3
