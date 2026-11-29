@@ -87,7 +87,7 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         collectionView.onLayout = { [weak self] in self?.keepPinnedToBottom() }
         collectionView.keyboardDismissMode = .interactive
         collectionView.accessibilityIdentifier = "chat.thread"
-        voice.onChange = { [weak self] in self?.reconfigureAll() }
+        voice.onChange = { [weak self] in self?.reconfigureChangedRows() }
 
         var banner = UIButton.Configuration.gray()
         banner.image = UIImage(systemName: "xmark.circle.fill")
@@ -220,11 +220,7 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         shownSpacing = Dictionary(uniqueKeysWithValues: items.enumerated().map { index, item in
             (item.id, LeoChatTranscript.spacing(above: item, after: index > 0 ? items[index - 1] : nil))
         })
-        let signatures = ChatRowSignature.signatures(
-            items: items, spacing: shownSpacing.mapValues(Double.init), state: store.withState { $0 }, playingAttachmentID: voice.playingID
-        )
-        let changed = ChatRowSignature.changedIDs(previous: shownSignatures, current: signatures)
-        shownSignatures = signatures
+        let changed = takeChangedRows(items: items)
 
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
@@ -457,9 +453,22 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 
-    private func reconfigureAll() {
+    /// Rows whose inputs differ from what is on screen; records the new
+    /// signatures. Reads `store.state` (not `withState`) so `observe` tracks
+    /// every field a row renders from.
+    private func takeChangedRows(items: [LeoChatTranscript.Item]) -> Set<String> {
+        let signatures = ChatRowSignature.signatures(
+            items: items, spacing: shownSpacing.mapValues(Double.init), state: store.state, playingAttachmentID: voice.playingID
+        )
+        defer { shownSignatures = signatures }
+        return ChatRowSignature.changedIDs(previous: shownSignatures, current: signatures)
+    }
+
+    /// Voice playback started or stopped: reconfigure only the rows it touches.
+    private func reconfigureChangedRows() {
+        let items = shownIDs.compactMap { shownItems[$0] }
         var snapshot = dataSource.snapshot()
-        snapshot.reconfigureItems(snapshot.itemIdentifiers)
+        snapshot.reconfigureItems(takeChangedRows(items: items).filter { snapshot.itemIdentifiers.contains($0) })
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 
