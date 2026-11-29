@@ -116,7 +116,7 @@ Lane: B-475
   Branch: autopilot-lane/B-475
   Base: 4a7e2ea8aecf630184222a9f07bdd7322b6ded0f
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 2
   Wip: none
   Reverifies: 0
