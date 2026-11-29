@@ -15,6 +15,7 @@ Self-filed: B-476 → B-490 bug — Mac chat: Load Earlier spinner can stick aft
 Self-filed: B-476 → dropped (over cap) — Load Earlier lands at the top of the new page instead of holding the reading position
 Self-filed: B-476 → dropped (dup of B-484, widened to Mac) — Mac chat history cap
 Self-filed: B-479 → dropped (over cap) — Quit on the stuck-copy alert brings the hung old copy forward before exiting
+Self-filed: B-481 → dropped (over cap) — LeoPortForwardRunner.swift:243 blocks a cooperative-pool thread up to 1 s on failed port-forwards (same class as B-481)
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -220,12 +221,16 @@ Lane: B-481
   Branch: autopilot-lane/B-481
   Base: a205642a3649fd0b68454ae3dce27436ce9bd352
   Tier: full
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: bb0ce4d6baeabba9c096233150bc3cab5b3b9eaa
   Dispatched: 2026-11-29T06:37:01Z
+  Call: Mac only: LeoTunnel and its ssh Process are Mac-app code — AGENTS.md parity rule
+  Call: Helper LeoTunnelProcess.terminateOffCooperativePool() replaces LeoMachineConnection.terminate so the GCD hop lives in one place — AUTONOMY implementation approach
+  Call: onCancel only queues termination on GCD; the catch block still awaits the confirmed exit, so start() never throws with a live child — AUTONOMY bug fix
+  Call: Removed the unreachable terminate-now branch in launchProcess (reviewer confirmed dead) — AUTONOMY
 
 Lane: B-482
   Branch: autopilot-lane/B-482
