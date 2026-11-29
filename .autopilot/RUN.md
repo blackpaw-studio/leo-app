@@ -156,6 +156,7 @@ Lane: B-477
   Call: Idle cadence is 1 s with 100 ms leeway rather than pausing the timer (a pause would starve the idle-CPU and memory checks) — AUTONOMY bug-fix approach
   Call: Poll intervals are configurable on the host connection so tests can shrink them — AUTONOMY test infrastructure
   Call: Mac only (iOS has no plugin host); policy in LeoKit, timer glue in the app — repo Mac+iOS rule
+  Tokens: 11M in (10.5M cache read), ≥39.7k out, 116 requests
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
@@ -164,3 +165,4 @@ Finished 4: B-473 landed 656684cf0 · not visually verified
 Finished 5: B-474 landed e6c3bd1a0 · not visually verified
 Finished 6: B-475 landed f5e5ad58f · not visually verified
 Finished 7: B-472 landed cd52cb34a · not visually verified
+Finished 8: B-477 landed 33aaede55 · not visually verified
