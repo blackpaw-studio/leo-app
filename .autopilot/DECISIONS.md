@@ -2675,3 +2675,33 @@ Chose: iOS Fleet uses a cancellable timer on the injected continuousClock, cance
 Why: AUTONOMY implementation approach
 Commit: d30325b45 0697c69c5 451adecf2
 Veto: [ ]
+
+## D-1079 · 2026-11-28 · B-472: iOS only; the Mac chat path uses its own FileReader;…
+Chose: iOS only; the Mac chat path uses its own FileReader; shared logic in LeoKit
+Why: repo Mac/iOS rule
+Commit: e0125f142 0f8bccf8d db37e0cc3 ed7fde3e5
+Veto: [ ]
+
+## D-1080 · 2026-11-28 · B-472: Kept the existing 50 MB cap, now checked before any…
+Chose: Kept the existing 50 MB cap, now checked before any bytes are copied
+Why: AUTONOMY bug fix approach
+Commit: e0125f142 0f8bccf8d db37e0cc3 ed7fde3e5
+Veto: [ ]
+
+## D-1081 · 2026-11-28 · B-472: Folders and packages picked through Files are refused at…
+Chose: Folders and packages picked through Files are refused at pick time with "<name> is a folder, not a file."
+Why: AUTONOMY (sending a folder never worked)
+Commit: e0125f142 0f8bccf8d db37e0cc3 ed7fde3e5
+Veto: [ ]
+
+## D-1082 · 2026-11-28 · B-472: Pasted and camera images stay in memory but get the cap…
+Chose: Pasted and camera images stay in memory but get the cap check at attach time
+Why: AUTONOMY (pasteboard bounds their size)
+Commit: e0125f142 0f8bccf8d db37e0cc3 ed7fde3e5
+Veto: [ ]
+
+## D-1083 · 2026-11-28 · B-472: Document picker's temp copy is deleted after copying…
+Chose: Document picker's temp copy is deleted after copying (picker uses asCopy)
+Why: AUTONOMY
+Commit: e0125f142 0f8bccf8d db37e0cc3 ed7fde3e5
+Veto: [ ]

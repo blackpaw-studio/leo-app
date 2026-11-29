@@ -3727,13 +3727,15 @@ Inbox: 20261128T224712248103Z-71cfe14f#1
 Done: f72c22b9e e61938daa (landed c0724a666). iOS chat thread reconfigures only changed rows (ChatRowSignature, Set diff); ChatThread.merge binary-inserts; history cap split to B-484. D-1063..D-1065.
 Verified: not visually verified — iOS-only perf refactor; 606 LeoFeatures tests pass, iOS app builds (Xcode 26.5)
 
-## B-472 · [stability audit 2026-11-28, P1, iOS] Attaching a large file can…   [ready]
+## B-472 · [stability audit 2026-11-28, P1, iOS] Attaching a large file can…   [done]
 Issue: #437
 Type: bug
 Report: [stability audit 2026-11-28, P1, iOS] Attaching a large file can jetsam the app: AttachmentPickerDelegate (ios/Leo/Chat/AttachmentPickerDelegate.swift:46,86,121) reads picked/pasted files whole with Data(contentsOf:) then rewrites them, and the upload reads them whole again (ChatClient.swift:69); no size check. A few-hundred-MB video/PDF needs 2-3x its size in RAM. Fix: FileManager.copyItem in the picker callback, enforce a size cap with a clear error, stream the upload from file (upload(fromFile:)).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712320850Z-8c14a1f1#1
+Done: e0125f142 0f8bccf8d db37e0cc3 ed7fde3e5 (landed cd52cb34a). iOS attachments copied/streamed from file with the 50 MB cap checked before any bytes load; folders refused; pasted/camera images capped at attach. D-1079..D-1083.
+Verified: not visually verified — iOS system picker flow not drivable here; LeoKit 2274, LeoFeatures 609, LeoTests 127 pass; Mac 5281 on earlier round
 
 ## B-473 · [stability audit 2026-11-28, P2, LeoKit] LeoHTTP chunked decoder…   [done]
 Issue: #438

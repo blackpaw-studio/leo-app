@@ -85,6 +85,7 @@ Lane: B-472
   Call: Folders and packages picked through Files are refused at pick time with "<name> is a folder, not a file." — AUTONOMY (sending a folder never worked)
   Call: Pasted and camera images stay in memory but get the cap check at attach time — AUTONOMY (pasteboard bounds their size)
   Call: Document picker's temp copy is deleted after copying (picker uses asCopy) — AUTONOMY
+  Tokens: 29.6M in (28.5M cache read), ≥132k out, 297 requests
 
 Lane: B-473
   Branch: autopilot-lane/B-473
@@ -137,3 +138,4 @@ Finished 3: B-469 landed 221ccb621 · not visually verified
 Finished 4: B-473 landed 656684cf0 · not visually verified
 Finished 5: B-474 landed e6c3bd1a0 · not visually verified
 Finished 6: B-475 landed f5e5ad58f · not visually verified
+Finished 7: B-472 landed cd52cb34a · not visually verified
