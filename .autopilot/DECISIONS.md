@@ -2807,3 +2807,21 @@ Chose: Wait stays on the main thread before launch (moving it needs a run loop b
 Why: AUTONOMY implementation approach
 Commit: 1b139a93d 603d8f804 61b4ea2de ba11075d4
 Veto: [ ]
+
+## D-1101 · 2026-11-29 · B-480: Reused LeoActivityCoalescer (latest event per agent)…
+Chose: Reused LeoActivityCoalescer (latest event per agent) instead of new dedupe
+Why: AUTONOMY implementation approach
+Commit: f8530e444
+Veto: [ ]
+
+## D-1102 · 2026-11-29 · B-480: Mac only (sidebar feed is Mac-only code)
+Chose: Mac only (sidebar feed is Mac-only code)
+Why: AGENTS.md parity rule
+Commit: f8530e444
+Veto: [ ]
+
+## D-1103 · 2026-11-29 · B-480: Retry stays manual, no timers added
+Chose: Retry stays manual, no timers added
+Why: D-048 / VISION 5
+Commit: f8530e444
+Veto: [ ]

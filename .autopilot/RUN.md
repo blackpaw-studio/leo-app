@@ -214,6 +214,7 @@ Lane: B-480
   Call: Reused LeoActivityCoalescer (latest event per agent) instead of new dedupe — AUTONOMY implementation approach
   Call: Mac only (sidebar feed is Mac-only code) — AGENTS.md parity rule
   Call: Retry stays manual, no timers added — D-048 / VISION 5
+  Tokens: 8.53M in (8.22M cache read), ≥32.9k out, 91 requests
 
 Lane: B-481
   Branch: autopilot-lane/B-481
@@ -239,3 +240,4 @@ Note: B-476 re-verify ran app-host tests without the verify lock (lock held by B
 Finished 10: B-478 landed 19201ba4e · not visually verified
 Note: B-479 verifier verdict was partial — alert appears (Keep Waiting default), auto-closes when the old copy exits, launch continues; the three button clicks and the 5 s re-ask were NOT driven (auto-mode denied the global keypress; alert panel unreachable by peekaboo/System Events). Button logic is unit-tested. Landed with that gap flagged for review.
 Finished 11: B-479 landed dc0321fb7 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-479-1.png
+Finished 12: B-480 landed c3a073af2 · not visually verified
