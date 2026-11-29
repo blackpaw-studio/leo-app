@@ -12,6 +12,7 @@ private final class HostProbe: @unchecked Sendable {
     private let condition = NSCondition()
     private var requests: [LeoPluginHostRequest] = []
     private var termination: LeoPluginHostTermination?
+    private var handlersDone = 0
     let queue = DispatchQueue(label: "leo.plugin.test.callbacks")
 
     func attach(to connection: LeoPluginHostConnection) {
@@ -21,11 +22,28 @@ private final class HostProbe: @unchecked Sendable {
             condition.broadcast()
             condition.unlock()
         }
+        connection.onHandlerDone = { [self] in
+            condition.lock()
+            handlersDone += 1
+            condition.broadcast()
+            condition.unlock()
+        }
         connection.onTermination = { [self] ended in
             condition.lock()
             termination = ended
             condition.broadcast()
             condition.unlock()
+        }
+    }
+
+    /// Blocks until `count` handlers have reported done; false on timeout.
+    func waitForHandlersDone(count: Int, timeout: TimeInterval = 30) async -> Bool {
+        await blocking { [self] in
+            condition.lock()
+            defer { condition.unlock() }
+            let deadline = Date(timeIntervalSinceNow: timeout)
+            while handlersDone < count, condition.wait(until: deadline) {}
+            return handlersDone >= count
         }
     }
 
@@ -156,6 +174,24 @@ struct LeoPluginHostIntegrationTests {
         try connection.deliver(.agentsChanged)
         guard case .crashed(let reason)? = await probe.terminated() else {
             Issue.record("expected a crash")
+            return
+        }
+        #expect(reason.contains("CPU"))
+    }
+
+    /// The idle cadence is far slower than the handler cadence: a handler that
+    /// starts after the timer was armed idle must still be watched at the fast
+    /// rate, not wait out the idle interval.
+    @Test func aHandlerStartedWhileIdleIsWatchedAtTheFastRateNotTheIdleOne() async throws {
+        var config = fast
+        config.idlePollInterval = 30
+        let (connection, probe) = makeConnection(config)
+        try connection.start(source: try fixture("spin"))
+        // The bundle load is a handler too; wait for it to finish and the host to go idle.
+        #expect(await probe.waitForHandlersDone(count: 1))
+        try connection.deliver(.agentsChanged)
+        guard case .crashed(let reason)? = await probe.terminated(timeout: 5) else {
+            Issue.record("a runaway handler was not killed within the fast-poll bound")
             return
         }
         #expect(reason.contains("CPU"))

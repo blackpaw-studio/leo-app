@@ -41,7 +41,8 @@ public enum LeoPluginWatchdogVerdict: Equatable, Sendable {
 ///   immediately whenever a handler finishes, in a handler or not. A plugin
 ///   that allocates in a fast handler and returns is caught by the `done` check.
 ///
-/// Polling means a runaway can overshoot its budget by up to one interval.
+/// Polling means a runaway can overshoot its budget by up to one interval plus
+/// the owner's timer leeway (``pollLeeway``).
 /// The interval is ``pollInterval`` while a handler is pending and the slower
 /// ``idlePollInterval`` otherwise (see ``nextPollInterval``).
 public struct LeoPluginWatchdog {
