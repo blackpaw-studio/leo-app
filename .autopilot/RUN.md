@@ -183,7 +183,7 @@ Lane: B-478
   Branch: autopilot-lane/B-478
   Base: 11ca8e41b49c39cfd715ddfe7b380ab2f3b0b7a3
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 0
