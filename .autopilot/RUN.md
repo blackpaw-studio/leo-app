@@ -222,7 +222,7 @@ Lane: B-481
   Branch: autopilot-lane/B-481
   Base: a205642a3649fd0b68454ae3dce27436ce9bd352
   Tier: full
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 1
