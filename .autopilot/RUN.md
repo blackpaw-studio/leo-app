@@ -192,6 +192,7 @@ Lane: B-478
   Call: Mac only; iOS has no SwiftUI voice-note row — repo Mac+iOS rule
   Call: Schedule stays in the Mac app target, not LeoKit, since it is SwiftUI-only — repo Mac+iOS rule
   Call: Custom TimelineSchedule instead of an if-isPlaying branch, so the cadence is unit-testable — AUTONOMY implementation approach
+  Tokens: 9.92M in (9.61M cache read), ≥27.8k out, 97 requests
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
@@ -203,3 +204,4 @@ Finished 7: B-472 landed cd52cb34a · not visually verified
 Finished 8: B-477 landed 33aaede55 · not visually verified
 Finished 9: B-476 landed 613d496b8 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-476-5.png
 Note: B-476 re-verify ran app-host tests without the verify lock (lock held by B-479) and the full host run timed out at load ~45; LeoBundledTerminfoTests (2) and LeoSidebarTitlebarStyleTests (1) failures unconfirmed against autopilot — re-check at the merge gate.
+Finished 10: B-478 landed 19201ba4e · not visually verified

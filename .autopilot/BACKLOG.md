@@ -3787,13 +3787,15 @@ Inbox: 20261128T224712714545Z-a7b90c25#1
 Done: d7a1c14b7 0efb8a6cc (landed 33aaede55). Plugin watchdog polls at 1 s with 100 ms leeway while no handler is pending, fast poll only during handler calls. D-1084..D-1086.
 Verified: not visually verified — no UI change; Mac 5282, LeoKit 2276 pass
 
-## B-478 · [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs…   [ready]
+## B-478 · [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs…   [done]
 Issue: #443
 Type: bug
 Report: [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs TimelineView(.periodic(by: 0.25)) even when nothing plays (LeoChatAttachmentView.swift:188) — ~80 view updates/s with 20 voice notes on screen. Fix: only use the TimelineView while player.isPlaying.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712796683Z-4ebbb853#1
+Done: 51aeff120 (landed 19201ba4e). Voice-note progress TimelineView ticks only while playing (custom TimelineSchedule). D-1093..D-1095.
+Verified: not visually verified — no UI change; Mac 5284 pass
 
 ## B-479 · [stability audit 2026-11-28, P2, Mac] Relaunch can freeze silently:…   [ready]
 Issue: #444
