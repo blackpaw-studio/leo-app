@@ -430,8 +430,8 @@ struct LeoSingleInstance {
     let waitForExit: (pid_t) -> LeoExitWait
     /// Tells the user the quitting copy (this pid) is stuck and asks what to do.
     let askAboutStuckHolder: (pid_t) -> LeoStuckHolderChoice
-    /// Force quits the stuck copy.
-    let forceQuit: (pid_t) -> Void
+    /// Force quits the stuck copy; true when the signal was sent.
+    let forceQuit: (pid_t) -> Bool
     /// A short pause before trying again while a copy already waited out
     /// still holds its lock (see `maxReleasePauses`).
     let pauseForRelease: () -> Void
@@ -520,13 +520,20 @@ struct LeoSingleInstance {
     private func attempt(_ bundleIdentifier: String) -> LeoInstanceLockAttempt {
         var waitedOut: Set<pid_t> = []
         var pauses = 0
+        var rechecked: LeoInstanceLockAttempt?
         while true {
-            let attempt = acquireLock(bundleIdentifier)
+            let attempt = rechecked ?? acquireLock(bundleIdentifier)
+            rechecked = nil
             guard case .holderExiting(let pid) = attempt else { return attempt }
             if waitedOut.insert(pid).inserted {
                 Self.logger.log("the copy of \(bundleIdentifier, privacy: .public) holding the lock (pid \(pid, privacy: .public)) is quitting; waiting for it to exit")
+                switch waitOut(pid, bundleIdentifier: bundleIdentifier) {
+                case .exited: break
                 // The user chose to give up on it: `settle` yields, leaving it alone.
-                guard waitOut(pid) else { return attempt }
+                case .gaveUp: return attempt
+                // Carry on from the lock as it is now; a lock taken there is kept.
+                case .lockChanged(let current): rechecked = current
+                }
             } else {
                 guard pauses < Self.maxReleasePauses else {
                     // A live holder that never cleared its mark, or a mark stuck on a
@@ -544,23 +551,51 @@ struct LeoSingleInstance {
         }
     }
 
+    /// How waiting out a quitting copy ended.
+    private enum WaitOut {
+        /// It's gone: try the lock again.
+        case exited
+        /// The user gave up on it.
+        case gaveUp
+        /// Tried again before a force quit, the lock no longer showed that
+        /// copy quitting: taken, held by another copy, or marked by another pid.
+        case lockChanged(LeoInstanceLockAttempt)
+    }
+
     /// `waitForExit` until the quitting copy is gone. When it's still there
     /// after `exitWaitTimeout`, the user is asked, so a copy hung in its quit
     /// never leaves this launch looking frozen (B-479): keep waiting (asked
     /// again at the next timeout), force quit it and wait for it to go, or
-    /// give up (false). Nothing is decided on a timer (VISION 5).
-    private func waitOut(_ pid: pid_t) -> Bool {
+    /// give up. Nothing is decided on a timer (VISION 5).
+    private func waitOut(_ pid: pid_t, bundleIdentifier: String) -> WaitOut {
         while waitForExit(pid) == .timedOut {
             logError("the copy holding the instance lock (pid \(pid)) is still quitting after \(Self.exitWaitTimeout) s; asking the user")
             switch askAboutStuckHolder(pid) {
             case .keepWaiting: continue
             case .forceQuit:
-                Self.logger.log("force quitting the stuck copy (pid \(pid, privacy: .public)) at the user's request")
-                forceQuit(pid)
-            case .quit: return false
+                if let current = forceQuitIfStillQuitting(pid, bundleIdentifier: bundleIdentifier) { return .lockChanged(current) }
+            case .quit: return .gaveUp
             }
         }
-        return true
+        return .exited
+    }
+
+    /// The alert can sit open for minutes, so the lock is tried again first:
+    /// `pid` is killed only while the lock is still held and still marked
+    /// `exiting <pid>` (`forceQuit` then checks it's this user's copy of this
+    /// bundle). Otherwise nothing is killed and the attempt is handed back --
+    /// a lock that came free is taken there and kept, never dropped.
+    private func forceQuitIfStillQuitting(_ pid: pid_t, bundleIdentifier: String) -> LeoInstanceLockAttempt? {
+        let current = acquireLock(bundleIdentifier)
+        guard case .holderExiting(let marked) = current, marked == pid else {
+            Self.logger.log("not force quitting pid \(pid, privacy: .public): the lock no longer shows it quitting")
+            return current
+        }
+        Self.logger.log("force quitting the stuck copy (pid \(pid, privacy: .public)) at the user's request")
+        if !forceQuit(pid) {
+            logError("couldn't force quit the stuck copy (pid \(pid)): it's no longer this user's copy of Leo, or the signal failed; waiting on it")
+        }
+        return nil
     }
 
     /// Carry on (`.acquired`), yield (D-051) or alert and quit (D-053).

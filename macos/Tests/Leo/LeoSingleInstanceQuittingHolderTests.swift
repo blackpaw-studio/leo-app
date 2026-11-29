@@ -447,6 +447,68 @@ struct LeoSingleInstanceQuittingHolderTests {
         #expect(spy.forceQuits.isEmpty)
     }
 
+    /// The old copy can finish quitting while the alert is up: Force Quit
+    /// then kills nothing, and this copy takes the lock it let go of.
+    @Test func forceQuitKillsNothingWhenTheOldCopyExitedWhileTheAlertWasUp() throws {
+        let directory = try LeoTestSocketDirectory()
+        defer { directory.remove() }
+        let quitting = try Self.quittingHolder(in: directory)
+        let spy = LeoGateSpy(waitOutcomes: [.timedOut], choices: [.forceQuit])
+        let gate = spy.gate(acquire: { _ in LeoInstanceLockTestFile.acquire(in: directory) }, onAsk: { _ in quitting.drop() })
+
+        let claim = ClaimRun.run({ gate.claim() })
+
+        guard case .primary? = claim else { Issue.record("expected .primary, got \(String(describing: claim))"); return }
+        #expect(spy.forceQuits.isEmpty)
+        #expect(spy.waits == [getpid()])
+        #expect(spy.exits.isEmpty)
+    }
+
+    /// By the time the user picks Force Quit, the mark can name another
+    /// copy (the old one went and a newer one is quitting in turn): the
+    /// answer was about the old pid, so nothing is killed and the new one is
+    /// waited on like any other.
+    @Test func forceQuitKillsNothingWhenTheMarkNowNamesAnotherPid() throws {
+        let directory = try LeoTestSocketDirectory()
+        defer { directory.remove() }
+        let (old, other): (pid_t, pid_t) = (4_001, 4_002)
+        var scripted: [LeoInstanceLockAttempt] = [.holderExiting(old), .holderExiting(other)]
+        let spy = LeoGateSpy(waitOutcomes: [.timedOut, .exited], choices: [.forceQuit])
+        let gate = spy.gate(acquire: { _ in
+            scripted.isEmpty ? LeoInstanceLockTestFile.acquire(in: directory) : scripted.removeFirst()
+        })
+
+        let claim = ClaimRun.run({ gate.claim() })
+
+        guard case .primary? = claim else { Issue.record("expected .primary, got \(String(describing: claim))"); return }
+        #expect(spy.forceQuits.isEmpty)
+        #expect(spy.asked == [old])
+        #expect(spy.waits == [old, other])
+        #expect(spy.exits.isEmpty)
+    }
+
+    /// A force quit that isn't sent (the pid stopped passing the copy and
+    /// owner checks, or the signal failed) is logged, and the wait goes on:
+    /// this copy neither exits nor starts beside the old one.
+    @Test func aRefusedForceQuitIsLoggedAndWaitedOutAgain() throws {
+        let directory = try LeoTestSocketDirectory()
+        defer { directory.remove() }
+        let quitting = try Self.quittingHolder(in: directory)
+        let spy = LeoGateSpy(waitOutcomes: [.timedOut, .exited], choices: [.forceQuit], forceQuitResults: [false])
+        let gate = spy.gate(
+            acquire: { _ in LeoInstanceLockTestFile.acquire(in: directory) },
+            onWait: { _ in if spy.waits.count == 2 { quitting.drop() } }
+        )
+
+        let claim = ClaimRun.run({ gate.claim() })
+
+        guard case .primary? = claim else { Issue.record("expected .primary, got \(String(describing: claim))"); return }
+        #expect(spy.forceQuits == [getpid()])
+        #expect(spy.waits == [getpid(), getpid()])
+        #expect(spy.errors.contains { $0.localizedCaseInsensitiveContains("force quit") && $0.contains("\(getpid())") })
+        #expect(spy.exits.isEmpty)
+    }
+
     // MARK: - Only a copy of this bundle is waited on (B-118)
 
     /// A mark's pid can have been reused by a live process of this user's

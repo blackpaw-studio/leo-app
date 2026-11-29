@@ -23,12 +23,15 @@ final class LeoGateSpy {
     private var waitOutcomes: [LeoExitWait]
     /// What the user answers each time asked; `.keepWaiting` once they run out.
     private var choices: [LeoStuckHolderChoice]
+    /// Whether each force quit is sent, in order; sent once they run out.
+    private var forceQuitResults: [Bool]
     /// Error-level log lines, in order.
     private(set) var errors: [String] = []
 
-    init(waitOutcomes: [LeoExitWait] = [], choices: [LeoStuckHolderChoice] = []) {
+    init(waitOutcomes: [LeoExitWait] = [], choices: [LeoStuckHolderChoice] = [], forceQuitResults: [Bool] = []) {
         self.waitOutcomes = waitOutcomes
         self.choices = choices
+        self.forceQuitResults = forceQuitResults
     }
 
     func activate(_ bundleID: String) { activated.append(bundleID) }
@@ -44,18 +47,24 @@ final class LeoGateSpy {
         asked.append(pid)
         return choices.isEmpty ? .keepWaiting : choices.removeFirst()
     }
-    func forceQuit(_ pid: pid_t) { forceQuits.append(pid) }
+    /// Records the force quit; the next scripted result, else sent.
+    func forceQuit(_ pid: pid_t) -> Bool {
+        forceQuits.append(pid)
+        return forceQuitResults.isEmpty ? true : forceQuitResults.removeFirst()
+    }
     /// Records the pause and returns at once.
     func pauseForRelease() { pauses += 1 }
     func logError(_ message: String) { errors.append(message) }
 
     /// A gate for `bundleID`. Every wait and pause is recorded; `onWait`
     /// stands in for the quitting holder's process ending, `onPause` for
-    /// time passing while it releases its lock.
+    /// time passing while it releases its lock, and `onAsk` for whatever
+    /// happens while the stuck-copy alert is up.
     func gate(
         isTestHost: Bool = false,
         acquire: @escaping (String) -> LeoInstanceLockAttempt,
         onWait: ((pid_t) -> Void)? = nil,
+        onAsk: ((pid_t) -> Void)? = nil,
         onForceQuit: ((pid_t) -> Void)? = nil,
         onPause: (() -> Void)? = nil
     ) -> LeoSingleInstance {
@@ -67,10 +76,15 @@ final class LeoGateSpy {
                 onWait?(pid)
                 return outcome
             },
-            askAboutStuckHolder: askAboutStuckHolder,
+            askAboutStuckHolder: { [self] pid in
+                let choice = askAboutStuckHolder(pid)
+                onAsk?(pid)
+                return choice
+            },
             forceQuit: { [self] pid in
-                forceQuit(pid)
+                let sent = forceQuit(pid)
                 onForceQuit?(pid)
+                return sent
             },
             pauseForRelease: { [self] in
                 pauseForRelease()
