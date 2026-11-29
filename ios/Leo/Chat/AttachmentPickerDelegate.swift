@@ -14,10 +14,12 @@ final class AttachmentPickerDelegate: NSObject, UIImagePickerControllerDelegate,
     private static let jpegQuality: CGFloat = 0.85
 
     private let picked: (ChatFile) -> Void
-    private let folder = URL.temporaryDirectory.appending(path: "leo-chat-outbox", directoryHint: .isDirectory)
+    private let rejected: (String) -> Void
+    private nonisolated static let outbox = URL.temporaryDirectory.appending(path: "leo-chat-outbox", directoryHint: .isDirectory)
 
-    init(picked: @escaping (ChatFile) -> Void) {
+    init(picked: @escaping (ChatFile) -> Void, rejected: @escaping (String) -> Void = { _ in }) {
         self.picked = picked
+        self.rejected = rejected
     }
 
     // MARK: Camera
@@ -43,14 +45,17 @@ final class AttachmentPickerDelegate: NSObject, UIImagePickerControllerDelegate,
             guard let type = provider.registeredContentTypes.first(where: { $0.conforms(to: .image) }) else { continue }
             let suggested = provider.suggestedName ?? "Photo"
             _ = provider.loadFileRepresentation(for: type, openInPlace: false) { [weak self] url, _, error in
-                guard let url, let data = try? Data(contentsOf: url) else {
+                guard let url else {
                     Self.logger.error("chat: photo pick failed \(error?.localizedDescription ?? "no file", privacy: .public)")
                     return
                 }
                 let ext = type.preferredFilenameExtension ?? url.pathExtension
                 let mime = type.preferredMIMEType ?? "image/jpeg"
+                // The temporary file goes away when this handler returns, so copy it now.
+                let name = "\(suggested).\(ext)"
+                let outcome = Result { try Self.copy(url, as: name) }
                 Task { @MainActor [weak self] in
-                    self?.store(data, name: "\(suggested).\(ext)", mime: mime, kind: .photo)
+                    self?.finish(outcome, name: name, mime: mime, kind: .photo)
                 }
             }
         }
@@ -83,7 +88,7 @@ final class AttachmentPickerDelegate: NSObject, UIImagePickerControllerDelegate,
             } else if let type = Self.attachmentType(of: provider) {
                 let suggested = provider.suggestedName
                 _ = provider.loadFileRepresentation(for: type, openInPlace: false) { [weak self] url, _, error in
-                    guard let url, let data = try? Data(contentsOf: url) else {
+                    guard let url else {
                         Self.logger.error("chat: file paste failed \(error?.localizedDescription ?? "no file", privacy: .public)")
                         return
                     }
@@ -92,8 +97,9 @@ final class AttachmentPickerDelegate: NSObject, UIImagePickerControllerDelegate,
                         ? [suggested ?? "File", type.preferredFilenameExtension].compactMap { $0 }.joined(separator: ".")
                         : url.lastPathComponent
                     let mime = type.preferredMIMEType ?? "application/octet-stream"
+                    let outcome = Result { try Self.copy(url, as: filename) }
                     Task { @MainActor [weak self] in
-                        self?.store(data, name: filename, mime: mime, kind: .file)
+                        self?.finish(outcome, name: filename, mime: mime, kind: .file)
                     }
                 }
             }
@@ -105,30 +111,47 @@ final class AttachmentPickerDelegate: NSObject, UIImagePickerControllerDelegate,
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         for url in urls {
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            let destination = uniqueFolder().appending(path: url.lastPathComponent)
-            do {
-                try FileManager.default.moveItem(at: url, to: destination)
-                picked(ChatFile(id: UUID(), url: destination, filename: url.lastPathComponent, mime: mime, kind: .file))
-            } catch {
-                Self.logger.error("chat: file pick failed \(error.localizedDescription, privacy: .public)")
-            }
+            let outcome = Result { try Self.copy(url, as: url.lastPathComponent) }
+            try? FileManager.default.removeItem(at: url)  // the picker's own temporary copy
+            finish(outcome, name: url.lastPathComponent, mime: mime, kind: .file)
         }
     }
 
+    /// Saves in-memory bytes (a camera shot, a pasted image) under the same size cap as a picked file.
     private func store(_ data: Data, name: String, mime: String, kind: ChatFile.Kind) {
-        let url = uniqueFolder().appending(path: name)
-        do {
-            try data.write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
+        finish(Result { try LeoChatFileIntake.write(data, to: Self.uniqueFolder().appending(path: name)) }, name: name, mime: mime, kind: kind)
+    }
+
+    /// Copies a picked file into its own folder on disk (never into memory),
+    /// refusing one over the upload cap before any bytes move. One folder per
+    /// file keeps its real name without collisions.
+    private nonisolated static func copy(_ source: URL, as name: String) throws -> URL {
+        let destination = try LeoChatFileIntake.copy(source, to: uniqueFolder().appending(path: name))
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: destination.path
+        )
+        return destination
+    }
+
+    private func finish(_ outcome: Result<URL, any Error>, name: String, mime: String, kind: ChatFile.Kind) {
+        switch outcome {
+        case .success(let url):
             picked(ChatFile(id: UUID(), url: url, filename: name, mime: mime, kind: kind))
-        } catch {
-            Self.logger.error("chat: saving a picked photo failed \(error.localizedDescription, privacy: .public)")
+        case .failure(let error):
+            Self.logger.error("chat: attaching \(name, privacy: .private) failed \(error.localizedDescription, privacy: .public)")
+            rejected(Self.reason(for: error, name: name))
         }
     }
 
-    /// One folder per file keeps its real name without collisions.
-    private func uniqueFolder() -> URL {
-        let url = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
+    private nonisolated static func uniqueFolder() -> URL {
+        outbox.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    }
+
+    private nonisolated static func reason(for error: any Error, name: String) -> String {
+        switch error {
+        case LeoChatUpload.Failure.tooLarge: "\(name): \(error.localizedDescription)"
+        case LeoChatUpload.Failure.notAFile: error.localizedDescription  // already names it
+        default: String(localized: "Couldn't attach \(name).")
+        }
     }
 }

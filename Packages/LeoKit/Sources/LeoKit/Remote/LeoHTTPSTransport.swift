@@ -36,7 +36,7 @@ public protocol LeoWebTransport: LeoChatTransport {
 }
 
 /// `LeoWebTransport` over URLSession (HTTPS, or plain HTTP on a LAN).
-public struct LeoHTTPSTransport: LeoWebTransport {
+public struct LeoHTTPSTransport: LeoWebTransport, LeoChatFileTransport {
     /// How long an SSE connection may go without a byte. The daemon sends a
     /// heartbeat well inside this.
     public static let streamIdleTimeout: TimeInterval = 90
@@ -79,6 +79,19 @@ public struct LeoHTTPSTransport: LeoWebTransport {
         let redirects = SameOriginRedirects(origin: endpoint.baseURL, authorization: urlRequest.value(forHTTPHeaderField: "Authorization"))
         do {
             let (data, response) = try await session.data(for: urlRequest, delegate: redirects)
+            try redirects.checkNoneRefused()
+            return LeoHTTPResponse(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
+        } catch let error as URLError {
+            throw Self.transportError(error)
+        }
+    }
+
+    public func send(_ request: LeoHTTPRequest, bodyFile: URL, timeout: TimeInterval) async throws -> LeoHTTPResponse {
+        var urlRequest = try urlRequest(for: request, timeout: timeout)
+        urlRequest.setValue(request.contentType ?? "application/octet-stream", forHTTPHeaderField: "Content-Type")
+        let redirects = SameOriginRedirects(origin: endpoint.baseURL, authorization: urlRequest.value(forHTTPHeaderField: "Authorization"))
+        do {
+            let (data, response) = try await session.upload(for: urlRequest, fromFile: bodyFile, delegate: redirects)
             try redirects.checkNoneRefused()
             return LeoHTTPResponse(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
         } catch let error as URLError {

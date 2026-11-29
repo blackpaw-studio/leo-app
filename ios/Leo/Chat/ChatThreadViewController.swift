@@ -577,9 +577,10 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         }
     }
 
-    private lazy var pickerDelegate = AttachmentPickerDelegate { [weak self] file in
-        self?.store.send(.composer(.attachmentPicked(file)))
-    }
+    private lazy var pickerDelegate = AttachmentPickerDelegate(
+        picked: { [weak self] file in self?.store.send(.composer(.attachmentPicked(file))) },
+        rejected: { [weak self] reason in self?.store.send(.composer(.attachmentRejected(reason))) }
+    )
 }
 
 /// Reports each layout pass so the thread can follow its bottom as it moves.

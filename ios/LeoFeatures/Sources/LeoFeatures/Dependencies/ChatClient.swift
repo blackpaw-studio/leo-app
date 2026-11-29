@@ -66,8 +66,8 @@ extension ChatClient: DependencyKey {
             messages: { connection, agent, query in try await client(connection).messages(agent: agent, query: query) },
             send: { connection, agent, draft in try await client(connection).send(agent: agent, draft) },
             upload: { connection, file in
-                let data = try Data(contentsOf: file.url, options: .mappedIfSafe)
-                return try await client(connection).upload(LeoChatUpload(filename: file.filename, mime: file.mime, data: data))
+                // Streamed from disk: a large video or PDF is never held in memory.
+                try await client(connection).upload(file: LeoChatFileUpload(filename: file.filename, mime: file.mime, fileURL: file.url))
             },
             download: { connection, attachment in
                 let folder = cache

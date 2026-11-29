@@ -7,6 +7,9 @@ public protocol LeoChatClient: Sendable {
     func messages(agent: String, query: LeoChatPageQuery) async throws -> LeoChatPage
     func send(agent: String, _ draft: LeoChatDraft) async throws -> LeoChatMessage
     func upload(_ upload: LeoChatUpload) async throws -> LeoChatAttachment
+    /// Uploads a file from disk; a transport that can stream it does, so a
+    /// large file is never held in memory whole.
+    func upload(file: LeoChatFileUpload) async throws -> LeoChatAttachment
     func download(attachmentID: String) async throws -> Data
     /// Answers an `ask` or `permission`; the updated message when the
     /// daemon returned it. Throws `LeoChatAnswerError` when the daemon
@@ -32,6 +35,10 @@ public protocol LeoChatClient: Sendable {
 
 /// A client that predates the inbox routes behaves like an old daemon.
 extension LeoChatClient {
+    public func upload(file: LeoChatFileUpload) async throws -> LeoChatAttachment {
+        try file.validated()
+        return try await upload(LeoChatUpload(filename: file.filename, mime: file.mime, data: Data(contentsOf: file.fileURL, options: .mappedIfSafe)))
+    }
     public func openAsks() async throws -> [LeoChatMessage]? { nil }
     public func seen() async throws -> [String: Date]? { nil }
     public func markSeen(agents: [String]) async throws -> [String: Date]? { nil }
@@ -41,6 +48,13 @@ extension LeoChatClient {
 /// to get one throws.
 public protocol LeoChatTransport: Sendable {
     func send(_ request: LeoHTTPRequest, timeout: TimeInterval) async throws -> LeoHTTPResponse
+}
+
+/// A transport that can send a request body straight from a file.
+public protocol LeoChatFileTransport: LeoChatTransport {
+    /// Sends `request` (which carries no body of its own) with the file at
+    /// `bodyFile` as its body.
+    func send(_ request: LeoHTTPRequest, bodyFile: URL, timeout: TimeInterval) async throws -> LeoHTTPResponse
 }
 
 /// The Mac flavor: the daemon's unix socket.
@@ -97,11 +111,15 @@ public struct LeoChatHTTPClient: LeoChatClient {
     public let transferTimeout: TimeInterval
     private let transport: any LeoChatTransport
     private let boundary: String
+    /// Where a streamed upload's multipart body is staged until it is sent.
+    private let bodyFolder: URL
 
     public init(
         transport: any LeoChatTransport, defaultTimeout: TimeInterval = 10, mutationTimeout: TimeInterval = 30,
-        transferTimeout: TimeInterval = 300, boundary: String = "leo-\(UUID().uuidString)"
+        transferTimeout: TimeInterval = 300, boundary: String = "leo-\(UUID().uuidString)",
+        bodyFolder: URL = .temporaryDirectory
     ) {
+        self.bodyFolder = bodyFolder
         self.transport = transport
         self.defaultTimeout = defaultTimeout
         self.mutationTimeout = mutationTimeout
@@ -132,6 +150,19 @@ public struct LeoChatHTTPClient: LeoChatClient {
         try upload.validated().get()
         let request = Self.uploadRequest(upload, boundary: boundary)
         return try value(try Self.checked(try await transport.send(request, timeout: transferTimeout)))
+    }
+
+    public func upload(file: LeoChatFileUpload, maximumBytes: Int = LeoChatUpload.maximumBytes) async throws -> LeoChatAttachment {
+        try file.validated(maximumBytes: maximumBytes)
+        guard let transport = transport as? any LeoChatFileTransport else {
+            let data = try Data(contentsOf: file.fileURL, options: .mappedIfSafe)
+            return try await upload(LeoChatUpload(filename: file.filename, mime: file.mime, data: data))
+        }
+        let body = bodyFolder.appending(path: "leo-upload-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: body) }
+        try file.writeMultipartBody(boundary: boundary, to: body)
+        let request = LeoHTTPRequest(method: "POST", path: "\(Self.root)/uploads", contentType: LeoChatUpload.contentType(boundary: boundary))
+        return try value(try Self.checked(try await transport.send(request, bodyFile: body, timeout: transferTimeout)))
     }
 
     public func download(attachmentID: String) async throws -> Data {
