@@ -27,7 +27,7 @@ Lane: B-469
   Fixes: 1
   Wip: none
   Reverifies: 1
-  Reviewed-tip: 90abc502743cdf55312f77131ca20a71ff4336f7
+  Reviewed-tip: 49aea11d87840cd0f1840e900f223fedf440d3e3
   Dispatched: 2026-11-29T00:23:29Z
   Call: sleeper-based 1 s cooldown rather than now() (harnesses pin now to 0) — AUTONOMY implementation approach
   Call: Mac only: the sidebar feed is Mac-only code — repo rule
