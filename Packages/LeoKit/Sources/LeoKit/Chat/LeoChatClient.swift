@@ -111,11 +111,15 @@ public struct LeoChatHTTPClient: LeoChatClient {
     public let transferTimeout: TimeInterval
     private let transport: any LeoChatTransport
     private let boundary: String
+    /// Where a streamed upload's multipart body is staged until it is sent.
+    private let bodyFolder: URL
 
     public init(
         transport: any LeoChatTransport, defaultTimeout: TimeInterval = 10, mutationTimeout: TimeInterval = 30,
-        transferTimeout: TimeInterval = 300, boundary: String = "leo-\(UUID().uuidString)"
+        transferTimeout: TimeInterval = 300, boundary: String = "leo-\(UUID().uuidString)",
+        bodyFolder: URL = .temporaryDirectory
     ) {
+        self.bodyFolder = bodyFolder
         self.transport = transport
         self.defaultTimeout = defaultTimeout
         self.mutationTimeout = mutationTimeout
@@ -154,7 +158,7 @@ public struct LeoChatHTTPClient: LeoChatClient {
             let data = try Data(contentsOf: file.fileURL, options: .mappedIfSafe)
             return try await upload(LeoChatUpload(filename: file.filename, mime: file.mime, data: data))
         }
-        let body = URL.temporaryDirectory.appending(path: "leo-upload-\(UUID().uuidString)")
+        let body = bodyFolder.appending(path: "leo-upload-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: body) }
         try file.writeMultipartBody(boundary: boundary, to: body)
         let request = LeoHTTPRequest(method: "POST", path: "\(Self.root)/uploads", contentType: LeoChatUpload.contentType(boundary: boundary))

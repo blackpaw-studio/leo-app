@@ -143,11 +143,85 @@ struct LeoHTTPSTransportTests {
         }
     }
 
+    // MARK: File uploads
+
+    private static func scratchFile(_ bytes: Int, name: String = "clip.mp4") throws -> URL {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: name)
+        try Data(repeating: 7, count: bytes).write(to: url)
+        return url
+    }
+
+    @Test func aFileUploadIsStreamedNotSentFromMemory() async throws {
+        let reply = #"{"ok":true,"data":{"id":"att1","filename":"clip.mp4","mime":"video/mp4","bytes":3145728}}"#
+        let url = try Self.scratchFile(3 * 1024 * 1024)
+        let staging = url.deletingLastPathComponent()
+        // URLSession hands a URLProtocol every body as a stream, so memory and file
+        // look alike there. What tells them apart is the staged body file on disk
+        // while the request is in flight.
+        let staged = StagedFiles()
+        let recorder = StubURLProtocol.install { _ in
+            staged.note(in: staging)
+            return (200, Data(reply.utf8), [:])
+        }
+        let client = LeoChatHTTPClient(
+            transport: Self.transport(cfAccess: LeoCFAccessCredentials(clientID: "id.access", clientSecret: "s3cret")),
+            boundary: "B0UND", bodyFolder: staging
+        )
+
+        let attachment = try await client.upload(file: LeoChatFileUpload(filename: "clip.mp4", mime: "video/mp4", fileURL: url))
+
+        #expect(attachment.id == "att1")
+        let request = try #require(recorder.requests.first)
+        #expect(request.url?.absoluteString == "https://leo.example.com/api/v1/chat/uploads")
+        #expect(request.httpMethod == "POST")
+        #expect(request.httpBody == nil)
+        #expect(request.value(forHTTPHeaderField: "Content-Type") == "multipart/form-data; boundary=B0UND")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
+        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Id") == "id.access")
+        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Secret") == "s3cret")
+        let expected = LeoChatUpload(filename: "clip.mp4", mime: "video/mp4", data: try Data(contentsOf: url)).multipartBody(boundary: "B0UND")
+        // Bools, not the Data: `#expect` would render 3 MB of bytes into its diagnostics.
+        let streamedMatches = recorder.streamedBodies.first == .some(expected)
+        #expect(streamedMatches)
+        #expect(staged.sizes.count == 1 && staged.sizes.first == expected.count)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: staging.path) == ["clip.mp4"])  // the staged body is gone
+    }
+
+    @Test func aFileUploadRefusesACrossOriginRedirect() async throws {
+        let target = "https://evil.example.net/steal"
+        let recorder = StubURLProtocol.install { request in
+            request.url?.host == "leo.example.com" ? (307, Data(), ["Location": target]) : (200, Data(#"{"ok":true}"#.utf8), [:])
+        }
+        let url = try Self.scratchFile(16)
+
+        await #expect(throws: LeoDaemonError.crossOriginRedirect(target)) {
+            _ = try await LeoChatHTTPClient(transport: Self.transport()).upload(file: LeoChatFileUpload(filename: "a", mime: "x", fileURL: url))
+        }
+        #expect(recorder.requests.map { $0.url?.host } == ["leo.example.com"])
+    }
+
     private static func transport(cfAccess: LeoCFAccessCredentials? = nil) -> LeoHTTPSTransport {
         LeoHTTPSTransport(
             endpoint: LeoRemoteEndpoint(baseURL: URL(string: "https://leo.example.com")!, token: "tok", cfAccess: cfAccess),
             session: StubURLProtocol.session
         )
+    }
+}
+
+/// The sizes of the `leo-upload-*` files found in a folder, noted by the stub mid-request.
+final class StagedFiles: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Int] = []
+    var sizes: [Int] { lock.withLock { stored } }
+
+    func note(in folder: URL) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let found = names.filter { $0.hasPrefix("leo-upload-") }.compactMap {
+            try? folder.appending(path: $0).resourceValues(forKeys: [.fileSizeKey]).fileSize
+        }
+        lock.withLock { stored.append(contentsOf: found) }
     }
 }
 
@@ -158,8 +232,16 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     final class Recorder: @unchecked Sendable {
         private let lock = NSLock()
         private var stored: [URLRequest] = []
+        private var storedBodies: [Data?] = []
         var requests: [URLRequest] { lock.withLock { stored } }
-        func record(_ request: URLRequest) { lock.withLock { stored.append(request) } }
+        /// What each request carried in `httpBodyStream` (what `upload(fromFile:)` sends), nil when it had none.
+        var streamedBodies: [Data?] { lock.withLock { storedBodies } }
+        func record(_ request: URLRequest, streamedBody: Data? = nil) {
+            lock.withLock {
+                stored.append(request)
+                storedBodies.append(streamedBody)
+            }
+        }
     }
 
     private static let lock = NSLock()
@@ -185,7 +267,7 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let (handler, recorder) = Self.lock.withLock { (Self.handler, Self.recorder) }
-        recorder.record(request)
+        recorder.record(request, streamedBody: request.httpBodyStream.map(Self.drain))
         do {
             guard let handler else { throw URLError(.unknown) }
             let (status, body, headers) = try handler(request)
@@ -211,4 +293,17 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     override func stopLoading() {}
+
+    private static func drain(_ stream: InputStream) -> Data {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
 }
