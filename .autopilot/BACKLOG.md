@@ -3794,6 +3794,7 @@ Source: owner (/issue, 2026-11-28)
 Inbox: 20261128T224712714545Z-a7b90c25#1
 Done: d7a1c14b7 0efb8a6cc (landed 33aaede55). Plugin watchdog polls at 1 s with 100 ms leeway while no handler is pending, fast poll only during handler calls. D-1084..D-1086.
 Verified: not visually verified — no UI change; Mac 5282, LeoKit 2276 pass
+Reviewed: accepted 2026-11-29 — 33aaede55cb3
 
 ## B-478 · [perf audit 2026-11-28, P2, Mac] Every voice-note chat row runs…   [done]
 Issue: #443
