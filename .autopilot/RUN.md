@@ -23,7 +23,7 @@ Lane: B-469
   Branch: autopilot-lane/B-469
   Base: 00d90d45cd2806327cb6c83d14d007e32b87f54d
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 1
   Wip: none
   Reverifies: 1
