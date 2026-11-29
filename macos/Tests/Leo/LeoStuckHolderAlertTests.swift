@@ -32,4 +32,13 @@ struct LeoStuckHolderAlertTests {
     func anUnknownButtonQuitsInsteadOfKilling(index: Int) {
         #expect(LeoStuckHolderAlert.choice(forButtonAt: index) == .quit)
     }
+
+    /// The alert is closed (`abortModal`) when the old copy exits while it's
+    /// up: that's the moment to start, never to quit.
+    @Test func anAlertAbortedBecauseTheOldCopyExitedKeepsWaiting() {
+        #expect(LeoStuckHolderAlert.choice(for: .abort) == .keepWaiting)
+        #expect(LeoStuckHolderAlert.choice(for: .alertFirstButtonReturn) == .keepWaiting)
+        #expect(LeoStuckHolderAlert.choice(for: .alertSecondButtonReturn) == .forceQuit)
+        #expect(LeoStuckHolderAlert.choice(for: .alertThirdButtonReturn) == .quit)
+    }
 }

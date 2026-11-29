@@ -706,8 +706,23 @@ extension LeoSingleInstance {
     /// The modal "old copy is still quitting" alert (`LeoStuckHolderAlert`);
     /// returns the user's pick. Runs before `NSApplicationMain`, on the main
     /// thread, like `presentCannotStart`.
+    ///
+    /// The old copy's exit is watched while the alert is up, and closes it
+    /// (`.abort`, read as Keep Waiting, which then finds the copy gone and
+    /// starts): the real exit, nothing decided on a timer. A copy that went
+    /// between the timeout and the watch starting gets no alert at all.
     private static func presentStuckHolder(_ pid: pid_t) -> LeoStuckHolderChoice {
         MainActor.assumeIsolated {
+            let exitWatch = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+            exitWatch.setEventHandler {
+                // The main queue is served inside the alert's modal loop.
+                MainActor.assumeIsolated {
+                    if NSApp?.modalWindow != nil { NSApp.abortModal() }
+                }
+            }
+            exitWatch.resume()
+            defer { exitWatch.cancel() }
+            guard !isGone(pid) else { return .keepWaiting }
             let app = NSApplication.shared
             app.setActivationPolicy(.regular)
             if #available(macOS 14.0, *) {
@@ -717,6 +732,11 @@ extension LeoSingleInstance {
             }
             return LeoStuckHolderAlert(pid: pid).run()
         }
+    }
+
+    /// No process has `pid`, not even a zombie: `kill` answers `ESRCH`.
+    private static func isGone(_ pid: pid_t) -> Bool {
+        kill(pid, 0) == -1 && errno == ESRCH
     }
 
     #if DEBUG

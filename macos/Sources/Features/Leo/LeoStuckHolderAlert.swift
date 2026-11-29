@@ -39,10 +39,17 @@ struct LeoStuckHolderAlert: Equatable {
         return alert
     }
 
-    /// Runs the alert modally; the response is the button's position.
+    /// The choice for a `runModal` response: `.abort` -- the alert closed
+    /// because the old copy exited while it was up -- keeps waiting, which
+    /// finds that copy gone and starts; a button maps by its position.
+    static func choice(for response: NSApplication.ModalResponse) -> LeoStuckHolderChoice {
+        guard response != .abort else { return .keepWaiting }
+        return choice(forButtonAt: response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue)
+    }
+
+    /// Runs the alert modally.
     @MainActor
     func run() -> LeoStuckHolderChoice {
-        let response = makeAlert().runModal()
-        return Self.choice(forButtonAt: response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue)
+        Self.choice(for: makeAlert().runModal())
     }
 }
