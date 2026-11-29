@@ -219,20 +219,12 @@ public struct LeoURLSessionActivityTransport: LeoActivityTransport {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let (bytes, response) = try await session.bytes(for: request)
+                    let (response, chunks) = try await LeoURLSessionChunks.open(request, session: session)
                     guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
                         continuation.finish(throwing: LeoDaemonError.transport("Observability endpoint returned a non-success status"))
                         return
                     }
-                    var data = Data()
-                    for try await byte in bytes {
-                        data.append(byte)
-                        if data.suffix(2).elementsEqual([10, 10]) {
-                            continuation.yield(data)
-                            data = Data()
-                        }
-                    }
-                    if !data.isEmpty { continuation.yield(data) }
+                    for try await chunk in chunks { continuation.yield(chunk) }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
             }

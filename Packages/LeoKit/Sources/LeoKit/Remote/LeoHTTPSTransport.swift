@@ -113,7 +113,7 @@ public struct LeoHTTPSTransport: LeoWebTransport, LeoChatFileTransport {
             let task = Task {
                 do {
                     let redirects = SameOriginRedirects(origin: origin, authorization: request.value(forHTTPHeaderField: "Authorization"))
-                    let (bytes, response) = try await session.bytes(for: request, delegate: redirects)
+                    let (response, chunks) = try await LeoURLSessionChunks.open(request, session: session, redirects: redirects)
                     try redirects.checkNoneRefused()
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(status) else {
@@ -122,14 +122,11 @@ public struct LeoHTTPSTransport: LeoWebTransport, LeoChatFileTransport {
                         )
                     }
                     var parser = LeoSSEParser()
-                    var line = Data()
-                    for try await byte in bytes {
-                        line.append(byte)
-                        guard byte == 0x0A else { continue }
-                        for event in parser.feed(line) { continuation.yield(event) }
-                        line.removeAll(keepingCapacity: true)
+                    for try await chunk in chunks {
+                        for event in parser.feed(chunk) { continuation.yield(event) }
                     }
-                    for event in parser.feed(line + Data("\n\n".utf8)) { continuation.yield(event) }
+                    // A body that ends mid-event still delivers it.
+                    for event in parser.feed(Data("\n\n".utf8)) { continuation.yield(event) }
                     continuation.finish()
                 } catch let error as URLError {
                     continuation.finish(throwing: Self.transportError(error))

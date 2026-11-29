@@ -1,12 +1,13 @@
 Status: running
 Started: 2026-11-28T23:00:44Z
 Budget: 20 items, until 2026-11-29T11:00:44Z
-Digested-through: 0
-Filed: 2/3 bugs, 2/5 ideas
+Digested-through: 5
+Filed: 2/3 bugs, 3/5 ideas
 Self-filed: B-470 → B-483 idea — Mac chat thumbnail stays soft after moving between 1x and Retina screens
 Self-filed: B-471 → B-484 idea — iOS chat: cap or window older loadOlder pages kept in memory
 Self-filed: B-469 → B-485 bug — Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list
 Self-filed: B-472 → B-486 bug — iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)
+Self-filed: B-472 → B-487 idea — Mac test LeoUnixSocketTransportTests.secondReceiveChunk… can hang the suite 900 s
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 
@@ -73,9 +74,9 @@ Lane: B-472
   State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 1
-  Reviewed-tip: 0518ccd0c37314bbf8edd9e17aa837ceca80d68f
-  Dispatched: 2026-11-29T01:04:15Z
+  Reverifies: 2
+  Reviewed-tip: cddb85b967ea31bdbd6aad250e5e1c1c4f9bf997
+  Dispatched: 2026-11-29T02:18:48Z
   Call: iOS only; the Mac chat path uses its own FileReader; shared logic in LeoKit — repo Mac/iOS rule
   Call: Kept the existing 50 MB cap, now checked before any bytes are copied — AUTONOMY bug fix approach
   Call: Folders and packages picked through Files are refused at pick time with "<name> is a folder, not a file." — AUTONOMY (sending a folder never worked)
@@ -100,14 +101,30 @@ Lane: B-474
   Branch: autopilot-lane/B-474
   Base: ebf48dec7dc0030e49439cf4a555942bd3b4720f
   Tier: light
+  State: landed
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: ffc1020ff009a4d27672ca835875f418f68c6229
+  Dispatched: 2026-11-29T00:51:08Z
+  Call: Both Mac + iOS: shared LeoKit transport code, no UI change — VISION 3
+  Call: Reconnect behavior untouched; Retry stays manual — D-048 / VISION 5
+  Call: Per-task URLSessionDataDelegate chunk stream instead of AsyncBytes.lines, which drops the blank lines that end SSE events — AUTONOMY implementation approach
+  Tokens: 4.14M in (3.87M cache read), ≥25k out, 50 requests
+
+Lane: B-475
+  Branch: autopilot-lane/B-475
+  Base: 4a7e2ea8aecf630184222a9f07bdd7322b6ded0f
+  Tier: light
   State: building
   Fixes: 0
   Wip: none
   Reverifies: 0
   Reviewed-tip: none
-  Dispatched: 2026-11-29T00:51:08Z
+  Dispatched: 2026-11-29T01:19:36Z
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
 Finished 3: B-469 landed 221ccb621 · not visually verified
 Finished 4: B-473 landed 656684cf0 · not visually verified
+Finished 5: B-474 landed e6c3bd1a0 · not visually verified
