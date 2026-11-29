@@ -231,12 +231,13 @@ Lane: B-482
   Branch: autopilot-lane/B-482
   Base: 012c96f04689943d521b02882d8d1007418953ef
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 1986066c7905fbf07620713029dd2ec3925ccb61
   Dispatched: 2026-11-29T06:57:18Z
+  Call: iOS only: ChatList is the iOS TCA feature, Mac has no equivalent — AGENTS.md parity rule
 
 Finished 1: B-470 landed 2a5d67a49 · not visually verified
 Finished 2: B-471 landed c0724a666 · not visually verified
