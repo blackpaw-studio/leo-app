@@ -13,6 +13,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 app="${1:?usage: launch-demo-app.sh <Leo.app> light|dark [KEY=VALUE ...]}"; mode="${2:?light or dark}"; shift 2
 case "$mode" in light) style=Light ;; dark) style=Dark ;; *) echo "mode must be light or dark" >&2; exit 2 ;; esac
 
+# Resolve to an absolute path: the process patterns below match the executable
+# path, and a relative one would also match /Applications/Leo.app.
+[ -d "$app" ] || { echo "no such app bundle: $app" >&2; exit 2; }
+app="$(cd "$app" && pwd)"
+
 bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
 case "$bundle_id" in
   *.demo) ;;
@@ -22,10 +27,11 @@ esac
 "$HERE/seed-demo-fleet.sh" theme "$mode" >/dev/null
 
 # Quit a previous copy of this exact bundle (by its executable path, never by name).
-pkill -f "$app/Contents/MacOS/Leo" 2>/dev/null || true
+app_pattern="^$app/Contents/MacOS/Leo( |\$)"
+pkill -f "$app_pattern" 2>/dev/null || true
 # Wait for it to exit: it writes its defaults while quitting, and the writes
 # below must land after that.
-for _ in $(seq 1 20); do pgrep -f "$app/Contents/MacOS/Leo" >/dev/null || break; sleep 0.5; done
+for _ in $(seq 1 20); do pgrep -f "$app_pattern" >/dev/null || break; sleep 0.5; done
 sleep 1
 
 envargs=()

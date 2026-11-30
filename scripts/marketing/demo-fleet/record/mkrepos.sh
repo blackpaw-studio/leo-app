@@ -1,9 +1,24 @@
 #!/bin/bash
 # Throwaway fictional repos under ~/Projects (real HOME is required for claude's auth).
-set -e
+# Safety: ~/Projects holds real projects. A directory is only ever replaced when
+# it carries the marker commit() writes into its .git (so a real repo that
+# happens to share a name is refused, not deleted), and HOME must be set.
+set -eu
+[ -n "${HOME:-}" ] && [ -d "$HOME" ] || { echo "mkrepos: HOME is empty or missing" >&2; exit 1; }
 P="$HOME/Projects"
-mk() { rm -rf "$P/$1"; mkdir -p "$P/$1"; cd "$P/$1"; }
-commit() { git init -q . && git add -A && GIT_AUTHOR_NAME="Demo Dev" GIT_AUTHOR_EMAIL="dev@example.com" GIT_COMMITTER_NAME="Demo Dev" GIT_COMMITTER_EMAIL="dev@example.com" git commit -q -m "Initial commit"; }
+MARKER=".git/.leo-demo-repo"
+mk() {
+  local dir="$P/$1"
+  if [ -e "$dir" ] && [ ! -f "$dir/$MARKER" ]; then
+    echo "mkrepos: refusing to replace $dir: not a demo repo (no $MARKER)" >&2; exit 1
+  fi
+  rm -rf "$dir"; mkdir -p "$dir"; cd "$dir"
+}
+commit() {
+  git init -q . && git add -A \
+    && GIT_AUTHOR_NAME="Demo Dev" GIT_AUTHOR_EMAIL="dev@example.com" GIT_COMMITTER_NAME="Demo Dev" GIT_COMMITTER_EMAIL="dev@example.com" git commit -q -m "Initial commit" \
+    && touch "$MARKER"
+}
 
 mk harbor-api; mkdir -p src/charges test migrations scripts
 cat > package.json <<'J'

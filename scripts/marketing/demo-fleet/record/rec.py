@@ -42,6 +42,9 @@ def keys(*k): tmux("send-keys", "-t", "rec", *k)
 def die(msg):
     print("FAIL:", msg); print(screen()); tmux("kill-server", check=False); sys.exit(1)
 
+# ~/Projects holds real projects: only reset a repo mkrepos.sh made.
+if not os.path.isfile(f"{repo}/.git/.leo-demo-repo"):
+    sys.exit(f"refusing to reset {repo}: no demo-repo marker (run record/mkrepos.sh)")
 subprocess.run(["git", "-C", repo, "checkout", "-q", "--", "."], check=True)
 subprocess.run(["git", "-C", repo, "clean", "-fdq"], check=True)
 tmux("kill-server", check=False)

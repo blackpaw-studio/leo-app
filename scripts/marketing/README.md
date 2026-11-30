@@ -44,10 +44,13 @@ credentials live in the user's keychain and config dir), so the screens are
 recorded once and replayed:
 
 1. Throwaway git repos named after the demo agents live under the real
-   `~/projects/` (`harbor-api`, `quill-web`, `orchard-ios`; the real HOME is
-   needed for `claude`'s auth, and `~/projects/<name>` is what its banner then
-   shows). `demo-fleet/record/mkrepos.sh` recreates them; each is a handful of
-   fictional source files.
+   `~/Projects/` (`harbor-api`, `quill-web`, `orchard-ios`). The real HOME is
+   needed for `claude`'s auth, and its banner shows the path lowercased
+   (`~/projects/<name>`; the volume is case-insensitive).
+   `demo-fleet/record/mkrepos.sh` recreates them, each a handful of fictional
+   source files. It and `rec.py` only touch repos carrying the
+   `.git/.leo-demo-repo` marker it writes, so a real project that shares a
+   name is refused, never deleted or reset.
 2. `demo-fleet/record/rec.py` drives steps 2-4 (tmux conf: `record/tmux.conf`;
    output dir `REC_OUT`, default `/tmp/leo-demo/rec-out`). By hand: run `claude --setting-sources project --settings '{"theme":"dark|light"}'
    --permission-mode default --model ... --effort ... --disable-slash-commands`

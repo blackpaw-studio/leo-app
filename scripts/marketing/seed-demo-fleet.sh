@@ -141,10 +141,19 @@ EOF
   for src in "$KIT"/screens/*.txt; do : > "$ROOT/screens/$(basename "$src" .txt).noinput"; done
 }
 
-daemon_alive() {
-  local pf; pf="$(side_pidfile "$1")"
-  [ -f "$pf" ] && kill -0 "$(cat "$pf")" 2>/dev/null
+# Print the pid in a pidfile only when that process is alive AND its command
+# line mentions $ROOT. A stale pidfile whose pid was recycled by an unrelated
+# process (this is a long-lived workstation) must never be signalled.
+owned_pid() {
+  local pf="$1" pid cmd
+  [ -f "$pf" ] || return 1
+  pid="$(cat "$pf" 2>/dev/null)" || return 1
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  cmd="$(ps -p "$pid" -o command= 2>/dev/null)" || return 1
+  case "$cmd" in *"$ROOT"*) echo "$pid" ;; *) return 1 ;; esac
 }
+
+daemon_alive() { owned_pid "$(side_pidfile "$1")" >/dev/null; }
 
 wait_for_socket() {
   local sock="$1" i
@@ -207,8 +216,8 @@ start_site() {
   local pf="$ROOT/site.pid"
   mkdir -p "$ROOT/site"
   cp "$KIT/site/index.html" "$ROOT/site/index.html"
-  if [ -f "$pf" ] && kill -0 "$(cat "$pf")" 2>/dev/null; then return; fi
-  ( cd "$ROOT/site" && exec python3 -I -m http.server "$SITE_PORT" --bind 127.0.0.1 ) \
+  if owned_pid "$pf" >/dev/null; then return; fi
+  ( cd "$ROOT/site" && exec python3 -I -m http.server "$SITE_PORT" --bind 127.0.0.1 --directory "$ROOT/site" ) \
     </dev/null >"$ROOT/site.log" 2>&1 &
   echo $! > "$pf"
   disown 2>/dev/null || true
@@ -216,7 +225,9 @@ start_site() {
 
 stop_site() {
   local pf="$ROOT/site.pid"
-  if [ -f "$pf" ]; then kill "$(cat "$pf")" 2>/dev/null || true; rm -f "$pf"; fi
+  local pid
+  if pid="$(owned_pid "$pf")"; then kill "$pid" 2>/dev/null || true; fi
+  rm -f "$pf"
 }
 
 # The tmux status line carries the real hostname and clock; no shot wants it.
@@ -231,15 +242,13 @@ hide_tmux_status() {
 stop_side() {
   local side="$1" pf pid tsock i
   pf="$(side_pidfile "$side")"
-  if [ -f "$pf" ]; then
-    pid="$(cat "$pf")"
-    if kill -0 "$pid" 2>/dev/null; then
-      kill "$pid" 2>/dev/null || true
-      for i in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
-      kill -9 "$pid" 2>/dev/null || true
-    fi
-    rm -f "$pf"
+  if pid="$(owned_pid "$pf")"; then
+    kill "$pid" 2>/dev/null || true
+    for i in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+    # Re-verify before the hard kill: the pid could have been recycled meanwhile.
+    if pid="$(owned_pid "$pf")"; then kill -9 "$pid" 2>/dev/null || true; fi
   fi
+  rm -f "$pf"
   # Only ever this side's own tmux socket, by explicit path: a bare
   # `tmux kill-server` can hit whichever server $TMUX points at.
   tsock="$(side_tmux_socket "$side")"
@@ -278,6 +287,7 @@ cmd_status() {
 # --- terminal palette --------------------------------------------------------
 
 cmd_theme() {
+  guard_root
   local mode="${1:-}" dir cfg
   case "$mode" in light|dark) ;; *) die "theme needs light or dark" ;; esac
   dir="$(side_home main)/Library/Application Support/com.mitchellh.ghostty"
