@@ -19,8 +19,8 @@ struct LeoConfigSchemaDecodingTests {
 
         #expect(schema.schemaVersion == 1)
         #expect(schema.namePattern == "^[A-Za-z0-9._-]+$")
-        #expect(schema.resources.map(\.key) == ["defaults", "templates", "tasks", "environments", "web", "client", "hosts", "delegation"])
-        #expect(Set(schema.harnesses.keys) == ["claude", "codex", "opencode"])
+        #expect(schema.resources.map(\.key) == ["defaults", "templates", "tasks", "environments", "web", "brief", "client", "hosts", "delegation"])
+        #expect(Set(schema.harnesses.keys) == ["claude", "codex", "opencode", "pi", "antigravity"])
         #expect(schema.resource("delegation")?.kind == .other("bespoke"))
     }
 
@@ -33,7 +33,7 @@ struct LeoConfigSchemaDecodingTests {
         #expect(templates.actions == [.add, .rename, .duplicate, .delete])
         #expect(templates.harnessOptions)
         #expect(templates.restart == .agents)
-        #expect(templates.subsections.map(\.key) == ["permissions", "push"])
+        #expect(templates.subsections.map(\.key) == ["permissions", "push", "share"])
         #expect(schema.resource("web")?.restart == .service)
         #expect(schema.resource("tasks")?.restart == LeoConfigRestartScope.none)
         #expect(schema.resource("web")?.kind == .singleton)
@@ -64,7 +64,7 @@ struct LeoConfigSchemaDecodingTests {
 
         let harness = try #require(templates.field("harness"))
         #expect(harness.type == .enum)
-        #expect(harness.options.map(\.value) == ["", "claude", "codex", "opencode"])
+        #expect(harness.options.map(\.value) == ["", "antigravity", "claude", "codex", "opencode", "pi"])
         #expect(harness.options.first?.label == "inherit")
     }
 

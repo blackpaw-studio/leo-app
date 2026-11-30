@@ -146,7 +146,7 @@ public struct LeoMoveJob: Decodable, Equatable, Sendable {
     }
 
     /// Force skips the mid-turn check of a move. A copy's `agent_busy`
-    /// (Codex/opencode, or a failed probe) is not helped by it.
+    /// (Codex, opencode, pi, antigravity, or a failed probe) is not helped by it.
     public var offersForce: Bool {
         state == .failed && error?.code == Self.busyCode && request.mode == .move
     }

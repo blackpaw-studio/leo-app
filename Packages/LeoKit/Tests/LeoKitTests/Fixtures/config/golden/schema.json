@@ -1,6 +1,63 @@
 {
   "data": {
     "harnesses": {
+      "antigravity": {
+        "fields": [
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Harness options",
+            "help": "agy execution mode (--mode). Read-only dispatches always run in plan mode",
+            "key": "mode",
+            "label": "Mode",
+            "nullable": true,
+            "options": [
+              {
+                "label": "accept-edits",
+                "value": "accept-edits"
+              },
+              {
+                "label": "auto",
+                "value": "auto"
+              },
+              {
+                "label": "plan",
+                "value": "plan"
+              }
+            ],
+            "restart": "none",
+            "type": "enum",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Harness options",
+            "help": "auto-approve every tool permission request (--dangerously-skip-permissions). agy has no approval cards in leo, so unattended agents need this",
+            "key": "skip_permissions",
+            "label": "Skip permissions",
+            "nullable": true,
+            "restart": "none",
+            "type": "bool",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Harness options",
+            "help": "extra directories added to the agy workspace (--add-dir)",
+            "key": "add_dirs",
+            "label": "Extra directories",
+            "nullable": true,
+            "restart": "none",
+            "type": "list",
+            "warning": ""
+          }
+        ]
+      },
       "claude": {
         "fields": [
           {
@@ -149,6 +206,19 @@
             "constraints": {},
             "default": null,
             "group": "Harness options",
+            "help": "with mcp: none, also load these user-scope servers from the account's .claude.json",
+            "key": "mcp_servers",
+            "label": "MCP servers",
+            "nullable": true,
+            "restart": "none",
+            "type": "list",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Harness options",
             "help": "inherit installed plugins or disable them",
             "key": "plugins",
             "label": "Plugin profile",
@@ -220,6 +290,9 @@
             "warning": ""
           }
         ]
+      },
+      "pi": {
+        "fields": []
       }
     },
     "name_pattern": "^[A-Za-z0-9._-]+$",
@@ -241,6 +314,10 @@
                 "value": ""
               },
               {
+                "label": "antigravity",
+                "value": "antigravity"
+              },
+              {
                 "label": "claude",
                 "value": "claude"
               },
@@ -251,6 +328,10 @@
               {
                 "label": "opencode",
                 "value": "opencode"
+              },
+              {
+                "label": "pi",
+                "value": "pi"
               }
             ],
             "restart": "agents",
@@ -264,6 +345,9 @@
             "group": "Model",
             "help": "",
             "hints_by_harness": {
+              "antigravity": {
+                "placeholder": "e.g. gemini-3.1-pro-low"
+              },
               "claude": {
                 "suggestions": [
                   "fable",
@@ -278,6 +362,9 @@
                 "placeholder": "e.g. gpt-5.3-codex"
               },
               "opencode": {
+                "placeholder": "provider/model, e.g. anthropic/claude-sonnet-5"
+              },
+              "pi": {
                 "placeholder": "provider/model, e.g. anthropic/claude-sonnet-5"
               }
             },
@@ -311,6 +398,76 @@
             "label": "Idle suspend after",
             "restart": "agents",
             "type": "duration",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Execution",
+            "help": "default for oneshot tasks that set no session: resume continues the stored session, fresh starts a new one every run; empty = resume",
+            "key": "session",
+            "label": "Session",
+            "options": [
+              {
+                "label": "resume (built-in)",
+                "value": ""
+              },
+              {
+                "label": "resume",
+                "value": "resume"
+              },
+              {
+                "label": "fresh",
+                "value": "fresh"
+              }
+            ],
+            "restart": "agents",
+            "type": "enum",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {
+              "min": 0
+            },
+            "default": null,
+            "group": "Execution",
+            "help": "default for oneshot tasks: start a fresh session after this many runs; 0 = never (ignored when the effective session is fresh)",
+            "key": "session_rotate_after",
+            "label": "Rotate session after",
+            "restart": "agents",
+            "type": "int",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Execution",
+            "help": "whether a dispatch's cwd must stay in the calling agent's workspace: warn (default) allows it with a warning, enforce refuses it, off skips the check",
+            "key": "dispatch_confinement",
+            "label": "Dispatch cwd confinement",
+            "options": [
+              {
+                "label": "warn (built-in)",
+                "value": ""
+              },
+              {
+                "label": "off",
+                "value": "off"
+              },
+              {
+                "label": "warn",
+                "value": "warn"
+              },
+              {
+                "label": "enforce",
+                "value": "enforce"
+              }
+            ],
+            "restart": "agents",
+            "type": "enum",
             "warning": ""
           },
           {
@@ -386,6 +543,42 @@
             ],
             "key": "push",
             "section": "push_defaults"
+          },
+          {
+            "fields": [
+              {
+                "advanced": false,
+                "constraints": {},
+                "default": null,
+                "group": "Dispatch viewer",
+                "help": "Where interactive dispatch viewers open; unset is pane, or window on a Leo.app-managed install",
+                "key": "placement",
+                "label": "Placement",
+                "options": [
+                  {
+                    "label": "default",
+                    "value": ""
+                  },
+                  {
+                    "label": "pane",
+                    "value": "pane"
+                  },
+                  {
+                    "label": "window",
+                    "value": "window"
+                  },
+                  {
+                    "label": "background",
+                    "value": "background"
+                  }
+                ],
+                "restart": "agents",
+                "type": "enum",
+                "warning": ""
+              }
+            ],
+            "key": "dispatch_viewer",
+            "section": "dispatch_viewer"
           }
         ]
       },
@@ -423,6 +616,10 @@
                 "value": ""
               },
               {
+                "label": "antigravity",
+                "value": "antigravity"
+              },
+              {
                 "label": "claude",
                 "value": "claude"
               },
@@ -433,6 +630,10 @@
               {
                 "label": "opencode",
                 "value": "opencode"
+              },
+              {
+                "label": "pi",
+                "value": "pi"
               }
             ],
             "restart": "agents",
@@ -446,6 +647,9 @@
             "group": "Model",
             "help": "",
             "hints_by_harness": {
+              "antigravity": {
+                "placeholder": "e.g. gemini-3.1-pro-low"
+              },
               "claude": {
                 "suggestions": [
                   "fable",
@@ -460,6 +664,9 @@
                 "placeholder": "e.g. gpt-5.3-codex"
               },
               "opencode": {
+                "placeholder": "provider/model, e.g. anthropic/claude-sonnet-5"
+              },
+              "pi": {
                 "placeholder": "provider/model, e.g. anthropic/claude-sonnet-5"
               }
             },
@@ -708,6 +915,24 @@
             ],
             "key": "push",
             "section": "push_template"
+          },
+          {
+            "fields": [
+              {
+                "advanced": true,
+                "constraints": {},
+                "default": null,
+                "group": "Advanced",
+                "help": "Root callers allowed read-only dispatches into this template's agents' workspaces: agent:<name>, template:<name> or task:<name>. No wildcards; empty grants no one",
+                "key": "readable_by",
+                "label": "Readable by",
+                "restart": "agents",
+                "type": "list",
+                "warning": ""
+              }
+            ],
+            "key": "share",
+            "section": "share"
           }
         ]
       },
@@ -784,6 +1009,10 @@
                 "value": ""
               },
               {
+                "label": "antigravity",
+                "value": "antigravity"
+              },
+              {
                 "label": "claude",
                 "value": "claude"
               },
@@ -794,6 +1023,10 @@
               {
                 "label": "opencode",
                 "value": "opencode"
+              },
+              {
+                "label": "pi",
+                "value": "pi"
               }
             ],
             "restart": "none",
@@ -807,6 +1040,9 @@
             "group": "Model",
             "help": "",
             "hints_by_harness": {
+              "antigravity": {
+                "placeholder": "e.g. gemini-3.1-pro-low"
+              },
               "claude": {
                 "suggestions": [
                   "fable",
@@ -821,6 +1057,9 @@
                 "placeholder": "e.g. gpt-5.3-codex"
               },
               "opencode": {
+                "placeholder": "provider/model, e.g. anthropic/claude-sonnet-5"
+              },
+              "pi": {
                 "placeholder": "provider/model, e.g. anthropic/claude-sonnet-5"
               }
             },
@@ -880,6 +1119,46 @@
             "label": "Silent",
             "restart": "none",
             "type": "bool",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Execution",
+            "help": "inherit uses defaults.session (built-in resume); resume continues the task's stored session; fresh starts a new one every run (oneshot only)",
+            "key": "session",
+            "label": "Session",
+            "options": [
+              {
+                "label": "inherit",
+                "value": ""
+              },
+              {
+                "label": "resume",
+                "value": "resume"
+              },
+              {
+                "label": "fresh",
+                "value": "fresh"
+              }
+            ],
+            "restart": "none",
+            "type": "enum",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {
+              "min": 0
+            },
+            "default": null,
+            "group": "Execution",
+            "help": "start a fresh session after this many runs; 0 = inherit default (never if no default) (oneshot, session: resume)",
+            "key": "session_rotate_after",
+            "label": "Rotate session after",
+            "restart": "none",
+            "type": "int",
             "warning": ""
           },
           {
@@ -1144,6 +1423,30 @@
           {
             "advanced": false,
             "constraints": {},
+            "default": false,
+            "group": "General",
+            "help": "Agents keep a short summary of their work. Uses a few tokens when it changes.",
+            "key": "enabled",
+            "label": "Agent briefs",
+            "restart": "none",
+            "type": "bool",
+            "warning": ""
+          }
+        ],
+        "harness_options": false,
+        "key": "brief",
+        "kind": "singleton",
+        "label": "Agent briefs",
+        "restart": "none",
+        "section": "brief",
+        "subsections": []
+      },
+      {
+        "actions": [],
+        "fields": [
+          {
+            "advanced": false,
+            "constraints": {},
             "default": null,
             "group": "General",
             "help": "default remote host for leo agent commands",
@@ -1212,6 +1515,30 @@
             "help": "",
             "key": "tmux_path",
             "label": "Tmux path",
+            "restart": "none",
+            "type": "string",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Messaging",
+            "help": "base URL of that host's leo web listener, for agent@host messaging; needs api_token in leo.yaml",
+            "key": "api_url",
+            "label": "API URL",
+            "restart": "none",
+            "type": "string",
+            "warning": ""
+          },
+          {
+            "advanced": false,
+            "constraints": {},
+            "default": null,
+            "group": "Messaging",
+            "help": "this host's name in the remote's api_clients; empty = lowercased short hostname",
+            "key": "api_client",
+            "label": "API client name",
             "restart": "none",
             "type": "string",
             "warning": ""
