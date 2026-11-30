@@ -24,9 +24,15 @@ enum LeoUsageFormat {
         "\(wholePercent(context))% ctx"
     }
 
+    /// The session's cost, or nil when the harness reports none (antigravity, opencode),
+    /// so a missing cost never reads as "$0.00".
+    static func sessionCost(_ usage: LeoAgentUsage) -> String? {
+        usage.isSessionCostReported ? cost(usage.session.costUSD) : nil
+    }
+
     /// "12.3k tok · $0.42 · 37% ctx" -- the session's, the part worth a glance.
     static func summary(_ usage: LeoAgentUsage) -> String {
-        ["\(tokens(usage.session.tokens)) tok", cost(usage.session.costUSD), usage.context.map(context)]
+        ["\(tokens(usage.session.tokens)) tok", sessionCost(usage), usage.context.map(context)]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -37,9 +43,10 @@ enum LeoUsageFormat {
 
     /// The whole numbers, one fact per line, for the hover.
     static func tooltip(_ usage: LeoAgentUsage) -> String {
-        var lines = ["Session: \(grouped(usage.session.tokens)) tokens, \(cost(usage.session.costUSD))"]
+        var lines = ["Session: " + ([ "\(grouped(usage.session.tokens)) tokens", sessionCost(usage)].compactMap { $0 }.joined(separator: ", "))]
         if let incarnation = usage.incarnation {
-            lines.append("Since start: \(grouped(incarnation.tokens)) tokens, \(cost(incarnation.costUSD))")
+            let spend = usage.isSessionCostReported ? ", \(cost(incarnation.costUSD))" : ""
+            lines.append("Since start: \(grouped(incarnation.tokens)) tokens\(spend)")
         }
         if let context = usage.context {
             lines.append("Context: \(grouped(context.tokens)) of \(grouped(context.window)) tokens (\(wholePercent(context))%)")
@@ -49,7 +56,8 @@ enum LeoUsageFormat {
 
     /// How VoiceOver says the summary.
     static func spoken(_ usage: LeoAgentUsage) -> String {
-        var parts = ["used \(grouped(usage.session.tokens)) tokens", "\(cost(usage.session.costUSD).replacingOccurrences(of: "<", with: "under "))"]
+        var parts = ["used \(grouped(usage.session.tokens)) tokens"]
+        if let spend = sessionCost(usage) { parts.append(spend.replacingOccurrences(of: "<", with: "under ")) }
         if let context = usage.context { parts.append("context \(wholePercent(context)) percent full") }
         return parts.joined(separator: ", ")
     }

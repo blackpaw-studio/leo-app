@@ -190,7 +190,7 @@ struct LeoAgentRowPresentation: Equatable {
         if let status = LeoAgentBriefPresentation(brief: row.brief, lastActivity: nil, now: .distantPast)?.status { return .brief(LeoSFTPServerText.isolated(status)) }
         if let turn = row.lastTurn { return .turnPreview(turnLine(turn)) }
         let environments = overrideNames(row.environments).map { "env: \($0)" }
-        let fallback = [template, environments, usage.map { LeoUsageFormat.cost($0.session.costUSD) }].compactMap { $0 }.nonEmptyJoined(" · ")
+        let fallback = [template, environments, usage.flatMap(LeoUsageFormat.sessionCost)].compactMap { $0 }.nonEmptyJoined(" · ")
         return .fallback(fallback ?? emptyFallback)
     }
 

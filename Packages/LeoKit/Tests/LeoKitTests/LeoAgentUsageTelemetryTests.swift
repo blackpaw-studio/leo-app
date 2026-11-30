@@ -22,6 +22,22 @@ struct LeoAgentUsageTelemetryTests {
         #expect(decoded.context?.compactAt == nil)
     }
 
+    /// leo v0.90.0 pi/antigravity/opencode: tokens + model, no cost, context or rate limits.
+    @Test func aCostlessHarnessPayloadDecodesWithoutACost() throws {
+        let decoded = try usage(#"{"session_id":"s9","session":{"tokens":900},"incarnation":{"tokens":120},"model":"gpt-5","context":null,"rate_limits":null}"#)
+        #expect(decoded.session.tokens == 900)
+        #expect(decoded.isSessionCostReported == false)
+        #expect(decoded.context == nil)
+        #expect(decoded.rateLimits.isEmpty)
+        #expect(decoded.model == "gpt-5")
+    }
+
+    @Test func aPiPayloadWithCostReportsIt() throws {
+        let decoded = try usage(#"{"session_id":"s9","session":{"tokens":900,"cost_usd":0.03},"model":"m"}"#)
+        #expect(decoded.isSessionCostReported)
+        #expect(decoded.session.costUSD == 0.03)
+    }
+
     @Test func theFullTelemetryPayloadDecodes() throws {
         let decoded = try usage("""
         {"session_id":"s1",\(Self.session),"model":"claude-opus-4-1","effort":"high",

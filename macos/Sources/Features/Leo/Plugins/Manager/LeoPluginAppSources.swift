@@ -64,7 +64,7 @@ import LeoKit
             configuredModel: row.model, usage: row.metadata?.usage, harnessReportsUsage: daemonReportsUsage && harnessReports)
     }
 
-    nonisolated private static let reportingHarnesses: Set<String> = ["claude", "codex"]
+    nonisolated private static let reportingHarnesses: Set<String> = ["claude", "codex", "pi", "antigravity", "opencode"]
 
     nonisolated fileprivate static func ref(for row: LeoAgentRow) -> LeoPluginAgentRef? {
         row.movedTo == nil ? LeoPluginAgentRef(machine: row.host.displayName, name: row.name) : nil

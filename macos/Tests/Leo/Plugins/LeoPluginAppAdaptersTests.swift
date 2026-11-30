@@ -60,6 +60,9 @@ struct LeoPluginAppAdaptersTests {
         }
         #expect(reports("claude"))
         #expect(reports("codex"))
+        #expect(reports("pi"))
+        #expect(reports("antigravity"))
+        #expect(reports("opencode"))
         #expect(reports(nil), "an agent whose harness isn't known yet may still report")
         #expect(!reports("gemini"))
         #expect(!reports("claude", daemon: false), "a daemon without agent_usage never reports")

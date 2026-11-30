@@ -130,6 +130,14 @@ struct LeoAgentRowPresentationTests {
         #expect(presentation().detail == .fallback("claude"))
     }
 
+    @Test func fallbackAndSummaryShowNoCostWhenTheHarnessReportsNone() {
+        let usage = LeoAgentUsage(session: LeoUsageTotals(tokens: 5, costUSD: 0), isSessionCostReported: false)
+        #expect(presentation(metadata: metadata(usage: usage)).detail == .fallback("claude"))
+        #expect(LeoUsageFormat.summary(usage) == "5 tok")
+        #expect(!LeoUsageFormat.tooltip(usage).contains("$"))
+        #expect(!LeoUsageFormat.spoken(usage).contains("$0"))
+    }
+
     @Test func fallbackDropsMissingPartsButIsNeverBlank() {
         let usage = LeoAgentUsage(session: LeoUsageTotals(tokens: 5, costUSD: 1.5))
         #expect(presentation(template: nil, metadata: metadata(usage: usage)).detail == .fallback("$1.50"))
