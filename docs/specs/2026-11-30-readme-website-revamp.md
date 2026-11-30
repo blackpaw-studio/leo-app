@@ -66,3 +66,6 @@ Min macOS for the Leo app target; the release asset name and URL (`releases/late
 - The site is dark-only (`color-scheme: dark`), so it uses **dark shots only**; the README keeps light and dark `<picture>` pairs.
 - Site shot sources live in `leo-website/src/assets/shots/` (processed by `astro:assets` into AVIF/WebP), not `public/shots/`.
 - `DemoTerminal` stays, inside "Under the hood".
+- **Demo isolation (Evan, 2026-11-30):** add a DEBUG-only `LEO_SOCKET_PATH` env override (the socket is hardcoded to `~/.leo/state/leo.sock`) that also skips bundled-daemon registration. This is the one allowed app code change, done test-first. Release builds are unaffected.
+- **Band 5 is "Live progress" only (Evan, 2026-11-30):** the usage plugin has no fixture mode, so usage gets one line of copy and no shot. The manifest name becomes `mac-progress`.
+- **Homebrew:** `brew install --cask blackpaw-studio/tap/leo` installs the CLI only, never the app.
