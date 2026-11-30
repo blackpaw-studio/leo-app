@@ -9,6 +9,7 @@ real agent, project, machine or account name should ever reach a shot.
 | `seed-demo-fleet.sh` | `up` / `down` / `status` / `theme` / `app-env` for the demo fleet |
 | `demo-fleet/` | the fleet's content: stub `claude`, canned terminal screens, briefs, DEBUG fixtures |
 | `virtual-hidpi-display.swift` | 2x HiDPI virtual display (private `CGVirtualDisplay`) for 2880x1800 captures on a 1x host |
+| `demo-fleet/screens/real/` | terminal screens recorded from real Claude Code sessions (see below), replayed by the stub |
 | `launch-demo-app.sh` | launch the demo Debug build (refuses any bundle id not ending `.demo`) in light or dark with the demo env |
 | `audit-shots.sh` + `ocr.swift` + `audit-denylist.txt` + `audit-allowlist.txt` | pixel-size check and OCR deny-list scan over a directory of PNGs; the allowlist holds reviewed false positives |
 
@@ -34,6 +35,44 @@ memory): every daemon command runs under `env -i` with an explicit `HOME`,
 `CFFIXED_USER_HOME` and `TMUX_TMPDIR`; the cwd is scratch so config
 auto-detect cannot reach `~/.leo/leo.yaml`; and nothing here ever addresses the
 production daemon or its tmux server.
+
+## Real Claude Code screens
+
+The terminals in the hero, progress and panes shots show real Claude Code, not
+a drawing of it. A real `claude` cannot log in under the demo HOME (its
+credentials live in the user's keychain and config dir), so the screens are
+recorded once and replayed:
+
+1. Throwaway git repos named after the demo agents live under the real
+   `~/projects/` (`harbor-api`, `quill-web`, `orchard-ios`; the real HOME is
+   needed for `claude`'s auth, and `~/projects/<name>` is what its banner then
+   shows). `demo-fleet/record/mkrepos.sh` recreates them; each is a handful of
+   fictional source files.
+2. `demo-fleet/record/rec.py` drives steps 2-4 (tmux conf: `record/tmux.conf`;
+   output dir `REC_OUT`, default `/tmp/leo-demo/rec-out`). By hand: run `claude --setting-sources project --settings '{"theme":"dark|light"}'
+   --permission-mode default --model ... --effort ... --disable-slash-commands`
+   in a private tmux (`tmux -S <path> -f <conf>`, status off, `focus-events on`,
+   RGB) sized to the demo pane (`tmux -S <demo socket> list-panes` while the app
+   shows the shot: 136x43 full width, 67x43 beside the browser pane). Scrub the
+   environment of `LEO_*`, `CLAUDE_CODE_*` and other session variables but keep
+   HOME and `CLAUDE_CONFIG_DIR`, or auth fails.
+3. Stage a real task per agent and answer only the prompts it needs: harbor-api
+   stops on a real Bash permission prompt (`npm run migrate -- --env staging`, a
+   script that only prints), quill-web finishes with edits and a passing
+   `npm test`, orchard-ios runs `./scripts/archive.sh` (prints build-like output,
+   then sleeps) and is captured mid-run.
+4. `tmux capture-pane -e -p` plus the cursor cell become
+   `demo-fleet/screens/real/<agent>.<theme>.<cols>.snap` and `.cur`.
+   `stub-claude.sh` replays the snapshot that matches the pane's width and the
+   current theme (`$ROOT/theme`, written by `seed-demo-fleet.sh theme`) and
+   redraws on resize. Agents without a snapshot keep the canned screen.
+5. Before committing, read the `.snap` text for identity: the banner shows the
+   Claude Code version, model, effort and the plan name ("Claude Team"), never an
+   email or organization name. Keep the banner out of frame (a long session
+   scrolls it away) and grep the snapshots for `@`, `/Users/` and the personal
+   deny-list terms. Real Claude Code has no status line unless configured; none is.
+6. Delete the throwaway repos and the session transcripts they created under the
+   config dir's `projects/` afterwards.
 
 ## The demo app
 

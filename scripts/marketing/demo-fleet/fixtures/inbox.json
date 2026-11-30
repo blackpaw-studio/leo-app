@@ -15,7 +15,7 @@
     {"name": "dune-infra", "host": "local", "project": "dune", "state": "errored", "ageSeconds": 1500,
      "preview": "terraform plan blocked: state lock held by a running apply."},
     {"name": "quill-web", "host": "local", "project": "quill", "state": "finished", "ageSeconds": 2400, "read": false,
-     "preview": "Dark-mode toggle shipped; 42 tests passing."},
+     "preview": "Dark-mode toggle shipped; 7 tests passing."},
     {"name": "bench-suite", "host": "build-box", "project": "tessera", "state": "finished", "ageSeconds": 3300, "read": false,
      "preview": "Planner is 10 to 22% faster on all three benchmarks."}
   ]

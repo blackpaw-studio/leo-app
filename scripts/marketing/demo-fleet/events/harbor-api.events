@@ -1,5 +1,5 @@
 3	hook	{"hook_event_name":"UserPromptSubmit","prompt":"Add idempotency keys to POST /v1/charges so retries can't double-charge"}
 1	user	{"text":"Can you make charge retries safe? We got a double-charge report from a flaky client."}
 2	chat	{"text":"On it. I'm adding an `Idempotency-Key` header to `POST /v1/charges`: the first request stores its response, and a retry with the same key replays it instead of charging again."}
-2	chat	{"text":"The handler and the migration are written, and the API tests pass. Applying the migration to staging needs your approval, so I've stopped there."}
+2	chat	{"text":"The handler and the migration are written. Applying the migration to staging needs your approval, so I've stopped there."}
 2	hook	{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"npm run migrate -- --env staging","description":"Apply migrations/0042_idempotency_keys.sql to the staging database"}}

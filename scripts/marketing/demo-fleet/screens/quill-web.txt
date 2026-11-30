@@ -7,7 +7,7 @@
   {g}⎿{r}  Updated with 18 additions
 
 {o}●{r} {b}Bash{r}(npm test)
-  {g}⎿{r}  {G}✓{r} 42 tests passed {g}(3.1s){r}
+  {g}⎿{r}  {G}✓{r} 7 tests passed {g}(3.1s){r}
 
 {o}●{r} Done. The toggle follows the system setting until you pick
   one, then remembers your choice per device. Tests cover the

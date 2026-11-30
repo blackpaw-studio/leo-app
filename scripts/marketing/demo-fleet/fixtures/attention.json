@@ -5,7 +5,7 @@
     "reason": {"kind": "question", "tool": "AskUserQuestion", "detail": "Which version should the migration guide start from?"}},
   "orchard-ios": {"state": "working", "revision": 1},
   "tidepool-ml": {"state": "working", "revision": 1},
-  "quill-web": {"state": "finished", "revision": 1, "preview": "Dark-mode toggle shipped; 42 tests passing."},
+  "quill-web": {"state": "finished", "revision": 1, "preview": "Dark-mode toggle shipped; 7 tests passing."},
   "dune-infra": {"state": "errored", "revision": 1, "preview": "terraform plan blocked: state lock held by a running apply."},
   "actions": {
     "orchard-ios": {"kind": "tool", "detail": "Bash fastlane beta"},

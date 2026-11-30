@@ -1,0 +1,43 @@
+     [2m  7 [0m  [38;5;197mreturn[39m { [38;5;148mgetItem[39m: ([38;5;208mk[39m) => data[k] ?? [38;5;141mnull[39m, [38;5;148msetItem[39m
+     [2m    [0m: ([38;5;208mk, v[39m) => [38;5;148mvoid[39m (data[k] = v), data };
+     [2m  8 [0m};
+     [38;5;246m… +45 lines [39m
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m⏺[39m The dark-mode toggle is in and [38;5;153mnpm test[39m passes (7 of 7). I
+  haven't looked at it in a browser, and nothing is committed or
+  reviewed yet.
+
+  - [1m[38;5;153msrc/toolbar/ThemeToggle.js[0m: [38;5;153mcreateThemeToggle({ storage, [39m
+    [38;5;153mmatchMedia, root })[39m follows the system theme until the user
+    toggles. After that it stores the choice in localStorage and
+    sets [38;5;153mdata-theme[39m on the root element. Storage and [38;5;153mmatchMedia[39m are
+    injected, and invalid stored values or a storage that throws
+    fall back to the system theme.
+  - [1m[38;5;153msrc/styles/tokens.css[0m: dark tokens apply under
+    [38;5;153mprefers-color-scheme: dark[39m unless [38;5;153mdata-theme="light"[39m is set.
+    [38;5;153mdata-theme="dark"[39m forces them on.
+  - [1m[38;5;153msrc/toolbar/Toolbar.js[0m: [38;5;153m"theme"[39m is now one of the default
+    buttons.
+  - [1mTests[0m:
+    - New [38;5;153mtest/theme-toggle.test.js[39m covers following the system
+      theme, toggling and persisting, a stored choice overriding
+      the system, invalid stored values, and a storage that throws.
+    - I changed [38;5;153mtest/toolbar.test.js[39m: the default button count is
+      now 7, and the extra-button test uses [38;5;153m"extra"[39m instead of
+      [38;5;153m"theme"[39m.
+
+  The toolbar only lists the button name. There's no DOM or click
+  handler in the repo, so nothing calls [38;5;153mcreateThemeToggle[39m yet. That
+  call belongs wherever the toolbar is mounted, with [38;5;153mlocalStorage[39m,
+  [38;5;153mwindow.matchMedia[39m and [38;5;153mdocument.documentElement[39m.
+
+  I did the tests after the implementation rather than test-first.
+
+[38;5;246m✻[39m [38;5;246mWorked for 17s · done 5:33 PM[39m
+
+[38;5;244m───────────────────────────────────────────────────────────────────
+[39m❯ [2mcommit this[0m
+[38;5;244m───────────────────────────────────────────────────────────────────
+[39m  [38;5;246m⏸ manual mode on · ? for shortcuts[39m

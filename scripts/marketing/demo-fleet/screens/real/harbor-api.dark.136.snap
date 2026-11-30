@@ -1,0 +1,43 @@
+     [2m  2 [0m[38;5;242m-- Keys are scoped per account; request_fingerprint rejects reuse of a key with[39m
+     [2m  3 [0m[38;5;242m-- different parameters. response_* stay NULL while the original request is in flight.[39m
+     [2m  4 [0m[38;5;197mCREATE TABLE[39m idempotency_keys (
+     [2m  5 [0m  account             TEXT         [38;5;197mNOT NULL[39m,
+     [2m  6 [0m  idempotency_key     [38;5;148mVARCHAR[39m([38;5;141m255[39m) [38;5;197mNOT NULL[39m,
+     [2m  7 [0m  request_fingerprint TEXT         [38;5;197mNOT NULL[39m,
+     [2m  8 [0m  response_status     [38;5;148mINTEGER[39m,
+     [2m  9 [0m  response_body       JSONB,
+     [2m 10 [0m  created_at          TIMESTAMPTZ  [38;5;197mNOT NULL[39m [38;5;197mDEFAULT[39m now(),
+     [38;5;246m… +5 lines [39m
+
+[38;5;114m⏺[39m [1mWrite[0m(]8;id=5t7foe;file:///Users/demo/projects/harbor-api/src/charges/create.test.ts\src/charges/create.test.ts]8;;\)
+[38;5;246m  ⎿  [39mWrote [1m32[0m lines to [1m]8;id=5t7foe;file:///Users/demo/projects/harbor-api/src/charges/create.test.ts\src/charges/create.test.ts[0m]8;;\
+     [2m 1 [0m[38;5;197mimport[39m { test, beforeEach } [38;5;197mfrom[39m [38;5;186m"node:test"[39m;
+     [2m 2 [0m[38;5;197mimport[39m assert [38;5;197mfrom[39m [38;5;186m"node:assert/strict"[39m;
+     [2m 3 [0m[38;5;197mimport[39m { createCharge, [38;5;81mtype[39m [38;5;148mApiResponse[39m, [38;5;81mtype[39m [38;5;148mChargeRequest[39m } [38;5;197mfrom[39m [38;5;186m"./create.ts"[39m;
+     [2m 4 [0m[38;5;197mimport[39m { createMemoryIdempotencyStore } [38;5;197mfrom[39m [38;5;186m"./idempotency.ts"[39m;
+     [2m 5 [0m[38;5;197mimport[39m { ledger } [38;5;197mfrom[39m [38;5;186m"./ledger.ts"[39m;
+     [2m 6 [0m
+     [2m 7 [0m[38;5;81mconst[39m [38;5;148mreq[39m: [38;5;148mChargeRequest[39m = { [38;5;148maccount[39m: [38;5;186m"acct_1"[39m, [38;5;148mamount[39m: [38;5;141m500[39m, [38;5;148mcurrency[39m: [38;5;186m"usd"[39m };
+     [2m 8 [0m
+     [2m 9 [0m[38;5;148mbeforeEach[39m(() => ledger.[38;5;148mreset[39m());
+     [38;5;246m… +23 lines [39m
+
+[38;5;246m [39m Running [1m1[0m shell command…
+[38;5;246m  ⎿  $ npm run migrate -- --env staging[39m
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [1m[38;5;153mBash command[0m
+ [1mTip: auto mode handles these prompts for you — choose "switch to auto mode" below[0m
+ [38;5;246mApply migrations to staging[39m
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m npm run migrate -- --env staging
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m This command requires approval
+
+ Do you want to proceed?
+ [38;5;153m❯[39m [38;5;246m1. [38;5;153mYes[39m
+   [38;5;246m2. [39mYes, and don’t ask again for: npm run *
+   [38;5;246m3. [39mYes, and switch to auto mode[38;5;246m · auto mode handles these prompts for you[39m
+   [38;5;246m4. [39mNo
+
+ [38;5;246mEsc to cancel · Tab to amend[39m

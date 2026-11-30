@@ -63,7 +63,7 @@ side_env() {
     "PATH=$ROOT/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     "HOME=$(side_home "$side")" "CFFIXED_USER_HOME=$(side_home "$side")" \
     "TMUX_TMPDIR=$(side_tmux "$side")" "USER=${USER:-demo}" "LANG=${LANG:-en_US.UTF-8}" \
-    "DEMO_SCREENS=$ROOT/screens" "DEMO_BRIEFS=$KIT/briefs" "DEMO_EVENTS=$KIT/events" \
+    "DEMO_SCREENS=$ROOT/screens" "DEMO_THEME_FILE=$ROOT/theme" "DEMO_BRIEFS=$KIT/briefs" "DEMO_EVENTS=$KIT/events" \
     "DEMO_WEB_PORT=$(side_port "$side")"
 }
 
@@ -99,7 +99,7 @@ brief:
 templates:
 EOF
     for name in $(side_agents "$side"); do
-      ws="$(side_home "$side")/Projects/$name"
+      ws="$(side_home "$side")/projects/$name"
       mkdir -p "$ws"
       printf '    %s:\n        workspace: %s\n' "$name" "$ws"
     done
@@ -132,6 +132,10 @@ EOF
         -e $'s/{o}/\033[38;5;173m/g' -e $'s/{g}/\033[38;5;245m/g' \
         -e $'s/{G}/\033[38;5;71m/g' -e $'s/{R}/\033[38;5;167m/g' "$src" > "$ROOT/screens/$name.ans"
   done
+  # Screens recorded from a real Claude Code session (see README, "Real Claude
+  # Code screens"): <agent>.<theme>.<cols>.snap plus the cursor cell in .cur.
+  rm -rf "$ROOT/screens/real"
+  if [ -d "$KIT/screens/real" ]; then cp -R "$KIT/screens/real" "$ROOT/screens/real"; fi
   # No screen gets the stub's own input box: its right edge cannot track the
   # pane width while the chat/browser panes resize, and a clipped box shows.
   for src in "$KIT"/screens/*.txt; do : > "$ROOT/screens/$(basename "$src" .txt).noinput"; done
@@ -305,6 +309,7 @@ cursor-color = #2a2d34
 EOF
     fi
   } > "$cfg"
+  mkdir -p "$ROOT"; echo "$mode" > "$ROOT/theme"
   echo "$mode"
 }
 

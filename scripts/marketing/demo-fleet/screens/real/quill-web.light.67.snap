@@ -1,0 +1,43 @@
+
+
+[38;5;16m⏺[39m The dark-mode toggle is in and [38;5;105mnpm test[39m passes (7 of 7). I
+  haven't looked at it in a browser, and I didn't commit anything
+  or get a separate review.
+
+  - [1m[38;5;105msrc/toolbar/ThemeToggle.js[0m (new): [38;5;105mcreateThemeToggle({ storage,
+[39m    [38;5;105mmatchMedia, root })[39m returns [38;5;105mcurrent()[39m, [38;5;105mapply()[39m and [38;5;105mtoggle()[39m.
+    - Until the user picks a theme, it follows the system setting
+      and leaves [38;5;105mdata-theme[39m unset.
+    - The first toggle flips away from the current theme, saves the
+      choice in [38;5;105mlocalStorage[39m under [38;5;105mquill-theme[39m, and sets
+      [38;5;105mdata-theme[39m on the root.
+    - A stored value that isn't [38;5;105m"light"[39m or [38;5;105m"dark"[39m is ignored, and a
+      storage error is swallowed, so the toggle still works for
+      that session.
+  - [1m[38;5;105msrc/styles/tokens.css[0m: dark tokens apply under
+    [38;5;105mprefers-color-scheme: dark[39m unless [38;5;105mdata-theme="light"[39m is set,
+    and always under [38;5;105mdata-theme="dark"[39m. I also added [38;5;105mcolor-scheme[39m
+    to each state.
+  - [1m[38;5;105msrc/toolbar/Toolbar.js[0m: [38;5;105m"theme"[39m is now a default button. The
+    old "6 default buttons" test expected exactly 6, so I changed
+    it to expect 7 and check that [38;5;105mtheme[39m is among them.
+  - [1m[38;5;105mtest/themeToggle.test.js[0m (new): five tests covering the system
+    default, toggle with persistence, a stored choice winning on
+    load, an invalid stored value, and storage throwing.
+
+  [38;5;105mToolbar.js[39m only returns button descriptors, so nothing calls
+  [38;5;105mcreateThemeToggle[39m yet. The page entry point needs to call [38;5;105mapply()
+[39m  on load and [38;5;105mtoggle()[39m from the theme button's click handler. I
+  didn't add that because there's no entry file or DOM code in the
+  repo yet.
+
+  I wrote the tests alongside the implementation rather than
+  watching them fail first, so they haven't been shown to fail
+  without it.
+
+[38;5;241m✻[39m [38;5;241mCooked for 17s · done 5:31 PM[39m
+
+[38;5;245m───────────────────────────────────────────────────────────────────
+[39m❯ [2mcommit this[0m
+[38;5;245m───────────────────────────────────────────────────────────────────
+[39m  [38;5;241m⏸ manual mode on · ? for shortcuts[39m

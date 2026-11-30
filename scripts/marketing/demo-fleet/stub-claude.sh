@@ -73,8 +73,37 @@ run_events() {
 
 DIM=$'\033[2m'; RST=$'\033[0m'; ORANGE=$'\033[38;5;173m'; GREY=$'\033[38;5;245m'
 
+# Replay of a screen recorded from a real Claude Code session (tmux
+# `capture-pane -e`) at this pane's width: screens/real/<agent>.<theme>.<cols>.snap,
+# with the cursor cell in <...>.cur. The theme comes from the file the fleet's
+# `theme` command writes. Bottom-anchored, so a taller or shorter pane still
+# shows the live end of the session. Returns 1 when no snapshot fits.
+draw_real() {
+  local rows cols theme f cx cy line n=0 pad drop i
+  local -a lines=()
+  # Ask the controlling terminal: tput reads stderr/stdout, which Leo may redirect.
+  read -r rows cols < <(stty size </dev/tty 2>/dev/null) || true
+  if [ -z "$cols" ]; then rows=40; cols=120; fi
+  theme=dark
+  [ "$(cat "${DEMO_THEME_FILE:-/nonexistent}" 2>/dev/null)" = light ] && theme=light
+  f="${DEMO_SCREENS:-/nonexistent}/real/${name}.${theme}.${cols}.snap"
+  [ -f "$f" ] || return 1
+  while IFS= read -r line; do lines[n]="$line"; n=$((n + 1)); done < "$f"
+  read -r cx cy < "${f%.snap}.cur" 2>/dev/null || { cx=0; cy=$((n - 1)); }
+  pad=$((rows - n)); drop=0
+  if [ "$pad" -lt 0 ]; then drop=$((-pad)); pad=0; fi
+  printf '\033[2J\033[H'
+  for ((i = 0; i < pad; i++)); do printf '\n'; done
+  for ((i = drop; i < n; i++)); do
+    printf '%s' "${lines[i]}"
+    if [ "$i" -lt $((n - 1)) ]; then printf '\n'; fi
+  done
+  printf '\033[0m\033[%d;%dH' "$((cy - drop + pad + 1))" "$((cx + 1))"
+}
+
 draw() {
   local rows cols body_lines pad i rule
+  if draw_real; then return; fi
   rows=$(tput lines 2>/dev/null || echo 40)
   cols=$(tput cols 2>/dev/null || echo 120)
   printf '\033[2J\033[H'

@@ -2,4 +2,4 @@
 # line: term<TAB>reason. The production-agent names the audit appends at run
 # time include a few ordinary words; these are the ones the demo screens use
 # as plain English or as product UI, never as a reference to a real agent.
-test	"API test suite": the demo harbor-api progress title, plain English
+test	"test", "npm test", *.test.ts: the real Claude Code sessions in the demo repos use it as a plain word and file name

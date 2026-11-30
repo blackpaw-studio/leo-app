@@ -1,0 +1,43 @@
+     [2m  5 [0m  key             [38;5;31mVARCHAR[39m([38;5;31m255[39m) [38;5;125mNOT NULL[39m,
+     [2m  6 [0m  fingerprint     TEXT        [38;5;125mNOT NULL[39m,
+     [2m  7 [0m  response_status [38;5;31mINTEGER[39m,
+     [2m  8 [0m  response_body   JSONB,
+     [2m  9 [0m  created_at      TIMESTAMPTZ [38;5;125mNOT NULL[39m [38;5;125mDEFAULT[39m now(),
+     [2m 10 [0m  [38;5;125mPRIMARY KEY[39m (account, key)
+     [38;5;241m… +4 lines [39m
+
+[38;5;65m⏺[39m [1mWrite[0m(]8;id=5t7foe;file:///Users/demo/projects/harbor-api/src/charges/create.test.ts\src/charges/create.test.ts]8;;\)
+[38;5;241m  ⎿  [39mWrote [1m49[0m lines to [1m]8;id=5t7foe;file:///Users/demo/projects/harbor-api/src/charges/create.test.ts\src/charges/create.test.ts[0m]8;;\
+     [2m  1 [0m[38;5;125mimport[39m { test, beforeEach } [38;5;125mfrom[39m [38;5;24m"node:test"[39m;
+     [2m  2 [0m[38;5;125mimport[39m assert [38;5;125mfrom[39m [38;5;24m"node:assert/strict"[39m;
+     [2m  3 [0m[38;5;125mimport[39m { createCharge } [38;5;125mfrom[39m [38;5;24m"./create.ts"[39m;
+     [2m  4 [0m[38;5;125mimport[39m { ledger } [38;5;125mfrom[39m [38;5;24m"./ledger.ts"[39m;
+     [2m  5 [0m[38;5;125mimport[39m { createInMemoryIdempotencyStore, [38;5;125mtype[39m IdempotencyStore } [38;5;125mfrom[39m [38;5;24m"./idempotency.ts"[39m;
+     [2m  6 [0m
+     [2m  7 [0m[38;5;125mconst[39m req = { [38;5;31maccount[39m: [38;5;24m"acct_1"[39m, [38;5;31mamount[39m: [38;5;31m500[39m, [38;5;31mcurrency[39m: [38;5;24m"usd"[39m };
+     [2m  8 [0m[38;5;125mlet[39m [38;5;31mstore[39m: IdempotencyStore;
+     [2m  9 [0m
+     [2m 10 [0m[38;5;97mbeforeEach[39m(() => {
+     [38;5;241m… +39 lines [39m
+
+[38;5;16m⏺[39m Now applying the migration to staging, as you asked.
+
+[38;5;241m [39m Running [1m1[0m shell command…
+[38;5;241m  ⎿  $ npm run migrate -- --env staging[39m
+
+[38;5;105m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m [1m[38;5;105mBash command[0m
+ [1mTip: auto mode handles these prompts for you — choose "switch to auto mode" below[0m
+ [38;5;241mApply migrations to staging[39m
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m npm run migrate -- --env staging
+[38;5;248m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m This command requires approval
+
+ Do you want to proceed?
+ [38;5;105m❯[39m [38;5;241m1. [38;5;105mYes[39m
+   [38;5;241m2. [39mYes, and don’t ask again for: npm run *
+   [38;5;241m3. [39mYes, and switch to auto mode[38;5;241m · auto mode handles these prompts for you[39m
+   [38;5;241m4. [39mNo
+
+ [38;5;241mEsc to cancel · Tab to amend[39m
