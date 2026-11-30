@@ -1,0 +1,1 @@
+{"goal":"Bring forecast validation MAE below 0.40 m","status":"Epoch 7 of 12; val MAE 0.414 m and flattening","decisions":["Keep the cosine schedule until epoch 12"],"open":["Try a longer context window if MAE stalls"]}

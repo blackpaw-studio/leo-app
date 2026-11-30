@@ -1,0 +1,15 @@
+{g}>{r} Cut a TestFlight build of the checkout redesign
+
+{o}●{r} {b}Bash{r}(git log --oneline origin/main..HEAD)
+  {g}⎿{r}  9 commits ahead of origin/main
+
+{o}●{r} {b}Bash{r}(fastlane beta)
+  {g}⎿{r}  [12:41:07]: Driving the lane 'ios beta' 🚀
+     [12:41:09]: Incrementing build number to 214
+     [12:41:31]: Archiving Orchard.xcarchive
+     {g}▸ Compiling CheckoutSummaryView.swift{r}
+     {g}▸ Compiling PaymentSheetCoordinator.swift{r}
+     {g}▸ Linking Orchard{r}
+     {g}▸ Signing Orchard.app{r}
+
+{o}✻{r} Archiving build 214… {g}(esc to interrupt){r}

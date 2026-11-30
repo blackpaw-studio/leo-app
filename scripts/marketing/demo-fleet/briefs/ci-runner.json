@@ -1,0 +1,1 @@
+{"goal":"Validate release candidate 2.7.0","status":"Integration suite running, 3 of 4 groups passed","decisions":["Run against the staging stack, not mocks"],"open":["Review any disputes failures"]}

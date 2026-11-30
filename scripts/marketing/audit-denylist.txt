@@ -1,0 +1,12 @@
+# One case-insensitive term per line. A shot whose OCR text contains any of
+# them (as a whole word or a path fragment) fails the audit. This file stays
+# generic. Personal terms (the owner's name, email, real host names) belong in
+# an untracked file named by AUDIT_DENYLIST_EXTRA (default
+# ~/.config/leo-marketing-denylist.txt), and production agent names are
+# appended at run time from ~/.leo/agents/ (see audit-shots.sh).
+studio.blackpaw
+macos.demo
+macos.debug
+/Users/
+claude-501
+.local

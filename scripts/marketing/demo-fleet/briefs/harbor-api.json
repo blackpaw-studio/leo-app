@@ -1,0 +1,1 @@
+{"goal":"Make POST /v1/charges safe to retry with idempotency keys","status":"Handler and migration written; staging migrate waiting on approval","decisions":["Keys are scoped per account with a 24h TTL","A replay returns the original status and body"],"open":["Approve the staging migration","Pick a key length limit (64 or 255)"]}

@@ -1,0 +1,2 @@
+3	hook	{"hook_event_name":"UserPromptSubmit","prompt":"Benchmark the new query planner against the 2.4 baseline"}
+2	hook	{"hook_event_name":"Stop","last_assistant_message":"Planner is 10 to 22% faster on all three benchmarks."}

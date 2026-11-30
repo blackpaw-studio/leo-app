@@ -1,0 +1,8 @@
+{g}>{r} Benchmark the new query planner against the 2.4 baseline
+
+{o}●{r} {b}Bash{r}(cargo bench --bench planner)
+  {g}⎿{r}  planner/point_lookup   time: [41.2 µs 41.6 µs 42.1 µs]  {G}-18.4%{r}
+     planner/range_scan     time: [1.84 ms 1.86 ms 1.89 ms]  {G}-9.7%{r}
+     planner/join_3way      time: [12.1 ms 12.3 ms 12.6 ms]  {G}-22.0%{r}
+
+{o}●{r} All three paths improved. Writing up the numbers.

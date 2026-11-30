@@ -1,0 +1,16 @@
+{g}>{r} Add a dark-mode toggle to the editor toolbar
+
+{o}●{r} {b}Update{r}({g}src/toolbar/ThemeToggle.tsx{r})
+  {g}⎿{r}  Updated with 31 additions
+
+{o}●{r} {b}Update{r}({g}src/styles/tokens.css{r})
+  {g}⎿{r}  Updated with 18 additions
+
+{o}●{r} {b}Bash{r}(npm test)
+  {g}⎿{r}  {G}✓{r} 42 tests passed {g}(3.1s){r}
+
+{o}●{r} Done. The toggle follows the system setting until you pick
+  one, then remembers your choice per device. Tests cover the
+  toggle, persistence, and the system-theme fallback.
+
+  {b}Changed{r}: ThemeToggle.tsx, tokens.css, ThemeToggle.test.tsx

@@ -1,0 +1,17 @@
+{
+  "tasks": {
+    "orchard-ios": [
+      {"id": "archive", "title": "Archive build 214", "percent": 62, "status": "Signing Orchard.app", "started_ago": 252, "updated_ago": 3, "eta_in": 150, "revision": 1}
+    ],
+    "tidepool-ml": [
+      {"id": "train", "title": "Fine-tune forecast model", "percent": 58, "status": "Epoch 7 of 12", "started_ago": 1260, "updated_ago": 4, "eta_in": 900, "revision": 1}
+    ],
+    "harbor-api": [
+      {"id": "tests", "title": "API test suite", "state": "succeeded", "percent": 100, "started_ago": 420, "ended_ago": 360, "revision": 1}
+    ],
+    "lighthouse-docs": [
+      {"id": "links", "title": "Link check", "mode": "indeterminate", "status": "Crawling 214 pages", "started_ago": 70, "revision": 1}
+    ]
+  },
+  "script": []
+}

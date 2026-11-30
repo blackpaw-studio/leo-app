@@ -1,0 +1,25 @@
+{g}>{r} Draft the v4 migration guide from the changelog
+
+{o}●{r} {b}Read{r}({g}CHANGELOG.md{r})
+  {g}⎿{r}  Read 412 lines
+
+{o}●{r} {b}Search{r}(pattern: "BREAKING", path: "CHANGELOG.md")
+  {g}⎿{r}  Found 17 matches
+
+{o}●{r} I found 17 breaking changes. Most are renames, but three change behavior:
+
+  {b}1.{r} {b}Config{r}: {g}theme.mode{r} now defaults to "auto" instead of "light"
+  {b}2.{r} {b}Search{r}: the Algolia plugin is replaced by built-in local search
+  {b}3.{r} {b}Routing{r}: trailing slashes are no longer redirected
+
+{o}●{r} {b}Write{r}({g}docs/guides/migrate-to-v4.md{r})
+  {g}⎿{r}  Wrote 96 lines
+
+{o}●{r} I have a question before I finish the upgrade steps. People on
+  v2 can't jump straight to v4 without the config rewrite, so the
+  guide has to pick a starting point:
+
+  {b}Which version should the migration guide start from?{r}
+
+  {o}❯ 1.{r} v3.x only {d}(shorter, covers the common case){r}
+    2. v2.x and v3.x {d}(adds a config rewrite section){r}

@@ -1,0 +1,22 @@
+{
+  "selected": "lighthouse-docs",
+  "agents": [
+    {"name": "lighthouse-docs", "host": "local", "project": "lighthouse", "state": "needs_input", "ageSeconds": 95,
+     "ask": {"text": "Which version should the migration guide start from?", "input": "radio",
+             "options": ["v3.x only", "v2.x and v3.x"],
+             "context": "I catalogued 17 breaking changes and drafted docs/guides/migrate-to-v4.md. People on v2 can't jump straight to v4 without a config rewrite, so the guide has to pick a starting point."},
+     "brief": {"goal": "Ship the v4 migration guide", "status": "17 breaking changes catalogued; guide drafted, scope question open",
+               "decisions": ["Group changes by area, not by version"], "open": ["Choose the starting point: v3 only, or v2 and v3"], "ageSeconds": 120}},
+    {"name": "harbor-api", "host": "local", "project": "harbor", "state": "needs_input", "ageSeconds": 240,
+     "reason": {"kind": "permission", "tool": "Bash", "detail": "npm run migrate -- --env staging"},
+     "brief": {"goal": "Make POST /v1/charges safe to retry with idempotency keys", "status": "Handler and migration written; staging migrate waiting on approval",
+               "decisions": ["Keys are scoped per account with a 24h TTL", "A replay returns the original status and body"],
+               "open": ["Approve the staging migration", "Pick a key length limit (64 or 255)"], "ageSeconds": 300}},
+    {"name": "dune-infra", "host": "local", "project": "dune", "state": "errored", "ageSeconds": 1500,
+     "preview": "terraform plan blocked: state lock held by a running apply."},
+    {"name": "quill-web", "host": "local", "project": "quill", "state": "finished", "ageSeconds": 2400, "read": false,
+     "preview": "Dark-mode toggle shipped; 42 tests passing."},
+    {"name": "bench-suite", "host": "build-box", "project": "tessera", "state": "finished", "ageSeconds": 3300, "read": false,
+     "preview": "Planner is 10 to 22% faster on all three benchmarks."}
+  ]
+}

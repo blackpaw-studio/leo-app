@@ -1,0 +1,15 @@
+{g}>{r} Plan the staging VPC peering change
+
+{o}●{r} {b}Bash{r}(terraform plan -out=peering.tfplan)
+  {g}⎿{r}  {R}Error: Error acquiring the state lock{r}
+
+     Lock Info:
+       ID:        6a1f2c80-3b5e-9d74-0c1a-52e0f9a7d311
+       Operation: OperationTypeApply
+       Who:       ci-runner@build-box
+
+{o}●{r} The state is locked by an apply that's still running on the
+  build box. I won't force-unlock it. I'll retry the plan once
+  that run finishes.
+
+{g}Waiting on ci-runner{r}

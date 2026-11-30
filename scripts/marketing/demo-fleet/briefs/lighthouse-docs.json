@@ -1,0 +1,1 @@
+{"goal":"Ship the v4 migration guide","status":"17 breaking changes catalogued; guide drafted, scope question open","decisions":["Group changes by area, not by version"],"open":["Choose the starting point: v3 only, or v2 and v3"]}

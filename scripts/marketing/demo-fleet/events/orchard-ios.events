@@ -1,0 +1,2 @@
+3	hook	{"hook_event_name":"UserPromptSubmit","prompt":"Cut a TestFlight build of the checkout redesign"}
+2	chat	{"text":"Archiving build 214 now. The signing step is the slow part; I will post when it lands in TestFlight."}

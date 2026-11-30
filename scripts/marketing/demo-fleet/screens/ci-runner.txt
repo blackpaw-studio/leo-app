@@ -1,0 +1,9 @@
+{g}>{r} Run the full integration suite against the release candidate
+
+{o}●{r} {b}Bash{r}(make integration)
+  {g}⎿{r}  {G}PASS{r} api/charges        (212 checks)
+     {G}PASS{r} api/refunds        (96 checks)
+     {G}PASS{r} api/webhooks       (141 checks)
+     {g}RUN {r} api/disputes
+
+{o}✻{r} Running… {g}(esc to interrupt){r}

@@ -1,0 +1,30 @@
+{
+  "harbor-api": {"state": "needs_input", "revision": 1,
+    "reason": {"kind": "permission", "tool": "Bash", "detail": "npm run migrate -- --env staging", "input": "npm run migrate -- --env staging"}},
+  "lighthouse-docs": {"state": "needs_input", "revision": 1,
+    "reason": {"kind": "question", "tool": "AskUserQuestion", "detail": "Which version should the migration guide start from?"}},
+  "orchard-ios": {"state": "working", "revision": 1},
+  "tidepool-ml": {"state": "working", "revision": 1},
+  "quill-web": {"state": "finished", "revision": 1, "preview": "Dark-mode toggle shipped; 42 tests passing."},
+  "dune-infra": {"state": "errored", "revision": 1, "preview": "terraform plan blocked: state lock held by a running apply."},
+  "actions": {
+    "orchard-ios": {"kind": "tool", "detail": "Bash fastlane beta"},
+    "tidepool-ml": {"kind": "tool", "detail": "Bash python train.py"}
+  },
+  "appearance": {
+    "harbor-api": {"emoji": "⚓", "color": "blue", "emoji_source": "manual", "color_source": "manual"},
+    "lighthouse-docs": {"emoji": "📚", "color": "purple", "emoji_source": "manual", "color_source": "manual"},
+    "orchard-ios": {"emoji": "🍎", "color": "red", "emoji_source": "manual", "color_source": "manual"},
+    "tidepool-ml": {"emoji": "🌊", "color": "teal", "emoji_source": "manual", "color_source": "manual"},
+    "quill-web": {"emoji": "🪶", "color": "green", "emoji_source": "manual", "color_source": "manual"},
+    "dune-infra": {"emoji": "🏜️", "color": "orange", "emoji_source": "manual", "color_source": "manual"}
+  },
+  "usage": {
+    "harbor-api": {"session": {"tokens": 184200, "cost_usd": 3.12}, "context": {"tokens": 96000, "window": 200000, "percent": 48}, "model": "claude-opus-5-5", "effort": "high"},
+    "lighthouse-docs": {"session": {"tokens": 121400, "cost_usd": 1.74}, "context": {"tokens": 58000, "window": 200000, "percent": 29}, "model": "claude-sonnet-5-5", "effort": "medium"},
+    "orchard-ios": {"session": {"tokens": 96800, "cost_usd": 1.21}, "context": {"tokens": 41000, "window": 200000, "percent": 21}, "model": "claude-sonnet-5-5", "effort": "medium"},
+    "tidepool-ml": {"session": {"tokens": 211300, "cost_usd": 2.66}, "context": {"tokens": 132000, "window": 200000, "percent": 66}, "model": "claude-opus-5-5", "effort": "high"},
+    "quill-web": {"session": {"tokens": 64900, "cost_usd": 0.83}, "context": {"tokens": 27000, "window": 200000, "percent": 14}, "model": "claude-sonnet-5-5", "effort": "low"},
+    "dune-infra": {"session": {"tokens": 38500, "cost_usd": 0.52}, "context": {"tokens": 19000, "window": 200000, "percent": 10}, "model": "claude-sonnet-5-5", "effort": "medium"}
+  }
+}

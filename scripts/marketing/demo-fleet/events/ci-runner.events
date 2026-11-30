@@ -1,0 +1,1 @@
+3	hook	{"hook_event_name":"UserPromptSubmit","prompt":"Run the full integration suite against the release candidate"}

@@ -1,0 +1,1 @@
+{"goal":"Peer the staging VPC with shared services","status":"Blocked: Terraform state lock held by a running apply","decisions":["Never force-unlock a live apply"],"open":["Retry the plan once the build-box apply finishes"]}

@@ -1,0 +1,3 @@
+3	hook	{"hook_event_name":"UserPromptSubmit","prompt":"Plan the staging VPC peering change"}
+2	hook	{"hook_event_name":"StopFailure","error":"terraform plan blocked: state lock held by a running apply."}
+1	chat	{"text":"`terraform plan` is blocked: the state lock is held by an apply that is still running on the build box. I won't force-unlock it. I'll retry once that run finishes."}

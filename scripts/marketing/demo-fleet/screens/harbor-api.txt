@@ -1,0 +1,32 @@
+{g}>{r} Add idempotency keys to POST /v1/charges so retries can't double-charge
+
+{o}●{r} I'll start with how charges are created today, then add the key handling.
+
+{o}●{r} {b}Read{r}({g}src/charges/create.ts{r})
+  {g}⎿{r}  Read 148 lines
+
+{o}●{r} {b}Search{r}(pattern: "Idempotency", path: "src")
+  {g}⎿{r}  Found 3 files
+
+{o}●{r} {b}Update{r}({g}src/charges/create.ts{r})
+  {g}⎿{r}  Updated {g}src/charges/create.ts{r} with 24 additions and 3 removals
+      {G}+ const key = req.header("Idempotency-Key");{r}
+      {G}+ const prior = key ? await keys.lookup(req.account, key) : null;{r}
+      {G}+ if (prior) return res.status(prior.status).json(prior.body);{r}
+
+{o}●{r} {b}Write{r}({g}migrations/0042_idempotency_keys.sql{r})
+  {g}⎿{r}  Wrote 18 lines
+
+{o}●{r} The handler is done. Applying the new table to the staging database needs a migration run:
+
+ {g}╭──────────────────────────────────────────────────────────────────────────────────────────╮{r}
+ {g}│{r} {b}Bash command{r}                                                                             {g}│{r}
+ {g}│{r}                                                                                          {g}│{r}
+ {g}│{r}   npm run migrate -- --env staging                                                       {g}│{r}
+ {g}│{r}   {d}Apply migrations/0042_idempotency_keys.sql to the staging database{r}                     {g}│{r}
+ {g}│{r}                                                                                          {g}│{r}
+ {g}│{r} Do you want to proceed?                                                                  {g}│{r}
+ {g}│{r} {o}❯ 1. Yes{r}                                                                                 {g}│{r}
+ {g}│{r}   2. Yes, and don't ask again for npm run commands                                       {g}│{r}
+ {g}│{r}   3. No, and tell Claude what to do differently                                          {g}│{r}
+ {g}╰──────────────────────────────────────────────────────────────────────────────────────────╯{r}

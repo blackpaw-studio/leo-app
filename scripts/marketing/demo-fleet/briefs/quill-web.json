@@ -1,0 +1,1 @@
+{"goal":"Add a dark-mode toggle to the editor toolbar","status":"Done: toggle shipped, 42 tests passing","decisions":["Follow the system theme until the user picks one"],"open":[]}

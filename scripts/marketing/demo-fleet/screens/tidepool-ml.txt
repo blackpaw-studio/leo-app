@@ -1,0 +1,18 @@
+{g}>{r} Fine-tune the tide-forecast model on the 2026 gauge data
+  and report validation MAE
+
+{o}●{r} {b}Bash{r}(python train.py --config configs/forecast-v3.yaml)
+  {g}⎿{r}  epoch  train_loss  val_loss  val_mae
+     1/12   0.4121      0.3894    0.612
+     2/12   0.3016      0.2977    0.541
+     3/12   0.2388      0.2410    0.487
+     4/12   0.1964      0.2152    0.452
+     5/12   0.1702      0.1987    0.431
+     6/12   0.1521      0.1904    0.419
+     7/12   0.1403      0.1862    0.414
+
+{o}●{r} Validation MAE has flattened around 0.41 m since epoch 6.
+  I'll let the run finish and check whether the cosine schedule
+  picks it up before changing the learning rate.
+
+{o}✻{r} Training… epoch 7 of 12 {g}(esc to interrupt){r}
