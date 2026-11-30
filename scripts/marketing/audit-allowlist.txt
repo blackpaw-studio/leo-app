@@ -3,5 +3,3 @@
 # time include a few ordinary words; these are the ones the demo screens use
 # as plain English or as product UI, never as a reference to a real agent.
 test	"API test suite": the demo harbor-api progress title, plain English
-github	the built-in GitHub plugin row on the Plugins pane (a product feature)
-plugins	the "Plugins" settings pane label

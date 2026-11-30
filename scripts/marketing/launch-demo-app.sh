@@ -23,6 +23,9 @@ esac
 
 # Quit a previous copy of this exact bundle (by its executable path, never by name).
 pkill -f "$app/Contents/MacOS/Leo" 2>/dev/null || true
+# Wait for it to exit: it writes its defaults while quitting, and the writes
+# below must land after that.
+for _ in $(seq 1 20); do pgrep -f "$app/Contents/MacOS/Leo" >/dev/null || break; sleep 0.5; done
 sleep 1
 
 envargs=()
@@ -34,6 +37,8 @@ for extra in "$@"; do envargs+=(--env "$extra"); done
 defaults write "$bundle_id" AppleInterfaceStyle "$style"
 defaults write "$bundle_id" SUEnableAutomaticChecks -bool false
 defaults write "$bundle_id" SUHasLaunchedBefore -bool true
+# Every capture starts with nothing marked seen, so finished items show in the Inbox.
+defaults delete "$bundle_id" leo.inbox.seen 2>/dev/null || true
 
 open -n "$app" --stderr "${DEMO_ROOT:-/tmp/leo-demo}/app.err" --stdout "${DEMO_ROOT:-/tmp/leo-demo}/app.out" "${envargs[@]}"
 echo "launched $bundle_id ($mode)"

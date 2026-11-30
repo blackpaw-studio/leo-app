@@ -8,6 +8,7 @@ real agent, project, machine or account name should ever reach a shot.
 |---|---|
 | `seed-demo-fleet.sh` | `up` / `down` / `status` / `theme` / `app-env` for the demo fleet |
 | `demo-fleet/` | the fleet's content: stub `claude`, canned terminal screens, briefs, DEBUG fixtures |
+| `virtual-hidpi-display.swift` | 2x HiDPI virtual display (private `CGVirtualDisplay`) for 2880x1800 captures on a 1x host |
 | `launch-demo-app.sh` | launch the demo Debug build (refuses any bundle id not ending `.demo`) in light or dark with the demo env |
 | `audit-shots.sh` + `ocr.swift` + `audit-denylist.txt` + `audit-allowlist.txt` | pixel-size check and OCR deny-list scan over a directory of PNGs; the allowlist holds reviewed false positives |
 
@@ -70,9 +71,32 @@ Gotchas:
 - Terminal panes start under login(1), which resets `HOME`. `up` therefore
   installs `~/.local/bin/leo` in the demo home as a wrapper that pins the demo
   `HOME`, tmux dir and `-c` config, so an attach can never reach production.
-- The display is whatever the host has. On a 1x display the Mac masters are
-  1440x900 px; on a Retina display capture 2880x1800 and pass
-  `--mac-size 2880x1800` (the default) to the audit.
+- The display is whatever the host has. On a 1x host, build and run the helper
+  for the capture only: `swiftc -O virtual-hidpi-display.swift -o /tmp/vhidpi`,
+  then `/tmp/vhidpi 1440 940 &` (940 pt leaves room for the menu bar over a
+  1440x900 window). Move only the demo window onto it, capture, then
+  `kill -TERM` the helper and check `system_profiler SPDisplaysDataType`. While
+  it runs, macOS may shrink the physical display's mode; it restores on exit.
+  If the private API is missing on a new macOS the helper exits non-zero with
+  the reason.
+- Masters are 2880x1800 px. Peekaboo needs `see --retina --capture-engine cg`
+  for native pixels. The committed copies are downscaled to 2400 px wide and
+  pngquant-quantised (<= 600 KB each).
+- Brief shot: use `LEO_ATTENTION_FIXTURE=/nonexistent`, restart the fleet
+  (`down`, `up`, ~25 s) so the item is unseen daemon-side, and open the finished
+  `dune-infra` item in the Inbox.
+- Panes shot: Terminal and Chat are a segmented choice; make sure Chat is off.
+  The browser pane is driven through the daemon's client-tools relay
+  (`POST /api/agent/<name>/client-tools/call`, bearer = `state/agent.token`,
+  `browser_navigate`) to the fake app on `127.0.0.1:18492`, served by
+  `seed-demo-fleet.sh` from `demo-fleet/site/`.
+- iOS: build with Xcode 26.5 for a dedicated simulator, with Xcode's ad-hoc
+  signing (`CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=-
+  DEVELOPMENT_TEAM=`); an unsigned build fails pairing with "Keychain error: A
+  required entitlement isn't present". Pair by pasting the demo daemon's
+  `leo pair --json` `qr_payload` (loopback URL, no relay). Rename the payload's
+  `name` first so the real host name does not show. Use
+  `simctl status_bar override --time 9:41` and `simctl ui appearance`.
 
 ## Capturing
 

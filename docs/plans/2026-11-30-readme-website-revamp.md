@@ -22,7 +22,6 @@ Repos: `LT` = `/Users/evan/.leo/agents/leoterm`, `WS` = `/Users/evan/.leo/agents
 | mac-panes | terminal + browser pane + drawer | band 3 |
 | mac-machines | sidebar with agents on 2 hosts | band 4 |
 | mac-progress-usage | progress indicators + usage plugin | band 5 |
-| mac-plugins | Settings → Plugins | band 6 |
 | ios-inbox, ios-chat | iPhone sim, 9:41 status bar | iOS teaser |
 
 Locations: `LT/docs/images/readme/` (compressed) and `WS/src/assets/shots/` (dark only).

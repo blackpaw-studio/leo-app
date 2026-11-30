@@ -4,7 +4,7 @@
 #   audit-shots.sh <dir> [--mac-size 2880x1800]
 #
 # For every PNG in <dir>:
-#   1. pixel size: mac-* shots (except mac-plugins, whose pair must match) must be exactly --mac-size (a 1440x900 pt window
+#   1. pixel size: mac-* shots must be exactly --mac-size (a 1440x900 pt window
 #      at 2x); all ios-* shots must share one size
 #   2. OCR (Vision) the whole image and fail on any deny-list term
 # OCR text is written to <dir>/ocr/<name>.txt for the manual pass. Exit 0 only
@@ -44,15 +44,10 @@ fi
 
 fail=0
 ios_size=""
-plugins_size=""
 for shot in "${shots[@]}"; do
   name="$(basename "$shot" .png)"
   size="$(sips -g pixelWidth -g pixelHeight "$shot" | awk '/pixelWidth/{w=$2}/pixelHeight/{h=$2}END{print w "x" h}')"
   case "$name" in
-    mac-plugins-*)
-      # The Settings window has its own size; light and dark must still match.
-      [ -n "$plugins_size" ] || plugins_size="$size"
-      [ "$size" = "$plugins_size" ] || { echo "FAIL $name: size $size differs from the other plugins shot ($plugins_size)"; fail=1; } ;;
     mac-*)
       [ "$size" = "$mac_size" ] || { echo "FAIL $name: size $size, want $mac_size"; fail=1; } ;;
     ios-*)

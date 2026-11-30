@@ -192,7 +192,27 @@ cmd_up() {
   spawn_agents build-box
   hide_tmux_status main
   hide_tmux_status build-box
+  start_site
   cmd_status
+}
+
+# A tiny static "fake app" (the Quill page) the browser-pane shots load. Served
+# from a copy under $ROOT so nothing outside /tmp is exposed.
+SITE_PORT=18492
+start_site() {
+  local pf="$ROOT/site.pid"
+  mkdir -p "$ROOT/site"
+  cp "$KIT/site/index.html" "$ROOT/site/index.html"
+  if [ -f "$pf" ] && kill -0 "$(cat "$pf")" 2>/dev/null; then return; fi
+  ( cd "$ROOT/site" && exec python3 -I -m http.server "$SITE_PORT" --bind 127.0.0.1 ) \
+    </dev/null >"$ROOT/site.log" 2>&1 &
+  echo $! > "$pf"
+  disown 2>/dev/null || true
+}
+
+stop_site() {
+  local pf="$ROOT/site.pid"
+  if [ -f "$pf" ]; then kill "$(cat "$pf")" 2>/dev/null || true; rm -f "$pf"; fi
 }
 
 # The tmux status line carries the real hostname and clock; no shot wants it.
@@ -231,6 +251,7 @@ cmd_down() {
   guard_root
   stop_side main
   stop_side build-box
+  stop_site
   # Anything still running out of the demo root is ours to report.
   local left
   left="$(pgrep -fl -- "$ROOT/" 2>/dev/null | grep -v "seed-demo-fleet" || true)"
