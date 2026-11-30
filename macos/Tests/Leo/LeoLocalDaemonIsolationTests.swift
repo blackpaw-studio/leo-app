@@ -33,6 +33,31 @@ import Testing
         #expect(LeoLocalDaemon.resolve(isTestHost: false) == LeoLocalDaemon.Endpoint(socketPath: Self.productionSocket, readsLegacyWebConfig: true))
     }
 
+    // MARK: - LEO_SOCKET_PATH (DEBUG only)
+
+    @Test func theSocketOverrideRepointsTheLocalDaemonAndNeverReadsLegacyWebConfig() {
+        let endpoint = LeoLocalDaemon.resolve(isTestHost: false, environment: ["LEO_SOCKET_PATH": "/private/tmp/demo/leo.sock"])
+        #expect(endpoint.socketPath == "/private/tmp/demo/leo.sock")
+        // ~/.leo/leo.yaml and api.token belong to the production daemon.
+        #expect(!endpoint.readsLegacyWebConfig)
+    }
+
+    @Test(arguments: ["", "relative/leo.sock", "~/leo.sock"])
+    func aSocketOverrideThatIsNotAnAbsolutePathIsIgnored(value: String) {
+        #expect(LeoLocalDaemon.resolve(isTestHost: false, environment: ["LEO_SOCKET_PATH": value])
+            == LeoLocalDaemon.resolve(isTestHost: false, environment: [:]))
+    }
+
+    @Test func aTestHostStaysIsolatedEvenWithASocketOverride() {
+        #expect(LeoLocalDaemon.resolve(isTestHost: true, environment: ["LEO_SOCKET_PATH": "/private/tmp/demo/leo.sock"])
+            == LeoLocalDaemon.resolve(isTestHost: true, environment: [:]))
+    }
+
+    @Test func theSocketOverrideIsReadableForProbesThatBypassTheEndpoint() {
+        #expect(LeoLocalDaemon.socketOverride(environment: ["LEO_SOCKET_PATH": "/private/tmp/demo/leo.sock"]) == "/private/tmp/demo/leo.sock")
+        #expect(LeoLocalDaemon.socketOverride(environment: [:]) == nil)
+    }
+
     @Test func theLegacyFallbackAsksTheInjectedConfigOnly() async throws {
         final class Counter: @unchecked Sendable {
             private let lock = NSLock()

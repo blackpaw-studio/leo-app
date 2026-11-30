@@ -217,7 +217,8 @@ class AppDelegate: NSObject,
         ),
         // leo ≥ 0.56.2 reports it on /health; an older daemon leaves it to the locator.
         health: {
-            let socket = LeoInstallPaths.live().stateDirectory.appendingPathComponent("leo.sock").path
+            let socket = LeoLocalDaemon.socketOverride()
+                ?? LeoInstallPaths.live().stateDirectory.appendingPathComponent("leo.sock").path
             return await LeoDaemonProbe(socketPath: socket, transport: LeoUnixSocketTransport()).claudeHealth()
         },
         store: LeoClaudeOnboardingStore(defaults: .ghostty),

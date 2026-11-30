@@ -22,7 +22,9 @@ extension LeoManagedDependencies {
                 label: label, isManagementEnabled: LeoFirstRun.isManagementEnabled(buildKind: buildKind, environment: environment)
             ),
             probe: LeoDaemonProbe(
-                socketPath: paths.stateDirectory.appendingPathComponent("leo.sock").path, transport: LeoUnixSocketTransport()
+                socketPath: LeoLocalDaemon.socketOverride(environment: environment)
+                    ?? paths.stateDirectory.appendingPathComponent("leo.sock").path,
+                transport: LeoUnixSocketTransport()
             ),
             signaller: LeoPOSIXSignaller(),
             clock: LeoRealClock(),

@@ -182,6 +182,12 @@ struct LeoFirstRunTests {
         #expect(LeoFirstRun.isManagementEnabled(buildKind: .debug, environment: ["LEO_MANAGED_DEBUG": "1"]))
     }
 
+    @Test func aSocketOverrideSuppressesManagementEvenWithTheDebugOptIn() {
+        let override = ["LEO_SOCKET_PATH": "/private/tmp/demo/leo.sock"]
+        #expect(!LeoFirstRun.isManagementEnabled(buildKind: .debug, environment: override))
+        #expect(!LeoFirstRun.isManagementEnabled(buildKind: .debug, environment: override.merging(["LEO_MANAGED_DEBUG": "1"]) { $1 }))
+    }
+
     // MARK: - Existing install detection
 
     private static let paths = LeoInstallPaths(

@@ -83,8 +83,11 @@ enum LeoFirstRun {
     /// share `~/.leo` with the production daemon.
     static let managedDebugKey = "LEO_MANAGED_DEBUG"
 
+    /// A `LEO_SOCKET_PATH` override (Debug only) points the app at a daemon it
+    /// does not own, so it manages nothing, whatever the opt-in says.
     static func isManagementEnabled(buildKind: LeoBuildKind, environment: [String: String]) -> Bool {
-        buildKind == .release || environment[managedDebugKey] == "1"
+        if LeoLocalDaemon.socketOverride(environment: environment) != nil { return false }
+        return buildKind == .release || environment[managedDebugKey] == "1"
     }
 
     static func decide(_ inputs: LeoFirstRunInputs) -> LeoFirstRunAction {

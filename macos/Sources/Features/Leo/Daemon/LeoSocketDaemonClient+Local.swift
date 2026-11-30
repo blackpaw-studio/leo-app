@@ -4,7 +4,9 @@ import LeoKit
 /// This Mac's daemon endpoint: the one place that decides which socket
 /// "local" means. A hosted XCTest run (B-322) gets a socket that can never
 /// exist and no legacy web config, so the suite cannot reach, or post to,
-/// the production daemon.
+/// the production daemon. A Debug build may be pointed at another daemon with
+/// `LEO_SOCKET_PATH` (screenshots against an isolated demo fleet); Release
+/// builds compile that out.
 enum LeoLocalDaemon {
     struct Endpoint: Equatable {
         let socketPath: String
@@ -17,13 +19,31 @@ enum LeoLocalDaemon {
     /// `/dev/null` is a file, so nothing can be created or connected below it.
     private static let testHostSocketPath = "/dev/null/leo-test-host.sock"
 
-    static func resolve(isTestHost: Bool) -> Endpoint {
-        isTestHost
-            ? Endpoint(socketPath: testHostSocketPath, readsLegacyWebConfig: false)
-            : Endpoint(socketPath: productionSocketPath, readsLegacyWebConfig: true)
+    static let socketOverrideKey = "LEO_SOCKET_PATH"
+
+    /// DEBUG only: the absolute socket path `LEO_SOCKET_PATH` names, else nil.
+    /// A relative, tilde or empty value is ignored rather than guessed at.
+    /// An override also means the app must not register or start the bundled
+    /// daemon (`LeoFirstRun.isManagementEnabled`).
+    static func socketOverride(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        #if DEBUG
+        guard let path = environment[socketOverrideKey], path.hasPrefix("/") else { return nil }
+        return path
+        #else
+        return nil
+        #endif
     }
 
-    static let current = resolve(isTestHost: LeoSingleInstance.isRunningAsTestHost())
+    /// A test host wins over an override: the suite must stay unable to reach
+    /// any real daemon. An override never reads the legacy web config, since
+    /// `~/.leo/leo.yaml` and `api.token` belong to the production daemon.
+    static func resolve(isTestHost: Bool, environment: [String: String] = [:]) -> Endpoint {
+        if isTestHost { return Endpoint(socketPath: testHostSocketPath, readsLegacyWebConfig: false) }
+        if let override = socketOverride(environment: environment) { return Endpoint(socketPath: override, readsLegacyWebConfig: false) }
+        return Endpoint(socketPath: productionSocketPath, readsLegacyWebConfig: true)
+    }
+
+    static let current = resolve(isTestHost: LeoSingleInstance.isRunningAsTestHost(), environment: ProcessInfo.processInfo.environment)
 
     static var socketPath: String { current.socketPath }
 
