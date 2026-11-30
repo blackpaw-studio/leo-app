@@ -60,3 +60,9 @@ Homebrew cask for Leo.app; the docs site (`docs.leo.blackpaw.studio`); a demo vi
 ## Facts to verify during build
 
 Min macOS for the Leo app target; the release asset name and URL (`releases/latest/download/Leo.dmg`); that `blackpaw-studio/leoterm` releases are public; the Homebrew tap command.
+
+## Addendum (2026-11-30, plan review)
+
+- The site is dark-only (`color-scheme: dark`), so it uses **dark shots only**; the README keeps light and dark `<picture>` pairs.
+- Site shot sources live in `leo-website/src/assets/shots/` (processed by `astro:assets` into AVIF/WebP), not `public/shots/`.
+- `DemoTerminal` stays, inside "Under the hood".
