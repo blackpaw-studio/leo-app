@@ -188,7 +188,7 @@ struct LeoConfigFormLayoutTests {
         #expect(advanced.kind == .advanced)
         #expect(advanced.rows.map(\.path) == [
             "mcp_config", "add_dirs", "environments", "env", "idle_suspend_after", "isolation",
-            "permissions.deny_tools", "permissions.can_message", "permissions.can_spawn", "permissions.can_consult",
+            "permissions.deny_tools", "permissions.can_message", "permissions.can_spawn", "permissions.can_consult", "share.readable_by",
         ])
     }
 
