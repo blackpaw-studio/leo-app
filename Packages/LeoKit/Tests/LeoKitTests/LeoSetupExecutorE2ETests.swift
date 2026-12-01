@@ -143,12 +143,12 @@ struct LeoSetupExecutorE2ETests {
     }
 }
 
-/// NOT YET RUNNABLE: needs a leo that has the two daemon changes, which have not
-/// shipped: (a) `POST /config/delegation/profiles` creates an absent `delegation:`
-/// block and activates the profile, (b) spawn accepts `workspace`. Run it against
-/// a fresh scratch daemon (no `delegation:` block, no agents) with both
-/// `LEO_SETUP_E2E_SOCKET` and `LEO_SETUP_E2E_NEW_DAEMON=1` once leo ships them;
-/// on today's leo it is skipped, never failing.
+/// Needs leo 0.91.0 or newer: (a) `POST /config/delegation/profiles` creates an
+/// absent `delegation:` block and activates the profile, (b) spawn accepts
+/// `workspace`. Verified against leo 0.91.0. Run it against a fresh scratch daemon
+/// (no `delegation:` block, no agents: `seed-demo-fleet.sh up-empty`) with both
+/// `LEO_SETUP_E2E_SOCKET` and `LEO_SETUP_E2E_NEW_DAEMON=1`. It is skipped unless
+/// both are set, and fails its precondition on a daemon that already has delegation.
 @Suite(.enabled(if: e2eSocket != nil && ProcessInfo.processInfo.environment["LEO_SETUP_E2E_NEW_DAEMON"] == "1"))
 struct LeoSetupExecutorNewDaemonE2ETests {
     @Test("a fresh daemon gets the delegation block via the profile, and the agent runs in the chosen folder")

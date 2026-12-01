@@ -93,7 +93,7 @@ private actor ScriptedSetupAPI: LeoSetupConfigAPI {
 private actor SpawnRecorder {
     private(set) var requests: [LeoSpawnRequest] = []
     var error: (any Error)?
-    func setError(_ error: any Error?) { self.error = error }
+    func setError(_ error: (any Error)?) { self.error = error }
     func spawn(_ request: LeoSpawnRequest) throws -> LeoAgent {
         requests.append(request)
         if let error { throw error }
