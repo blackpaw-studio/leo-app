@@ -241,22 +241,26 @@ struct LeoSetupAgentStep: View {
                     .truncationMode(.head)
                     .accessibilityLabel(model.folder.map { "Chosen folder: \($0.path)" } ?? "No folder chosen")
             }
-            LabeledContent("Name") {
-                TextField("Agent name", text: $model.agentName)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 260)
-                    .accessibilityLabel("Agent name")
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 12) {
+                GridRow {
+                    Text("Name").frame(width: 70, alignment: .leading)
+                    TextField("Agent name", text: $model.agentName)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 260)
+                        .accessibilityLabel("Agent name")
+                }
+                GridRow {
+                    Text("Template").frame(width: 70, alignment: .leading)
+                    Picker("Template", selection: Binding(get: { model.agentTemplate ?? "" }, set: { model.chosenTemplate = $0 })) {
+                        ForEach(model.agentTemplateChoices, id: \.self) { Text($0).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityLabel("Template")
+                }
             }
             if model.effectiveAgentName != model.agentName, !model.agentName.isEmpty {
                 Text("It will be created as “\(model.effectiveAgentName)”.").font(.caption).foregroundStyle(.secondary)
-            }
-            LabeledContent("Template") {
-                Picker("Template", selection: Binding(get: { model.agentTemplate ?? "" }, set: { model.chosenTemplate = $0 })) {
-                    ForEach(model.agentTemplateChoices, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 260)
-                .accessibilityLabel("Template")
             }
         }
     }

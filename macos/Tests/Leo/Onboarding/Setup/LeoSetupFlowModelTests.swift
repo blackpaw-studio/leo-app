@@ -185,8 +185,13 @@ struct LeoSetupFlowModelTests {
         await advance(model, to: .review)
         #expect(model.delegationSkipNote == nil)
         await model.create()
+        // The window stays so the skip is read; Done opens the agent.
         #expect(model.delegationSkipNote?.contains("Update leo") == true)
+        #expect(model.isAwaitingDone)
+        #expect(recorder.finished.isEmpty)
+        model.doneTapped()
         #expect(recorder.finished.count == 1)
+        #expect(!model.isAwaitingDone)
     }
 
     @Test func pendingValuesFlowBackIntoTheNextRun() async {

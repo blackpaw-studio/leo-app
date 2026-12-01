@@ -48,7 +48,7 @@ struct LeoSetupRootView: View {
             Button("Skip Setup", action: requestSkip)
                 .accessibilityLabel("Skip setup")
                 .accessibilityHint("Asks before closing the setup assistant")
-                .disabled(model.isRunning)
+                .disabled(model.isRunning || model.isAwaitingDone)
             Spacer()
             Button("Back") { model.backTapped() }
                 .accessibilityLabel("Back")
@@ -60,7 +60,11 @@ struct LeoSetupRootView: View {
     }
 
     @ViewBuilder private var primaryButton: some View {
-        if model.step == .review {
+        if model.isAwaitingDone {
+            Button("Done") { model.doneTapped() }
+                .keyboardShortcut(.defaultAction)
+                .accessibilityLabel("Done")
+        } else if model.step == .review {
             Button(model.failureMessage == nil ? "Create" : "Retry") { Task { await model.create() } }
                 .keyboardShortcut(.defaultAction)
                 .accessibilityLabel(model.failureMessage == nil ? "Create" : "Retry")

@@ -96,11 +96,14 @@ final class LeoSetupWindow: NSWindow {
 
     func askBeforeClosing() {
         guard !model.isRunning, window.attachedSheet == nil else { return }
+        if model.isAwaitingDone { return model.doneTapped() }
         let alert = NSAlert()
         alert.messageText = "Skip setting up Leo?"
-        alert.informativeText = "Nothing is written until you choose Create. You can run setup again from Help ▸ Set Up Leo…"
+        alert.informativeText = model.outcome == nil
+            ? "Nothing is written until you choose Create. You can run setup again from Help ▸ Set Up Leo…"
+            : "Setup stopped partway. What was already written stays. You can run setup again from Help ▸ Set Up Leo…"
         alert.addButton(withTitle: "Skip Setup")
-        alert.addButton(withTitle: "Keep Going")
+        alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
             MainActor.assumeIsolated { self?.model.skipConfirmed(); self?.window.close() }
@@ -118,7 +121,11 @@ final class LeoSetupWindow: NSWindow {
         Task { await model.refreshHarnesses() }
     }
 
-    func windowWillClose(_ notification: Notification) { onClosed() }
+    func windowWillClose(_ notification: Notification) {
+        // The hosted view holds this controller, which holds the window: break the cycle.
+        window.contentView = nil
+        onClosed()
+    }
 }
 
 /// Lets the SwiftUI host re-render when the controller's sheet request changes.

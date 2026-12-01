@@ -78,6 +78,9 @@ struct LeoSetupDelegationRow: Equatable, Identifiable {
     @Published private(set) var isRunning = false
     @Published private(set) var liveStates: [LeoSetupItemState] = []
     @Published private(set) var failureMessage: String?
+    /// A run finished but left something the person should read (an older daemon
+    /// skipped delegation), so the window waits for Done.
+    @Published private(set) var isAwaitingDone = false
     /// The harness whose Sign in sheet is open.
     @Published var signIn: LeoHarness?
     /// Set once the window is done with (created, skipped), so closing it doesn't ask again.
@@ -155,7 +158,7 @@ struct LeoSetupDelegationRow: Equatable, Identifiable {
 
     // MARK: navigation
 
-    var canGoBack: Bool { step != .welcome && !isRunning }
+    var canGoBack: Bool { step != .welcome && !isRunning && !isAwaitingDone }
 
     var canContinue: Bool {
         switch step {
@@ -163,7 +166,7 @@ struct LeoSetupDelegationRow: Equatable, Identifiable {
         case .harnesses: statuses?.values.contains { $0.isUsable } == true
         case .useCases: !useCases.isEmpty
         case .firstAgent: agentSpec != nil
-        case .review: !isRunning && agentSpec != nil && !writes.isEmpty
+        case .review: isAwaitingDone || (!isRunning && agentSpec != nil && !writes.isEmpty)
         }
     }
 
@@ -212,7 +215,7 @@ struct LeoSetupDelegationRow: Equatable, Identifiable {
     }
 
     func create() async {
-        guard step == .review, canContinue else { return }
+        guard step == .review, canContinue, !isAwaitingDone else { return }
         isRunning = true
         failureMessage = nil
         let planned = writes
@@ -228,8 +231,23 @@ struct LeoSetupDelegationRow: Equatable, Identifiable {
             return
         }
         guard result.isComplete else { return }
+        if result.delegationUnavailable {
+            isAwaitingDone = true
+            return
+        }
+        finish(result.agent)
+    }
+
+    /// Done, after a run that left a note to read.
+    func doneTapped() {
+        guard isAwaitingDone else { return }
+        isAwaitingDone = false
+        finish(outcome?.agent)
+    }
+
+    private func finish(_ agent: LeoAgent?) {
         isFinished = true
-        onFinish(result.agent)
+        onFinish(agent)
     }
 
     private func progressed(_ index: Int, _ state: LeoSetupItemState) {
