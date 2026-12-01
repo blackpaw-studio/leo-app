@@ -268,6 +268,43 @@ struct LeoSetupExecutorTests {
         #expect(second.isComplete)
     }
 
+    @Test("a created template whose values failed is reported pending; writing the values clears it")
+    func pendingValuesTrackCreateAndValues() async {
+        let api = ScriptedSetupAPI()
+        let writes: [LeoSetupWrite] = [.createTemplate("coding"), .setTemplateValues(name: "coding", values: Self.codingValues)]
+        await api.fail("updateTemplate:coding:harness,model", with: LeoDaemonError.daemon(code: nil, message: "boom", matches: []))
+        let first = await executor(api).run(writes, progress: { _, _ in })
+        #expect(first.pendingValues(from: []) == ["coding"])
+        await api.clearFailure("updateTemplate:coding:harness,model")
+        let second = await executor(api).run(writes, resuming: first, progress: { _, _ in })
+        #expect(second.pendingValues(from: first.pendingValues(from: [])) == [])
+    }
+
+    @Test("a carried pending template stays pending while its values keep failing, and clears on success")
+    func carriedPendingValues() async {
+        let api = ScriptedSetupAPI(templates: ["assistant", "coding"])
+        let writes: [LeoSetupWrite] = [.setTemplateValues(name: "coding", values: Self.codingValues)]
+        await api.fail("updateTemplate:coding:harness,model", with: LeoDaemonError.daemon(code: nil, message: "boom", matches: []))
+        let failed = await executor(api).run(writes, progress: { _, _ in })
+        #expect(failed.pendingValues(from: ["coding"]) == ["coding"])
+        await api.clearFailure("updateTemplate:coding:harness,model")
+        let done = await executor(api).run(writes, progress: { _, _ in })
+        #expect(done.pendingValues(from: ["coding", "other"]) == ["other"])
+    }
+
+    @Test("a failed or skipped create never marks a template pending, and one with no values write isn't either")
+    func createNotDoneIsNotPending() async {
+        let api = ScriptedSetupAPI()
+        await api.fail("addTemplate:bad", with: LeoDaemonError.daemon(code: nil, message: "no", matches: []))
+        let failed = await executor(api).run([.createTemplate("bad"), .setTemplateValues(name: "bad", values: Self.codingValues)], progress: { _, _ in })
+        #expect(failed.pendingValues(from: []) == [])
+        let bare = await executor(api).run([.createTemplate("bare")], progress: { _, _ in })
+        #expect(bare.pendingValues(from: []) == [])
+        await api.externalChange(templates: ["taken"])
+        let skipped = await executor(api).run([.createTemplate("taken")], progress: { _, _ in })
+        #expect(skipped.pendingValues(from: []) == [])
+    }
+
     @Test("a 422 name-taken on create counts as already done when the template is there")
     func nameTakenOnCreateIsDone() async {
         let api = ScriptedSetupAPI()

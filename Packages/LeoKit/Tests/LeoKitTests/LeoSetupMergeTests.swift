@@ -33,6 +33,30 @@ struct LeoSetupMergeTests {
         #expect(kept(result).contains { $0.item == "coding" && $0.reason.contains("already exists") })
     }
 
+    @Test("a template this setup created whose values never landed gets a values write on re-merge, no create")
+    func pendingTemplateGetsItsValues() {
+        let built = plan()
+        let existing = LeoSetupExisting(templateHarness: ["coding": ""], pendingValues: ["coding"])
+        let result = writes(built, existing)
+        #expect(result.contains(.setTemplateValues(name: "coding", values: built.useCaseTemplates[0].values)))
+        #expect(!created(result).contains("coding"))
+        #expect(!kept(result).contains { $0.item == "coding" })
+    }
+
+    @Test("a template that isn't pending stays kept even with no harness set")
+    func nonPendingEmptyTemplateStaysKept() {
+        let existing = LeoSetupExisting(templateHarness: ["coding": "", "assistant": ""])
+        let result = writes(plan(useCases: [.coding, .assistant]), existing)
+        #expect(kept(result).contains { $0.item == "coding" } && kept(result).contains { $0.item == "assistant" })
+        #expect(!result.contains { if case .setTemplateValues(let name, _) = $0 { name == "coding" || name == "assistant" } else { false } })
+    }
+
+    @Test("a pending name that is no longer on the machine is created afresh")
+    func pendingButGoneIsRecreated() {
+        let result = writes(plan(), LeoSetupExisting(pendingValues: ["coding"]))
+        #expect(created(result).contains("coding"))
+    }
+
     @Test("a fresh config creates templates, then the profile (which creates and activates the block), then roles and cells")
     func freshConfigWritesEverythingInOrder() throws {
         let built = plan()

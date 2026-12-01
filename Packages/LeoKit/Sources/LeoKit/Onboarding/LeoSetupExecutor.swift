@@ -35,6 +35,24 @@ public struct LeoSetupOutcome: Equatable, Sendable {
         }
     }
 
+    /// `stored` (the app's persisted set) after this run: a template joins it when
+    /// its create succeeded and its values write has not, and leaves it once its
+    /// values write succeeded. A failed or skipped create never joins it (the
+    /// template isn't ours or doesn't exist), nor does one with no values write.
+    public func pendingValues(from stored: Set<String>) -> Set<String> {
+        var created: Set<String> = [], valuesPlanned: Set<String> = [], valuesDone: Set<String> = []
+        for (write, state) in zip(writes, states) {
+            switch write {
+            case .createTemplate(let name) where state == .done: created.insert(name)
+            case .setTemplateValues(let name, _):
+                valuesPlanned.insert(name)
+                if state == .done { valuesDone.insert(name) }
+            default: break
+            }
+        }
+        return stored.subtracting(valuesDone).union(created.intersection(valuesPlanned).subtracting(valuesDone))
+    }
+
     public static func == (lhs: LeoSetupOutcome, rhs: LeoSetupOutcome) -> Bool {
         lhs.writes == rhs.writes && lhs.states == rhs.states && lhs.agent == rhs.agent
             && lhs.restartRequired == rhs.restartRequired && lhs.delegationUnavailable == rhs.delegationUnavailable

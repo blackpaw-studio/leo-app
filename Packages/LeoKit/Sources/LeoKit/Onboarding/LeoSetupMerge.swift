@@ -9,21 +9,26 @@ public struct LeoSetupExisting: Equatable, Sendable {
     /// Declared delegation roles and profile names.
     public var roles: Set<String>
     public var profiles: Set<String>
+    /// Templates a previous setup created whose values write never succeeded
+    /// (the app persists them from `LeoSetupOutcome.pendingValues(from:)`). The
+    /// merge finishes these instead of keeping them; any other existing template is kept as is.
+    public var pendingValues: Set<String>
 
     public static let empty = LeoSetupExisting()
 
     public init(
         templateHarness: [String: String] = [:], agentNames: Set<String> = [], delegationConfigured: Bool = false,
-        roles: Set<String> = [], profiles: Set<String> = []
+        roles: Set<String> = [], profiles: Set<String> = [], pendingValues: Set<String> = []
     ) {
         self.templateHarness = templateHarness
         self.agentNames = agentNames
         self.delegationConfigured = delegationConfigured
         self.roles = roles
         self.profiles = profiles
+        self.pendingValues = pendingValues
     }
 
-    public init(templates: [LeoConfigItem], agentNames: Set<String>, delegation: LeoDelegationDocument?) {
+    public init(templates: [LeoConfigItem], agentNames: Set<String>, delegation: LeoDelegationDocument?, pendingValues: Set<String> = []) {
         let harnesses = templates.map { item -> (String, String) in
             let set = item.values["harness"]?.stringValue ?? ""
             return (item.name, set.isEmpty ? (item.effectiveHarness ?? "") : set)
@@ -32,7 +37,7 @@ public struct LeoSetupExisting: Equatable, Sendable {
             templateHarness: Dictionary(harnesses, uniquingKeysWith: { _, last in last }), agentNames: agentNames,
             delegationConfigured: delegation?.configured ?? false,
             roles: Set(delegation?.roles.filter(\.declared).map(\.name) ?? []),
-            profiles: Set(delegation?.profiles.map(\.name) ?? [])
+            profiles: Set(delegation?.profiles.map(\.name) ?? []), pendingValues: pendingValues
         )
     }
 }
@@ -114,7 +119,9 @@ private struct LeoSetupMergeBuilder {
 
     mutating func addTemplates() {
         for spec in plan.useCaseTemplates + plan.delegationTemplates {
-            if existing.templateHarness[spec.name] != nil {
+            if existing.templateHarness[spec.name] != nil, existing.pendingValues.contains(spec.name) {
+                if !spec.values.isEmpty { writes.append(.setTemplateValues(name: spec.name, values: spec.values)) }
+            } else if existing.templateHarness[spec.name] != nil {
                 writes.append(.kept(LeoSetupKept(item: spec.name, reason: "template already exists")))
             } else {
                 writes.append(.createTemplate(spec.name))
