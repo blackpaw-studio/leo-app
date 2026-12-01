@@ -19,6 +19,17 @@ public struct LeoSetupOutcome: Equatable, Sendable {
     /// answers 404 `delegation_not_configured`), so the delegation items were skipped.
     public let delegationUnavailable: Bool
 
+    public init(
+        writes: [LeoSetupWrite], states: [LeoSetupItemState], agent: LeoAgent?,
+        restartRequired: LeoConfigRestartRequired = LeoConfigRestartRequired(), delegationUnavailable: Bool = false
+    ) {
+        self.writes = writes
+        self.states = states
+        self.agent = agent
+        self.restartRequired = restartRequired
+        self.delegationUnavailable = delegationUnavailable
+    }
+
     public var failure: (index: Int, message: String)? {
         for (index, state) in states.enumerated() {
             if case .failed(let message) = state { return (index, message) }
