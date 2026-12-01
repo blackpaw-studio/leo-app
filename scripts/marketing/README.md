@@ -8,6 +8,7 @@ real agent, project, machine or account name should ever reach a shot.
 |---|---|
 | `seed-demo-fleet.sh` | `up` / `down` / `status` / `theme` / `app-env` for the demo fleet |
 | `demo-fleet/` | the fleet's content: stub `claude`, canned terminal screens, briefs, DEBUG fixtures |
+| `seed-chat-thread.sh` + `demo-fleet/chat/` | seeds `quill-web`'s Leo Chat thread (exchange, image, report file, open ask card) through the daemon's real chat routes |
 | `virtual-hidpi-display.swift` | 2x HiDPI virtual display (private `CGVirtualDisplay`) for 2880x1800 captures on a 1x host |
 | `demo-fleet/screens/real/` | terminal screens recorded from real Claude Code sessions (see below), replayed by the stub |
 | `launch-demo-app.sh` | launch the demo Debug build (refuses any bundle id not ending `.demo`) in light or dark with the demo env |
@@ -139,6 +140,18 @@ Gotchas:
   `leo pair --json` `qr_payload` (loopback URL, no relay). Rename the payload's
   `name` first so the real host name does not show. Use
   `simctl status_bar override --time 9:41` and `simctl ui appearance`.
+
+## Chat shot
+
+`seed-demo-fleet.sh up`, then `seed-chat-thread.sh [agent]` (default `quill-web`;
+needs the fleet freshly up, the thread is append-only). Launch the app, select
+`quill-web`, turn Chat on, and capture at 1440x900 pt (`mac-chat-dark.png`).
+Click the toolbar controls by exact label and role (`Chat` checkbox): a loose
+match hit the sidebar's "New Terminal" and the drawer's "Terminal" button, which
+open a plain shell showing the real host name. Do not drag the Terminal/Chat
+divider: the app remembers it and the stub terminal wraps badly at other
+widths. `demo-fleet/chat/quill-dark-mode.png` is the Quill page in dark mode at
+a 900x550 viewport, 2x (playwright, `colorScheme: 'dark'`, page served on 18492).
 
 ## Capturing
 
