@@ -242,6 +242,9 @@ cmd_up_empty() {
   stop_side main
   install_stub
   write_config_empty
+  # The app spawns the agent after this script exits, so hide the tmux status line (real hostname and clock)
+  # through the demo home's own tmux.conf instead of `hide_tmux_status`.
+  printf 'set -g status off\n' > "$(side_home main)/.tmux.conf"
   cmd_theme "${DEMO_THEME:-dark}" >/dev/null
   start_daemon main
   cmd_status_side main
