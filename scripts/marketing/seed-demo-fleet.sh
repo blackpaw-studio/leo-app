@@ -229,7 +229,8 @@ brief:
 templates:
     assistant:
         workspace: $(side_home main)/workspace
-        remote_control: true
+        harness_options:
+            remote_control: true
 EOF
 }
 
