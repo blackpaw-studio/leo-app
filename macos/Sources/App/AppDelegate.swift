@@ -222,11 +222,24 @@ class AppDelegate: NSObject,
             return await LeoDaemonProbe(socketPath: socket, transport: LeoUnixSocketTransport()).claudeHealth()
         },
         store: LeoClaudeOnboardingStore(defaults: .ghostty),
+        defersToSetup: { [unowned self] in await self.leoSetup.ownsFirstRun() },
         openWindow: { [unowned self] command in
             let controller = TerminalController.preferredParent ?? self.leoOpenStartScreenWindow()
             return LeoCommandLauncher.openWindow(in: controller, command: command)
         }
     )
+    /// First-run setup (Help ▸ Set Up Leo…): harness status, templates, delegation and the first agent.
+    @MainActor private lazy var leoSetup = LeoSetupController(
+        services: .init(
+            localDaemon: { [unowned self] in self.leoRuntime.clients.daemon(for: .local) },
+            // Probes need the login-shell PATH: a Finder launch's own is too short to find any CLI.
+            detector: LeoHarnessDetector(
+                runner: LeoProcessRunner(), resolve: LeoHarnessDetector.liveResolver(directories: LeoHarnessDetector.overrideDirectories()),
+                loginPath: { await LeoLoginPathProbe.live(runner: LeoProcessRunner()).loginPath() }),
+            makeSurface: { [unowned self] request in LeoSetupSignInRequest.makeSurface(app: self.ghostty.app, request: request) },
+            openAgent: { [unowned self] agent in self.leoRuntime.openSpawnedAgent(agent) },
+            leoHome: "~/.leo"),
+        store: LeoSetupStore(defaults: .ghostty), tips: .shared)
     /// Agents ▸ Install ‘leo’ Command… (A14): links `~/.local/bin/leo` at the app's stable helper link.
     @MainActor private lazy var leoCommandInstaller = LeoCommandInstallerController(
         installer: LeoCommandInstaller(paths: .live(), fileSystem: LeoDiskFileSystem())
@@ -583,7 +596,9 @@ class AppDelegate: NSObject,
         // A test host must not leave a status item in the real menu bar.
         if !LeoSingleInstance.isRunningAsTestHost() {
             leoMenuBar.syncVisibility()
+            leoSetup.start(model: leoRuntime.model)
             leoClaudeOnboarding.start(model: leoRuntime.model)
+            addLeoHelpMenuItems()
             leoRuntime.actions.claudeNotFound = { [unowned self] in self.leoClaudeOnboarding.claudeNotFound() }
         }
     }
@@ -616,6 +631,27 @@ class AppDelegate: NSObject,
     /// Agents ▸ Set Up Claude…: install Claude Code and sign in, in a new window.
     @IBAction func setUpClaude(_ sender: Any?) {
         leoClaudeOnboarding.setUp()
+    }
+
+    /// Help ▸ Set Up Leo…: runs first-run setup again; it only adds.
+    @IBAction func showLeoSetup(_ sender: Any?) {
+        leoSetup.presentManually()
+    }
+
+    /// Help ▸ Reset Tips: the first-use tips show again.
+    @IBAction func resetLeoTips(_ sender: Any?) {
+        leoSetup.resetTips()
+    }
+
+    /// Adds Set Up Leo… and Reset Tips under Leo Help, in code so the xib stays untouched.
+    @MainActor private func addLeoHelpMenuItems() {
+        guard let help = NSApp.helpMenu, !help.items.contains(where: { $0.action == #selector(showLeoSetup(_:)) }) else { return }
+        let setUp = NSMenuItem(title: "Set Up Leo…", action: #selector(showLeoSetup(_:)), keyEquivalent: "")
+        let resetTips = NSMenuItem(title: "Reset Tips", action: #selector(resetLeoTips(_:)), keyEquivalent: "")
+        for item in [setUp, resetTips] { item.target = self }
+        help.addItem(.separator())
+        help.addItem(setUp)
+        help.addItem(resetTips)
     }
 
     /// App menu ▸ Settings… (⌘,): the Leo Settings window (B-397). Handled

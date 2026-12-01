@@ -9,7 +9,7 @@ struct LeoInboxBriefPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Text("Brief").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("Brief").font(.caption.weight(.semibold)).foregroundStyle(.secondary).leoTip(.brief)
                 if let age = brief.ageText {
                     Text("· updated \(age)").font(.caption).foregroundStyle(brief.isStale ? .secondary : .tertiary)
                 }

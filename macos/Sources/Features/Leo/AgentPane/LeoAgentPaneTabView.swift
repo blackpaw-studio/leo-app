@@ -27,6 +27,9 @@ final class LeoAgentPaneTabView: NSView {
     private var isSelected = false
     /// Whether the summary is drawn; the tab bar turns it off when it needs the room.
     private(set) var showsSummary = false
+    /// Set on the tab a tip points at: called once the tab is in a window with a size, so the tip never anchors
+    /// to a tab that has not been laid out yet.
+    var onAnchorReady: ((LeoAgentPaneTabView) -> Void)?
 
     init(tab: LeoAgentPaneTab, summary: (any LeoAgentPaneSummaryView)?) {
         self.tab = tab
@@ -49,6 +52,25 @@ final class LeoAgentPaneTabView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        reportAnchorIfReady()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let wasEmpty = bounds.isEmpty
+        super.setFrameSize(newSize)
+        if wasEmpty, !bounds.isEmpty { reportAnchorIfReady() }
+    }
+
+    /// Reports a runloop turn later, so the tab has its final frame (the tab bar lays its tabs out in a pass).
+    func reportAnchorIfReady() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, window != nil, !bounds.isEmpty else { return }
+            onAnchorReady?(self)
+        }
+    }
 
     // MARK: Measuring (for `LeoAgentPaneTabLayout.fit`)
 

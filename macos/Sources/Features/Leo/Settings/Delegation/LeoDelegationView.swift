@@ -28,7 +28,7 @@ struct LeoDelegationView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 LeoDelegationBanners(model: model, machine: machine, restart: restart)
-                header
+                header.leoTip(.delegation)
                 LeoDelegationMatrixView(model: model, request: $request)
                 LeoDelegationHiddenAgents(model: model)
                 LeoDelegationWarnings(warnings: model.warnings)
@@ -37,6 +37,7 @@ struct LeoDelegationView: View {
             .padding(LeoSettingsMetrics.sheetPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onAppear { if !model.recentConsults.isEmpty { LeoTipCenter.shared.event(.firstDispatch) } }
         .sheet(item: $request) { LeoDelegationRequestSheet(model: model, request: $0, close: { request = nil }) }
         .sheet(isPresented: Binding(get: { model.preview != nil }, set: { if !$0 { model.cancelPreview() } })) {
             LeoDelegationPreviewSheet(model: model)

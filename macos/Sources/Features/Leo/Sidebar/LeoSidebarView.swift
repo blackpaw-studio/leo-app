@@ -159,6 +159,7 @@ struct LeoSidebarView: View {
                 .help("New Agent…")
                 .accessibilityLabel("New Agent…")
                 .disabled(!model.hasConnectedMachine)
+                .leoTip(.newAgent)
             }
 
             if let banner = model.appLocationBanner {

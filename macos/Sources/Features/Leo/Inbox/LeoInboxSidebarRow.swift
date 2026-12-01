@@ -9,8 +9,14 @@ struct LeoInboxSidebarEntry: View {
     @ObservedObject var terminals: LeoWindowTerminals
     let select: () -> Void
 
+    private static func noteAsk(_ badge: LeoInboxBadge) {
+        if case .count = badge { LeoTipCenter.shared.event(.firstAsk) }
+    }
+
     var body: some View {
         LeoInboxSidebarRow(badge: inbox.inbox.badge, isSelected: terminals.isInboxSelected, action: select)
+            .onAppear { Self.noteAsk(inbox.inbox.badge) }
+            .onChange(of: inbox.inbox.badge, perform: Self.noteAsk)
     }
 }
 
@@ -39,6 +45,7 @@ struct LeoInboxSidebarRow: View {
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("sidebar.inbox")
+        .leoTip(.inbox)
     }
 
     /// Orange dark enough to read on the white capsule of a selected row.

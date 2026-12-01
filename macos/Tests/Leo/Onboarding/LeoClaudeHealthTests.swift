@@ -167,6 +167,23 @@ struct LeoClaudeHealthTests {
         #expect(sources.locateCalls == 0)
     }
 
+    @Test func aFirstRunThatSetupOwnsOffersNothingButASpawnFailureStillDoes() async {
+        let sources = Sources(.missing), presenter = Presenter()
+        presenter.answer = false
+        let model = LeoClaudeOnboardingModel(
+            health: { sources.nextHealth() }, locate: { sources.locate() }, locateFixed: { sources.locateFixed() },
+            store: LeoClaudeOnboardingStore(defaults: LeoInMemoryDefaults()), presenter: presenter,
+            defersToSetup: { true }, sleep: Self.neverSleep
+        )
+
+        await model.snapshotLanded(hasLiveLocalDaemon: true)
+        #expect(presenter.offers == 0)
+        #expect(sources.healthCalls == 0)
+
+        await model.claudeNotFound()
+        #expect(presenter.offers == 1)
+    }
+
     @Test func aFoundClaudeOffersNothingAndNeverRunsTheLocator() async {
         let sources = Sources(.found(path: "/x/claude")), presenter = Presenter()
 

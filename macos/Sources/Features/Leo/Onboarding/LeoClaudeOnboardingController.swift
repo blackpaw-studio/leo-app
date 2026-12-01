@@ -9,20 +9,23 @@ import LeoKit
 @MainActor final class LeoClaudeOnboardingController: LeoClaudeOfferPresenting {
     private let openWindow: (String) -> Bool
     private var subscription: AnyCancellable?
-    private lazy var model = LeoClaudeOnboardingModel(health: health, locate: { await self.locator.locate() }, locateFixed: { self.locator.locateFixed() }, store: store, presenter: self)
+    private lazy var model = LeoClaudeOnboardingModel(health: health, locate: { await self.locator.locate() }, locateFixed: { self.locator.locateFixed() }, store: store, presenter: self, defersToSetup: defersToSetup)
     private let locator: LeoClaudeLocator
     private let health: () async -> LeoClaudeHealth
     private let store: LeoClaudeOnboardingStore
+    private let defersToSetup: () async -> Bool
     private let offerPresenter: LeoOfferAlertPresenter
 
     init(
         locator: LeoClaudeLocator, health: @escaping () async -> LeoClaudeHealth,
-        store: LeoClaudeOnboardingStore, openWindow: @escaping (String) -> Bool,
+        store: LeoClaudeOnboardingStore, defersToSetup: @escaping () async -> Bool = { false },
+        openWindow: @escaping (String) -> Bool,
         hostWindow: @escaping () -> NSWindow? = LeoClaudeOnboardingController.frontWindow
     ) {
         self.locator = locator
         self.health = health
         self.store = store
+        self.defersToSetup = defersToSetup
         self.openWindow = openWindow
         offerPresenter = LeoOfferAlertPresenter(hostWindow: hostWindow)
     }
