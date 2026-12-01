@@ -35,7 +35,7 @@ permissions:
 
 # Bump to start every cache cold.
 env:
-  CACHE_SALT: v5
+  CACHE_SALT: v6
 
 jobs:
   # Cheap and independent of test-macos. The committed bundle is what Xcode
