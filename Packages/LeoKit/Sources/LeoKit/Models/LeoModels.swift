@@ -250,11 +250,14 @@ public struct LeoSpawnRequest: Codable, Equatable, Sendable {
     /// `CodingKeys`: `LeoEnvironmentsWire.spawnBody` adds it (a `var` only
     /// so decoding can default it).
     public private(set) var environments: [String]?
+    /// An absolute, existing local directory to run the agent in (the daemon
+    /// resolves symlinks). Sent instead of `repo`, never with it.
+    public let workspace: String?
 
     public init(template: String? = nil, fromAgent: String? = nil, repo: String? = nil,
                 name: String? = nil, branch: String? = nil, base: String? = nil,
                 prompt: String? = nil, environment: [String: String]? = nil,
-                idleSuspend: Bool? = nil, environments: [String]? = nil) {
+                idleSuspend: Bool? = nil, environments: [String]? = nil, workspace: String? = nil) {
         self.template = template
         self.fromAgent = fromAgent
         self.repo = repo
@@ -265,10 +268,11 @@ public struct LeoSpawnRequest: Codable, Equatable, Sendable {
         self.environment = environment
         self.idleSuspend = idleSuspend
         self.environments = environments
+        self.workspace = workspace
     }
 
     enum CodingKeys: String, CodingKey {
-        case template, repo, name, branch, base, prompt
+        case template, repo, name, branch, base, prompt, workspace
         case fromAgent = "from_agent"
         case environment = "env"
         case idleSuspend = "idle_suspend"
