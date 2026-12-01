@@ -2,6 +2,7 @@
 # Stage an isolated, fully fictional Leo fleet for marketing screenshots.
 #
 #   seed-demo-fleet.sh up           start the demo daemons and spawn the agents
+#   seed-demo-fleet.sh up-empty     start only `main`: fresh config, no agents (first-run onboarding)
 #   seed-demo-fleet.sh down         stop them and their tmux servers
 #   seed-demo-fleet.sh status       what is running
 #   seed-demo-fleet.sh theme light|dark   write the terminal palette the app reads
@@ -209,6 +210,51 @@ cmd_up() {
   cmd_status
 }
 
+# First-run state: only the `main` daemon, a fresh-install config (only the
+# seeded `assistant` template) and no agents. Used to exercise onboarding.
+write_config_empty() {
+  local cfg; cfg="$(side_config main)"
+  mkdir -p "$(dirname "$cfg")/state" "$(side_tmux main)" "$(side_home main)/workspace"
+  cat > "$cfg" <<EOF
+defaults:
+    model: sonnet
+    max_turns: 0
+    session: fresh
+web:
+    enabled: true
+    port: $MAIN_PORT
+    bind: 127.0.0.1
+brief:
+    enabled: true
+templates:
+    assistant:
+        workspace: $(side_home main)/workspace
+        remote_control: true
+EOF
+}
+
+cmd_up_empty() {
+  guard_root
+  mkdir -p "$ROOT/main"
+  # A previous fleet's agent records would be restored by the daemon; start clean.
+  if daemon_alive main; then die "main daemon already running; run 'down' first"; fi
+  rm -rf "$ROOT/main/home/.leo/state"
+  install_stub
+  write_config_empty
+  cmd_theme "${DEMO_THEME:-dark}" >/dev/null
+  start_daemon main
+  cmd_status_side main
+}
+
+cmd_status_side() {
+  if daemon_alive "$1"; then
+    echo "== $1 (pid $(cat "$(side_pidfile "$1")"), socket $(side_socket "$1"))"
+    leo_cli "$1" agent list 2>&1 | head -20
+  else
+    echo "== $1: down"
+  fi
+}
+
 # A tiny static "fake app" (the Quill page) the browser-pane shots load. Served
 # from a copy under $ROOT so nothing outside /tmp is exposed.
 SITE_PORT=18492
@@ -339,6 +385,7 @@ EOF
 
 case "${1:-}" in
   up) cmd_up ;;
+  up-empty) cmd_up_empty ;;
   down) cmd_down ;;
   status) cmd_status ;;
   theme) shift; cmd_theme "${1:-}" ;;
