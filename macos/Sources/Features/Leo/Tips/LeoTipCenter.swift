@@ -32,6 +32,8 @@ import SwiftUI
     }
 
     func popoverDidClose(_ notification: Notification) {
+        // A stale close (a replaced popover) must not dismiss the tip now showing.
+        guard (notification.object as? NSPopover) === popover else { return }
         popover = nil
         let done = dismissed
         dismissed = nil
@@ -57,7 +59,12 @@ private struct LeoTipBody: View {
 @MainActor final class LeoTipCenter {
     /// Inert under XCTest: UI tests host real windows, and a popover (or a write to the
     /// standard defaults) there is noise.
-    static let shared = LeoTipCenter(isEnabled: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil)
+    static let shared = LeoTipCenter(isEnabled: !isUnderTest(ProcessInfo.processInfo.environment))
+
+    /// XCTest hosts set `XCTestConfigurationFilePath`; XCUITest launches pass `GHOSTTY_USER_DEFAULTS_SUITE`.
+    static func isUnderTest(_ env: [String: String]) -> Bool {
+        env["XCTestConfigurationFilePath"] != nil || env["GHOSTTY_USER_DEFAULTS_SUITE"] != nil
+    }
 
     /// Set by the setup window: tips hold while it is open.
     var isSetupOpen: () -> Bool = { false }

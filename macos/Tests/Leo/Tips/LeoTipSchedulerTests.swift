@@ -139,6 +139,12 @@ struct LeoTipCenterTests {
         #expect(presenter.visible == [.newAgent])
     }
 
+    @Test func uiTestLaunchesAreRecognised() {
+        #expect(LeoTipCenter.isUnderTest(["GHOSTTY_USER_DEFAULTS_SUITE": "x"]))
+        #expect(LeoTipCenter.isUnderTest(["XCTestConfigurationFilePath": "/p"]))
+        #expect(!LeoTipCenter.isUnderTest([:]))
+    }
+
     @Test func aDisabledCenterShowsNothing() {
         let (center, presenter, view) = make(enabled: false)
         center.anchorAppeared(.newAgent, view: view)
