@@ -22,7 +22,7 @@ private struct CurlSocketTransport: LeoDaemonTransport {
         try? input.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        guard let split = data.lastIndex(of: 10), let status = Int(String(decoding: data[data.index(after: split)...], as: UTF8.self)) else {
+        guard let split = data.lastIndex(of: 10), let status = String(bytes: data[data.index(after: split)...], encoding: .utf8).flatMap(Int.init) else {
             throw LeoDaemonError.transport("curl produced no status")
         }
         return LeoHTTPResponse(status: status, body: data[..<split])

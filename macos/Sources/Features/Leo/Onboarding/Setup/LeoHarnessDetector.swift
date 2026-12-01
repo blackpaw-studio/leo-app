@@ -101,7 +101,7 @@ struct LeoHarnessDetector: Sendable {
             executable: probe.path, arguments: args,
             environment: probe.environment.merging(extraEnvironment) { _, new in new }, timeout: Self.probeTimeout
         ) else { return nil }
-        let text = String(decoding: r.stdout, as: UTF8.self) + "\n" + String(decoding: r.stderr, as: UTF8.self)
+        let text = (String(bytes: r.stdout, encoding: .utf8) ?? "") + "\n" + (String(bytes: r.stderr, encoding: .utf8) ?? "")
         return Output(status: r.status, text: Self.stripANSI(text))
     }
 
