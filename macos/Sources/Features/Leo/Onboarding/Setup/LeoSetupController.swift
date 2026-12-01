@@ -26,7 +26,7 @@ import LeoKit
     private var subscription: AnyCancellable?
     private var wasLive = false
     /// One answer per live episode, shared by the trigger and the Claude offer.
-    private var decision: Task<Bool, Never>?
+    private let decisions = LeoSetupDecisionCache()
 
     init(
         services: Services, store: LeoSetupStore, tips: LeoTipCenter,
@@ -55,10 +55,11 @@ import LeoKit
     }
 
     /// Whether setup owns this first run: it will show, or was finished or skipped.
-    /// The Claude offer defers to it; step 2 covers Claude.
+    /// The Claude offer defers to it; step 2 covers Claude. While the config
+    /// can't be read it keeps deferring: the offer is never spent on a guess.
     func ownsFirstRun() async -> Bool {
         if store.state != .pending { return true }
-        return await shouldShowAutomatically()
+        return await shouldShowAutomatically() ?? true
     }
 
     /// Help ▸ Reset Tips.
@@ -69,24 +70,23 @@ import LeoKit
     private func daemonLiveness(_ isLive: Bool) {
         let becameLive = isLive && !wasLive
         wasLive = isLive
-        guard isLive else { decision = nil; return }
-        guard becameLive else { return }
+        guard isLive else { decisions.reset(); return }
+        // A failed config read is retried on the following snapshots.
+        guard becameLive || decisions.needsRetry else { return }
         Task { @MainActor in
-            if await shouldShowAutomatically() { present() }
+            if await shouldShowAutomatically() == true { present() }
         }
     }
 
-    private func shouldShowAutomatically() async -> Bool {
-        if let decision { return await decision.value }
-        let task = Task { @MainActor [self] in await evaluateTrigger() }
-        decision = task
-        return await task.value
+    /// nil when the daemon's config couldn't be read; not remembered.
+    private func shouldShowAutomatically() async -> Bool? {
+        await decisions.decide { [self] in await evaluateTrigger() }
     }
 
-    private func evaluateTrigger() async -> Bool {
+    private func evaluateTrigger() async -> Bool? {
         guard let daemon = services.localDaemon(), let config = daemon.configClient(),
               let templates = try? await config.collection("templates"), let agents = try? await daemon.listAgents()
-        else { return false }
+        else { return nil }
         return LeoOnboardingTrigger.shouldShow(
             daemonLive: true, agentCount: agents.count, templateNames: Set(templates.items.map(\.name)), state: store.state,
             isDevLaunch: LeoSetupLaunchPolicy.isDevLaunch(environment: environment, isDebugBuild: isDebugBuild),

@@ -231,6 +231,12 @@ struct LeoSetupFlowModelTests {
         #expect(rows.map(\.state) == [.running, .skipped("update leo"), .pending])
     }
 
+    @Test func aSkippedRowSaysOnlySkippedWhileAFailedRowKeepsTheDaemonsText() {
+        let writes: [LeoSetupWrite] = [.addProfile("balanced"), .createTemplate("coding")]
+        let rows = LeoSetupFlowModel.rows(writes: writes, states: [.skipped("a long explanation shown in the banner"), .failed("boom")])
+        #expect(rows.map(\.detail) == ["Skipped", "boom"])
+    }
+
     @Test func noUsableHarnessMeansNoWrites() async {
         let (model, _) = makeModel(statuses: Self.allMissing)
         await model.refreshHarnesses()

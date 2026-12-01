@@ -48,6 +48,15 @@ struct LeoSetupProgressRow: Equatable, Identifiable {
     let id: String
     let label: String
     let state: LeoSetupItemState
+
+    /// Short text beside the row. A skip's explanation lives in the banner, not here.
+    var detail: String? {
+        switch state {
+        case .skipped: "Skipped"
+        case .failed(let message): message
+        default: nil
+        }
+    }
 }
 
 struct LeoSetupDelegationRow: Equatable, Identifiable {

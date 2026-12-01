@@ -57,7 +57,7 @@ struct LeoSetupReviewStep: View {
                     LeoSetupStateIcon(state: row.state)
                     Text(row.label)
                     Spacer()
-                    if let detail = detail(row.state) {
+                    if let detail = row.detail {
                         Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.trailing)
                     }
                 }
@@ -76,14 +76,6 @@ struct LeoSetupReviewStep: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private func detail(_ state: LeoSetupItemState) -> String? {
-        switch state {
-        case .skipped(let reason): reason
-        case .failed(let message): message
-        default: nil
-        }
     }
 
     private func accessibilityState(_ state: LeoSetupItemState) -> String {
