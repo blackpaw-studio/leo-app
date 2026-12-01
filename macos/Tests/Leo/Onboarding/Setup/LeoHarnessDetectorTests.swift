@@ -142,4 +142,21 @@ struct LeoHarnessDetectorTests {
         #expect(resolve("opencode", "/login/bin") == nil)
         #expect(resolve("codex", "relative/bin") == nil, "relative PATH entries are ignored")
     }
+
+    @Test func resolverOverrideReplacesEveryOtherDirectory() {
+        let present: Set<String> = ["/stubs/claude", "/opt/homebrew/bin/pi", "/login/bin/codex", "/Users/e/.local/bin/opencode"]
+        let resolve = LeoHarnessDetector.liveResolver(home: "/Users/e", directories: ["/stubs", "relative"], isExecutable: { present.contains($0) })
+        #expect(resolve("claude", "/login/bin") == "/stubs/claude")
+        #expect(resolve("pi", "/login/bin") == nil, "the fixed directories are not searched")
+        #expect(resolve("codex", "/login/bin") == nil, "the login PATH is not searched")
+        #expect(resolve("opencode", nil) == nil)
+    }
+
+    @Test func overrideDirectoriesComeFromTheEnvironmentInDebugOnly() {
+        let env = ["LEO_SETUP_HARNESS_DIRS": "/a:/b"]
+        #expect(LeoHarnessDetector.overrideDirectories(environment: env, isDebugBuild: true) == ["/a", "/b"])
+        #expect(LeoHarnessDetector.overrideDirectories(environment: env, isDebugBuild: false) == nil)
+        #expect(LeoHarnessDetector.overrideDirectories(environment: [:], isDebugBuild: true) == nil)
+        #expect(LeoHarnessDetector.overrideDirectories(environment: ["LEO_SETUP_HARNESS_DIRS": ""], isDebugBuild: true) == [])
+    }
 }

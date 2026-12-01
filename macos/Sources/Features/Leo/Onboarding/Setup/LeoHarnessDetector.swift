@@ -15,12 +15,32 @@ struct LeoHarnessDetector: Sendable {
     var home: String = NSHomeDirectory()
 
     /// Fixed install locations first, then the login-shell PATH: a GUI app doesn't inherit the shell PATH.
-    static func liveResolver(home: String = NSHomeDirectory(), isExecutable: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) -> @Sendable (String, String?) -> String? {
+    /// `directories` (a DEBUG hook for hermetic runs) replaces both lists.
+    static func liveResolver(
+        home: String = NSHomeDirectory(), directories: [String]? = nil,
+        isExecutable: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) -> @Sendable (String, String?) -> String? {
         { binary, loginPath in
-            let fixed = ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-            let onPath = (loginPath ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
-            return (fixed + onPath).map { "\($0)/\(binary)" }.first(where: isExecutable)
+            let searched: [String]
+            if let directories {
+                searched = directories.filter { $0.hasPrefix("/") }
+            } else {
+                let fixed = ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+                searched = fixed + (loginPath ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+            }
+            return searched.map { "\($0)/\(binary)" }.first(where: isExecutable)
         }
+    }
+
+    static let overrideDirectoriesKey = "LEO_SETUP_HARNESS_DIRS"
+
+    /// The directories named by `LEO_SETUP_HARNESS_DIRS` (colon separated), DEBUG builds only. Lets a demo run
+    /// see stub CLIs and none of the real ones.
+    static func overrideDirectories(
+        environment: [String: String] = ProcessInfo.processInfo.environment, isDebugBuild: Bool = LeoSetupLaunchPolicy.isDebugBuild
+    ) -> [String]? {
+        guard isDebugBuild, let raw = environment[overrideDirectoriesKey] else { return nil }
+        return raw.split(separator: ":").map(String.init)
     }
 
     func detectAll() async -> [LeoHarness: LeoHarnessStatus] {

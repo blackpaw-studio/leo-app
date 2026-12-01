@@ -234,7 +234,7 @@ class AppDelegate: NSObject,
             localDaemon: { [unowned self] in self.leoRuntime.clients.daemon(for: .local) },
             // Probes need the login-shell PATH: a Finder launch's own is too short to find any CLI.
             detector: LeoHarnessDetector(
-                runner: LeoProcessRunner(), resolve: LeoHarnessDetector.liveResolver(),
+                runner: LeoProcessRunner(), resolve: LeoHarnessDetector.liveResolver(directories: LeoHarnessDetector.overrideDirectories()),
                 loginPath: { await LeoLoginPathProbe.live(runner: LeoProcessRunner()).loginPath() }),
             makeSurface: { [unowned self] request in LeoSetupSignInRequest.makeSurface(app: self.ghostty.app, request: request) },
             openAgent: { [unowned self] agent in self.leoRuntime.openSpawnedAgent(agent) },
