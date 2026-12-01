@@ -19,7 +19,8 @@ struct LeoTipCenterDismissalTests {
             shown.append(id)
             dismissals.append(dismissed)
         }
-        func close() {}
+        var closed = 0
+        func close() { closed += 1 }
     }
 
     private final class Flag { var isOpen = false }
@@ -64,5 +65,72 @@ struct LeoTipCenterDismissalTests {
         presenter.dismissals[0]()
         #expect(store.dismissed == [.newAgent])
         #expect(presenter.shown == [.newAgent, .drawer])
+    }
+
+    @Test func aTipWaitsWhileItsAnchorIsHiddenAndShowsWhenItReappears() {
+        let presenter = FakePresenter(), store = MemoryStore()
+        let center = LeoTipCenter(presenter: presenter, store: store, isEnabled: true)
+        let (window, anchor) = anchorInWindow()
+        defer { withExtendedLifetime(window) {} }
+        // A collapsed sidebar hides an ancestor of the anchor, not the anchor itself.
+        let sidebar = NSView(frame: window.contentView?.bounds ?? .zero)
+        window.contentView?.addSubview(sidebar)
+        sidebar.addSubview(anchor)
+        sidebar.isHidden = true
+
+        center.anchorAppeared(.newAgent, view: anchor)
+        #expect(presenter.shown.isEmpty, "a popover on a hidden anchor never appears, and the tip would be lost")
+
+        sidebar.isHidden = false
+        center.anchorAppeared(.newAgent, view: anchor)
+        #expect(presenter.shown == [.newAgent])
+        #expect(store.dismissed.isEmpty)
+    }
+
+    @Test func aTipWithdrawsWhenItsAnchorHidesAndComesBackWithIt() {
+        let presenter = FakePresenter(), store = MemoryStore()
+        let center = LeoTipCenter(presenter: presenter, store: store, isEnabled: true)
+        let (window, anchor) = anchorInWindow()
+        defer { withExtendedLifetime(window) {} }
+        center.anchorAppeared(.newAgent, view: anchor)
+        #expect(presenter.shown == [.newAgent])
+
+        anchor.isHidden = true
+        center.anchorDisappeared(.newAgent)
+        #expect(presenter.closed == 1)
+        #expect(store.dismissed.isEmpty, "hiding the sidebar is not a dismissal")
+
+        anchor.isHidden = false
+        center.anchorAppeared(.newAgent, view: anchor)
+        #expect(presenter.shown == [.newAgent, .newAgent])
+    }
+
+    @Test func aHiddenAnchorDoesNotHoldUpTheTipsBehindIt() {
+        let presenter = FakePresenter(), store = MemoryStore()
+        let center = LeoTipCenter(presenter: presenter, store: store, isEnabled: true)
+        let (window, hidden) = anchorInWindow()
+        defer { withExtendedLifetime(window) {} }
+        let visible = NSView(frame: NSRect(x: 30, y: 0, width: 20, height: 20))
+        window.contentView?.addSubview(visible)
+        hidden.isHidden = true
+
+        center.anchorAppeared(.newAgent, view: hidden)
+        center.anchorAppeared(.drawer, view: visible)
+        #expect(presenter.shown == [.drawer])
+    }
+
+    @Test func aTipWaitsForItsAnchorToBeLaidOut() {
+        let presenter = FakePresenter()
+        let center = LeoTipCenter(presenter: presenter, store: MemoryStore(), isEnabled: true)
+        let (window, anchor) = anchorInWindow()
+        defer { withExtendedLifetime(window) {} }
+        anchor.frame = .zero
+
+        center.anchorAppeared(.newAgent, view: anchor)
+        #expect(presenter.shown.isEmpty)
+
+        anchor.frame = NSRect(x: 0, y: 0, width: 20, height: 20)
+        center.anchorAppeared(.newAgent, view: anchor)
+        #expect(presenter.shown == [.newAgent])
     }
 }

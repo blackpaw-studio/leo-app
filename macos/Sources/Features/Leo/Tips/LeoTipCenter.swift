@@ -23,7 +23,14 @@ import SwiftUI
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: LeoTipBody(id: id))
+        let content = NSHostingController(rootView: LeoTipBody(id: id))
+        // Measure the text before showing. NSPopover places itself for the content size it has at `show`; an
+        // unmeasured hosting view reports a much taller size, and the popover then shrinks with its bottom edge
+        // fixed, which leaves a tip that opens below its anchor (the sidebar's +) hundreds of points too low.
+        content.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = content
+        let measured = Self.measuredSize(of: content)
+        if measured.width > 0, measured.height > 0 { popover.contentSize = measured }
         self.popover = popover
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -31,6 +38,12 @@ import SwiftUI
             popover.close()
             return nil
         }
+    }
+
+    /// The size the tip's content wants at its fixed width, after a layout pass.
+    static func measuredSize(of controller: NSViewController) -> NSSize {
+        controller.view.layoutSubtreeIfNeeded()
+        return controller.view.fittingSize
     }
 
     func close() {
@@ -101,8 +114,10 @@ private struct LeoTipBody: View {
         self.store = store ?? LeoDefaultsTipStore()
     }
 
+    /// An anchor that is not showable yet (hidden, or not laid out) is not on screen as far as the scheduler goes,
+    /// so it never holds up the tips behind it; it reports again when it becomes showable.
     func anchorAppeared(_ id: LeoTipID, view: NSView) {
-        guard isEnabled else { return }
+        guard isEnabled, Self.isReady(view) else { return }
         anchors[id] = WeakView(view: view)
         scheduler.anchorAppeared(id)
         refresh()
@@ -116,6 +131,12 @@ private struct LeoTipBody: View {
         visible = nil
         presenter.close()
         scheduler.withdrawn(id)
+    }
+
+    /// Showable: in a window, not hidden (itself or an ancestor, like a collapsed sidebar), sized, and not clipped
+    /// away (a sidebar still sliding in). NSPopover silently shows nothing for an anchor it cannot see.
+    private static func isReady(_ view: NSView) -> Bool {
+        view.window != nil && !view.isHiddenOrHasHiddenAncestor && !view.bounds.isEmpty && !view.visibleRect.isEmpty
     }
 
     func event(_ event: LeoTipEvent) {
@@ -135,11 +156,9 @@ private struct LeoTipBody: View {
 
     /// Call when setup closes, so held tips can show.
     func refresh() {
-        guard isEnabled, let id = scheduler.next(), let view = anchors[id]?.view, view.window != nil else { return }
+        guard isEnabled, let id = scheduler.next(), let view = anchors[id]?.view, Self.isReady(view) else { return }
         scheduler.showing(id)
         visible = id
-        // The popover pins to the anchor's frame at show time; settle pending layout first, since setup closing
-        // can land between a SwiftUI update and its layout pass.
         presenter.present(id, from: view) { [weak self] in
             guard let self else { return }
             visible = nil
@@ -174,14 +193,49 @@ private struct LeoTipAnchor: NSViewRepresentable {
         }
         required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+        /// Frames sampled while waiting for the anchor to stop moving, one per display refresh.
+        private static let sampleInterval: TimeInterval = 1.0 / 60
+        /// Give up waiting after about a second; the center still decides whether the anchor is showable.
+        private static let maxSamples = 60
+        private var settleToken = 0
+
+        override func viewDidHide() {
+            super.viewDidHide()
+            settleToken += 1
+            center.anchorDisappeared(id)
+        }
+
+        override func viewDidUnhide() {
+            super.viewDidUnhide()
+            reportWhenSettled()
+        }
+
+        /// SwiftUI sizes a background view in its layout pass, after the view is already in the window.
+        override func setFrameSize(_ newSize: NSSize) {
+            let wasEmpty = bounds.isEmpty
+            super.setFrameSize(newSize)
+            if wasEmpty, !bounds.isEmpty { reportWhenSettled() }
+        }
+
+        /// Reports once the anchor's frame in the window has held still for a whole sample and it is visible. A
+        /// sidebar reveal slides the anchor in over several frames; a popover pinned to it mid-slide shows nothing.
+        private func reportWhenSettled(previous: NSRect? = nil, sample: Int = 0, token: Int? = nil) {
+            let token = token ?? { settleToken += 1; return settleToken }()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.sampleInterval) { [weak self] in
+                guard let self, window != nil, token == settleToken else { return }
+                let frame = convert(bounds, to: nil)
+                if (frame == previous && !visibleRect.isEmpty) || sample >= Self.maxSamples {
+                    center.anchorAppeared(id, view: self)
+                } else {
+                    reportWhenSettled(previous: frame, sample: sample + 1, token: token)
+                }
+            }
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard window != nil else { return center.anchorDisappeared(id) }
-            // Wait a runloop turn so the anchor has its final frame.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, window != nil else { return }
-                center.anchorAppeared(id, view: self)
-            }
+            reportWhenSettled()
         }
     }
 }
