@@ -63,12 +63,12 @@ public struct LeoSetupKept: Equatable, Sendable {
 
 /// One step of setup. `LeoSetupExecutor` runs them in phase order.
 public enum LeoSetupWrite: Equatable, Sendable {
-    case createTemplate(LeoTemplateSpec)
-    /// `name` is a copy of `from` with its workspace set to the chosen folder:
-    /// a spawn's `repo` is `owner/repo` or a bare name, never a local path.
-    case createAgentTemplate(name: String, from: String, workspace: String)
+    /// `POST` with the name only; the daemon rejects values on an add.
+    case createTemplate(String)
+    /// `PUT` of a created template's values, its own item so a failure retries alone.
+    case setTemplateValues(name: String, values: [String: LeoConfigValue])
+    /// On a machine with no `delegation:` block the daemon creates it and makes this profile active.
     case addProfile(String)
-    case activateProfile(String)
     case addRole(name: String, template: String)
     case setCell(profile: String, role: String, target: LeoDelegationTarget)
     case setRoleUseFor(role: String, text: String)
@@ -79,8 +79,8 @@ public enum LeoSetupWrite: Equatable, Sendable {
 
     public var phase: Phase {
         switch self {
-        case .createTemplate, .createAgentTemplate: .templates
-        case .addProfile, .activateProfile, .addRole, .setCell, .setRoleUseFor: .delegation
+        case .createTemplate, .setTemplateValues: .templates
+        case .addProfile, .addRole, .setCell, .setRoleUseFor: .delegation
         case .spawn: .spawn
         case .kept: .kept
         }
@@ -95,7 +95,7 @@ public func leoSetupWrites(plan: LeoSetupPlan, existing: LeoSetupExisting, agent
     guard plan.primary != nil else { return [] }
     var builder = LeoSetupMergeBuilder(plan: plan, existing: existing)
     builder.addTemplates()
-    builder.addAgentTemplate(agent)
+    builder.addAgent(agent)
     builder.addDelegation()
     builder.addSpawn()
     return builder.writes
@@ -106,7 +106,6 @@ private struct LeoSetupMergeBuilder {
     let existing: LeoSetupExisting
     private(set) var writes: [LeoSetupWrite] = []
     private var agentWrites: [LeoSetupWrite] = []
-    private var plannedTemplates: Set<String> = []
 
     init(plan: LeoSetupPlan, existing: LeoSetupExisting) {
         self.plan = plan
@@ -118,19 +117,18 @@ private struct LeoSetupMergeBuilder {
             if existing.templateHarness[spec.name] != nil {
                 writes.append(.kept(LeoSetupKept(item: spec.name, reason: "template already exists")))
             } else {
-                writes.append(.createTemplate(spec))
-                plannedTemplates.insert(spec.name)
+                writes.append(.createTemplate(spec.name))
+                if !spec.values.isEmpty { writes.append(.setTemplateValues(name: spec.name, values: spec.values)) }
             }
         }
     }
 
-    mutating func addAgentTemplate(_ agent: LeoSetupAgentSpec?) {
+    /// The agent runs from the chosen template with the folder as its
+    /// `workspace`; a spawn's `repo` is `owner/repo` or a bare name, never a path.
+    mutating func addAgent(_ agent: LeoSetupAgentSpec?) {
         guard let agent else { return }
         let name = LeoAgentName.sanitize(agent.name, taken: existing.agentNames)
-        let taken = Set(existing.templateHarness.keys).union(plannedTemplates)
-        let templateName = LeoAgentName.sanitize(name, taken: taken)
-        writes.append(.createAgentTemplate(name: templateName, from: agent.template, workspace: agent.folder))
-        agentWrites = [.spawn(LeoSpawnRequest(template: templateName, name: name))]
+        agentWrites = [.spawn(LeoSpawnRequest(template: agent.template, name: name, workspace: agent.folder))]
     }
 
     mutating func addDelegation() {
@@ -139,7 +137,6 @@ private struct LeoSetupMergeBuilder {
         let isProfileNew = !existing.profiles.contains(profile)
         if isProfileNew {
             writes.append(.addProfile(profile))
-            if !existing.delegationConfigured { writes.append(.activateProfile(profile)) }
         } else {
             writes.append(.kept(LeoSetupKept(item: profile, reason: "profile already exists")))
         }

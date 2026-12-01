@@ -15,8 +15,8 @@ public struct LeoSetupOutcome: Equatable, Sendable {
     public let states: [LeoSetupItemState]
     public let agent: LeoAgent?
     public let restartRequired: LeoConfigRestartRequired
-    /// The daemon has no `delegation:` block and no route creates one, so the
-    /// delegation items were skipped.
+    /// An older daemon has no `delegation:` block and can't create one (it
+    /// answers 404 `delegation_not_configured`), so the delegation items were skipped.
     public let delegationUnavailable: Bool
 
     public var failure: (index: Int, message: String)? {
@@ -47,7 +47,7 @@ public struct LeoSetupOutcome: Equatable, Sendable {
 /// again with the previous outcome resumes from the failed item.
 public struct LeoSetupExecutor: Sendable {
     static let delegationUnavailableReason =
-        "Delegation isn't set up on this machine yet, and the app can't create its delegation block. Add a delegation: block to leo.yaml, then run Set Up Leo again."
+        "This machine's leo is too old to set up delegation from the app, because it can't create the delegation block. Update leo, then run Set Up Leo again."
 
     private let api: any LeoSetupConfigAPI
     private let revisions: LeoConfigRevisionTracker
@@ -120,7 +120,6 @@ public struct LeoSetupExecutor: Sendable {
         }
 
         func execute() async {
-            var hasCheckedDelegation = false
             for index in writes.indices {
                 guard states[index] == .pending else { continue }
                 let write = writes[index]
@@ -128,13 +127,9 @@ public struct LeoSetupExecutor: Sendable {
                     set(index, .skipped(kept.reason))
                     continue
                 }
-                if write.phase == .delegation {
-                    if !hasCheckedDelegation { await checkDelegation() }
-                    hasCheckedDelegation = true
-                    if isDelegationUnavailable {
-                        set(index, .skipped(LeoSetupExecutor.delegationUnavailableReason))
-                        continue
-                    }
+                if write.phase == .delegation, isDelegationUnavailable {
+                    set(index, .skipped(LeoSetupExecutor.delegationUnavailableReason))
+                    continue
                 }
                 set(index, .running)
                 do {
@@ -154,24 +149,18 @@ public struct LeoSetupExecutor: Sendable {
             progress(index, state)
         }
 
-        private func checkDelegation() async {
-            if let document = try? await executor.api.delegation(), !document.configured { isDelegationUnavailable = true }
-        }
-
         private func perform(_ write: LeoSetupWrite) async throws -> LeoSetupItemState {
             switch write {
-            case .createTemplate(let spec):
-                guard try await send(alreadyApplied: { [self] in try await templateExists(spec.name) }, { try await $0.addTemplate(name: spec.name, ifMatch: $1) }) else {
-                    return .skipped("template already exists")
-                }
-                return try await update(template: spec.name, values: spec.values)
-            case .createAgentTemplate(let name, let base, let workspace):
-                _ = try await send({ try await $0.duplicateTemplate(name: base, as: name, ifMatch: $1) })
-                return try await update(template: name, values: ["workspace": .string(workspace)])
+            case .createTemplate(let name):
+                return try await settle(
+                    alreadyApplied: { [self] in try await templateExists(name) }, { try await $0.addTemplate(name: name, ifMatch: $1) },
+                    skippedReason: "template already exists"
+                )
+            case .setTemplateValues(let name, let values):
+                guard !values.isEmpty else { return .done }
+                return try await settle { try await $0.updateTemplate(name: name, values: values, ifMatch: $1) }
             case .addProfile(let name):
                 return try await settle(alreadyApplied: { [self] in try await profileExists(name) }, { try await $0.addProfile(name, ifMatch: $1) })
-            case .activateProfile(let name):
-                return try await settle { try await $0.activateProfile(name, ifMatch: $1) }
             case .addRole(let name, let template):
                 return try await settle(alreadyApplied: { [self] in try await roleExists(name) }, { try await $0.addRole(name: name, template: template, ifMatch: $1) })
             case .setCell(let profile, let role, let target):
@@ -186,20 +175,17 @@ public struct LeoSetupExecutor: Sendable {
             }
         }
 
-        private func update(template: String, values: [String: LeoConfigValue]) async throws -> LeoSetupItemState {
-            guard !values.isEmpty else { return .done }
-            return try await settle { try await $0.updateTemplate(name: template, values: values, ifMatch: $1) }
-        }
-
         private func settle(
-            alreadyApplied: (() async throws -> Bool)? = nil, _ operation: (any LeoSetupConfigAPI, String) async throws -> LeoSetupWriteReply
+            alreadyApplied: (() async throws -> Bool)? = nil, _ operation: (any LeoSetupConfigAPI, String) async throws -> LeoSetupWriteReply,
+            skippedReason: String = "changed on the machine in the meantime; already there"
         ) async throws -> LeoSetupItemState {
-            try await send(alreadyApplied: alreadyApplied, operation) ? .done : .skipped("changed on the machine in the meantime; already there")
+            try await send(alreadyApplied: alreadyApplied, operation) ? .done : .skipped(skippedReason)
         }
 
         /// One revision-gated write. A stale revision is refetched once; if the
         /// item turned up meanwhile it counts as applied elsewhere (returns false),
         /// otherwise the write is retried a single time and a second conflict surfaces.
+        /// A 422 on a create whose item is there (a lost reply, a retry) is the same.
         @discardableResult
         private func send(
             alreadyApplied: (() async throws -> Bool)? = nil, _ operation: (any LeoSetupConfigAPI, String) async throws -> LeoSetupWriteReply
@@ -218,6 +204,9 @@ public struct LeoSetupExecutor: Sendable {
                 } catch LeoConfigError.conflict where attempt == 0 {
                     revision = nil
                     if let alreadyApplied, try await alreadyApplied() { return false }
+                } catch LeoConfigError.invalid(let errors) {
+                    if let alreadyApplied, try await alreadyApplied() { return false }
+                    throw LeoConfigError.invalid(errors)
                 }
             }
             throw LeoConfigError.conflict(currentRevision: revision ?? "")

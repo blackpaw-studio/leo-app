@@ -107,10 +107,10 @@ public struct LeoSetupPlan: Equatable, Sendable {
 /// The constant tables behind `leoSetupPlan`.
 public enum LeoSetupPresets {
     public static let roles: [LeoRoleSpec] = [
-        LeoRoleSpec(name: "explore", useFor: "Searching and reading a codebase to answer questions; read-only."),
-        LeoRoleSpec(name: "plan", useFor: "Designing an approach and breaking work into steps; read-only."),
+        LeoRoleSpec(name: "explore", useFor: "Searching and reading a codebase to answer questions."),
+        LeoRoleSpec(name: "plan", useFor: "Designing an approach and breaking work into steps."),
         LeoRoleSpec(name: "implement", useFor: "Writing code and tests to a plan."),
-        LeoRoleSpec(name: "review", useFor: "Reviewing a change for bugs and risks; read-only."),
+        LeoRoleSpec(name: "review", useFor: "Reviewing a change for bugs and risks."),
     ]
 
     /// Fixed names for the three use-case templates.

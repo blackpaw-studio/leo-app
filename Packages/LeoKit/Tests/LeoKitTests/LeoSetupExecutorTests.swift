@@ -13,13 +13,16 @@ private actor ScriptedSetupAPI: LeoSetupConfigAPI {
     private var conflictsAlways: Set<String> = []
     private var templates: Set<String>
     private var configured: Bool
+    /// The new daemon's `POST profiles` creates an absent `delegation:` block; an old one answers 404.
+    private let createsDelegationBlock: Bool
     private var profiles: Set<String> = []
     private var roles: Set<String> = []
     private var restart = LeoConfigRestartRequired(service: false, agents: true)
 
-    init(templates: Set<String> = ["assistant"], delegationConfigured: Bool = true) {
+    init(templates: Set<String> = ["assistant"], delegationConfigured: Bool = true, createsDelegationBlock: Bool = true) {
         self.templates = templates
         configured = delegationConfigured
+        self.createsDelegationBlock = createsDelegationBlock
     }
 
     var revision: String { "r\(revisionNumber)" }
@@ -36,6 +39,12 @@ private actor ScriptedSetupAPI: LeoSetupConfigAPI {
     private func write(_ call: String, ifMatch: String, apply: () -> Void = {}) throws -> LeoSetupWriteReply {
         calls.append(call)
         ifMatches.append(ifMatch)
+        if isDelegationWrite(call), !configured {
+            guard call.hasPrefix("addProfile:"), createsDelegationBlock else {
+                throw LeoDaemonError.daemon(code: "delegation_not_configured", message: "delegation not configured", matches: [])
+            }
+            configured = true
+        }
         if conflictsAlways.contains(call) || conflictsOnce.remove(call) != nil {
             revisionNumber += 1
             throw LeoConfigError.conflict(currentRevision: revision)
@@ -45,6 +54,10 @@ private actor ScriptedSetupAPI: LeoSetupConfigAPI {
         apply()
         revisionNumber += 1
         return LeoSetupWriteReply(revision: revision, restartRequired: restart)
+    }
+
+    private func isDelegationWrite(_ call: String) -> Bool {
+        ["addProfile:", "addRole:", "setCell:", "useFor:"].contains { call.hasPrefix($0) }
     }
 
     func currentRevision() async throws -> String { calls.append("revision"); return revision }
@@ -63,14 +76,8 @@ private actor ScriptedSetupAPI: LeoSetupConfigAPI {
     func updateTemplate(name: String, values: [String: LeoConfigValue], ifMatch: String) async throws -> LeoSetupWriteReply {
         try write("updateTemplate:\(name):\(values.keys.sorted().joined(separator: ","))", ifMatch: ifMatch)
     }
-    func duplicateTemplate(name: String, as newName: String, ifMatch: String) async throws -> LeoSetupWriteReply {
-        try write("duplicateTemplate:\(name)>\(newName)", ifMatch: ifMatch) { templates.insert(newName) }
-    }
     func addProfile(_ name: String, ifMatch: String) async throws -> LeoSetupWriteReply {
         try write("addProfile:\(name)", ifMatch: ifMatch) { profiles.insert(name) }
-    }
-    func activateProfile(_ name: String, ifMatch: String) async throws -> LeoSetupWriteReply {
-        try write("activate:\(name)", ifMatch: ifMatch)
     }
     func addRole(name: String, template: String, ifMatch: String) async throws -> LeoSetupWriteReply {
         try write("addRole:\(name)", ifMatch: ifMatch) { roles.insert(name) }
@@ -112,7 +119,7 @@ private extension LeoSetupItemState {
 }
 
 struct LeoSetupExecutorTests {
-    private static let coding = LeoTemplateSpec(name: "coding", values: ["harness": .string("claude"), "model": .string("sonnet")])
+    private static let codingValues: [String: LeoConfigValue] = ["harness": .string("claude"), "model": .string("sonnet")]
     private static let review = LeoDelegationTarget(template: "leo-codex-reader", effort: "high")
 
     private let spawner = SpawnRecorder()
@@ -122,13 +129,13 @@ struct LeoSetupExecutorTests {
     }
 
     private let fullRun: [LeoSetupWrite] = [
-        .createTemplate(coding),
+        .createTemplate("coding"),
+        .setTemplateValues(name: "coding", values: codingValues),
         .addProfile("balanced"),
-        .activateProfile("balanced"),
         .addRole(name: "review", template: "leo-codex-reader"),
         .setCell(profile: "balanced", role: "review", target: review),
         .setRoleUseFor(role: "review", text: "Reviews."),
-        .spawn(LeoSpawnRequest(template: "coding", name: "app")),
+        .spawn(LeoSpawnRequest(template: "coding", name: "app", workspace: "/x/app")),
     ]
 
     @Test("role write failure stops before spawn and reports daemon text")
@@ -147,7 +154,7 @@ struct LeoSetupExecutorTests {
     @Test("a template is added by name only, then its values are written; revisions chain")
     func templateAddThenUpdate() async {
         let api = ScriptedSetupAPI()
-        let outcome = await executor(api).run([.createTemplate(Self.coding)], progress: { _, _ in })
+        let outcome = await executor(api).run([.createTemplate("coding"), .setTemplateValues(name: "coding", values: Self.codingValues)], progress: { _, _ in })
         #expect(await api.calls.filter { $0.hasSuffix("coding") || $0.contains("updateTemplate") } == ["addTemplate:coding", "updateTemplate:coding:harness,model"])
         let matches = await api.ifMatches
         #expect(matches == ["r1", "r2"])
@@ -157,14 +164,14 @@ struct LeoSetupExecutorTests {
     @Test("a template with no values needs no update")
     func emptyTemplateSkipsUpdate() async {
         let api = ScriptedSetupAPI()
-        _ = await executor(api).run([.createTemplate(LeoTemplateSpec(name: "bare", values: [:]))], progress: { _, _ in })
+        _ = await executor(api).run([.createTemplate("bare"), .setTemplateValues(name: "bare", values: [:])], progress: { _, _ in })
         #expect(await api.calls.contains { $0.hasPrefix("updateTemplate") } == false)
     }
 
     @Test("writes run templates, then delegation, then spawn, whatever the input order")
     func fixedPhaseOrder() async {
         let api = ScriptedSetupAPI()
-        let shuffled = [fullRun[6]] + Array(fullRun[1...5]) + [fullRun[0]]
+        let shuffled = [fullRun[6]] + Array(fullRun[2...5]) + [fullRun[0], fullRun[1]]
         let outcome = await executor(api).run(shuffled, progress: { _, _ in })
         let writes = await api.calls.filter { $0 != "delegation" && $0 != "revision" && $0 != "templates" }
         #expect(writes.first == "addTemplate:coding")
@@ -187,7 +194,7 @@ struct LeoSetupExecutorTests {
     func secondConflictFails() async {
         let api = ScriptedSetupAPI()
         await api.conflictAlways("addProfile:balanced")
-        let outcome = await executor(api).run([.addProfile("balanced"), .activateProfile("balanced")], progress: { _, _ in })
+        let outcome = await executor(api).run([.addProfile("balanced"), .addRole(name: "r", template: "t")], progress: { _, _ in })
         #expect(await api.calls.filter { $0 == "addProfile:balanced" }.count == 2)
         #expect(outcome.failure?.index == 0)
         #expect(outcome.failure?.message == LeoConfigError.conflict(currentRevision: "").errorDescription)
@@ -199,7 +206,7 @@ struct LeoSetupExecutorTests {
         let api = ScriptedSetupAPI()
         await api.conflictOnce("addTemplate:coding")
         await api.externalChange(templates: ["coding"])
-        let outcome = await executor(api).run([.createTemplate(Self.coding)], progress: { _, _ in })
+        let outcome = await executor(api).run([.createTemplate("coding"), .setTemplateValues(name: "coding", values: Self.codingValues)], progress: { _, _ in })
         #expect(await api.calls.filter { $0 == "addTemplate:coding" }.count == 1)
         guard case .skipped = outcome.states[0] else { Issue.record("expected skipped, got \(outcome.states[0])"); return }
     }
@@ -220,28 +227,64 @@ struct LeoSetupExecutorTests {
         #expect(second.agent?.name == "app")
     }
 
-    @Test("a machine with no delegation block skips delegation visibly and still spawns")
-    func delegationNotConfigured() async {
+    @Test("a fresh machine: profile first (it creates the block), then roles and cells, no skips")
+    func freshMachineCreatesTheBlock() async {
         let api = ScriptedSetupAPI(delegationConfigured: false)
+        let outcome = await executor(api).run(fullRun, progress: { _, _ in })
+        #expect(outcome.isComplete && outcome.failure == nil && !outcome.delegationUnavailable)
+        #expect(outcome.states.allSatisfy { $0 == .done })
+        let delegation = await api.calls.filter { ["addProfile", "addRole", "setCell", "useFor"].contains(where: $0.hasPrefix) }
+        #expect(delegation == ["addProfile:balanced", "addRole:review", "setCell:balanced:review", "useFor:review"])
+    }
+
+    @Test("an older daemon still answering 404 delegation_not_configured: delegation is skipped visibly, spawn still runs")
+    func olderDaemonSkipsDelegation() async {
+        let api = ScriptedSetupAPI(delegationConfigured: false, createsDelegationBlock: false)
         let outcome = await executor(api).run(fullRun, progress: { _, _ in })
         #expect(outcome.delegationUnavailable)
         #expect(outcome.failure == nil)
-        for index in 1...5 {
+        for index in 2...5 {
             guard case .skipped(let reason) = outcome.states[index] else { Issue.record("item \(index): \(outcome.states[index])"); return }
-            #expect(reason.contains("delegation"))
+            #expect(reason.contains("delegation") && reason.contains("Update leo"))
         }
-        #expect(await api.calls.contains { $0.hasPrefix("addProfile") || $0.hasPrefix("addRole") } == false)
+        #expect(await api.calls.filter { $0.hasPrefix("addRole") || $0.hasPrefix("setCell") }.isEmpty)
         #expect(await spawner.requests.count == 1)
         #expect(outcome.isComplete)
     }
 
-    @Test("a delegation_not_configured error mid-run is treated the same way")
-    func delegationNotConfiguredMidRun() async {
+    @Test("values write fails → retry writes only the values, not the template again")
+    func valuesFailureRetriesOnlyValues() async {
         let api = ScriptedSetupAPI()
-        await api.fail("addProfile:balanced", with: LeoDaemonError.daemon(code: "delegation_not_configured", message: "delegation not configured", matches: []))
-        let outcome = await executor(api).run(fullRun, progress: { _, _ in })
-        #expect(outcome.delegationUnavailable && outcome.failure == nil)
-        #expect(await spawner.requests.count == 1)
+        let writes: [LeoSetupWrite] = [.createTemplate("coding"), .setTemplateValues(name: "coding", values: Self.codingValues)]
+        await api.fail("updateTemplate:coding:harness,model", with: LeoDaemonError.daemon(code: nil, message: "model rejected", matches: []))
+        let first = await executor(api).run(writes, progress: { _, _ in })
+        #expect(first.failure?.index == 1 && first.failure?.message == "model rejected")
+        #expect(first.states[0] == .done)
+        await api.clearFailure("updateTemplate:coding:harness,model")
+        let before = await api.calls.count
+        let second = await executor(api).run(writes, resuming: first, progress: { _, _ in })
+        #expect(await api.calls.dropFirst(before).filter { $0 != "revision" } == ["updateTemplate:coding:harness,model"])
+        #expect(await api.calls.filter { $0 == "addTemplate:coding" }.count == 1)
+        #expect(second.isComplete)
+    }
+
+    @Test("a 422 name-taken on create counts as already done when the template is there")
+    func nameTakenOnCreateIsDone() async {
+        let api = ScriptedSetupAPI()
+        await api.fail("addTemplate:coding", with: LeoConfigError.invalid([LeoConfigFieldError(field: "name", message: "template \"coding\" already exists")]))
+        await api.externalChange(templates: ["coding"])
+        let outcome = await executor(api).run([.createTemplate("coding"), .setTemplateValues(name: "coding", values: Self.codingValues)], progress: { _, _ in })
+        #expect(outcome.failure == nil)
+        guard case .skipped = outcome.states[0] else { Issue.record("expected skipped, got \(outcome.states[0])"); return }
+        #expect(outcome.states[1] == .done)
+    }
+
+    @Test("a 422 on create for a template that isn't there is a real failure")
+    func rejectedCreateFails() async {
+        let api = ScriptedSetupAPI()
+        await api.fail("addTemplate:bad name", with: LeoConfigError.invalid([LeoConfigFieldError(field: "name", message: "invalid name")]))
+        let outcome = await executor(api).run([.createTemplate("bad name")], progress: { _, _ in })
+        #expect(outcome.failure?.message == "invalid name")
     }
 
     @Test("a spawn failure keeps the written config and reports the daemon text")
@@ -255,16 +298,14 @@ struct LeoSetupExecutorTests {
         #expect(outcome.agent == nil)
     }
 
-    @Test("the agent's template is a copy of the chosen one with the folder as its workspace")
-    func agentTemplate() async {
+    @Test("spawn passes the chosen template and folder, and never a repo")
+    func spawnUsesWorkspace() async {
         let api = ScriptedSetupAPI(templates: ["assistant", "coding"])
-        let writes: [LeoSetupWrite] = [
-            .createAgentTemplate(name: "app", from: "coding", workspace: "/x/app"),
-            .spawn(LeoSpawnRequest(template: "app", name: "app")),
-        ]
-        let outcome = await executor(api).run(writes, progress: { _, _ in })
-        #expect(await api.calls.filter { $0.contains("app") } == ["duplicateTemplate:coding>app", "updateTemplate:app:workspace"])
-        #expect(await spawner.requests == [LeoSpawnRequest(template: "app", name: "app")])
+        let request = LeoSpawnRequest(template: "coding", name: "app", workspace: "/x/app")
+        let outcome = await executor(api).run([.spawn(request)], progress: { _, _ in })
+        #expect(await spawner.requests == [request])
+        #expect(await spawner.requests.first?.repo == nil)
+        #expect(await api.calls.filter { $0.contains("Template") }.isEmpty)
         #expect(outcome.isComplete)
     }
 
@@ -281,7 +322,7 @@ struct LeoSetupExecutorTests {
         let api = ScriptedSetupAPI()
         let log = ProgressLog()
         let events = LockedBox<[(Int, LeoSetupItemState)]>([])
-        _ = await executor(api).run([.addProfile("p"), .activateProfile("p")], progress: { index, state in events.mutate { $0.append((index, state)) } })
+        _ = await executor(api).run([.addProfile("p"), .addProfile("q")], progress: { index, state in events.mutate { $0.append((index, state)) } })
         for (index, state) in events.value { await log.record(index, state) }
         #expect(await log.events == ["0:running", "0:done", "1:running", "1:done"])
     }

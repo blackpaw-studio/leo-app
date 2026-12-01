@@ -22,7 +22,7 @@ struct LeoSetupMergeTests {
     }
 
     private func created(_ writes: [LeoSetupWrite]) -> [String] {
-        writes.compactMap { if case .createTemplate(let spec) = $0 { spec.name } else { nil } }
+        writes.compactMap { if case .createTemplate(let name) = $0 { name } else { nil } }
     }
 
     @Test("existing coding template is kept and summarised, not written")
@@ -33,12 +33,18 @@ struct LeoSetupMergeTests {
         #expect(kept(result).contains { $0.item == "coding" && $0.reason.contains("already exists") })
     }
 
-    @Test("a fresh config creates templates, then the profile, activates it, then roles and cells")
+    @Test("a fresh config creates templates, then the profile (which creates and activates the block), then roles and cells")
     func freshConfigWritesEverythingInOrder() throws {
-        let result = writes(plan())
+        let built = plan()
+        let result = writes(built)
         #expect(created(result) == ["coding", "leo-claude-reader", "leo-claude-worker", "leo-codex-reader"])
         let delegation = result.filter { !$0.isTemplateWrite }
-        #expect(delegation.prefix(2) == [.addProfile("balanced"), .activateProfile("balanced")])
+        #expect(delegation.first == .addProfile("balanced"))
+        let templateWrites = result.filter(\.isTemplateWrite)
+        #expect(templateWrites.contains(.setTemplateValues(name: "coding", values: built.useCaseTemplates[0].values)))
+        let create = templateWrites.firstIndex(of: .createTemplate("coding"))
+        let values = templateWrites.firstIndex(of: .setTemplateValues(name: "coding", values: built.useCaseTemplates[0].values))
+        #expect(try #require(create) < #require(values))
         #expect(delegation.contains(.addRole(name: "review", template: "leo-codex-reader")))
         #expect(delegation.contains(.setCell(profile: "balanced", role: "review", target: LeoDelegationTarget(template: "leo-codex-reader", model: "", effort: "high"))))
         #expect(delegation.contains(.setRoleUseFor(role: "plan", text: LeoSetupPresets.roles[1].useFor)))
@@ -54,7 +60,6 @@ struct LeoSetupMergeTests {
             delegationConfigured: true, roles: ["explore", "plan", "implement"], profiles: ["default"]
         )
         let result = writes(plan(), existing)
-        #expect(!result.contains(.activateProfile("balanced")))
         #expect(result.contains(.addProfile("balanced")))
         #expect(result.contains(.addRole(name: "review", template: "leo-codex-reader")))
         #expect(!result.contains(.addRole(name: "plan", template: "leo-claude-reader")))
@@ -83,21 +88,35 @@ struct LeoSetupMergeTests {
         #expect(kept(result).contains { $0.item == "review" && $0.reason.contains("claude") })
     }
 
-    @Test("the agent gets its own template over the chosen folder, then a spawn")
+    @Test("the agent spawns from the chosen template with the folder as its workspace, and no repo")
     func agentWrites() {
         let agent = LeoSetupAgentSpec(name: "My Project!", folder: "/Users/me/code/my-project", template: "coding")
         let result = writes(plan(), agent: agent)
-        #expect(result.contains(.createAgentTemplate(name: "my-project", from: "coding", workspace: "/Users/me/code/my-project")))
-        #expect(result.last == .spawn(LeoSpawnRequest(template: "my-project", name: "my-project")))
+        #expect(result.last == .spawn(LeoSpawnRequest(template: "coding", name: "my-project", workspace: "/Users/me/code/my-project")))
+        #expect(!result.contains { if case .createTemplate("my-project") = $0 { true } else { false } })
     }
 
-    @Test("an agent name that is taken gets a suffix; its template avoids taken template names")
+    @Test("an agent name that is taken gets a suffix")
     func agentNameClashes() {
-        let existing = LeoSetupExisting(templateHarness: ["app": ""], agentNames: ["app"])
+        let existing = LeoSetupExisting(agentNames: ["app"])
         let agent = LeoSetupAgentSpec(name: "app", folder: "/x/app", template: "coding")
         let result = writes(plan(), existing, agent: agent)
-        #expect(result.contains(.createAgentTemplate(name: "app-2", from: "coding", workspace: "/x/app")))
-        #expect(result.last == .spawn(LeoSpawnRequest(template: "app-2", name: "app-2")))
+        #expect(result.last == .spawn(LeoSpawnRequest(template: "coding", name: "app-2", workspace: "/x/app")))
+    }
+
+    @Test("the spawn body carries workspace and never repo")
+    func spawnBodyHasWorkspace() throws {
+        let body = try LeoEnvironmentsWire.spawnBody(LeoSpawnRequest(template: "coding", name: "a", workspace: "/x/a"))
+        let object = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(object["workspace"] as? String == "/x/a")
+        #expect(object["repo"] == nil)
+        let plain = try JSONSerialization.jsonObject(with: LeoEnvironmentsWire.spawnBody(LeoSpawnRequest(template: "coding"))) as? [String: Any]
+        #expect(plain?["workspace"] == nil)
+    }
+
+    @Test("role descriptions don't promise read-only for harnesses whose reader has no restrictions")
+    func roleTextIsNeutral() {
+        #expect(LeoSetupPresets.roles.allSatisfy { !$0.useFor.lowercased().contains("read-only") })
     }
 
     @Test("no usable harness writes nothing")

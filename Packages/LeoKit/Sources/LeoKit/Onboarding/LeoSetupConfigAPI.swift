@@ -19,9 +19,7 @@ public protocol LeoSetupConfigAPI: Sendable {
     func delegation() async throws -> LeoDelegationDocument
     func addTemplate(name: String, ifMatch: String) async throws -> LeoSetupWriteReply
     func updateTemplate(name: String, values: [String: LeoConfigValue], ifMatch: String) async throws -> LeoSetupWriteReply
-    func duplicateTemplate(name: String, as newName: String, ifMatch: String) async throws -> LeoSetupWriteReply
     func addProfile(_ name: String, ifMatch: String) async throws -> LeoSetupWriteReply
-    func activateProfile(_ name: String, ifMatch: String) async throws -> LeoSetupWriteReply
     func addRole(name: String, template: String, ifMatch: String) async throws -> LeoSetupWriteReply
     func setCell(profile: String, role: String, target: LeoDelegationTarget, ifMatch: String) async throws -> LeoSetupWriteReply
     func setRoleUseFor(role: String, text: String, ifMatch: String) async throws -> LeoSetupWriteReply
@@ -49,16 +47,8 @@ public struct LeoConfigClientSetupAPI: LeoSetupConfigAPI {
         Self.reply(try await client.update("templates", name: name, patch: values, ifMatch: ifMatch))
     }
 
-    public func duplicateTemplate(name: String, as newName: String, ifMatch: String) async throws -> LeoSetupWriteReply {
-        Self.reply(try await client.duplicate("templates", name: name, as: newName, ifMatch: ifMatch))
-    }
-
     public func addProfile(_ name: String, ifMatch: String) async throws -> LeoSetupWriteReply {
         Self.reply(try await client.addDelegationProfile(name: name, ifMatch: ifMatch))
-    }
-
-    public func activateProfile(_ name: String, ifMatch: String) async throws -> LeoSetupWriteReply {
-        Self.reply(try await client.setActiveProfile(name, ifMatch: ifMatch))
     }
 
     public func addRole(name: String, template: String, ifMatch: String) async throws -> LeoSetupWriteReply {
