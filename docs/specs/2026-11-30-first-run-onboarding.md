@@ -85,3 +85,8 @@ iOS onboarding (backlog idea); installing CLIs from the app; channel setup (Tele
 ## Addendum (2026-11-30, build)
 
 - Tips use a single `NSPopover` presenter on every macOS version, not TipKit on 14+. TipKit anchors poorly to AppKit views, and a second persistence store would fight our scheduler. The presenter protocol still allows adding a TipKit presenter later.
+- **Daemon changes (Evan, 2026-11-30):** this replaces "no daemon changes" for two gaps, done as a leo PR by the `leo` agent.
+  1. Creating a delegation profile also creates the `delegation:` block when it is absent. Today every delegation write returns 404 on a fresh install.
+  2. Spawn accepts a local folder as the agent's workspace. Today `repo` only takes `owner/repo`.
+
+  Onboarding ships after the bundled daemon includes both changes. Until then the executor skips delegation visibly and duplicates a template for each agent.
