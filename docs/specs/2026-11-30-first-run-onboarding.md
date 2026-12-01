@@ -81,3 +81,7 @@ iOS onboarding (backlog idea); installing CLIs from the app; channel setup (Tele
 - The sign-in command and the auth-status probe for each harness. Any harness without a reliable probe reports *Unknown*.
 - Which daemon listener serves `/config/*` to the app.
 - Whether template schema fields (harness, model, permissions) can be written via `PUT /config/templates/{name}`.
+
+## Addendum (2026-11-30, build)
+
+- Tips use a single `NSPopover` presenter on every macOS version, not TipKit on 14+. TipKit anchors poorly to AppKit views, and a second persistence store would fight our scheduler. The presenter protocol still allows adding a TipKit presenter later.
