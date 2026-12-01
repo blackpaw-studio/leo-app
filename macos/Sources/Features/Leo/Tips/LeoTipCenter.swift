@@ -8,11 +8,14 @@ import SwiftUI
     func close()
 }
 
-/// A transient `NSPopover`: it never takes input, and a click outside or Esc closes it.
+/// A transient `NSPopover`: it never takes input, and a click outside closes it. Esc closes it too, even while
+/// the terminal has focus (the popover is never key, so the key would otherwise go to the terminal).
 /// (macOS 13 is the floor, so there is one presenter for every OS.)
 @MainActor final class LeoPopoverTipPresenter: NSObject, LeoTipPresenting, NSPopoverDelegate {
+    private static let escapeKeyCode: UInt16 = 53
     private var popover: NSPopover?
     private var dismissed: (() -> Void)?
+    fileprivate var escapeMonitor: Any?
 
     func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) {
         close()
@@ -23,10 +26,16 @@ import SwiftUI
         popover.contentViewController = NSHostingController(rootView: LeoTipBody(id: id))
         self.popover = popover
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == Self.escapeKeyCode, let popover = self?.popover else { return event }
+            popover.close()
+            return nil
+        }
     }
 
     func close() {
         dismissed = nil
+        removeEscapeMonitor()
         popover?.close()
         popover = nil
     }
@@ -34,10 +43,18 @@ import SwiftUI
     func popoverDidClose(_ notification: Notification) {
         // A stale close (a replaced popover) must not dismiss the tip now showing.
         guard (notification.object as? NSPopover) === popover else { return }
+        removeEscapeMonitor()
         popover = nil
         let done = dismissed
         dismissed = nil
         done?()
+    }
+}
+
+extension LeoPopoverTipPresenter {
+    fileprivate func removeEscapeMonitor() {
+        if let monitor = escapeMonitor { NSEvent.removeMonitor(monitor) }
+        escapeMonitor = nil
     }
 }
 
@@ -121,10 +138,14 @@ private struct LeoTipBody: View {
         guard isEnabled, let id = scheduler.next(), let view = anchors[id]?.view, view.window != nil else { return }
         scheduler.showing(id)
         visible = id
+        // The popover pins to the anchor's frame at show time; settle pending layout first, since setup closing
+        // can land between a SwiftUI update and its layout pass.
         presenter.present(id, from: view) { [weak self] in
-            self?.visible = nil
-            self?.scheduler.dismissed(id)
-            self?.refresh()
+            guard let self else { return }
+            visible = nil
+            // The setup window taking focus closes a transient popover too; that is not the person dismissing it.
+            if isSetupOpen() { scheduler.withdrawn(id) } else { scheduler.dismissed(id) }
+            refresh()
         }
     }
 }
