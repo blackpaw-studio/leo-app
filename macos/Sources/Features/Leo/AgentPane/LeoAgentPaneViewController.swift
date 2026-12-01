@@ -124,10 +124,11 @@ import LeoKit
         tabViews = next
         summaryMounts = Dictionary(uniqueKeysWithValues: zip(model.tabs.map(\.id), summaries))
         tabBar.setTabs(model.tabs.compactMap { next[$0.id] }, selected: model.selectedTabID, isExpanded: model.isExpanded)
-        // The drawer tip points at the Terminal tab, once it is in the window.
+        // The drawer tip points at the Terminal tab, once it is in the window and laid out.
         for (tab, mount) in zip(model.tabs, summaries) {
             guard case .terminal = mount, let tabView = next[tab.id] else { continue }
-            DispatchQueue.main.async { LeoTipCenter.shared.anchorAppeared(.drawer, view: tabView) }
+            tabView.onAnchorReady = { LeoTipCenter.shared.anchorAppeared(.drawer, view: $0) }
+            tabView.reportAnchorIfReady()
         }
     }
 

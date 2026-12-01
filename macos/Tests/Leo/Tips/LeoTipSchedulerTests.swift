@@ -91,9 +91,10 @@ struct LeoTipCenterTests {
         var visible: [LeoTipID] = []
         var closes = 0
         private var dismissals: [() -> Void] = []
-        func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) {
+        func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) -> Bool {
             visible = [id]
             dismissals.append(dismissed)
+            return true
         }
         func close() { closes += 1; visible = [] }
         func userDismisses() { visible = []; dismissals.removeLast()() }
@@ -119,7 +120,7 @@ struct LeoTipCenterTests {
         let (center, presenter, view) = make()
         center.anchorAppeared(.newAgent, view: view)
         #expect(presenter.visible == [.newAgent])
-        center.anchorDisappeared(.newAgent)
+        center.anchorDisappeared(.newAgent, view: view)
         #expect(presenter.closes == 1)
         center.anchorAppeared(.newAgent, view: view)
         #expect(presenter.visible == [.newAgent], "withdrawn, not dismissed")
@@ -128,7 +129,7 @@ struct LeoTipCenterTests {
     @Test func anotherAnchorLeavingLeavesTheVisibleTipAlone() {
         let (center, presenter, view) = make()
         center.anchorAppeared(.newAgent, view: view)
-        center.anchorDisappeared(.drawer)
+        center.anchorDisappeared(.drawer, view: view)
         #expect(presenter.closes == 0)
     }
 

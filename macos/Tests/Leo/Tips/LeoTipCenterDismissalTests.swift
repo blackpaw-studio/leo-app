@@ -15,9 +15,11 @@ struct LeoTipCenterDismissalTests {
     private final class FakePresenter: LeoTipPresenting {
         var shown: [LeoTipID] = []
         var dismissals: [() -> Void] = []
-        func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) {
+        var canShow = true
+        func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) -> Bool {
             shown.append(id)
             dismissals.append(dismissed)
+            return canShow
         }
         var closed = 0
         func close() { closed += 1 }
@@ -96,7 +98,7 @@ struct LeoTipCenterDismissalTests {
         #expect(presenter.shown == [.newAgent])
 
         anchor.isHidden = true
-        center.anchorDisappeared(.newAgent)
+        center.anchorDisappeared(.newAgent, view: anchor)
         #expect(presenter.closed == 1)
         #expect(store.dismissed.isEmpty, "hiding the sidebar is not a dismissal")
 
@@ -132,5 +134,40 @@ struct LeoTipCenterDismissalTests {
         anchor.frame = NSRect(x: 0, y: 0, width: 20, height: 20)
         center.anchorAppeared(.newAgent, view: anchor)
         #expect(presenter.shown == [.newAgent])
+    }
+
+    @Test func aTipThatNeverAppearedIsWithdrawnSoItDoesNotBlockTheNextOne() {
+        let presenter = FakePresenter(), store = MemoryStore()
+        let center = LeoTipCenter(presenter: presenter, store: store, isEnabled: true)
+        let (window, anchor) = anchorInWindow()
+        defer { withExtendedLifetime(window) {} }
+        presenter.canShow = false
+
+        center.anchorAppeared(.newAgent, view: anchor)
+        #expect(presenter.shown == [.newAgent])
+        #expect(store.dismissed.isEmpty, "a tip nobody saw is not dismissed")
+
+        presenter.canShow = true
+        center.refresh()
+        #expect(presenter.shown == [.newAgent, .newAgent], "the failed show must not leave a tip holding the slot")
+    }
+
+    @Test func anotherWindowsAnchorLeavingLeavesThisWindowsTipAlone() {
+        let presenter = FakePresenter()
+        let center = LeoTipCenter(presenter: presenter, store: MemoryStore(), isEnabled: true)
+        let (windowA, anchorA) = anchorInWindow()
+        let (windowB, anchorB) = anchorInWindow()
+        defer { withExtendedLifetime((windowA, windowB)) {} }
+        // The same tip is anchored in every window; window B's copy is hidden, so it never registers.
+        anchorB.isHidden = true
+        center.anchorAppeared(.newAgent, view: anchorA)
+        center.anchorAppeared(.newAgent, view: anchorB)
+        #expect(presenter.shown == [.newAgent])
+
+        center.anchorDisappeared(.newAgent, view: anchorB)
+        #expect(presenter.closed == 0, "window B closing must not withdraw the tip shown in window A")
+
+        center.anchorDisappeared(.newAgent, view: anchorA)
+        #expect(presenter.closed == 1)
     }
 }

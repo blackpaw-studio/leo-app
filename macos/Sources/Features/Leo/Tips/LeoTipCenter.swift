@@ -3,7 +3,9 @@ import SwiftUI
 
 /// Shows one tip, anchored to a view. Calls `dismissed` once, however it closes.
 @MainActor protocol LeoTipPresenting: AnyObject {
-    func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void)
+    /// Returns whether the tip is on screen. A tip that could not be shown never calls `dismissed`.
+    @discardableResult
+    func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) -> Bool
     /// Closes the visible tip without calling its `dismissed`.
     func close()
 }
@@ -17,7 +19,8 @@ import SwiftUI
     private var dismissed: (() -> Void)?
     fileprivate var escapeMonitor: Any?
 
-    func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) {
+    @discardableResult
+    func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) -> Bool {
         close()
         self.dismissed = dismissed
         let popover = NSPopover()
@@ -33,11 +36,19 @@ import SwiftUI
         if measured.width > 0, measured.height > 0 { popover.contentSize = measured }
         self.popover = popover
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        // NSPopover shows nothing, without an error, for an anchor it cannot see.
+        guard popover.isShown else {
+            self.popover = nil
+            self.dismissed = nil
+            return false
+        }
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == Self.escapeKeyCode, let popover = self?.popover else { return event }
+            // Only swallow Esc for a popover that is up; otherwise it belongs to whatever has focus.
+            guard event.keyCode == Self.escapeKeyCode, let popover = self?.popover, popover.isShown else { return event }
             popover.close()
             return nil
         }
+        return true
     }
 
     /// The size the tip's content wants at its fixed width, after a layout pass.
@@ -123,8 +134,10 @@ private struct LeoTipBody: View {
         refresh()
     }
 
-    func anchorDisappeared(_ id: LeoTipID) {
-        guard isEnabled else { return }
+    /// The same tip is anchored in every window, so only the registered anchor leaving counts: another window's
+    /// copy hiding or closing must not withdraw the tip shown here.
+    func anchorDisappeared(_ id: LeoTipID, view: NSView) {
+        guard isEnabled, anchors[id]?.view === view else { return }
         anchors[id] = nil
         scheduler.anchorDisappeared(id)
         guard visible == id else { return }
@@ -159,12 +172,17 @@ private struct LeoTipBody: View {
         guard isEnabled, let id = scheduler.next(), let view = anchors[id]?.view, Self.isReady(view) else { return }
         scheduler.showing(id)
         visible = id
-        presenter.present(id, from: view) { [weak self] in
+        let isShown = presenter.present(id, from: view) { [weak self] in
             guard let self else { return }
             visible = nil
             // The setup window taking focus closes a transient popover too; that is not the person dismissing it.
             if isSetupOpen() { scheduler.withdrawn(id) } else { scheduler.dismissed(id) }
             refresh()
+        }
+        // It never appeared: nobody dismissed it, and it must not hold the slot against the tips behind it.
+        if !isShown {
+            visible = nil
+            scheduler.withdrawn(id)
         }
     }
 }
@@ -202,7 +220,7 @@ private struct LeoTipAnchor: NSViewRepresentable {
         override func viewDidHide() {
             super.viewDidHide()
             settleToken += 1
-            center.anchorDisappeared(id)
+            center.anchorDisappeared(id, view: self)
         }
 
         override func viewDidUnhide() {
@@ -234,7 +252,7 @@ private struct LeoTipAnchor: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard window != nil else { return center.anchorDisappeared(id) }
+            guard window != nil else { return center.anchorDisappeared(id, view: self) }
             reportWhenSettled()
         }
     }
