@@ -28,6 +28,9 @@ enum LeoClaudeHealth: Equatable, Sendable {
     private let locateFixed: () async -> String?
     private let store: LeoClaudeOnboardingStore
     private let presenter: any LeoClaudeOfferPresenting
+    /// True when first-run setup owns this launch (it will show, or was finished
+    /// or skipped): its harness step covers Claude, so the offer stays quiet.
+    private let defersToSetup: () async -> Bool
     private var wasLive = false
     private var isChecking = false
     private var isRechecking = false
@@ -48,6 +51,7 @@ enum LeoClaudeHealth: Equatable, Sendable {
         health: @escaping () async -> LeoClaudeHealth, locate: @escaping () async -> String?,
         locateFixed: @escaping () async -> String?,
         store: LeoClaudeOnboardingStore, presenter: any LeoClaudeOfferPresenting,
+        defersToSetup: @escaping () async -> Bool = { false },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         sleep: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     ) {
@@ -58,6 +62,7 @@ enum LeoClaudeHealth: Equatable, Sendable {
         self.locateFixed = locateFixed
         self.store = store
         self.presenter = presenter
+        self.defersToSetup = defersToSetup
     }
 
     /// Every sidebar snapshot. Only the moment a local daemon becomes live
@@ -70,6 +75,8 @@ enum LeoClaudeHealth: Equatable, Sendable {
         guard becameLive, !store.wasOffered, !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
+        // Not remembered as offered: the offer may still be right on a later launch.
+        if await defersToSetup() { return }
         switch await health() {
         case .missing:
             await offerFirstRun()

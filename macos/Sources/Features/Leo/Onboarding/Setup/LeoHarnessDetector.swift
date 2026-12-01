@@ -38,12 +38,8 @@ struct LeoHarnessDetector: Sendable {
     }
 
     private func status(of id: LeoHarness, loginPath: String?) async -> LeoHarnessStatus {
-        guard let path = resolve(id.binary, loginPath) else { return .notInstalled }
-        // Node-based CLIs (`#!/usr/bin/env node`) need their own directory and the login PATH.
-        let env = [
-            "PATH": LeoDaemonEnvironment.merge(captured: nil, loginPath: loginPath, home: home, bundledTerminfo: "")["PATH"] ?? "",
-        ]
-        let probe = Probe(path: path, environment: Self.prependingDirectory(of: path, to: env))
+        guard let launch = launch(of: id, loginPath: loginPath) else { return .notInstalled }
+        let probe = Probe(path: launch.path, environment: launch.environment)
         let version = await probeVersion(probe)
         switch id {
         case .claude: return await auth(version, probe, ["auth", "status"], Self.claude)
@@ -52,6 +48,21 @@ struct LeoHarnessDetector: Sendable {
         case .pi: return await pi(version, probe)
         case .antigravity: return .unknown(version: version)
         }
+    }
+
+    /// Where a harness's CLI lives and the environment it needs to run from a GUI app, nil when not installed.
+    /// The Sign in sheet runs the login command with it.
+    func launch(for id: LeoHarness) async -> (path: String, environment: [String: String])? {
+        launch(of: id, loginPath: await loginPath())
+    }
+
+    private func launch(of id: LeoHarness, loginPath: String?) -> (path: String, environment: [String: String])? {
+        guard let path = resolve(id.binary, loginPath) else { return nil }
+        // Node-based CLIs (`#!/usr/bin/env node`) need their own directory and the login PATH.
+        let env = [
+            "PATH": LeoDaemonEnvironment.merge(captured: nil, loginPath: loginPath, home: home, bundledTerminfo: "")["PATH"] ?? "",
+        ]
+        return (path, Self.prependingDirectory(of: path, to: env))
     }
 
     // MARK: probes
