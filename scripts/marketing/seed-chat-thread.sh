@@ -54,7 +54,7 @@ user_post '{"text":"Nice. Can you show me how it looks on the editor page?"}'
 sleep 1
 agent_api post "$(printf '{"text":"Here is the editor in dark mode. The status colors stay the same, and only the chrome and text change.","files":["%s"]}' "$CHAT/quill-dark-mode.png")"
 sleep 1
-agent_api post "$(printf '{"text":"Full test report attached: 7 new tests, all passing, contrast checked against WCAG AA.","files":["%s"]}' "$CHAT/dark-mode-report.md")"
+agent_api post "$(printf '{"text":"Full test report attached: 9 of 9 passing (7 new), contrast checked against WCAG AA.","files":["%s"]}' "$CHAT/dark-mode-report.md")"
 sleep 1
 # wait_s 1: the ask card is posted and left open; this call returns pending.
 agent_api ask '{"question":"Ship the dark-mode toggle in this release?","input":{"type":"radio","options":[{"value":"now","label":"Ship it in 2.4"},{"value":"flag","label":"Ship behind a flag first"},{"value":"later","label":"Hold for the next release"}]},"wait_s":1}'

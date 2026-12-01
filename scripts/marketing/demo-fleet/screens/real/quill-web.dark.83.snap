@@ -1,0 +1,43 @@
+     [2m  3 [0m[38;5;197mimport[39m { createThemeToggle, THEME_STORAGE_KEY } [38;5;197mfrom[39m [38;5;186m"../src/toolba[39m
+     [2m    [0m[38;5;186mr/ThemeToggle.js"[39m;
+     [2m  4 [0m
+     [2m  5 [0m[38;5;81mfunction[39m [38;5;148msetup[39m([38;5;208m{ systemDark = [38;5;141mfalse[38;5;208m, stored = [38;5;141mnull[38;5;208m, brokenStorage =[39m
+     [2m    [0m[38;5;208m [38;5;141mfalse[38;5;208m } = {}[39m) {
+     [2m  6 [0m  [38;5;81mconst[39m data = [38;5;197mnew[39m [38;5;148mMap[39m(stored ? [[THEME_STORAGE_KEY, stored]] : [])
+     [2m    [0m;
+     [2m  7 [0m  [38;5;81mconst[39m storage = brokenStorage
+     [38;5;246m… +79 lines [39m
+
+  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;231m⏺[39m The dark-mode toggle is in and [38;5;153mnpm test[39m passes (9 of 9). I haven't tried it in a
+  browser or committed anything, and no separate review pass was run.
+
+  - [1m[38;5;153msrc/toolbar/ThemeToggle.js[0m (new): [38;5;153mcreateThemeToggle({ storage, media, root })[39m
+    follows the system theme until the user toggles. After that it saves the choice
+    to localStorage under [38;5;153mquill-theme[39m and sets [38;5;153mdata-theme[39m on the root element.
+    - It ignores invalid stored values and keeps working if storage throws.
+    - It exposes [38;5;153mcurrent[39m, [38;5;153mtoggle[39m, [38;5;153msubscribe[39m and [38;5;153mdispose[39m. [38;5;153mmedia[39m, [38;5;153mstorage[39m and [38;5;153mroot[39m
+      are injected rather than read from globals.
+  - [1m[38;5;153msrc/styles/tokens.css[0m: dark values for every token. They apply when the system
+    is dark and the user hasn't forced light, or when [38;5;153mdata-theme="dark"[39m is set.
+    [38;5;153mcolor-scheme[39m follows the theme.
+  - [1m[38;5;153msrc/toolbar/Toolbar.js[0m: [38;5;153m"theme"[39m is now a default toolbar button. That entry
+    only produces the button's name and label. Nothing in the repo yet creates the
+    controller or hooks a click on the button to [38;5;153mtoggle()[39m, because there is no app
+    entry point here to do it in.
+  - [1m[38;5;153mtest/themeToggle.test.js[0m (new): 7 tests covering the behaviour above. In
+    [38;5;153mtest/toolbar.test.js[39m the "appends extra buttons" case previously used [38;5;153m"theme"[39m
+    as its extra, which would now be a duplicate. I changed it to [38;5;153m"table"[39m and added
+    a test that the default toolbar includes the theme button.
+
+  When you add the app entry point, build the controller with [38;5;153mwindow.localStorage[39m,
+  [38;5;153mmatchMedia("(prefers-color-scheme: dark)")[39m and [38;5;153mdocument.documentElement[39m. Then
+  call [38;5;153mtoggle()[39m from the theme button.
+
+[38;5;246m✻[39m [38;5;246mCooked for 16s · done 4:12 PM[39m
+
+[38;5;244m───────────────────────────────────────────────────────────────────────────────────
+[39m❯ [2mcommit this[0m
+[38;5;244m───────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;246m⏸ manual mode on · ? for shortcuts[39m

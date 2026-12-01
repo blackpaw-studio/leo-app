@@ -4,7 +4,7 @@ Agent: quill-web. Branch: `feature/dark-mode`.
 
 ## Result
 
-All 7 tests pass. No regressions in the 42 existing editor tests.
+All 9 tests pass: 7 new, plus the 2 existing toolbar tests.
 
 | Area | Tests | Status |
 |---|---|---|

@@ -152,6 +152,11 @@ open a plain shell showing the real host name. Do not drag the Terminal/Chat
 divider: the app remembers it and the stub terminal wraps badly at other
 widths. `demo-fleet/chat/quill-dark-mode.png` is the Quill page in dark mode at
 a 900x550 viewport, 2x (playwright, `colorScheme: 'dark'`, page served on 18492).
+The terminal pane next to Chat is 83x43, so the shot replays
+`screens/real/quill-web.dark.83.snap`, recorded with
+`REC_COLS=83 python3 demo-fleet/record/rec.py quill-web dark` (the stub only
+replays a snapshot whose width matches the pane exactly; a new layout needs a
+new recording).
 
 ## Capturing
 

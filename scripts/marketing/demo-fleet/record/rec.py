@@ -23,7 +23,7 @@ CFG = {
   "harbor-api": dict(cols=136, rows=43, model="opus", effort="high",
     prompt="Add idempotency keys to POST /v1/charges in src/charges/create.ts: when a retry sends the same Idempotency-Key, return the stored response instead of charging again. Add migrations/0042_idempotency_keys.sql for the key table. Keep it small, use no subagents, and use the Read tool to look at files, never Bash. Do not run the tests. Finish by applying the migration to staging: run `npm run migrate -- --env staging` with the Bash tool (it is the only Bash command you should use).",
     bash_ok=r"npm run migrate -- --env staging", stop="prompt"),
-  "quill-web": dict(cols=67, rows=43, model="sonnet", effort="low",
+  "quill-web": dict(cols=int(os.environ.get("REC_COLS", "67")), rows=43, model="sonnet", effort="low",
     prompt="Add a dark-mode toggle to the editor toolbar. It should follow the system theme until the user picks one, then remember the choice per device. Put it in src/toolbar/ThemeToggle.js, add dark tokens to src/styles/tokens.css, add tests in test/, wire it into the toolbar, then run npm test.",
     bash_ok=r"^(npm test|node --test)", stop="idle"),
   "orchard-ios": dict(cols=136, rows=43, model="sonnet", effort="medium",

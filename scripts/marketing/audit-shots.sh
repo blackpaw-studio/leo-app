@@ -60,16 +60,20 @@ swift "$HERE/ocr.swift" "${shots[@]}" > "$dir/ocr/_all.tsv"
 for shot in "${shots[@]}"; do
   name="$(basename "$shot" .png)"
   awk -F'\t' -v p="$shot" '$1==p{print $2}' "$dir/ocr/_all.tsv" > "$dir/ocr/$name.txt"
+  # `.localStorage` (the browser API, in real Claude Code output) contains the
+  # deny-listed fragment `.local`. Blank that one token for matching only, so
+  # `.local` still catches hostnames and ~/.local paths.
+  sed -E 's/\.localStorage/ /Ig' "$dir/ocr/$name.txt" > "$dir/ocr/$name.scan"
   while IFS= read -r term; do
     [ -n "$term" ] || continue
     # Plain words match as whole words ("ian" must not trip on "brilliant");
     # anything with punctuation (paths, bundle ids, emails) matches as a fragment.
     flags=-iF; [[ "$term" =~ ^[A-Za-z0-9-]+$ ]] && flags=-iwF
-    if grep -q $flags -- "$term" "$dir/ocr/$name.txt"; then
+    if grep -q $flags -- "$term" "$dir/ocr/$name.scan"; then
       reason="$(awk -F'\t' -v t="$term" 'tolower($1)==tolower(t){print $2; exit}' "$HERE/audit-allowlist.txt" 2>/dev/null || true)"
       if [ -n "$reason" ]; then echo "ALLOW $name: '$term' ($reason)"; continue; fi
       echo "FAIL $name: OCR contains '$term':"
-      grep $flags -- "$term" "$dir/ocr/$name.txt" | head -3 | sed 's/^/    /'
+      grep $flags -- "$term" "$dir/ocr/$name.scan" | head -3 | sed 's/^/    /'
       fail=1
     fi
   done <<<"$terms"
