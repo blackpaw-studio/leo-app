@@ -110,6 +110,7 @@ struct LeoTipCenterTests {
         let presenter = FakePresenter()
         let center = LeoTipCenter(presenter: presenter, store: Store(), isEnabled: enabled)
         let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 100, height: 100), styleMask: [], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
         // Sized like a real anchor: a tip never shows on an anchor with no size yet.
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
         window.contentView?.addSubview(view)

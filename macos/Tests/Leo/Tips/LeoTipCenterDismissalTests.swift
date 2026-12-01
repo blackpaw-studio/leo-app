@@ -30,6 +30,7 @@ struct LeoTipCenterDismissalTests {
     /// A real window hosting the anchor, so the center sees it on screen.
     private func anchorInWindow() -> (NSWindow, NSView) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
         let anchor = NSView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
         window.contentView?.addSubview(anchor)
         return (window, anchor)
