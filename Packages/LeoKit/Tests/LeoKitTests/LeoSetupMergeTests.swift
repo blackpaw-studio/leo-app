@@ -1,0 +1,183 @@
+import Foundation
+import Testing
+
+@testable import LeoKit
+
+struct LeoSetupMergeTests {
+    private static let ready = LeoHarnessStatus.ready(version: nil)
+
+    private func plan(
+        _ statuses: [LeoHarness: LeoHarnessStatus] = [.claude: ready, .codex: ready], tier: LeoSetupTier = .balanced,
+        useCases: Set<LeoUseCase> = [.coding]
+    ) -> LeoSetupPlan {
+        leoSetupPlan(statuses: statuses, tier: tier, useCases: useCases)
+    }
+
+    private func writes(_ plan: LeoSetupPlan, _ existing: LeoSetupExisting = .empty, agent: LeoSetupAgentSpec? = nil) -> [LeoSetupWrite] {
+        leoSetupWrites(plan: plan, existing: existing, agent: agent)
+    }
+
+    private func kept(_ writes: [LeoSetupWrite]) -> [LeoSetupKept] {
+        writes.compactMap { if case .kept(let kept) = $0 { kept } else { nil } }
+    }
+
+    private func created(_ writes: [LeoSetupWrite]) -> [String] {
+        writes.compactMap { if case .createTemplate(let spec) = $0 { spec.name } else { nil } }
+    }
+
+    @Test("existing coding template is kept and summarised, not written")
+    func existingTemplateIsKept() {
+        let existing = LeoSetupExisting(templateHarness: ["coding": "claude"])
+        let result = writes(plan(), existing)
+        #expect(!created(result).contains("coding"))
+        #expect(kept(result).contains { $0.item == "coding" && $0.reason.contains("already exists") })
+    }
+
+    @Test("a fresh config creates templates, then the profile, activates it, then roles and cells")
+    func freshConfigWritesEverythingInOrder() throws {
+        let result = writes(plan())
+        #expect(created(result) == ["coding", "leo-claude-reader", "leo-claude-worker", "leo-codex-reader"])
+        let delegation = result.filter { !$0.isTemplateWrite }
+        #expect(delegation.prefix(2) == [.addProfile("balanced"), .activateProfile("balanced")])
+        #expect(delegation.contains(.addRole(name: "review", template: "leo-codex-reader")))
+        #expect(delegation.contains(.setCell(profile: "balanced", role: "review", target: LeoDelegationTarget(template: "leo-codex-reader", model: "", effort: "high"))))
+        #expect(delegation.contains(.setRoleUseFor(role: "plan", text: LeoSetupPresets.roles[1].useFor)))
+        let firstRole = delegation.firstIndex { if case .addRole = $0 { true } else { false } }
+        let firstCell = delegation.firstIndex { if case .setCell = $0 { true } else { false } }
+        #expect(try #require(firstRole) < #require(firstCell))
+    }
+
+    @Test("with a delegation block the profile is added but not activated, and only missing roles are added")
+    func existingDelegationOnlyAdds() {
+        let existing = LeoSetupExisting(
+            templateHarness: ["leo-claude-reader": "claude", "leo-claude-worker": "claude", "leo-codex-reader": "codex"],
+            delegationConfigured: true, roles: ["explore", "plan", "implement"], profiles: ["default"]
+        )
+        let result = writes(plan(), existing)
+        #expect(!result.contains(.activateProfile("balanced")))
+        #expect(result.contains(.addProfile("balanced")))
+        #expect(result.contains(.addRole(name: "review", template: "leo-codex-reader")))
+        #expect(!result.contains(.addRole(name: "plan", template: "leo-claude-reader")))
+        #expect(!result.contains(.setRoleUseFor(role: "plan", text: LeoSetupPresets.roles[1].useFor)))
+        #expect(kept(result).contains { $0.item == "plan" })
+        #expect(result.contains(.setCell(profile: "balanced", role: "plan", target: LeoDelegationTarget(template: "leo-claude-reader", model: "opus", effort: "high"))))
+    }
+
+    @Test("an existing profile of the same name is kept with all its cells")
+    func existingProfileIsKept() {
+        let existing = LeoSetupExisting(delegationConfigured: true, roles: ["explore", "plan", "implement", "review"], profiles: ["balanced"])
+        let result = writes(plan(), existing)
+        #expect(!result.contains(.addProfile("balanced")))
+        #expect(!result.contains { if case .setCell = $0 { true } else { false } })
+        #expect(kept(result).contains { $0.item == "balanced" })
+    }
+
+    @Test("a kept template on another harness drops that cell's model and effort and says so")
+    func keptTemplateWithOtherHarnessDropsOverrides() {
+        let existing = LeoSetupExisting(
+            templateHarness: ["leo-codex-reader": "claude"], delegationConfigured: true,
+            roles: ["explore", "plan", "implement", "review"], profiles: []
+        )
+        let result = writes(plan(), existing)
+        #expect(result.contains(.setCell(profile: "balanced", role: "review", target: LeoDelegationTarget(template: "leo-codex-reader"))))
+        #expect(kept(result).contains { $0.item == "review" && $0.reason.contains("claude") })
+    }
+
+    @Test("the agent gets its own template over the chosen folder, then a spawn")
+    func agentWrites() {
+        let agent = LeoSetupAgentSpec(name: "My Project!", folder: "/Users/me/code/my-project", template: "coding")
+        let result = writes(plan(), agent: agent)
+        #expect(result.contains(.createAgentTemplate(name: "my-project", from: "coding", workspace: "/Users/me/code/my-project")))
+        #expect(result.last == .spawn(LeoSpawnRequest(template: "my-project", name: "my-project")))
+    }
+
+    @Test("an agent name that is taken gets a suffix; its template avoids taken template names")
+    func agentNameClashes() {
+        let existing = LeoSetupExisting(templateHarness: ["app": ""], agentNames: ["app"])
+        let agent = LeoSetupAgentSpec(name: "app", folder: "/x/app", template: "coding")
+        let result = writes(plan(), existing, agent: agent)
+        #expect(result.contains(.createAgentTemplate(name: "app-2", from: "coding", workspace: "/x/app")))
+        #expect(result.last == .spawn(LeoSpawnRequest(template: "app-2", name: "app-2")))
+    }
+
+    @Test("no usable harness writes nothing")
+    func nothingWithoutAHarness() {
+        #expect(writes(plan([.claude: .notInstalled])).isEmpty)
+    }
+
+    @Test("writing twice against the result of the first run adds nothing new")
+    func rerunIsAddOnly() {
+        let first = plan()
+        let templates = Dictionary(uniqueKeysWithValues: (first.useCaseTemplates + first.delegationTemplates).map { ($0.name, $0.values["harness"]?.stringValue ?? "") })
+        let existing = LeoSetupExisting(
+            templateHarness: templates, delegationConfigured: true, roles: Set(first.roles.map(\.name)), profiles: [first.profileName]
+        )
+        let again = writes(first, existing)
+        #expect(again.allSatisfy { if case .kept = $0 { true } else { false } })
+    }
+}
+
+struct LeoAgentNameTests {
+    @Test("sanitises to lowercase [a-z0-9-] starting alphanumeric", arguments: [
+        ("My Project", "my-project"), ("--weird__name!!", "weird-name"), ("Ünïcode", "n-code"), ("A.B_C", "a-b-c"),
+        ("   ", "agent"), ("---", "agent"), ("9lives", "9lives"),
+    ])
+    func sanitises(raw: String, expected: String) {
+        #expect(LeoAgentName.sanitize(raw) == expected)
+    }
+
+    @Test("passes both daemon name rules for any input")
+    func alwaysValid() {
+        let pattern = "^[a-z0-9][a-z0-9-]{0,63}$"
+        for raw in ["", String(repeating: "x", count: 200), "😀😀", "a/b\\c", "../etc", ".hidden", "ÀÉÎ"] {
+            #expect(LeoAgentName.sanitize(raw).range(of: pattern, options: .regularExpression) != nil, "\(raw)")
+        }
+    }
+
+    @Test("a clash appends -2, then -3, and stays within 64 characters")
+    func clashes() {
+        #expect(LeoAgentName.sanitize("app", taken: ["app"]) == "app-2")
+        #expect(LeoAgentName.sanitize("app", taken: ["app", "app-2"]) == "app-3")
+        let long = String(repeating: "a", count: 64)
+        let result = LeoAgentName.sanitize(long, taken: [long])
+        #expect(result.count == 64 && result.hasSuffix("-2"))
+    }
+}
+
+struct LeoOnboardingTriggerTests {
+    private func show(
+        live: Bool = true, agents: Int = 0, templates: Set<String> = ["assistant"], state: LeoOnboardingState = .pending,
+        dev: Bool = false, forced: Bool = false
+    ) -> Bool {
+        LeoOnboardingTrigger.shouldShow(daemonLive: live, agentCount: agents, templateNames: templates, state: state, isDevLaunch: dev, forced: forced)
+    }
+
+    @Test func showsOnAFreshConfig() {
+        #expect(show())
+        #expect(show(templates: []))
+    }
+
+    @Test func waitsForALiveDaemon() {
+        #expect(!show(live: false))
+        #expect(!show(live: false, forced: true))
+    }
+
+    @Test func staysQuietOnceConfigured() {
+        #expect(!show(agents: 1))
+        #expect(!show(templates: ["assistant", "coding"]))
+    }
+
+    @Test func staysQuietOnceCompletedOrSkipped() {
+        #expect(!show(state: .completed))
+        #expect(!show(state: .skipped))
+    }
+
+    @Test func devLaunchesNeedForcing() {
+        #expect(!show(dev: true))
+        #expect(show(dev: true, forced: true))
+    }
+
+    @Test func forcingOverridesFreshnessAndState() {
+        #expect(show(agents: 3, templates: ["assistant", "x"], state: .completed, forced: true))
+    }
+}
