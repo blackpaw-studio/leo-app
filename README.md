@@ -46,6 +46,12 @@ claude, codex, opencode, pi, and Antigravity.
 [Download Leo.dmg](https://github.com/blackpaw-studio/leo-app/releases/latest/download/Leo.dmg)
 (macOS 13 or later, Apple silicon and Intel). Leo updates itself with Sparkle.
 
+Or install with Homebrew:
+
+```sh
+brew install --cask blackpaw-studio/tap/leo-app
+```
+
 ## Leo and the daemon
 
 The Mac app bundles the Leo daemon, so there is nothing else to install. For a
