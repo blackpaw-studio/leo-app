@@ -237,8 +237,8 @@ cmd_up_empty() {
   guard_root
   mkdir -p "$ROOT/main"
   # A previous fleet's agent records would be restored by the daemon; start clean.
-  if daemon_alive main; then die "main daemon already running; run 'down' first"; fi
-  rm -rf "$ROOT/main/home/.leo/state"
+  # Also stops a stale `main` daemon and its tmux server from an earlier `up`.
+  stop_side main
   install_stub
   write_config_empty
   cmd_theme "${DEMO_THEME:-dark}" >/dev/null

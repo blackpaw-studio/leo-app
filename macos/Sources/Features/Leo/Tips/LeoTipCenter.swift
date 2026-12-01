@@ -4,6 +4,8 @@ import SwiftUI
 /// Shows one tip, anchored to a view. Calls `dismissed` once, however it closes.
 @MainActor protocol LeoTipPresenting: AnyObject {
     func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void)
+    /// Closes the visible tip without calling its `dismissed`.
+    func close()
 }
 
 /// A transient `NSPopover`: it never takes input, and a click outside or Esc closes it.
@@ -13,6 +15,7 @@ import SwiftUI
     private var dismissed: (() -> Void)?
 
     func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) {
+        close()
         self.dismissed = dismissed
         let popover = NSPopover()
         popover.behavior = .transient
@@ -20,6 +23,12 @@ import SwiftUI
         popover.contentViewController = NSHostingController(rootView: LeoTipBody(id: id))
         self.popover = popover
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+    }
+
+    func close() {
+        dismissed = nil
+        popover?.close()
+        popover = nil
     }
 
     func popoverDidClose(_ notification: Notification) {
@@ -46,7 +55,9 @@ private struct LeoTipBody: View {
 /// shared instance exists because tip anchors live deep in view trees with no
 /// injection path; tests build their own.
 @MainActor final class LeoTipCenter {
-    static let shared = LeoTipCenter()
+    /// Inert under XCTest: UI tests host real windows, and a popover (or a write to the
+    /// standard defaults) there is noise.
+    static let shared = LeoTipCenter(isEnabled: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil)
 
     /// Set by the setup window: tips hold while it is open.
     var isSetupOpen: () -> Bool = { false }
@@ -55,41 +66,56 @@ private struct LeoTipBody: View {
     private let store: any LeoTipStore
     private lazy var scheduler = LeoTipScheduler(store: store, isSetupOpen: { [unowned self] in isSetupOpen() })
     private var anchors: [LeoTipID: WeakView] = [:]
+    private var visible: LeoTipID?
+    private let isEnabled: Bool
 
     private struct WeakView { weak var view: NSView? }
 
-    init(presenter: (any LeoTipPresenting)? = nil, store: (any LeoTipStore)? = nil) {
+    init(presenter: (any LeoTipPresenting)? = nil, store: (any LeoTipStore)? = nil, isEnabled: Bool = true) {
+        self.isEnabled = isEnabled
         self.presenter = presenter ?? LeoPopoverTipPresenter()
         self.store = store ?? LeoDefaultsTipStore()
     }
 
     func anchorAppeared(_ id: LeoTipID, view: NSView) {
+        guard isEnabled else { return }
         anchors[id] = WeakView(view: view)
         scheduler.anchorAppeared(id)
         refresh()
     }
 
     func anchorDisappeared(_ id: LeoTipID) {
+        guard isEnabled else { return }
         anchors[id] = nil
         scheduler.anchorDisappeared(id)
+        guard visible == id else { return }
+        visible = nil
+        presenter.close()
+        scheduler.withdrawn(id)
     }
 
     func event(_ event: LeoTipEvent) {
+        guard isEnabled else { return }
         scheduler.eventOccurred(event)
         refresh()
     }
 
     /// Help › Reset Tips.
     func resetAll() {
+        guard isEnabled else { return }
+        if visible != nil { presenter.close() }
+        visible = nil
         scheduler.resetAll()
         refresh()
     }
 
     /// Call when setup closes, so held tips can show.
     func refresh() {
-        guard let id = scheduler.next(), let view = anchors[id]?.view, view.window != nil else { return }
+        guard isEnabled, let id = scheduler.next(), let view = anchors[id]?.view, view.window != nil else { return }
         scheduler.showing(id)
+        visible = id
         presenter.present(id, from: view) { [weak self] in
+            self?.visible = nil
             self?.scheduler.dismissed(id)
             self?.refresh()
         }

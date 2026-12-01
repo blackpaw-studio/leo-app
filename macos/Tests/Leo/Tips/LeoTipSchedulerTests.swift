@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -72,5 +73,75 @@ struct LeoTipSchedulerTests {
         let (s, _, _) = scheduler(store: store)
         s.anchorAppeared(.newAgent)
         #expect(s.next() == nil)
+    }
+
+    @Test func aWithdrawnTipIsNotDismissedAndComesBack() {
+        let (s, store, _) = scheduler()
+        s.anchorAppeared(.newAgent)
+        s.showing(.newAgent)
+        s.withdrawn(.newAgent)
+        #expect(store.dismissed.isEmpty)
+        #expect(s.next() == .newAgent)
+    }
+}
+
+@MainActor
+struct LeoTipCenterTests {
+    private final class FakePresenter: LeoTipPresenting {
+        var visible: [LeoTipID] = []
+        var closes = 0
+        private var dismissals: [() -> Void] = []
+        func present(_ id: LeoTipID, from anchor: NSView, dismissed: @escaping () -> Void) {
+            visible = [id]
+            dismissals.append(dismissed)
+        }
+        func close() { closes += 1; visible = [] }
+        func userDismisses() { visible = []; dismissals.removeLast()() }
+    }
+
+    private final class Store: LeoTipStore {
+        var dismissed: Set<LeoTipID> = []
+        func markDismissed(_ id: LeoTipID) { dismissed.insert(id) }
+        func reset() { dismissed = [] }
+    }
+
+    private func make(enabled: Bool = true) -> (LeoTipCenter, FakePresenter, NSView) {
+        let presenter = FakePresenter()
+        let center = LeoTipCenter(presenter: presenter, store: Store(), isEnabled: enabled)
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 100, height: 100), styleMask: [], backing: .buffered, defer: true)
+        let view = NSView()
+        window.contentView?.addSubview(view)
+        return (center, presenter, view)
+    }
+
+    @Test func aTipClosesWhenItsAnchorDisappears() {
+        let (center, presenter, view) = make()
+        center.anchorAppeared(.newAgent, view: view)
+        #expect(presenter.visible == [.newAgent])
+        center.anchorDisappeared(.newAgent)
+        #expect(presenter.closes == 1)
+        center.anchorAppeared(.newAgent, view: view)
+        #expect(presenter.visible == [.newAgent], "withdrawn, not dismissed")
+    }
+
+    @Test func anotherAnchorLeavingLeavesTheVisibleTipAlone() {
+        let (center, presenter, view) = make()
+        center.anchorAppeared(.newAgent, view: view)
+        center.anchorDisappeared(.drawer)
+        #expect(presenter.closes == 0)
+    }
+
+    @Test func resetClosesTheVisibleTipBeforeShowingAgain() {
+        let (center, presenter, view) = make()
+        center.anchorAppeared(.newAgent, view: view)
+        center.resetAll()
+        #expect(presenter.closes == 1)
+        #expect(presenter.visible == [.newAgent])
+    }
+
+    @Test func aDisabledCenterShowsNothing() {
+        let (center, presenter, view) = make(enabled: false)
+        center.anchorAppeared(.newAgent, view: view)
+        #expect(presenter.visible.isEmpty)
     }
 }

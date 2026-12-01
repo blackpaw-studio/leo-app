@@ -10,6 +10,15 @@ struct LeoProcessResult: Equatable, Sendable {
 
 protocol LeoProcessRunning: Sendable {
     func run(executable: String, arguments: [String], timeout: TimeInterval) async throws -> LeoProcessResult
+    /// `environment` entries override the inherited environment for the child.
+    func run(executable: String, arguments: [String], environment: [String: String], timeout: TimeInterval) async throws -> LeoProcessResult
+}
+
+extension LeoProcessRunning {
+    /// Runners that can't set a child environment ignore it.
+    func run(executable: String, arguments: [String], environment _: [String: String], timeout: TimeInterval) async throws -> LeoProcessResult {
+        try await run(executable: executable, arguments: arguments, timeout: timeout)
+    }
 }
 
 /// Runs an action after a delay in seconds: when a timeout fires and
@@ -31,11 +40,18 @@ struct LeoProcessRunner: LeoProcessRunning {
     }
 
     func run(executable: String, arguments: [String], timeout: TimeInterval = 30) async throws -> LeoProcessResult {
+        try await run(executable: executable, arguments: arguments, environment: [:], timeout: timeout)
+    }
+
+    func run(executable: String, arguments: [String], environment: [String: String], timeout: TimeInterval) async throws -> LeoProcessResult {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
             process.arguments = arguments
+            if !environment.isEmpty {
+                process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+            }
             let stdout = Pipe()
             let stderr = Pipe()
             process.standardOutput = stdout

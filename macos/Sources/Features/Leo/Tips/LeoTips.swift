@@ -71,6 +71,11 @@ enum LeoTipEvent: Sendable { case firstAsk, firstDispatch }
     func eventOccurred(_ event: LeoTipEvent) { events.insert(event) }
     func showing(_ id: LeoTipID) { current = id }
 
+    /// The tip went away without the person dismissing it (its anchor left): it stays due.
+    func withdrawn(_ id: LeoTipID) {
+        if current == id { current = nil }
+    }
+
     func dismissed(_ id: LeoTipID) {
         store.markDismissed(id)
         if current == id { current = nil }

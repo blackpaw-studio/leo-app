@@ -9,11 +9,14 @@ struct LeoInboxSidebarEntry: View {
     @ObservedObject var terminals: LeoWindowTerminals
     let select: () -> Void
 
+    private static func noteAsk(_ badge: LeoInboxBadge) {
+        if case .count = badge { LeoTipCenter.shared.event(.firstAsk) }
+    }
+
     var body: some View {
         LeoInboxSidebarRow(badge: inbox.inbox.badge, isSelected: terminals.isInboxSelected, action: select)
-            .onChange(of: inbox.inbox.badge) { badge in
-                if case .count = badge { LeoTipCenter.shared.event(.firstAsk) }
-            }
+            .onAppear { Self.noteAsk(inbox.inbox.badge) }
+            .onChange(of: inbox.inbox.badge, perform: Self.noteAsk)
     }
 }
 

@@ -27,12 +27,25 @@ struct LeoHarnessDetector: Sendable {
     static let piProviders = ["anthropic", "openai", "google", "openai-codex"]
 
     let runner: any LeoProcessRunning
-    /// Maps a binary name to an absolute path, nil when not installed.
-    let resolve: @Sendable (String) async -> String?
+    /// Maps a binary name and the login-shell PATH to an absolute path, nil when not installed.
+    let resolve: @Sendable (String, String?) -> String?
+    /// The login shell's PATH. Spawns a shell, so `detectAll` asks once.
+    var loginPath: @Sendable () async -> String? = { nil }
+    var home: String = NSHomeDirectory()
+
+    /// Fixed install locations first, then the login-shell PATH: a GUI app doesn't inherit the shell PATH.
+    static func liveResolver(home: String = NSHomeDirectory(), isExecutable: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) -> @Sendable (String, String?) -> String? {
+        { binary, loginPath in
+            let fixed = ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+            let onPath = (loginPath ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+            return (fixed + onPath).map { "\($0)/\(binary)" }.first(where: isExecutable)
+        }
+    }
 
     func detectAll() async -> [LeoHarnessID: LeoHarnessStatus] {
-        await withTaskGroup(of: (LeoHarnessID, LeoHarnessStatus).self) { group in
-            for id in LeoHarnessID.allCases { group.addTask { (id, await status(of: id)) } }
+        let login = await loginPath()
+        return await withTaskGroup(of: (LeoHarnessID, LeoHarnessStatus).self) { group in
+            for id in LeoHarnessID.allCases { group.addTask { (id, await status(of: id, loginPath: login)) } }
             var result: [LeoHarnessID: LeoHarnessStatus] = [:]
             for await (id, status) in group { result[id] = status }
             return result
@@ -40,13 +53,22 @@ struct LeoHarnessDetector: Sendable {
     }
 
     func status(of id: LeoHarnessID) async -> LeoHarnessStatus {
-        guard let path = await resolve(id.binary) else { return .notInstalled }
-        let version = await probeVersion(path)
+        await status(of: id, loginPath: await loginPath())
+    }
+
+    private func status(of id: LeoHarnessID, loginPath: String?) async -> LeoHarnessStatus {
+        guard let path = resolve(id.binary, loginPath) else { return .notInstalled }
+        // Node-based CLIs (`#!/usr/bin/env node`) need their own directory and the login PATH.
+        let env = [
+            "PATH": LeoDaemonEnvironment.merge(captured: nil, loginPath: loginPath, home: home, bundledTerminfo: "")["PATH"] ?? "",
+        ]
+        let probe = Probe(path: path, environment: Self.prependingDirectory(of: path, to: env))
+        let version = await probeVersion(probe)
         switch id {
-        case .claude: return await auth(version, path, ["auth", "status"], Self.claude)
-        case .codex: return await auth(version, path, ["login", "status"], Self.codex)
-        case .opencode: return await opencode(version, path)
-        case .pi: return await pi(version, path)
+        case .claude: return await auth(version, probe, ["auth", "status"], Self.claude)
+        case .codex: return await auth(version, probe, ["login", "status"], Self.codex)
+        case .opencode: return await opencode(version, probe)
+        case .pi: return await pi(version, probe)
         case .antigravity: return .unknown(version)
         }
     }
@@ -54,22 +76,32 @@ struct LeoHarnessDetector: Sendable {
     // MARK: probes
 
     private struct Output { let status: Int32; let text: String }
+    private struct Probe { let path: String; let environment: [String: String] }
 
-    private func run(_ path: String, _ args: [String]) async -> Output? {
-        guard let r = try? await runner.run(executable: path, arguments: args, timeout: Self.probeTimeout) else { return nil }
+    private static func prependingDirectory(of path: String, to env: [String: String]) -> [String: String] {
+        let dir = (path as NSString).deletingLastPathComponent
+        let rest = (env["PATH"] ?? "").split(separator: ":").map(String.init).filter { $0 != dir }
+        return env.merging(["PATH": ([dir] + rest).joined(separator: ":")]) { _, new in new }
+    }
+
+    private func run(_ probe: Probe, _ args: [String], extraEnvironment: [String: String] = [:]) async -> Output? {
+        guard let r = try? await runner.run(
+            executable: probe.path, arguments: args,
+            environment: probe.environment.merging(extraEnvironment) { _, new in new }, timeout: Self.probeTimeout
+        ) else { return nil }
         let text = String(decoding: r.stdout, as: UTF8.self) + "\n" + String(decoding: r.stderr, as: UTF8.self)
         return Output(status: r.status, text: Self.stripANSI(text))
     }
 
-    private func probeVersion(_ path: String) async -> String? {
-        guard let out = await run(path, ["--version"]), out.status == 0 else { return nil }
+    private func probeVersion(_ probe: Probe) async -> String? {
+        guard let out = await run(probe, ["--version"]), out.status == 0 else { return nil }
         let line = out.text.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
         if let range = line.range(of: #"\d+(\.\d+)+"#, options: .regularExpression) { return String(line[range]) }
         return line.isEmpty ? nil : line
     }
 
-    private func auth(_ version: String?, _ path: String, _ args: [String], _ parse: (Output) -> Bool?) async -> LeoHarnessStatus {
-        guard let out = await run(path, args), let signedIn = parse(out) else { return .unknown(version) }
+    private func auth(_ version: String?, _ probe: Probe, _ args: [String], _ parse: (Output) -> Bool?) async -> LeoHarnessStatus {
+        guard let out = await run(probe, args), let signedIn = parse(out) else { return .unknown(version) }
         return signedIn ? .ready(version ?? "") : .notSignedIn(version ?? "")
     }
 
@@ -86,9 +118,8 @@ struct LeoHarnessDetector: Sendable {
         return nil
     }
 
-    private func opencode(_ version: String?, _ path: String) async -> LeoHarnessStatus {
-        guard let out = await run("/usr/bin/env", ["NO_COLOR=1", path, "auth", "list"]) else { return .unknown(version) }
-        // `env` is the executable here; the fake keys on the arguments after it.
+    private func opencode(_ version: String?, _ probe: Probe) async -> LeoHarnessStatus {
+        guard let out = await run(probe, ["auth", "list"], extraEnvironment: ["NO_COLOR": "1"]) else { return .unknown(version) }
         guard out.status == 0,
               let m = out.text.range(of: #"(\d+)\s+credentials?"#, options: .regularExpression),
               let n = Int(out.text[m].prefix(while: \.isNumber))
@@ -96,10 +127,10 @@ struct LeoHarnessDetector: Sendable {
         return n > 0 ? .ready(version ?? "") : .notSignedIn(version ?? "")
     }
 
-    private func pi(_ version: String?, _ path: String) async -> LeoHarnessStatus {
+    private func pi(_ version: String?, _ probe: Probe) async -> LeoHarnessStatus {
         let outputs = await withTaskGroup(of: Output?.self) { group in
             for p in Self.piProviders {
-                group.addTask { await run(path, ["auth", "check", "--provider", p, "--no-refresh", "--json"]) }
+                group.addTask { await run(probe, ["auth", "check", "--provider", p, "--no-refresh", "--json"]) }
             }
             var all: [Output?] = []
             for await o in group { all.append(o) }
