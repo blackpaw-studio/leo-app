@@ -1,24 +1,5 @@
 import Foundation
-
-// TODO(merge): these three types are the app-local stand-ins for the LeoKit
-// equivalents (LeoHarness, LeoHarnessStatus). Swap them there; keep this file
-// otherwise unchanged.
-
-/// The coding-agent CLIs Leo can drive. `rawValue` is the harness name in config.
-enum LeoHarnessID: String, CaseIterable, Sendable {
-    case claude, codex, opencode, pi, antigravity
-
-    /// The executable name; Antigravity ships as `agy`.
-    var binary: String { self == .antigravity ? "agy" : rawValue }
-}
-
-enum LeoHarnessStatus: Equatable, Sendable {
-    case ready(String)
-    case notSignedIn(String)
-    case notInstalled
-    /// Installed, but the auth state can't be probed (or the probe failed).
-    case unknown(String?)
-}
+import LeoKit
 
 /// Probes each harness CLI for install state, version and sign-in state.
 /// Probes only read; nothing here logs a CLI in or out.
@@ -42,21 +23,21 @@ struct LeoHarnessDetector: Sendable {
         }
     }
 
-    func detectAll() async -> [LeoHarnessID: LeoHarnessStatus] {
+    func detectAll() async -> [LeoHarness: LeoHarnessStatus] {
         let login = await loginPath()
-        return await withTaskGroup(of: (LeoHarnessID, LeoHarnessStatus).self) { group in
-            for id in LeoHarnessID.allCases { group.addTask { (id, await status(of: id, loginPath: login)) } }
-            var result: [LeoHarnessID: LeoHarnessStatus] = [:]
+        return await withTaskGroup(of: (LeoHarness, LeoHarnessStatus).self) { group in
+            for id in LeoHarness.allCases { group.addTask { (id, await status(of: id, loginPath: login)) } }
+            var result: [LeoHarness: LeoHarnessStatus] = [:]
             for await (id, status) in group { result[id] = status }
             return result
         }
     }
 
-    func status(of id: LeoHarnessID) async -> LeoHarnessStatus {
+    func status(of id: LeoHarness) async -> LeoHarnessStatus {
         await status(of: id, loginPath: await loginPath())
     }
 
-    private func status(of id: LeoHarnessID, loginPath: String?) async -> LeoHarnessStatus {
+    private func status(of id: LeoHarness, loginPath: String?) async -> LeoHarnessStatus {
         guard let path = resolve(id.binary, loginPath) else { return .notInstalled }
         // Node-based CLIs (`#!/usr/bin/env node`) need their own directory and the login PATH.
         let env = [
@@ -69,7 +50,7 @@ struct LeoHarnessDetector: Sendable {
         case .codex: return await auth(version, probe, ["login", "status"], Self.codex)
         case .opencode: return await opencode(version, probe)
         case .pi: return await pi(version, probe)
-        case .antigravity: return .unknown(version)
+        case .antigravity: return .unknown(version: version)
         }
     }
 
@@ -101,8 +82,8 @@ struct LeoHarnessDetector: Sendable {
     }
 
     private func auth(_ version: String?, _ probe: Probe, _ args: [String], _ parse: (Output) -> Bool?) async -> LeoHarnessStatus {
-        guard let out = await run(probe, args), let signedIn = parse(out) else { return .unknown(version) }
-        return signedIn ? .ready(version ?? "") : .notSignedIn(version ?? "")
+        guard let out = await run(probe, args), let signedIn = parse(out) else { return .unknown(version: version) }
+        return signedIn ? .ready(version: version) : .notSignedIn(version: version)
     }
 
     private static func claude(_ out: Output) -> Bool? {
@@ -119,12 +100,12 @@ struct LeoHarnessDetector: Sendable {
     }
 
     private func opencode(_ version: String?, _ probe: Probe) async -> LeoHarnessStatus {
-        guard let out = await run(probe, ["auth", "list"], extraEnvironment: ["NO_COLOR": "1"]) else { return .unknown(version) }
+        guard let out = await run(probe, ["auth", "list"], extraEnvironment: ["NO_COLOR": "1"]) else { return .unknown(version: version) }
         guard out.status == 0,
               let m = out.text.range(of: #"(\d+)\s+credentials?"#, options: .regularExpression),
               let n = Int(out.text[m].prefix(while: \.isNumber))
-        else { return .unknown(version) }
-        return n > 0 ? .ready(version ?? "") : .notSignedIn(version ?? "")
+        else { return .unknown(version: version) }
+        return n > 0 ? .ready(version: version) : .notSignedIn(version: version)
     }
 
     private func pi(_ version: String?, _ probe: Probe) async -> LeoHarnessStatus {
@@ -137,9 +118,9 @@ struct LeoHarnessDetector: Sendable {
             return all
         }
         let ready = outputs.contains { $0?.text.range(of: #""(status|state)"\s*:\s*"ready""#, options: .regularExpression) != nil }
-        if ready { return .ready(version ?? "") }
+        if ready { return .ready(version: version) }
         let allNotReady = outputs.allSatisfy { $0?.text.contains("not_ready") == true || $0?.text.contains("credentials_not_configured") == true }
-        return allNotReady ? .notSignedIn(version ?? "") : .unknown(version)
+        return allNotReady ? .notSignedIn(version: version) : .unknown(version: version)
     }
 
     private static func stripANSI(_ s: String) -> String {

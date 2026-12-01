@@ -27,7 +27,7 @@ struct LeoHarnessDetectorTests {
         }
     }
 
-    private func detect(_ id: LeoHarnessID, installed: Bool = true, _ replies: [String: FakeRunner.Reply]) async -> LeoHarnessStatus {
+    private func detect(_ id: LeoHarness, installed: Bool = true, _ replies: [String: FakeRunner.Reply]) async -> LeoHarnessStatus {
         let runner = FakeRunner(replies)
         let detector = LeoHarnessDetector(runner: runner, resolve: { name, _ in installed ? "/bin/\(name)" : nil })
         return await detector.status(of: id)
@@ -38,7 +38,7 @@ struct LeoHarnessDetectorTests {
             "--version": .init(status: 0, out: "2.1.330 (Claude Code)\n"),
             "auth status": .init(status: 1, out: #"{"loggedIn":false}"#),
         ])
-        #expect(status == .notSignedIn("2.1.330"))
+        #expect(status == .notSignedIn(version: "2.1.330"))
     }
 
     @Test func claudeLoggedInIsReady() async {
@@ -46,7 +46,7 @@ struct LeoHarnessDetectorTests {
             "--version": .init(status: 0, out: "2.1.330 (Claude Code)\n"),
             "auth status": .init(status: 0, out: #"{"loggedIn": true, "authMethod":"claude.ai"}"#),
         ])
-        #expect(status == .ready("2.1.330"))
+        #expect(status == .ready(version: "2.1.330"))
     }
 
     @Test func missingBinaryIsNotInstalled() async {
@@ -55,17 +55,17 @@ struct LeoHarnessDetectorTests {
 
     @Test func codexStatuses() async {
         let v = FakeRunner.Reply(status: 0, out: "codex-cli 0.9.1\n")
-        #expect(await detect(.codex, ["--version": v, "login status": .init(status: 0, out: "Logged in using ChatGPT\n")]) == .ready("0.9.1"))
-        #expect(await detect(.codex, ["--version": v, "login status": .init(status: 1, out: "", err: "Not logged in\n")]) == .notSignedIn("0.9.1"))
-        #expect(await detect(.codex, ["--version": v, "login status": .init(status: 2, out: "boom")]) == .unknown("0.9.1"))
+        #expect(await detect(.codex, ["--version": v, "login status": .init(status: 0, out: "Logged in using ChatGPT\n")]) == .ready(version: "0.9.1"))
+        #expect(await detect(.codex, ["--version": v, "login status": .init(status: 1, out: "", err: "Not logged in\n")]) == .notSignedIn(version: "0.9.1"))
+        #expect(await detect(.codex, ["--version": v, "login status": .init(status: 2, out: "boom")]) == .unknown(version: "0.9.1"))
     }
 
     @Test func opencodeCountsCredentialsThroughAnsi() async {
         let v = FakeRunner.Reply(status: 0, out: "1.4.0\n")
         let key = "auth list"
-        #expect(await detect(.opencode, ["--version": v, key: .init(status: 0, out: "\u{1B}[0m1 credentials\u{1B}[0m\n")]) == .ready("1.4.0"))
-        #expect(await detect(.opencode, ["--version": v, key: .init(status: 0, out: "0 credentials\n")]) == .notSignedIn("1.4.0"))
-        #expect(await detect(.opencode, ["--version": v, key: .init(status: 0, out: "huh\n")]) == .unknown("1.4.0"))
+        #expect(await detect(.opencode, ["--version": v, key: .init(status: 0, out: "\u{1B}[0m1 credentials\u{1B}[0m\n")]) == .ready(version: "1.4.0"))
+        #expect(await detect(.opencode, ["--version": v, key: .init(status: 0, out: "0 credentials\n")]) == .notSignedIn(version: "1.4.0"))
+        #expect(await detect(.opencode, ["--version": v, key: .init(status: 0, out: "huh\n")]) == .unknown(version: "1.4.0"))
     }
 
     @Test func piAnyReadyProviderIsReady() async {
@@ -74,7 +74,7 @@ struct LeoHarnessDetectorTests {
             replies["auth check --provider \(p) --no-refresh --json"] =
                 .init(status: 0, out: p == "openai" ? #"{"status":"ready"}"# : #"{"status":"not_ready","reason":"credentials_not_configured"}"#)
         }
-        #expect(await detect(.pi, replies) == .ready("0.7.2"))
+        #expect(await detect(.pi, replies) == .ready(version: "0.7.2"))
     }
 
     @Test func piAllNotReadyIsNotSignedInAndOddOutputIsUnknown() async {
@@ -85,30 +85,30 @@ struct LeoHarnessDetectorTests {
             notReady[key] = .init(status: 1, out: #"{"status":"not_ready","reason":"credentials_not_configured"}"#)
             odd[key] = .init(status: 0, out: "???")
         }
-        #expect(await detect(.pi, notReady) == .notSignedIn("0.7.2"))
-        #expect(await detect(.pi, odd) == .unknown("0.7.2"))
+        #expect(await detect(.pi, notReady) == .notSignedIn(version: "0.7.2"))
+        #expect(await detect(.pi, odd) == .unknown(version: "0.7.2"))
     }
 
     @Test func antigravityIsAlwaysUnknownAndUsesAgy() async {
         let runner = FakeRunner(["--version": .init(status: 0, out: "agy 0.3.0\n")])
         let detector = LeoHarnessDetector(runner: runner, resolve: { name, _ in "/bin/\(name)" })
-        #expect(await detector.status(of: .antigravity) == .unknown("0.3.0"))
+        #expect(await detector.status(of: .antigravity) == .unknown(version: "0.3.0"))
         #expect(runner.calls.allSatisfy { $0[0] == "/bin/agy" })
         #expect(runner.calls.count == 1)
     }
 
     @Test func aTimedOutProbeIsUnknown() async {
         let status = await detect(.claude, ["--version": .init(status: 0, out: "2.1.330\n")])
-        #expect(status == .unknown("2.1.330"))
+        #expect(status == .unknown(version: "2.1.330"))
     }
 
     @Test func detectAllCoversEveryHarness() async {
         let runner = FakeRunner([:])
         let detector = LeoHarnessDetector(runner: runner, resolve: { name, _ in name == "codex" ? "/bin/codex" : nil })
         let all = await detector.detectAll()
-        #expect(Set(all.keys) == Set(LeoHarnessID.allCases))
+        #expect(Set(all.keys) == Set(LeoHarness.allCases))
         #expect(all[.claude] == .notInstalled)
-        #expect(all[.codex] == .unknown(nil))
+        #expect(all[.codex] == .unknown(version: nil))
     }
 
     @Test func probesGetTheBinaryDirectoryThenTheLoginPath() async {
