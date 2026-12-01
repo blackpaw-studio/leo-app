@@ -81,7 +81,7 @@ public struct LeoRoleCellSpec: Equatable, Sendable {
 
 /// Everything setup would write, before it is merged with what exists.
 public struct LeoSetupPlan: Equatable, Sendable {
-    /// Best usable harness, and the second best; nil when none is usable.
+    /// Best usable harness, and the second-best *Ready* one (never Unknown); nil when there is none.
     public let primary: LeoHarness?
     public let secondary: LeoHarness?
     public let useCaseTemplates: [LeoTemplateSpec]
@@ -141,7 +141,8 @@ public func leoSetupPlan(
             profileName: tier.profileName, cells: []
         )
     }
-    let secondary = usable.dropFirst().first
+    // Review's second opinion must come from a harness known to be signed in; otherwise the primary reviews.
+    let secondary = usable.dropFirst().first { statuses[$0]?.isReady == true }
     let cells = LeoSetupCells.cells(tier: tier, primary: primary, secondary: secondary)
     let usedTemplates = Set(cells.map(\.template))
     let delegationTemplates = usable.flatMap { harness in

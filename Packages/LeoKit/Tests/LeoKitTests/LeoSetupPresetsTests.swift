@@ -33,11 +33,28 @@ struct LeoSetupPresetsTests {
         #expect(Set(plan.delegationTemplates.map(\.name)) == ["leo-codex-reader", "leo-codex-worker"])
     }
 
+    @Test("review never routes to an Unknown harness while a Ready one can take it")
+    func reviewSkipsUnknownSecondary() {
+        let plan = plan([.claude: Self.ready, .antigravity: .unknown(version: "1.5")])
+        #expect(plan.primary == .claude)
+        #expect(plan.secondary == nil)
+        #expect(cell(plan, "review")?.template == "leo-claude-reader")
+        #expect(Set(plan.delegationTemplates.map(\.name)) == ["leo-claude-reader", "leo-claude-worker"])
+    }
+
+    @Test("an Unknown harness is a primary only when nothing is Ready, and then serves review too")
+    func unknownPrimaryWhenNothingIsReady() {
+        let plan = plan([.claude: .unknown(version: nil), .antigravity: .unknown(version: nil)])
+        #expect(plan.primary == .claude)
+        #expect(plan.secondary == nil)
+        #expect(cell(plan, "review")?.template == "leo-claude-reader")
+    }
+
     @Test("Ready outranks Unknown, and rank orders within a status")
     func readyOutranksUnknown() {
         let unknownClaude = plan([.claude: .unknown(version: nil), .codex: Self.ready])
         #expect(unknownClaude.primary == .codex)
-        #expect(unknownClaude.secondary == .claude)
+        #expect(unknownClaude.secondary == nil)
         let rank = plan([.pi: Self.ready, .opencode: Self.ready, .antigravity: Self.ready])
         #expect(rank.primary == .opencode)
         #expect(rank.secondary == .pi)
