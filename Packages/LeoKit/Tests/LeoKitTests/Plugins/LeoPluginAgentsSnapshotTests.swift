@@ -13,7 +13,7 @@ private func engine(_ verbs: [LeoPluginAgentVerb]) -> LeoPluginPermissionEngine 
 
 struct LeoPluginAgentsSnapshotTests {
     private let agents: [(LeoHostID, LeoAgent)] = [
-        (.local, LeoAgent(name: "alfred", repo: "blackpaw-studio/leoterm", workspace: "/Users/evan/.leo/agents/alfred", branch: "agent/alfred", canonicalPath: "/secret/worktrees/alfred", status: .running)),
+        (.local, LeoAgent(name: "alfred", repo: "blackpaw-studio/leo-app", workspace: "/Users/evan/.leo/agents/alfred", branch: "agent/alfred", canonicalPath: "/secret/worktrees/alfred", status: .running)),
         (.remote("dionysus"), LeoAgent(name: "scratch", status: .stopped)),
         (.local, LeoAgent(name: "odd", status: .unknown("migrating"))),
         (.local, LeoAgent(name: "nostatus")),
@@ -23,7 +23,7 @@ struct LeoPluginAgentsSnapshotTests {
         let snapshot = try LeoPluginAgentsSnapshot.list(agents: agents, engine: engine(read: true))
         #expect(snapshot.count == 4)
         #expect(snapshot[0] == LeoPluginAgentSnapshotEntry(
-            name: "alfred", machine: "localhost", status: "running", repo: "blackpaw-studio/leoterm",
+            name: "alfred", machine: "localhost", status: "running", repo: "blackpaw-studio/leo-app",
             branch: "agent/alfred", hasWorktree: true))
         #expect(snapshot[1] == LeoPluginAgentSnapshotEntry(
             name: "scratch", machine: "dionysus", status: "stopped", repo: nil, branch: nil, hasWorktree: false))

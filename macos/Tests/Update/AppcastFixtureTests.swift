@@ -2,7 +2,7 @@ import Testing
 import Foundation
 
 /// Reads a verbatim copy of the published appcast
-/// (`https://github.com/blackpaw-studio/leoterm/releases/latest/download/appcast.xml`)
+/// (`https://github.com/blackpaw-studio/leo-app/releases/latest/download/appcast.xml`)
 /// the way Sparkle does: the newest item is the highest `sparkle:version`,
 /// and its enclosure carries the download URL, length and EdDSA signature.
 ///
@@ -13,7 +13,7 @@ import Foundation
 /// commit. To refresh, from the repo root:
 ///
 ///     curl -fsSL -o macos/Tests/Update/Fixtures/appcast.xml \
-///       https://github.com/blackpaw-studio/leoterm/releases/latest/download/appcast.xml
+///       https://github.com/blackpaw-studio/leo-app/releases/latest/download/appcast.xml
 ///
 /// then set `newestVersion` to the highest `<sparkle:version>` in the new file
 /// and `newestShortVersion` to that item's `<sparkle:shortVersionString>`.
@@ -35,7 +35,7 @@ struct AppcastFixtureTests {
         let url = try #require(newest.enclosureURL.flatMap(URL.init(string:)))
         #expect(url.scheme == "https")
         #expect(url.host == "github.com")
-        #expect(url.path.hasPrefix("/blackpaw-studio/leoterm/releases/"))
+        #expect(url.path.hasPrefix("/blackpaw-studio/leo-app/releases/"))
 
         let signature = try #require(newest.edSignature.flatMap { Data(base64Encoded: $0) })
         #expect(signature.count == 64)

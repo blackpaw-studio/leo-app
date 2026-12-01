@@ -32,7 +32,7 @@ import Testing
 /// B-366: the About window's buttons and links go to Leo's own repo, not
 /// Ghostty's. There is no Leo docs site, so Docs opens the repo README.
 @MainActor struct LeoAboutLinksTests {
-    private static let repo = "https://github.com/blackpaw-studio/leoterm"
+    private static let repo = "https://github.com/blackpaw-studio/leo-app"
 
     @Test func githubButtonOpensTheLeoRepo() {
         #expect(AboutView.githubURL?.absoluteString == Self.repo)

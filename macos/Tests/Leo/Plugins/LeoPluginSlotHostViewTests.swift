@@ -78,7 +78,7 @@ struct LeoPluginSlotHostViewTests {
     }
 
     @Test func aLongFormHeadingWrapsInsideThePaneAndNeverWidensIt() {
-        let title = "Create PR · blackpaw-studio/leoterm-with-a-very-long-name@feat/a-very-long-branch-name-that-keeps-going-and-going"
+        let title = "Create PR · blackpaw-studio/leo-app-with-a-very-long-name@feat/a-very-long-branch-name-that-keeps-going-and-going"
         surface.content = .nodes(pushedForm(title: title), isPushed: true)
         let host = makeHost()
         host.frame = NSRect(x: 0, y: 0, width: 500, height: 280)
@@ -111,7 +111,7 @@ struct LeoPluginSlotHostViewTests {
             return reported ?? 0
         }
         let short = height(for: "Create PR")
-        let long = height(for: "Create PR · blackpaw-studio/leoterm-with-a-very-long-name@feat/a-very-long-branch-name-that-keeps-going-and-going")
+        let long = height(for: "Create PR · blackpaw-studio/leo-app-with-a-very-long-name@feat/a-very-long-branch-name-that-keeps-going-and-going")
         #expect(long - short >= 14)
     }
 

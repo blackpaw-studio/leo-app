@@ -8,9 +8,9 @@ struct AboutView: View {
 
     /// Leo's own repo (B-366). Not Ghostty's: the About buttons and links
     /// describe the app the user is running.
-    static let githubURL = URL(string: "https://github.com/blackpaw-studio/leoterm")
+    static let githubURL = URL(string: "https://github.com/blackpaw-studio/leo-app")
     /// Leo has no docs site, so Docs opens the repo README.
-    static let docsURL = URL(string: "https://github.com/blackpaw-studio/leoterm#readme")
+    static let docsURL = URL(string: "https://github.com/blackpaw-studio/leo-app#readme")
 
     /// The GitHub release for a stable version; releases are tagged `leo-v<version>` (B-366).
     static func releaseNotesURL(version: String) -> URL? {

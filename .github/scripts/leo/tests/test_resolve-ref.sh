@@ -51,7 +51,7 @@ unreachable_sha="$(git -C "$fork_repo" rev-parse HEAD)"
 
 run() {
   # $1: REF_INPUT, $2: GH_FAKE_HEAD_REPO (optional), $3: RESOLVE_REF_GIT_DIR (optional)
-  REF_INPUT="$1" GH_FAKE_HEAD_REPO="${2:-}" GITHUB_REPOSITORY="blackpaw-studio/leoterm" \
+  REF_INPUT="$1" GH_FAKE_HEAD_REPO="${2:-}" GITHUB_REPOSITORY="blackpaw-studio/leo-app" \
     DEFAULT_SHA="deadbeef" RESOLVE_REF_GIT_DIR="${3:-$repo}" ../resolve-ref.sh
 }
 
@@ -73,7 +73,7 @@ check() {
   pass=$((pass + 1))
 }
 
-check "same-repo PR number resolves" 0 "42" "blackpaw-studio/leoterm" "refs/pull/42/head"
+check "same-repo PR number resolves" 0 "42" "blackpaw-studio/leo-app" "refs/pull/42/head"
 check "fork PR number is rejected" 1 "42" "someone-else/leoterm"
 check "PR lookup with no head repo is rejected" 1 "42" ""
 check "raw refs/pull/* form is rejected" 1 "refs/pull/42/head"

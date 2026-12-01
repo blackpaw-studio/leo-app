@@ -43,7 +43,7 @@ claude, codex, opencode, pi, and Antigravity.
 
 ## Download
 
-[Download Leo.dmg](https://github.com/blackpaw-studio/leoterm/releases/latest/download/Leo.dmg)
+[Download Leo.dmg](https://github.com/blackpaw-studio/leo-app/releases/latest/download/Leo.dmg)
 (macOS 13 or later, Apple silicon and Intel). Leo updates itself with Sparkle.
 
 ## Leo and the daemon

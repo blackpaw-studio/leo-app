@@ -67,9 +67,9 @@ release; the step still says so. In `run-unit-tests.sh` (cap
 ### Dry runs (no release, no upload)
 
 ```sh
-gh -R blackpaw-studio/leoterm workflow run leo-build.yml            # signed + notarized build, 14-day artifact
-gh -R blackpaw-studio/leoterm workflow run leo-release.yml          # dev-version build + signed appcast artifact; never publishes
-gh -R blackpaw-studio/leoterm workflow run leo-ios-testflight.yml -f upload=false   # match + archive + export only
+gh -R blackpaw-studio/leo-app workflow run leo-build.yml            # signed + notarized build, 14-day artifact
+gh -R blackpaw-studio/leo-app workflow run leo-release.yml          # dev-version build + signed appcast artifact; never publishes
+gh -R blackpaw-studio/leo-app workflow run leo-ios-testflight.yml -f upload=false   # match + archive + export only
 ```
 
 `leo-release` and `leo-build` share a concurrency group with real releases:
@@ -111,7 +111,7 @@ git tag leo-vX.Y.Z && git push origin leo-vX.Y.Z
 The tag must point at the commit you want to ship. The release is published
 directly (not a draft), with `Leo.dmg`, `Leo-macos-universal.zip` and
 `appcast.xml` attached. Sparkle reads
-`https://github.com/blackpaw-studio/leoterm/releases/latest/download/appcast.xml`
+`https://github.com/blackpaw-studio/leo-app/releases/latest/download/appcast.xml`
 (`macos/Sources/Features/Update/UpdateFeed.swift`).
 
 The repo is public, so anonymous clients (Sparkle) can fetch that URL.
@@ -119,10 +119,10 @@ The repo is public, so anonymous clients (Sparkle) can fetch that URL.
 ## One-off signed build
 
 ```sh
-gh workflow run leo-build.yml -R blackpaw-studio/leoterm -f ref=<sha|branch|PR number|leo-vX.Y.Z>
+gh workflow run leo-build.yml -R blackpaw-studio/leo-app -f ref=<sha|branch|PR number|leo-vX.Y.Z>
 ```
 
-The DMG and zip arrive as a run artifact. Always pass `-R blackpaw-studio/leoterm`,
+The DMG and zip arrive as a run artifact. Always pass `-R blackpaw-studio/leo-app`,
 because `gh` otherwise resolves to upstream `ghostty-org/ghostty`.
 
 ## Bundled daemon helpers
@@ -194,15 +194,15 @@ workflow file on `main`. To test, dispatch by hand (needs a real release's
 sha256, e.g. from its `checksums.txt`):
 
 ```sh
-gh workflow run leo-bump.yml -R blackpaw-studio/leoterm -f version=X.Y.Z -f sha256=<sha256>
-gh api repos/blackpaw-studio/leoterm/dispatches -f event_type=leo-release \
+gh workflow run leo-bump.yml -R blackpaw-studio/leo-app -f version=X.Y.Z -f sha256=<sha256>
+gh api repos/blackpaw-studio/leo-app/dispatches -f event_type=leo-release \
   -f 'client_payload[version]=X.Y.Z' -f 'client_payload[sha256]=<sha256>'
 ```
 
 ## Where keys live
 
 All signing material lives in GitHub Actions secrets on
-`blackpaw-studio/leoterm`, not on any runner. Each signing job builds a
+`blackpaw-studio/leo-app`, not on any runner. Each signing job builds a
 throwaway keychain under `$RUNNER_TEMP` (`.github/scripts/leo/keychain.sh`),
 uses it, then deletes it in an `if: always()` step; hosted runners are
 ephemeral anyway.
@@ -218,7 +218,7 @@ Secrets:
 | `APPLE_NOTARIZATION_KEY_ID` | `7W2NBJ7PA7` | same item, field `key id` |
 | `APPLE_NOTARIZATION_ISSUER` | issuer UUID | same item, field `issuer id` |
 | `SPARKLE_PRIVATE_KEY` | base64 EdDSA private key (Sparkle `generate_keys`) | 1Password *Olympus* → `Leo Sparkle EdDSA key` |
-| `LEO_BUMP_TOKEN` | fine-grained PAT on `blackpaw-studio/leoterm`: Contents read/write, Pull requests read/write | used by `leo-bump.yml` and `leo-bump-release.yml` to push the bump branch, open the PR and push the release tag. A PAT, not `GITHUB_TOKEN`, because anything `GITHUB_TOKEN` creates triggers no workflows (no CI on the PR, no `leo-release` on the tag). Rotate before it expires or the bump flow stops silently. |
+| `LEO_BUMP_TOKEN` | fine-grained PAT on `blackpaw-studio/leo-app`: Contents read/write, Pull requests read/write | used by `leo-bump.yml` and `leo-bump-release.yml` to push the bump branch, open the PR and push the release tag. A PAT, not `GITHUB_TOKEN`, because anything `GITHUB_TOKEN` creates triggers no workflows (no CI on the PR, no `leo-release` on the tag). Rotate before it expires or the bump flow stops silently. |
 
 The Developer ID's private key also stays in Dionysus's **login** keychain
 (unrelated to CI) because Evan signs local builds there.
@@ -232,12 +232,12 @@ The Developer ID's private key also stays in Dionysus's **login** keychain
    one comes from; export a `.p12` for just the Developer ID identity by
    isolating it in a scratch keychain first — `security export` ignores any
    identity-name filter and otherwise dumps every identity in the keychain).
-2. `echo -n '<value>' | gh secret set <NAME> -R blackpaw-studio/leoterm` (pipe
+2. `echo -n '<value>' | gh secret set <NAME> -R blackpaw-studio/leo-app` (pipe
    file-based secrets with `cat`, e.g. the `.p12` via `base64` or the `.p8`
    directly). Never pass secret values as command-line arguments or print
    them.
 3. Update the matching 1Password item (edits keep prior versions in history).
-4. Run `leo-build` once (`gh workflow run leo-build.yml -R blackpaw-studio/leoterm`)
+4. Run `leo-build` once (`gh workflow run leo-build.yml -R blackpaw-studio/leo-app`)
    to confirm the new secret works before relying on it for a release.
 5. If you rotated the Developer ID cert or the notarization key, delete the
    superseded 1Password item version's file/credential only after confirming
@@ -311,7 +311,7 @@ Going-public checklist (done 2026-09-30 unless noted):
 
 1. [x] Remove `SUEnableAutomaticChecks` from `macos/Ghostty-Info.plist`.
 2. [x] Update the `build-app.sh` comment (no script change needed).
-3. [x] Confirm `https://github.com/blackpaw-studio/leoterm/releases/latest/download/appcast.xml`
+3. [x] Confirm `https://github.com/blackpaw-studio/leo-app/releases/latest/download/appcast.xml`
    resolves anonymously (no auth prompt, no 404).
 4. [ ] Evan: after the next release, run Check for Updates… on a real
    (non-debug) install and confirm the full Sparkle flow (download, verify,
@@ -323,6 +323,6 @@ Upstream syncs can add new workflows, and those start out **enabled**. Disable
 them after each sync:
 
 ```sh
-gh workflow list -R blackpaw-studio/leoterm --all
-gh workflow disable -R blackpaw-studio/leoterm <file>.yml
+gh workflow list -R blackpaw-studio/leo-app --all
+gh workflow disable -R blackpaw-studio/leo-app <file>.yml
 ```

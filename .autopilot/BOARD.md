@@ -3,7 +3,7 @@
 One-way mirror of BACKLOG.md, written by skills/autopilot/board-sync.py.
 
 Board: on
-Repo: blackpaw-studio/leoterm
+Repo: blackpaw-studio/leo-app
 Owner: blackpaw-studio
 Project: 5
 Project-id: PVT_kwDODxqF9M4Bkm5z

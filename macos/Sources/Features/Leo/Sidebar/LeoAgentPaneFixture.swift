@@ -53,7 +53,7 @@ enum LeoAgentPaneFixture {
     private static func row(_ name: String, usage: LeoAgentUsage?, model: String?, harness: String = "claude") -> LeoAgentRow {
         LeoAgentRow(
             host: .local, name: name, template: "claude", status: .running, activity: .idle, actionDetail: nil,
-            workspace: NSHomeDirectory() + "/.leo/agents/leoterm", repo: "blackpaw-studio/leoterm", branch: "feat/agent-bottom-pane",
+            workspace: NSHomeDirectory() + "/.leo/agents/leoterm", repo: "blackpaw-studio/leo-app", branch: "feat/agent-bottom-pane",
             startedAt: "s", metadata: usage.map { LeoAgentMetadata(lastActiveAt: nil, isWorking: false, task: nil, usage: $0) },
             harness: harness, model: model)
     }

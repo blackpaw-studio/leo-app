@@ -4,7 +4,7 @@ import Foundation
 @testable import LeoKit
 
 struct UpdateFeedTests {
-    static let leoFeed = "https://github.com/blackpaw-studio/leoterm/releases/latest/download/appcast.xml"
+    static let leoFeed = "https://github.com/blackpaw-studio/leo-app/releases/latest/download/appcast.xml"
 
     @Test(arguments: [Ghostty.AutoUpdateChannel.stable, .tip])
     func everyChannelUsesLeoFeed(channel: Ghostty.AutoUpdateChannel) {
