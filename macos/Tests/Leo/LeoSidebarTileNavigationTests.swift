@@ -54,12 +54,12 @@ import Testing
         #expect(LeoSidebarSelection.shouldApplyListWrite(item("d"), current: item("b"), tileAgents: tiles), "a real selection always applies")
     }
 
-    @Test func aWriteWhileAnAgentIsDraggedIsIgnored() {
-        // The list selects the row under the pointer as the drag starts: a
-        // drag moves the agent, it doesn't switch the window to it (or a neighbor).
-        #expect(!LeoSidebarSelection.shouldApplyListWrite(item("d"), current: item("a"), tileAgents: tiles, isDraggingAgent: true))
-        #expect(!LeoSidebarSelection.shouldApplyListWrite(nil, current: item("a"), tileAgents: tiles, isDraggingAgent: true))
-        #expect(LeoSidebarSelection.shouldApplyListWrite(item("d"), current: item("a"), tileAgents: tiles, isDraggingAgent: false))
+    @Test func aWriteWhileAnAgentRowIsPressedOrDraggedIsIgnored() {
+        // The list selects the row under the pointer as a press moves and as the
+        // drag starts: a drag moves the agent, it doesn't select it (or a neighbor).
+        #expect(!LeoSidebarSelection.shouldApplyListWrite(item("d"), current: item("a"), tileAgents: tiles, isPressingAgent: true))
+        #expect(!LeoSidebarSelection.shouldApplyListWrite(nil, current: item("a"), tileAgents: tiles, isPressingAgent: true))
+        #expect(LeoSidebarSelection.shouldApplyListWrite(item("d"), current: item("a"), tileAgents: tiles, isPressingAgent: false))
     }
 
     @Test func tileAgentsAreTheMembersOfOpenTilesSections() {

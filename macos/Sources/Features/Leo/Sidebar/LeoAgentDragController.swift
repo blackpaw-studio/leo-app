@@ -27,8 +27,10 @@ import AppKit
         let dragged: LeoSectionDrop.Dragged
     }
 
-    /// Whether an agent drag session is under way.
-    var isDragging: Bool { !sessions.isEmpty }
+    /// Whether a press on an agent row is held (it may yet become a drag) or
+    /// its drag is under way. The list selects the row under the pointer on
+    /// the first move it sees and as a drag starts; neither is a click.
+    var isPressingAgent: Bool { press != nil || !sessions.isEmpty }
 
     init(drags: LeoSidebarItemDrags) {
         self.drags = drags

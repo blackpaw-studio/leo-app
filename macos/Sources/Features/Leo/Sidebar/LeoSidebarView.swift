@@ -473,7 +473,7 @@ struct LeoSidebarView: View {
                 // right after a click selected it.
                 let current = LeoSidebarSelection.current(model: model, terminals: terminals)
                 guard LeoSidebarSelection.shouldApplyListWrite(
-                    newValue, current: current, tileAgents: model.tileAgentIDs, isDraggingAgent: model.agentDrags.isDragging
+                    newValue, current: current, tileAgents: model.tileAgentIDs, isPressingAgent: model.agentDrags.isPressingAgent
                 ) else { return }
                 LeoSidebarSelection.select(newValue, model: model, terminals: terminals)
             }
