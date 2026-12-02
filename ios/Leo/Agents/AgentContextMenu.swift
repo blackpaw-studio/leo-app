@@ -19,12 +19,12 @@ enum AgentContextMenu {
 
         /// `agent` is nil when the daemon no longer reports the agent (an
         /// orphaned chat thread): nothing applies to it.
-        init(agent: Agent?, availability: MoveAvailability, supportsAppearance: Bool, layout: LeoSectionLayout? = nil) {
+        init(agent: Agent?, availability: MoveAvailability, supportsAppearance: Bool, layout: LeoSectionLayout? = nil, isConnected: Bool = true) {
             let moves = agent?.canMove == true && availability.offersDuplicate
             moveHosts = moves ? availability.hosts : []
             offersDuplicate = moves
             offersAppearance = agent != nil && supportsAppearance
-            sections = AgentSectionMenu(agent: agent, layout: layout)
+            sections = AgentSectionMenu(agent: agent, layout: layout, isConnected: isConnected)
         }
     }
 
@@ -35,7 +35,8 @@ enum AgentContextMenu {
             agent: session?.agents[id: ref.name],
             availability: store.withState { $0.moveAvailability(for: ref.daemonID) },
             supportsAppearance: session?.supportsAppearance == true,
-            layout: session?.layout
+            layout: session?.layout,
+            isConnected: session?.connection.isConnected == true
         )
     }
 

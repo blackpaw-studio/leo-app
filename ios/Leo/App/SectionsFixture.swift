@@ -11,6 +11,19 @@ import UIKit
 enum SectionsFixture {
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsFixture") }
 
+    /// `-sectionsMoveLeoApp`: moves the last emoji rows agent (leo-app) into the
+    /// tiles section a few seconds after launch, the move that flips every
+    /// row's image width while one item changes cell kind.
+    static var movesOnLaunch: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsMoveLeoApp") }
+
+    @MainActor
+    static func moveAfterLaunch(_ store: StoreOf<AppFeature>) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            store.send(.fleet(.moveToSection(AgentRef(daemonID: dionysus.id, name: "leo-app"), sectionID: assistants)))
+        }
+    }
+
     private static func daemon(_ name: String) -> PairedDaemon {
         PairedDaemon(
             id: "fixture-\(name)", name: name, baseURL: URL(string: "https://\(name.lowercased()).lan")!, urls: [],

@@ -54,6 +54,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // These fixtures are about the Agents list, not the Chats tab the app launches on.
         if AppearanceFixture.isRequested || MoveFixture.isRequested || SectionsFixture.isRequested { Self.store.send(.tabSelected(.agents)) }
         if AppearanceFixture.isRequested { AppearanceFixture.open(Self.store) }
+        if SectionsFixture.movesOnLaunch { SectionsFixture.moveAfterLaunch(Self.store) }
         if ProgressFixture.isRequested { ProgressFixture.open(Self.store) }
         if BrowserFixture.isRequested { BrowserFixture.open(Self.store) }
         if BriefFixture.isRequested { BriefFixture.open(Self.store) }

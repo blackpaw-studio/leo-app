@@ -18,9 +18,10 @@ public struct AgentSectionMenu: Equatable, Sendable {
     public var isEmpty: Bool { choices.isEmpty }
 
     /// `agent` is nil when the daemon no longer reports it. A nil `layout` is
-    /// a daemon without sections: no menu.
-    public init(agent: Agent?, layout: LeoSectionLayout?) {
-        guard let agent, agent.canMove, let layout else {
+    /// a daemon without sections: no menu. A disconnected daemon can't take a
+    /// write, and the layout shown may be stale: no menu either.
+    public init(agent: Agent?, layout: LeoSectionLayout?, isConnected: Bool) {
+        guard let agent, agent.canMove, let layout, isConnected else {
             choices = []
             offersRemove = false
             return

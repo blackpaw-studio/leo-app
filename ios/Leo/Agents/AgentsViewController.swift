@@ -187,20 +187,22 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             snapshot.appendSections([section.id])
             snapshot.appendItems(section.agents.map { AgentRef(daemonID: section.id.daemonID, name: $0.name) }, toSection: section.id)
         }
-        let changed = agentsByRef.filter { previousAgents[$0.key] != $0.value }.map(\.key)
         let ticked = lastRenderedClock != nil && lastRenderedClock != clock
         lastRenderedClock = clock
-        let running = ticked ? agentsByRef.filter { $0.value.tasks.contains(where: \.isRunning) }.map(\.key) : []
-        let tilesChanged = Self.showsRowTiles(previous) != showsTiles
-        snapshot.reconfigureItems((tilesChanged ? snapshot.itemIdentifiers : Array(Set(changed + running))).filter { snapshot.itemIdentifiers.contains($0) })
-        // A moved item keeps its cell, so one that crossed between a tile and a row needs the other kind.
-        let crossed = agentsByRef.keys.filter { previousAgents[$0] != nil && previousTiles.contains($0) != tileRefs.contains($0) }
-        if !crossed.isEmpty { snapshot.reloadItems(crossed) }
+        let running = ticked ? Set(agentsByRef.filter { $0.value.tasks.contains(where: \.isRunning) }.keys) : []
         let previousByID = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let restyled = newSections.filter { section in
             guard let old = previousByID[section.id] else { return false }
             return old.header != section.header || old.density != section.density
         }
+        let plan = AgentsItemRefresh.plan(
+            previous: previousAgents, current: agentsByRef, previousTiles: previousTiles, currentTiles: tileRefs,
+            rowTilesChanged: Self.showsRowTiles(previous) != showsTiles, runningTasks: running,
+            alsoReloaded: Set(restyled.flatMap { section in section.agents.map { AgentRef(daemonID: section.id.daemonID, name: $0.name) } })
+        )
+        // An item is reloaded or reconfigured, never both: its cell kind may differ between the two.
+        snapshot.reconfigureItems(plan.reconfigure.filter(snapshot.itemIdentifiers.contains))
+        if !plan.reload.isEmpty { snapshot.reloadItems(Array(plan.reload)) }
         if !restyled.isEmpty { snapshot.reloadSections(restyled.map(\.id)) }
         dataSource.apply(snapshot, animatingDifferences: !previous.isEmpty)
         let shape = { (sections: [AgentsListSection]) in sections.map { [$0.header.hasContent, $0.density == .tiles] } }

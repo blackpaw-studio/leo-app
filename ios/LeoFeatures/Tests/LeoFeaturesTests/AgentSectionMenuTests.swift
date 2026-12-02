@@ -9,8 +9,8 @@ struct AgentSectionMenuTests {
         .make("a", "Assistants", .tiles, agents: ["home"]), .make("b", "Pinned", agents: ["zeus"]), .make("c", "Empty"),
     ])
 
-    private func menu(_ name: String?, _ layout: LeoSectionLayout?) -> AgentSectionMenu {
-        AgentSectionMenu(agent: name.map { Agent(name: $0, status: .running) }, layout: layout)
+    private func menu(_ name: String?, _ layout: LeoSectionLayout?, isConnected: Bool = true) -> AgentSectionMenu {
+        AgentSectionMenu(agent: name.map { Agent(name: $0, status: .running) }, layout: layout, isConnected: isConnected)
     }
 
     @Test func sectionMenuListsSectionsAndRemove() {
@@ -41,7 +41,12 @@ struct AgentSectionMenuTests {
     }
 
     @Test func aMovedAgentsDormantRecordGetsNoSectionMenu() {
-        let moved = AgentSectionMenu(agent: Agent(name: "zeus", status: .stopped, movedTo: "hestia"), layout: layout)
+        let moved = AgentSectionMenu(agent: Agent(name: "zeus", status: .stopped, movedTo: "hestia"), layout: layout, isConnected: true)
         #expect(moved.isEmpty)
+    }
+
+    @Test func aDisconnectedDaemonOffersNoSectionMenu() {
+        // A write could not reach it, and the layout shown may be stale.
+        #expect(menu("zeus", layout, isConnected: false).isEmpty)
     }
 }

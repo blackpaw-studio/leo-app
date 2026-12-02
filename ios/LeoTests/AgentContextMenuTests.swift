@@ -64,4 +64,11 @@ struct AgentContextMenuTests {
         #expect(result.sections.isEmpty)
         #expect(result.isEmpty)
     }
+
+    @Test func noSectionMenuWhileTheDaemonIsDisconnected() {
+        let result = AgentContextMenu.Offering(
+            agent: Self.agent(), availability: .unsupported, supportsAppearance: false, layout: Self.layout, isConnected: false
+        )
+        #expect(result.sections.isEmpty)
+    }
 }

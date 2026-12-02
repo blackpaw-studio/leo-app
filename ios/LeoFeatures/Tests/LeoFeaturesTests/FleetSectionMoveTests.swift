@@ -108,4 +108,27 @@ struct FleetSectionMoveTests {
         }
         await store.send(.moveToSection(ref, sectionID: Self.b))
     }
+
+    @Test func twoConflictsAdoptTheNewestLayoutAndAlert() async {
+        // Every attempt hits a newer layout: the second conflict's is the one kept.
+        let first = LeoSectionLayout(rev: 7, sections: [.make(Self.a, agents: ["zeus"]), .make(Self.b)])
+        let newest = LeoSectionLayout(rev: 9, sections: [.make(Self.a, agents: ["zeus"]), .make(Self.b, agents: ["hera"])])
+        let puts = LockIsolated<[Int]>([])
+        let store = store(layout: start) { rev, _ in
+            puts.withValue { $0.append(rev) }
+            throw LeoSectionLayoutError.conflict(current: rev == 4 ? first : newest)
+        }
+        await store.send(.moveToSection(ref, sectionID: Self.b))
+        await store.receive(\.sectionLayoutWriteFailed) {
+            $0.sessions[id: id]?.layout = newest
+            $0.sectionError = LeoSectionLayoutError.retryFailed(server: newest).localizedDescription
+        }
+        #expect(puts.value == [4, 7])
+    }
+
+    @Test func aFailureForAnUnpairedDaemonRaisesNoAlert() async {
+        // The daemon was forgotten while the write was in flight.
+        let store = store(layout: start) { _, _ in .empty }
+        await store.send(.sectionLayoutWriteFailed("d-forgotten", message: "offline", server: nil))
+    }
 }

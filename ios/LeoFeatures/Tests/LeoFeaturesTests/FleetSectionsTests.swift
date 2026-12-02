@@ -122,4 +122,48 @@ struct FleetSectionsTests {
         await store.receive(\.layoutLoaded) { $0.sessions[id: id]?.layout = LeoSectionLayout(rev: 2, sections: []) }
         await disconnect(store)
     }
+
+    @Test func aRefreshReloadsTheLayout() async {
+        let layout = LeoSectionLayout(rev: 5, sections: [.make("a", agents: ["zeus"])])
+        var state = Fleet.State(daemons: [.dionysus])
+        state.sessions[id: id]?.connection = .connected
+        state.sessions[id: id]?.features = LeoDaemonFeatures(["sidebar_layout"])
+        let store = TestStore(initialState: state) {
+            Fleet()
+        } withDependencies: {
+            $0.secrets.load = { _ in DaemonSecrets(token: "t") }
+            $0.daemonClient.fetchState = { _ in LeoObservedState(agents: []) }
+            $0.daemonClient.sectionLayout = { _ in layout }
+        }
+        // The snapshot and the layout arrive in either order.
+        store.exhaustivity = .off
+        await store.send(.refreshRequested(id))
+        await store.receive(\.layoutLoaded)
+        #expect(store.state.sessions[id: id]?.layout == layout)
+    }
+
+    @Test func aReconnectToADaemonWithoutTheFeatureDropsItsLayout() async {
+        var state = Fleet.State(daemons: [.dionysus])
+        state.sessions[id: id]?.layout = LeoSectionLayout(rev: 5, sections: [.make("a")])
+        let streams = StreamQueue(count: 1)
+        let store = TestStore(initialState: state) {
+            Fleet()
+        } withDependencies: {
+            $0.continuousClock = TestClock()
+            $0.secrets.load = { _ in DaemonSecrets(token: "t") }
+            $0.daemonClient.events = { streams.next($0) }
+            $0.daemonClient.fetchState = { _ in LeoObservedState(agents: []) }
+        }
+        await store.send(.scenePhaseChanged(isActive: true)) {
+            $0.isActive = true
+            $0.sessions[id: id]?.connection = .connecting
+        }
+        streams[0].yield(.hello(seq: 1, at: nil, version: "0.60.0", serverTime: nil, features: ["machine_stats"]))
+        await store.receive(\.connected) {
+            $0.sessions[id: id]?.connection = .connected
+            $0.sessions[id: id]?.features = LeoDaemonFeatures(["machine_stats"])
+            $0.sessions[id: id]?.layout = nil
+        }
+        await disconnect(store)
+    }
 }

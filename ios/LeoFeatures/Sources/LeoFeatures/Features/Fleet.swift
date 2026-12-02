@@ -235,6 +235,8 @@ public struct Fleet {
                 // drops again must keep backing off. `.streamStable` resets it.
                 state.sessions[id: id]?.connection = .connected
                 state.sessions[id: id]?.features = features
+                // A daemon that no longer (or never) advertises sections has no layout to show.
+                if !features.contains(.sidebarLayout) { state.sessions[id: id]?.layout = nil }
                 state.sessions[id: id]?.isStatsUnavailable = false
                 state.sessions[id: id]?.applySnapshot(snapshot, bootID: bootID, now: now())
                 return .merge(
@@ -419,6 +421,8 @@ public struct Fleet {
                 return .none
 
             case .sectionLayoutWriteFailed(let id, let message, let server):
+                // Forgotten while the write was in flight: nothing to tell.
+                guard state.sessions[id: id] != nil else { return .none }
                 if let server { state.sessions[id: id]?.adopt(server) }
                 state.sectionError = message
                 return .none
