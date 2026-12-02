@@ -74,13 +74,8 @@ import AppKit
         }
     }
 
-    /// Whether something else -- the list tracking a press of its own -- is
-    /// running a mouse-tracking loop, which reads events in this mode. A press
-    /// that comes in meanwhile is that loop's: its release ends the loop.
-    private var isTrackingElsewhere: Bool { RunLoop.current.currentMode == .eventTracking }
-
     private func pressDown(_ event: NSEvent) -> NSEvent? {
-        let candidates = isTrackingElsewhere ? [] : handles.allObjects.filter { $0.takesPress(event) }
+        let candidates = handles.allObjects.filter { $0.takesPress(event) }
         let handle = LeoSidebarDragGesture.innermost(candidates) { $0.frameInWindow }
         let owns = gesture.down(at: event.locationInWindow, button: .primary, modifiers: event.modifierFlags, isOnRow: handle != nil)
         press = owns ? handle.flatMap { handle in handle.item.map { Press(handle: handle, item: $0) } } : nil
@@ -105,8 +100,7 @@ import AppKit
         let handle = pressed?.handle.flatMap { $0.item == pressed?.item && $0.takesPress(event) ? $0 : nil }
         let output = gesture.up(isOnRow: handle != nil, modifiers: event.modifierFlags, clickCount: event.clickCount)
         if case .click(let click) = output { handle?.performClick(click) }
-        // A loop of the list's that started since is waiting on a release.
-        return isTrackingElsewhere ? event : nil
+        return nil
     }
 
     private func begin(_ item: LeoSidebarDragItem, from handle: LeoSidebarDragHandleView, with event: NSEvent) {
