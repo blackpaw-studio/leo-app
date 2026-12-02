@@ -25,6 +25,8 @@ enum LeoOffscreenAttention {
         let tableRow: Int
         let kind: Kind
         let unreadCount: Int
+        /// The tiles row holding it, when it is a tile; else it has a row of its own.
+        var tilesRow: LeoTilesRowID?
     }
 
     /// The nearest such row off each edge; each direction stands alone.

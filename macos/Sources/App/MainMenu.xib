@@ -864,6 +864,12 @@ CA
                                     <action selector="toggleSelectedLeoAgentPin:" target="-1" id="Leo-Agents-Pin-Action"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Move to Section" id="Leo-Agents-MoveToSection" hidden="YES">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="moveSelectedLeoAgentToSection:" target="-1" id="Leo-Agents-MoveToSection-Action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Sort By" id="Leo-Agents-SortBy">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <menu key="submenu" title="Sort By" id="Leo-Agents-SortBy-Menu">

@@ -30,6 +30,7 @@ extension LeoSidebarFeed {
         activityByName = [:]
         resetMetadata()
         resetTurns()
+        resetSectionLayout()
         resetCompactions()
         bufferedActivity = LeoActivityCoalescer()
         attention.disconnect()

@@ -1,6 +1,7 @@
 import Testing
 
 @testable import Ghostty
+@testable import LeoKit
 
 /// B-438: a section header takes a drop only from a section drag this app
 /// started; anything else dropped on it is refused.
@@ -26,5 +27,59 @@ import Testing
         drags.end()
         #expect(!drags.isDragging)
         #expect(drags.draggedKey(forPayload: payload) == nil)
+    }
+}
+
+/// Dropping agents and user-section headers on the sidebar's sections.
+@MainActor struct LeoSectionDropTests {
+    private static let s1 = "11111111-1111-1111-1111-111111111111"
+    private static let s2 = "22222222-2222-2222-2222-222222222222"
+    private static let s3 = "33333333-3333-3333-3333-333333333333"
+
+    private let layout = LeoSectionLayout(rev: 1, sections: [
+        LeoAgentSection(id: s1, name: "One", density: .rows, agents: ["a", "b", "c"]),
+        LeoAgentSection(id: s2, name: "Two", density: .tiles, agents: ["d"]),
+        LeoAgentSection(id: s3, name: "Three", density: .rows, agents: []),
+    ])
+
+    private func id(_ name: String, host: LeoHostID = .local) -> LeoAgentRow.ID { LeoAgentRow.ID(host: host, name: name) }
+
+    @Test func dropOnAnAutomaticGroupRemovesTheAgentFromItsSection() {
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .automaticGroup(host: .local), layout: layout) == .removeAgent("a"))
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("loose")), target: .automaticGroup(host: .local), layout: layout) == nil,
+                "an agent in no section has nothing to leave")
+    }
+
+    @Test func aCrossHostDropIsRejected() {
+        let far = id("a", host: .remote("box"))
+        #expect(LeoSectionDrop.operation(dragged: .agent(far), target: .member(host: .local, sectionID: Self.s2, index: 0), layout: layout) == nil)
+        #expect(LeoSectionDrop.operation(dragged: .agent(far), target: .sectionHeader(host: .local, sectionID: Self.s2), layout: layout) == nil)
+        #expect(LeoSectionDrop.operation(dragged: .agent(far), target: .automaticGroup(host: .local), layout: layout) == nil)
+        #expect(LeoSectionDrop.operation(dragged: .section(host: .remote("box"), id: Self.s1), target: .sectionHeader(host: .local, sectionID: Self.s2), layout: layout) == nil)
+    }
+
+    @Test func headerDropBetweenUserSectionsEmitsMoveSection() {
+        // One dragged below Two: it takes Two's slot from above, i.e. lands after it.
+        #expect(LeoSectionDrop.operation(dragged: .section(host: .local, id: Self.s1), target: .sectionHeader(host: .local, sectionID: Self.s2), layout: layout)
+                == .moveSection(id: Self.s1, toIndex: 2))
+        // Three dragged onto One: lands before it.
+        #expect(LeoSectionDrop.operation(dragged: .section(host: .local, id: Self.s3), target: .sectionHeader(host: .local, sectionID: Self.s1), layout: layout)
+                == .moveSection(id: Self.s3, toIndex: 0))
+        #expect(LeoSectionDrop.operation(dragged: .section(host: .local, id: Self.s1), target: .sectionHeader(host: .local, sectionID: Self.s1), layout: layout) == nil)
+    }
+
+    @Test func dropOnALaterRowInTheSameSectionTakesItsSlotAndAnEarlierOneLandsBefore() {
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s1, index: 2), layout: layout)
+                == .moveAgent("a", toSection: Self.s1, index: 3))
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("c")), target: .member(host: .local, sectionID: Self.s1, index: 0), layout: layout)
+                == .moveAgent("c", toSection: Self.s1, index: 0))
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s2, index: 0), layout: layout)
+                == .moveAgent("a", toSection: Self.s2, index: 0))
+    }
+
+    @Test func dropOnAHeaderAppendsAndNoLayoutDoesNothing() {
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .sectionHeader(host: .local, sectionID: Self.s3), layout: layout)
+                == .moveAgent("a", toSection: Self.s3, index: nil))
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .sectionHeader(host: .local, sectionID: Self.s3), layout: nil) == nil)
     }
 }

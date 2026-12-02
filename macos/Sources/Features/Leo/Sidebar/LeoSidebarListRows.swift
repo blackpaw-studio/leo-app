@@ -44,11 +44,16 @@ enum LeoSidebarListRows {
 
         let isCollapsed: Bool
         let agents: [Agent]
+        /// A tiles section: one table row holds every agent (a wrapping grid),
+        /// so each maps to that row and none has dispatch rows.
+        var isTiles = false
     }
 
     struct Machine: Equatable {
         let content: LeoMachineListContent
         let groups: [Group]
+        /// Rows between the header and the first group (the assistants suggestion).
+        var leadingRows = 0
     }
 
     struct Result: Equatable {
@@ -71,9 +76,16 @@ enum LeoSidebarListRows {
             case .offline, .loading, .noAgents: next += 1
             case .folded, .empty: break
             case .groups:
+                next += machine.leadingRows
                 for group in machine.groups {
                     next += 1 // The group's title row.
                     guard !group.isCollapsed else { continue }
+                    if group.isTiles {
+                        guard !group.agents.isEmpty else { continue }
+                        agentRows.append(contentsOf: group.agents.map { ($0.id, next) })
+                        next += 1 // The grid's one row.
+                        continue
+                    }
                     for agent in group.agents {
                         agentRows.append((agent.id, next))
                         next += 1 + agent.dispatchRows

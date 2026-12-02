@@ -131,6 +131,13 @@ actor LeoSidebarFeed {
     /// `taskEventCount` at each agent's latest task event: a `/state` skips the agents with one after it started.
     var lastTaskEventMark: [String: Int] = [:]
     let onTaskFinishes: @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void
+    /// The host's section layout, or nil when its daemon has none -- see `LeoSidebarFeed+SectionLayout.swift`.
+    let onSectionLayout: @MainActor @Sendable (LeoHostID, LeoSectionLayout?) -> Void
+    var sectionLayout: LeoSectionLayout?
+    var sectionLayoutFetch: Task<Void, Never>?
+    /// A layout was delivered and not since retracted, so a hello that no
+    /// longer advertises `sidebar_layout` has something to retract.
+    var hasDeliveredSectionLayout = false
     let wallClock: @Sendable () -> Date
     var running = false
     var needsState = true
@@ -172,6 +179,7 @@ actor LeoSidebarFeed {
         onAttentionTransitions: @escaping @MainActor @Sendable ([LeoAttentionTransition]) -> Void = { _ in },
         onChat: @escaping @Sendable (LeoHostID, LeoChatFeedSignal) -> Void = { _, _ in },
         onTaskFinishes: @escaping @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void = { _, _ in },
+        onSectionLayout: @escaping @MainActor @Sendable (LeoHostID, LeoSectionLayout?) -> Void = { _, _ in },
         wallClock: @escaping @Sendable () -> Date = { Date() },
         sink: @escaping Sink
     ) {
@@ -182,6 +190,7 @@ actor LeoSidebarFeed {
         self.onAttentionTransitions = onAttentionTransitions
         self.onChat = onChat
         self.onTaskFinishes = onTaskFinishes
+        self.onSectionLayout = onSectionLayout
         self.wallClock = wallClock
         self.onManualRefresh = onManualRefresh
         self.sink = sink
@@ -209,6 +218,7 @@ actor LeoSidebarFeed {
         resetMetadata()
         resetDispatches()
         resetTurns()
+        resetSectionLayout()
         resetCompactions()
         resetTasks()
         attentionTask = nil
@@ -323,6 +333,12 @@ actor LeoSidebarFeed {
             receiveFeatures(bootID: bootID, features: features)
             observeCompactionBoot(bootID)
             receiveDispatchHello(bootID: bootID, features: features)
+            receiveSectionLayoutHello()
+        case .sidebarLayoutChanged(_, let layout):
+            receiveSectionLayoutEvent(layout)
+            return
+        case .gap:
+            receiveSectionLayoutGap()
         default: break
         }
         // Every non-activity event either emits directly (`.disconnected`)

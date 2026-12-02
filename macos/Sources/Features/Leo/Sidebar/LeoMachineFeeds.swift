@@ -27,6 +27,8 @@ import LeoKit
         /// Each machine's `chat.*` events and resyncs, in that machine's stream
         /// order, tagged with the machine.
         var onChat: @Sendable (LeoHostID, LeoChatFeedSignal) -> Void = { _, _ in }
+        /// A machine's section layout (nil: its daemon has none), from its current feed.
+        var onSectionLayout: @MainActor (LeoHostID, LeoSectionLayout?) -> Void = { _, _ in }
         /// Every snapshot of a shown machine's current feed.
         var onSnapshot: @MainActor (LeoHostID, LeoSidebarSnapshot) -> Void = { _, _ in }
     }
@@ -148,6 +150,7 @@ import LeoKit
             onAttentionTransitions: dependencies.onAttentionTransitions,
             onChat: { from, signal in if from == host { onChat(host, signal) } },
             onTaskFinishes: { from, finishes in if from == host { dependencies.onTaskFinishes(host, finishes) } },
+            onSectionLayout: { [weak self] from, layout in if from == host { self?.deliverLayout(layout, from: host, feed: id) } },
             sink: { [weak self] snapshot in self?.deliver(snapshot, from: host, feed: id) }
         )
         let entry = Entry(id: id, feed: feed, commands: LeoOrderedRelay { command in await command(feed) })
@@ -155,6 +158,11 @@ import LeoKit
         // as connecting, never asking the stand-in client for anything.
         if !isLocal { entry.send { await $0.updateConnection(host: host, generation: 0, phase: .connecting) } }
         return entry
+    }
+
+    private func deliverLayout(_ layout: LeoSectionLayout?, from host: LeoHostID, feed id: UUID) {
+        guard entries[host]?.id == id else { return }
+        dependencies.onSectionLayout(host, layout)
     }
 
     private func deliver(_ snapshot: LeoSidebarSnapshot, from host: LeoHostID, feed id: UUID) {

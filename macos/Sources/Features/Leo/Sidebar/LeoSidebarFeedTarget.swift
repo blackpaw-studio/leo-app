@@ -83,6 +83,7 @@ extension LeoSidebarFeed {
                 attention.switchHost(host)
                 resetDispatches()
                 resetTurns()
+                resetSectionLayout()
                 resetCompactions()
                 resetTasks()
                 wasLive = false

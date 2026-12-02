@@ -11,9 +11,13 @@ extension LeoSidebarView {
                 groups: machine.sections.map { section in
                     LeoSidebarListRows.Group(
                         isCollapsed: section.isCollapsed,
-                        agents: section.rows.map { .init(id: $0.id, dispatchRows: model.visibleDispatchRows(for: $0).count) }
+                        agents: section.rows.map {
+                            .init(id: $0.id, dispatchRows: section.density == .tiles ? 0 : model.visibleDispatchRows(for: $0).count)
+                        },
+                        isTiles: section.density == .tiles
                     )
-                }
+                },
+                leadingRows: showsAssistantSuggestion(machine.host) ? 1 : 0
             )
         }
     }
@@ -34,13 +38,15 @@ extension LeoSidebarView {
         let offset = layout.rowOffset(of: LeoSidebarSectionOrder.agents)
         let mirror = layout.agentRows
         let tableRows = Dictionary(mirror.agentRows.map { ($0.id, offset + $0.tableRow) }) { first, _ in first }
-        let candidates = machines.flatMap(\.sections).filter { !$0.isCollapsed }.flatMap(\.rows).compactMap { row in
+        let listed = machines.flatMap(\.sections).filter { !$0.isCollapsed }.flatMap { section in section.rows.map { (section, $0) } }
+        let candidates = listed.compactMap { section, row in
             let unreadCount = unread.count(for: row.id)
             guard let tableRow = tableRows[row.id],
                   let kind = LeoOffscreenAttention.kind(of: row, error: model.rowErrors[row.id], unread: unreadCount)
             else { return nil as LeoOffscreenAttention.Candidate? }
             return LeoOffscreenAttention.Candidate(
-                id: row.id, name: row.displayName, tableRow: tableRow, kind: kind, unreadCount: unreadCount
+                id: row.id, name: row.displayName, tableRow: tableRow, kind: kind, unreadCount: unreadCount,
+                tilesRow: LeoSidebarScrollTarget.tilesRow(for: row, in: section)
             )
         }
         return (candidates, offset + mirror.rowCount)

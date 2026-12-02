@@ -70,7 +70,25 @@ enum LeoMenuCommands {
     static func canDuplicate(_ context: AgentContext) -> Bool { context.movesSupported && enabled(context) { $0.duplicate } }
     static func showsMoveItems(_ context: AgentContext) -> Bool { context.movesSupported }
 
-    /// Agents ▸ Pin Agent / Unpin Agent (⌥⌘P) on the selected row (B-010).
+    /// A menu item's hidden and enabled state.
+    struct ItemState: Equatable {
+        let isHidden: Bool
+        let isEnabled: Bool
+    }
+
+    /// Agents ▸ Pin Agent / Unpin Agent (⌥⌘P) on the selected row (B-010): the local pin, only on a host with no sections.
+    static func pinItemState(hostHasSections: Bool, canTogglePin: Bool) -> ItemState {
+        ItemState(isHidden: hostHasSections, isEnabled: !hostHasSections && canTogglePin)
+    }
+
+    /// Move to Section ▸: only on a host with sections.
+    static func moveToSectionItemState(hostHasSections: Bool, canMove: Bool) -> ItemState {
+        ItemState(isHidden: !hostHasSections, isEnabled: hostHasSections && canMove)
+    }
+
+    /// The Agents menu's and the row menu's section submenu, on a host with sections.
+    static let moveToSectionTitle = "Move to Section"
+
     static func pinToggleTitle(isPinned: Bool) -> String { isPinned ? "Unpin Agent" : "Pin Agent" }
 
     /// View ▸ Hide Subagents / Show Subagents (⌥⌘S, B-331): a Show/Hide

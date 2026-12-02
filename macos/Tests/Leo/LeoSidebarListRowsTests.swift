@@ -26,6 +26,30 @@ struct LeoSidebarListRowsTests {
         #expect(LeoSidebarListRows.rows(of: [machine]).rowCount == 6)
     }
 
+    @Test func tilesSectionOccupiesOneTableRowAndMapsMembersToIt() {
+        let tiles = Group(isCollapsed: false, agents: ["a", "b", "c"].map { .init(id: id($0), dispatchRows: 0) }, isTiles: true)
+        let machine = Machine(content: .groups, groups: [tiles, group(["d"])])
+        // 0 header, 1 title, 2 the tiles row (a, b, c), 3 title, 4 d
+        #expect(indices([machine]) == ["a": 2, "b": 2, "c": 2, "d": 4])
+        #expect(LeoSidebarListRows.rows(of: [machine]).rowCount == 5)
+    }
+
+    @Test func aCollapsedOrEmptyTilesSectionListsNoTilesRow() {
+        let members = ["a"].map { LeoSidebarListRows.Group.Agent(id: id($0), dispatchRows: 0) }
+        let collapsed = Group(isCollapsed: true, agents: members, isTiles: true)
+        let empty = Group(isCollapsed: false, agents: [], isTiles: true)
+        let machine = Machine(content: .groups, groups: [collapsed, empty, group(["z"])])
+        // 0 header, 1 title, 2 title, 3 title, 4 z
+        #expect(indices([machine]) == ["z"].reduce(into: [:]) { $0[$1] = 4 })
+        #expect(LeoSidebarListRows.rows(of: [machine]).rowCount == 5)
+    }
+
+    @Test func theSuggestionRowShiftsEveryGroupDown() {
+        let machine = Machine(content: .groups, groups: [group(["a"])], leadingRows: 1)
+        // 0 header, 1 suggestion, 2 title, 3 a
+        #expect(indices([machine]) == ["a": 3])
+    }
+
     @Test func dispatchRowsPushLaterAgentsDown() {
         let machine = Machine(content: .groups, groups: [group(["a", "b"], dispatches: ["a": 3])])
         #expect(indices([machine]) == ["a": 2, "b": 6])

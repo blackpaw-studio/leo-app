@@ -20,11 +20,18 @@ struct LeoSidebarSection: Identifiable, Equatable {
     let showsCount: Bool
     /// The count reads in orange (Needs You).
     let isAlert: Bool
+    /// The daemon's section this is, for a user section; nil for Needs You,
+    /// Pinned and the automatic groups.
+    let user: LeoAgentSection?
+
+    /// How the section draws its rows; only a user section can be tiles.
+    var density: LeoSectionDensity { user?.density ?? .rows }
 
     init(
         id: String, title: String, rows: [LeoAgentRow], isCollapsed: Bool = false,
-        isCollapsible: Bool = true, showsCount: Bool = false, isAlert: Bool = false
+        isCollapsible: Bool = true, showsCount: Bool = false, isAlert: Bool = false, user: LeoAgentSection? = nil
     ) {
+        self.user = user
         self.id = id
         self.title = title
         self.rows = rows
@@ -342,6 +349,23 @@ struct LeoSidebarView: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
         }
+        .background(
+            LeoSidebarArrowKeys { direction in
+                let outcome = LeoSidebarKeyStep.outcome(
+                    from: LeoSidebarSelection.current(model: model, terminals: terminals), direction: direction,
+                    items: model.navigableItems(terminalIDs: terminals.rows.map(\.id)), tileAgents: model.tileAgentIDs
+                )
+                switch outcome {
+                case .passThrough: return false
+                case .stay: return true
+                case .select(let item):
+                    LeoSidebarSelection.select(item, model: model, terminals: terminals)
+                    return true
+                }
+            }
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        )
     }
 
     @ViewBuilder private func machineSection(_ machine: LeoMachineSection, mover: LeoSidebarSectionMover) -> some View {
@@ -389,9 +413,12 @@ struct LeoSidebarView: View {
     /// A machine's own sections (Needs You, Pinned, then the groups), each
     /// under a small title row.
     @ViewBuilder private func machineRows(_ machine: LeoMachineSection) -> some View {
+        if showsAssistantSuggestion(machine.host), let names = model.assistantSuggestion(for: machine.host) {
+            assistantSuggestionRow(count: names.count, host: machine.host)
+        }
         ForEach(machine.sections) { section in
             subsectionHeader(section, host: machine.host)
-            agentRows(section)
+            agentRows(section, host: machine.host)
         }
     }
 
@@ -410,12 +437,18 @@ struct LeoSidebarView: View {
             if LeoSidebarLayout.isFiltering(model.query) {
                 Text(section.title)
             } else {
-                LeoSidebarSectionHeader(section: section) { model.toggleCollapsed(section.id, host: host) }
+                LeoSidebarSectionHeader(
+                    section: section, toggle: { model.toggleCollapsed(section.id, host: host) },
+                    dragProvider: section.user.map { user in
+                        { model.itemDrags.provider(for: .section(host: host, id: user.id), type: .leoSidebarUserSection) }
+                    }
+                )
             }
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(.secondary)
         .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
+        .modifier(LeoSectionHeaderModifier(model: model, section: section, host: host))
     }
 
     /// Plugin section entries, hidden while the filter (which searches
@@ -435,34 +468,31 @@ struct LeoSidebarView: View {
     private var selectionBinding: Binding<LeoSidebarItemID?> {
         Binding(
             get: { LeoSidebarSelection.current(model: model, terminals: terminals) },
-            set: { LeoSidebarSelection.select($0, model: model, terminals: terminals) }
+            set: { newValue in
+                // A tile agent has no tagged row, so the list may write nil back
+                // right after a click selected it.
+                let current = LeoSidebarSelection.current(model: model, terminals: terminals)
+                guard LeoSidebarSelection.shouldApplyListWrite(newValue, current: current, tileAgents: model.tileAgentIDs) else { return }
+                LeoSidebarSelection.select(newValue, model: model, terminals: terminals)
+            }
         )
     }
 
-    private func agentRows(_ section: LeoSidebarSection) -> some View {
-        ForEach(section.isCollapsed ? [] : section.rows) { row in
-            LeoAgentRowView(
-                row: row,
-                isSelected: LeoSidebarSelection.current(model: model, terminals: terminals) == .agent(row.id),
-                attach: { row, disposition in model.requestAttach(row, from: windowID, disposition: disposition) },
-                click: { model.rowClicked(row, modifierFlags: $0, clickCount: $1, from: windowID) },
-                actions: actions,
-                error: model.rowErrors[row.id],
-                errorCode: model.rowErrorCodes[row.id],
-                nameHighlights: model.searchHighlights(for: row),
-                isPinned: model.isPinned(row.id),
-                togglePin: { model.togglePin(row.id) },
-                newWorktreeAgent: { worktreeSource = row },
-                environmentsSupported: model.features(for: row.host).contains(.agentEnvironments),
-                appearanceSupported: model.features(for: row.host).contains(.agentAppearance),
-                movesSupported: model.features(for: row.host).contains(.agentMove),
-                inWorkingSection: section.id == LeoSidebarLayout.workingSectionID,
-                unreadCount: unread.count(for: row.id),
-                subagents: subagents(for: row)
-            )
-            .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
-            .tag(Optional(LeoSidebarItemID.agent(row.id)))
-            .id(LeoSidebarItemID.agent(row.id))
+    @ViewBuilder private func agentRows(_ section: LeoSidebarSection, host: LeoHostID) -> some View {
+        if section.density == .tiles {
+            tileRows(section, host: host)
+        } else {
+            memberRows(section, host: host)
+        }
+    }
+
+    private func memberRows(_ section: LeoSidebarSection, host: LeoHostID) -> some View {
+        ForEach(Array((section.isCollapsed ? [] : section.rows).enumerated()), id: \.element.id) { index, row in
+            agentRowView(row, section: section, isTile: false)
+                .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
+                .tag(Optional(LeoSidebarItemID.agent(row.id)))
+                .id(LeoSidebarItemID.agent(row.id))
+                .modifier(LeoSectionMemberModifier(model: model, section: section, row: row, index: index))
             // Its live dispatches (B-257), right under it; they follow the
             // row's filter and collapse. Untagged (never selected) unless
             // the daemon can attach to one (B-266).
@@ -472,6 +502,51 @@ struct LeoSidebarView: View {
                     .listRowInsets(LeoDispatchRowMetrics.listRowInsets)
             }
         }
+    }
+
+    /// A tiles section is one list row holding a wrapping grid of tiles (see
+    /// `LeoSidebarListRows`); the row itself is never selected, each tile
+    /// selects its agent through the row's click.
+    @ViewBuilder private func tileRows(_ section: LeoSidebarSection, host: LeoHostID) -> some View {
+        if !section.isCollapsed, !section.rows.isEmpty {
+            LeoTileFlowLayout {
+                ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
+                    agentRowView(row, section: section, isTile: true)
+                        .id(LeoSidebarItemID.agent(row.id))
+                        .modifier(LeoSectionMemberModifier(model: model, section: section, row: row, index: index))
+                }
+            }
+            .padding(.vertical, LeoAgentTileMetrics.verticalInset)
+            .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
+            .leoSelectionDisabled()
+            // The row `scrollTo` can reach; a tile inside it can't be.
+            .id(LeoTilesRowID(host: host, sectionID: section.id))
+        }
+    }
+
+    private func agentRowView(_ row: LeoAgentRow, section: LeoSidebarSection, isTile: Bool) -> some View {
+        LeoAgentRowView(
+            row: row,
+            isSelected: LeoSidebarSelection.current(model: model, terminals: terminals) == .agent(row.id),
+            attach: { row, disposition in model.requestAttach(row, from: windowID, disposition: disposition) },
+            click: { model.rowClicked(row, modifierFlags: $0, clickCount: $1, from: windowID) },
+            actions: actions,
+            error: model.rowErrors[row.id],
+            errorCode: model.rowErrorCodes[row.id],
+            nameHighlights: model.searchHighlights(for: row),
+            isPinned: model.isPinned(row.id),
+            togglePin: { model.togglePin(row.id) },
+            sectionLayout: model.layouts[row.host],
+            sectionActions: model.sectionMenuActions(for: row),
+            newWorktreeAgent: { worktreeSource = row },
+            environmentsSupported: model.features(for: row.host).contains(.agentEnvironments),
+            appearanceSupported: model.features(for: row.host).contains(.agentAppearance),
+            movesSupported: model.features(for: row.host).contains(.agentMove),
+            inWorkingSection: section.id == LeoSidebarLayout.workingSectionID,
+            unreadCount: unread.count(for: row.id),
+            subagents: isTile ? nil : subagents(for: row),
+            isTile: isTile
+        )
     }
 
     /// The chevron for a row with dispatches (B-331); only once the daemon's

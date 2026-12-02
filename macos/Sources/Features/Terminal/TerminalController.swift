@@ -2119,6 +2119,9 @@ extension TerminalController {
         case #selector(toggleSelectedLeoAgentPin(_:)):
             return validateLeoPinMenuItem(item)
 
+        case #selector(moveSelectedLeoAgentToSection(_:)):
+            return validateLeoMoveToSectionMenuItem(item)
+
         case #selector(toggleLeoHideSubagents(_:)):
             return validateLeoHideSubagentsMenuItem(item)
 

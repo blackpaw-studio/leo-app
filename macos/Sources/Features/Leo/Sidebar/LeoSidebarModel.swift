@@ -92,6 +92,16 @@ import LeoKit
     @Published var pluginSections: LeoPluginSidebarSections?
     /// A section header being dragged (B-438), in any window.
     let sectionDrags = LeoSidebarSectionDrags()
+    /// An agent or a user-section header being dragged to a section.
+    let itemDrags = LeoSidebarItemDrags()
+    /// Each machine's daemon-stored sections; absent while its daemon has none
+    /// (an older one), when local Pinned stays. Changed only by `+Sections`.
+    @Published var layouts: [LeoHostID: LeoSectionLayout] = [:]
+    /// The layout client for a host's live connection; set by the runtime.
+    var sectionClients: @MainActor (LeoHostID) -> (any LeoSectionLayoutClient)? = { _ in nil }
+    let sectionWriter = LeoSectionLayoutWriter()
+    /// Hosts whose pin migration is in flight (one at a time per host).
+    var migratingHosts: Set<LeoHostID> = []
 
     func managedPresentationChanged(_ presentation: LeoManagedPresentation) {
         managedBanner = presentation.banner
@@ -134,7 +144,7 @@ import LeoKit
             .filter { isFiltering || !isMachineCollapsed($0) }
             .flatMap { host in
                 LeoSidebarLayout.visibleRows(
-                    rows: snapshots[host]?.rows ?? [], query: query, preferences: preferences, host: host
+                    rows: snapshots[host]?.rows ?? [], query: query, preferences: preferences, host: host, layout: layouts[host]
                 )
             }
     }
@@ -145,7 +155,9 @@ import LeoKit
 
     /// Every row in unfiltered display order, collapsed ones included.
     var orderedRows: [LeoAgentRow] {
-        machineHosts.flatMap { LeoSidebarLayout.orderedRows(snapshots[$0]?.rows ?? [], preferences: preferences) }
+        machineHosts.flatMap {
+            LeoSidebarLayout.orderedRows(snapshots[$0]?.rows ?? [], preferences: preferences, layout: layouts[$0])
+        }
     }
 
     func setSortOrder(_ order: LeoSidebarSortOrder) { update(preferences.with(sortOrder: order)) }
@@ -154,7 +166,12 @@ import LeoKit
 
     func isPinned(_ id: LeoAgentRow.ID) -> Bool { preferences.pinned.contains(id) }
 
-    func togglePin(_ id: LeoAgentRow.ID) { update(preferences.togglingPin(id)) }
+    /// Pins stay local to a host whose daemon has no sections; on one with
+    /// sections, a section is the pin, so this does nothing.
+    func togglePin(_ id: LeoAgentRow.ID) {
+        guard layouts[id.host] == nil else { return }
+        update(preferences.togglingPin(id))
+    }
 
     /// Collapsed sections are remembered per machine.
     func isCollapsed(_ sectionID: String, host: LeoHostID) -> Bool { preferences.isCollapsed(sectionID, host: host) }
@@ -172,7 +189,7 @@ import LeoKit
     /// jumps to is on screen.
     func reveal(_ id: LeoAgentRow.ID) {
         guard let row = rows.first(where: { $0.id == id }) else { return }
-        let sectionID = LeoSidebarLayout.sectionID(of: row, preferences: preferences)
+        let sectionID = LeoSidebarLayout.sectionID(of: row, preferences: preferences, layout: layouts[row.host])
         var revealed = preferences.setting(machine: row.host, collapsed: false)
         if revealed.isCollapsed(sectionID, host: row.host) {
             revealed = revealed.setting(sectionID, collapsed: false, host: row.host)
@@ -224,6 +241,7 @@ import LeoKit
         let kept = Set(hosts)
         snapshots = snapshots.filter { kept.contains($0.key) }
         machineStats = machineStats.filter { kept.contains($0.key) }
+        layouts = layouts.filter { kept.contains($0.key) }
         clearRowErrors(where: { !kept.contains($0.host) })
         resolveStartPrompts()
         reconcileDispatchSelection()
