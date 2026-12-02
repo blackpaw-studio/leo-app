@@ -21,12 +21,21 @@ enum LeoSectionDrop {
     /// machine's agent (moving between machines stays with Move To), an
     /// unknown section, or a drop that changes nothing. A drop on a row or
     /// header takes that slot: below it when the dragged one comes from above.
-    static func operation(dragged: Dragged, target: Target, layout: LeoSectionLayout?) -> LeoSectionOperation? {
+    ///
+    /// `isManual` says whether a section keeps the order people give it (every
+    /// section, until Section Sort). A sorted section places what joins it, so
+    /// a drop from another section on one of its members just adds the agent.
+    /// A drop inside a sorted section is still a reorder: Section Sort turns it
+    /// into `.reorderSorted` with the order shown; until then it moves the agent.
+    static func operation(
+        dragged: Dragged, target: Target, layout: LeoSectionLayout?, isManual: (String) -> Bool = { _ in true }
+    ) -> LeoSectionOperation? {
         guard let layout else { return nil }
         switch (dragged, target) {
         case (.agent(let id), .member(let host, let sectionID, let index)):
             guard id.host == host, let section = layout.sections.first(where: { $0.id == sectionID }) else { return nil }
             let from = section.agents.firstIndex(of: id.name)
+            if from == nil, !isManual(sectionID) { return .moveAgent(id.name, toSection: sectionID, index: nil) }
             return .moveAgent(id.name, toSection: sectionID, index: from.map { $0 < index } == true ? index + 1 : index)
         case (.agent(let id), .sectionHeader(let host, let sectionID)):
             guard id.host == host, layout.sections.contains(where: { $0.id == sectionID }) else { return nil }

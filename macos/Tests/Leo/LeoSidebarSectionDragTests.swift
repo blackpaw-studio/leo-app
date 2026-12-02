@@ -77,6 +77,18 @@ import Testing
                 == .moveAgent("a", toSection: Self.s2, index: 0))
     }
 
+    @Test func reorderInANonManualSectionIsNotRejected() {
+        let isManual: (String) -> Bool = { $0 != Self.s1 }
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s1, index: 2), layout: layout, isManual: isManual)
+                == .moveAgent("a", toSection: Self.s1, index: 3))
+    }
+
+    @Test func crossSectionDropOnANonManualMemberAppends() {
+        let isManual: (String) -> Bool = { $0 != Self.s2 }
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s2, index: 0), layout: layout, isManual: isManual)
+                == .moveAgent("a", toSection: Self.s2, index: nil))
+    }
+
     @Test func dropOnAHeaderAppendsAndNoLayoutDoesNothing() {
         #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .sectionHeader(host: .local, sectionID: Self.s3), layout: layout)
                 == .moveAgent("a", toSection: Self.s3, index: nil))

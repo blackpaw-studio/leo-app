@@ -54,6 +54,28 @@ extension UTType {
 
     func end() { current = nil }
 
+    /// The drag session that carried `payload` is over, dropped or not. It
+    /// clears the drag only if it is still the current one: a newer drag
+    /// may have begun before an older session reports its end.
+    func sessionEnded(payload: String) {
+        guard current?.payload == payload else { return }
+        end()
+    }
+
+    /// What an AppKit drag session carries: only `payload`, as `type`.
+    func pasteboardItem(payload: String, type: UTType) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setString(payload, forType: NSPasteboard.PasteboardType(type.identifier))
+        return item
+    }
+
+    /// The payload a drag put on `pasteboard` as the first of `types` it
+    /// has. Read at once, while the drop is still being performed: an
+    /// asynchronous load can land after the session ended the drag.
+    static func payload(on pasteboard: NSPasteboard, types: [UTType]) -> String? {
+        types.lazy.compactMap { pasteboard.string(forType: NSPasteboard.PasteboardType($0.identifier)) }.first
+    }
+
     /// What a drag of `dragged` carries, as `type`.
     func provider(for dragged: LeoSectionDrop.Dragged, type: UTType) -> NSItemProvider {
         let payload = Data(begin(dragged).utf8)
@@ -72,21 +94,30 @@ private struct LeoItemDropDelegate: DropDelegate {
     /// Whether dropping the current drag here would do anything.
     let accepts: (LeoSectionDrop.Dragged) -> Bool
     let perform: (LeoSectionDrop.Dragged) -> Void
+    /// Whether this target takes the current drag: worked out once as the
+    /// drag enters, then reused on every move over it.
     @Binding var isTargeted: Bool
 
     private var accepted: Bool { drags.currentItem.map(accepts) ?? false }
 
-    func validateDrop(info: DropInfo) -> Bool { accepted && info.hasItemsConforming(to: types) }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: types) && drags.currentItem != nil }
 
     func dropEntered(info: DropInfo) { isTargeted = accepted }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: accepted ? .move : .forbidden) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: isTargeted ? .move : .forbidden) }
 
     func dropExited(info: DropInfo) { isTargeted = false }
 
     func performDrop(info: DropInfo) -> Bool {
-        isTargeted = false
-        guard accepted, let provider = types.lazy.compactMap({ info.itemProviders(for: [$0]).first }).first else { return false }
+        defer { isTargeted = false }
+        guard isTargeted || accepted else { return false }
+        // An agent drag starts in AppKit and its payload is on the drag
+        // pasteboard now; a section header's SwiftUI drag only promises it.
+        if let payload = LeoSidebarItemDrags.payload(on: NSPasteboard(name: .drag), types: types.filter { $0 == .leoSidebarAgent }) {
+            drags.commit(payload: payload, perform: perform)
+            return true
+        }
+        guard let provider = types.lazy.compactMap({ info.itemProviders(for: [$0]).first }).first else { return false }
         let drags = drags
         let perform = perform
         let identifier = types.first { provider.hasItemConformingToTypeIdentifier($0.identifier) }?.identifier ?? types[0].identifier
