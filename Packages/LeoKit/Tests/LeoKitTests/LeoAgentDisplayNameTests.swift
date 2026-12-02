@@ -61,3 +61,18 @@ struct LeoAgentDisplayNameTests {
         #expect(before.displayName != after.displayName)
     }
 }
+
+/// `spawned_at` on `observe.Agent` (leo 33a83db7): the first-spawn time the Created sort reads.
+struct LeoObservedAgentSpawnedAtTests {
+    private func observed(_ json: String) throws -> LeoObservedAgent {
+        try JSONDecoder().decode(LeoObservedAgent.self, from: Data(json.utf8))
+    }
+
+    @Test func decodesSpawnedAt() throws {
+        #expect(try observed(#"{"name":"a","spawned_at":"2026-12-02T10:00:00Z"}"#).spawnedAt == "2026-12-02T10:00:00Z")
+    }
+
+    @Test func olderDaemonsSendNone() throws {
+        #expect(try observed(#"{"name":"a"}"#).spawnedAt == nil)
+    }
+}

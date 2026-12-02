@@ -130,3 +130,19 @@ struct AgentsSnapshotBuilderSortTests {
         #expect(names == ["b", "a"])
     }
 }
+
+struct AgentFromObservedTests {
+    @Test func aSnapshotAgentSortsUnderCreatedWithoutASpawnEvent() throws {
+        func observed(_ name: String, _ spawned: String) throws -> Agent {
+            let json = #"{"name":"\#(name)","status":"running","spawned_at":"\#(spawned)"}"#
+            return Agent(try JSONDecoder().decode(LeoObservedAgent.self, from: Data(json.utf8)))
+        }
+        let agents = [try observed("a", "2026-12-02T11:00:00Z"), try observed("b", "2026-12-01T11:00:00Z")]
+        let section = LeoAgentSection(id: "s", name: "S", density: .rows, sort: .created, agents: ["a", "b"])
+        let daemon = AgentSection(
+            daemon: .dionysus, connection: .connected, agents: agents,
+            layout: LeoSectionLayout(rev: 1, sections: [section])
+        )
+        #expect(AgentsSnapshotBuilder.build([daemon])[0].agents.map(\.name) == ["b", "a"])
+    }
+}

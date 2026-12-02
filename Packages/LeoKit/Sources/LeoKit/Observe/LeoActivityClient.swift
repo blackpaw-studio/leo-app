@@ -21,6 +21,8 @@ public struct LeoObservedAgent: Codable, Equatable, Sendable {
     /// When this incarnation started; the same value the agent list
     /// reports, so it identifies which incarnation an entry describes.
     public let startedAt: String?
+    /// First-spawn time (`spawned_at`, leo >= 33a83db7); survives restarts. nil from older daemons.
+    public let spawnedAt: String?
     /// B-259: the agent's usage (leo >= 0.35, `agent_usage`); nil when the
     /// daemon sent none or a malformed one.
     public let usage: LeoAgentUsage?
@@ -54,7 +56,7 @@ public struct LeoObservedAgent: Codable, Equatable, Sendable {
 
     public init(name: String, host: String? = nil, status: LeoAgentStatus?, activity: LeoActivity?,
                 currentAction: LeoCurrentAction?, lastActivityAt: String?, attention: LeoAttentionSignal? = nil,
-                startedAt: String? = nil, usage: LeoAgentUsage? = nil,
+                startedAt: String? = nil, spawnedAt: String? = nil, usage: LeoAgentUsage? = nil,
                 environments: LeoAgentEnvironments? = nil, template: String? = nil, harness: String? = nil,
                 appearance: LeoAgentAppearance? = nil, movedTo: String? = nil, movedAt: String? = nil,
                 displayName: String? = nil, tasks: [LeoAgentTask] = [], model: String? = nil, brief: LeoAgentBrief? = nil) {
@@ -75,6 +77,7 @@ public struct LeoObservedAgent: Codable, Equatable, Sendable {
         self.lastActivityAt = lastActivityAt
         self.attention = attention
         self.startedAt = startedAt
+        self.spawnedAt = spawnedAt
         self.usage = usage
         self.environments = environments
     }
@@ -84,6 +87,7 @@ public struct LeoObservedAgent: Codable, Equatable, Sendable {
         case currentAction = "current_action"
         case lastActivityAt = "last_activity_at"
         case startedAt = "started_at"
+        case spawnedAt = "spawned_at"
         case usage, template, harness, model
         case movedTo = "moved_to"
         case movedAt = "moved_at"
@@ -102,6 +106,7 @@ public struct LeoObservedAgent: Codable, Equatable, Sendable {
         lastActivityAt = try container.decodeIfPresent(String.self, forKey: .lastActivityAt)
         attention = try container.decodeIfPresent(LeoLenientAttention.self, forKey: .attention)?.value
         startedAt = try? container.decodeIfPresent(String.self, forKey: .startedAt)
+        spawnedAt = (try? container.decodeIfPresent(String.self, forKey: .spawnedAt)) ?? nil
         usage = ((try? container.decodeIfPresent(LeoLenient<LeoAgentUsage>.self, forKey: .usage)) ?? nil)?.value
         environments = LeoEnvironmentsWire.agent(from: decoder)
         template = (try? container.decodeIfPresent(String.self, forKey: .template)) ?? nil

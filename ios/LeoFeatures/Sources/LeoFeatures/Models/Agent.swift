@@ -83,7 +83,7 @@ public struct Agent: Equatable, Identifiable, Sendable {
             environments: observed.environments, appearance: observed.appearance, startedAt: observed.startedAt,
             movedTo: observed.movedTo, movedAt: observed.movedAt,
             displayName: observed.daemonDisplayName, tasks: observed.tasks, brief: observed.brief,
-            lastActivityAt: observed.lastActivityAt
+            lastActivityAt: observed.lastActivityAt, spawnedAt: observed.spawnedAt
         )
     }
 
