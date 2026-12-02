@@ -14,6 +14,15 @@ public enum LeoSectionOperation: Equatable, Sendable {
     case create(id: String, name: String, density: LeoSectionDensity, agents: [String], index: Int?)
     case rename(id: String, name: String)
     case setDensity(id: String, LeoSectionDensity)
+    /// Changes how the section orders its members. `agents` (the manual
+    /// order) is untouched, so switching back to Manual restores it.
+    case setSort(id: String, LeoSectionSort)
+    /// A drop inside a section shown in a derived order: the section becomes
+    /// Manual with `agents` = `shown` with `agent` moved to `toIndex` (an
+    /// offset in `shown` before the move, as `moveAgent`). Stored members not
+    /// in `shown` (Needs You agents the sidebar lifts out, or since-deleted
+    /// agents) follow in their stored order so a drop never evicts them.
+    case reorderSorted(id: String, agent: String, toIndex: Int, shown: [String])
     /// `toIndex` is an offset in the section list before the move (same rule
     /// as `moveAgent`), clamped to it.
     case moveSection(id: String, toIndex: Int)
@@ -46,6 +55,13 @@ extension LeoSectionLayout {
             next = try replacing(id) { $0.with(name: name.trimmed) }
         case .setDensity(let id, let density):
             next = try replacing(id) { $0.with(density: density) }
+        case .setSort(let id, let sort):
+            next = try replacing(id) { $0.with(sort: sort) }
+        case .reorderSorted(let id, let agent, let index, let shown):
+            guard let target = sections.first(where: { $0.id == id }) else { throw .sectionMissing(id) }
+            let members = Self.droppedOrder(shown: shown, agent: agent, index: index, stored: target.agents)
+            let taken = Set(members)
+            next = sections.map { $0.id == id ? $0.with(sort: .manual, agents: members) : $0.with(agents: $0.agents.filter { !taken.contains($0) }) }
         case .moveSection(let id, let index):
             guard let section = sections.first(where: { $0.id == id }) else { throw .sectionMissing(id) }
             let adjusted = Self.postRemovalIndex(index, in: sections.map(\.id), of: id)
@@ -80,6 +96,14 @@ extension LeoSectionLayout {
 
     /// A pre-removal drop offset turned into the offset to insert at once the
     /// moved element is out of `list`: offsets past its old position shift up by one.
+    /// `shown` with `agent` moved to `index`, then the stored members it doesn't list.
+    private static func droppedOrder(shown: [String], agent: String, index: Int, stored: [String]) -> [String] {
+        let listed = shown.uniqued()
+        let moved = listed.filter { $0 != agent }.inserting(agent, at: postRemovalIndex(index, in: listed, of: agent))
+        let placed = Set(moved)
+        return moved + stored.filter { !placed.contains($0) }
+    }
+
     private static func postRemovalIndex<Element: Equatable>(_ offset: Int?, in list: [Element], of element: Element) -> Int? {
         guard let offset else { return nil }
         let clamped = Swift.min(Swift.max(offset, 0), list.count)
@@ -94,8 +118,8 @@ extension LeoSectionLayout {
 }
 
 extension LeoAgentSection {
-    func with(name: String? = nil, density: LeoSectionDensity? = nil, agents: [String]? = nil) -> LeoAgentSection {
-        LeoAgentSection(id: id, name: name ?? self.name, density: density ?? self.density, agents: agents ?? self.agents)
+    func with(name: String? = nil, density: LeoSectionDensity? = nil, sort: LeoSectionSort? = nil, agents: [String]? = nil) -> LeoAgentSection {
+        LeoAgentSection(id: id, name: name ?? self.name, density: density ?? self.density, sort: sort ?? self.sort, agents: agents ?? self.agents)
     }
 }
 

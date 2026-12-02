@@ -53,6 +53,9 @@ public struct LeoAgent: Codable, Equatable, Identifiable, Sendable {
     public let canonicalPath: String?
     public let status: LeoAgentStatus?
     public let startedAt: String?
+    /// RFC 3339 first-spawn time (`spawned_at`); unlike `startedAt` it survives
+    /// restarts. Nil from daemons that don't send it.
+    public let spawnedAt: String?
     public let restarts: Int?
     public let stoppedReason: String?
     public let wakeOnMessage: Bool?
@@ -73,8 +76,9 @@ public struct LeoAgent: Codable, Equatable, Identifiable, Sendable {
         name: String, template: String? = nil, repo: String? = nil, workspace: String? = nil, branch: String? = nil,
         canonicalPath: String? = nil, status: LeoAgentStatus? = nil, startedAt: String? = nil, restarts: Int? = nil,
         stoppedReason: String? = nil, wakeOnMessage: Bool? = nil,
-        movedTo: String? = nil, movedAt: String? = nil, displayName: String? = nil, model: String? = nil
+        movedTo: String? = nil, movedAt: String? = nil, displayName: String? = nil, model: String? = nil, spawnedAt: String? = nil
     ) {
+        self.spawnedAt = spawnedAt
         self.model = model
         self.name = name
         self.daemonDisplayName = displayName
@@ -96,6 +100,7 @@ public struct LeoAgent: Codable, Equatable, Identifiable, Sendable {
         case name, template, repo, workspace, branch, status, restarts, model
         case canonicalPath = "canonical_path"
         case startedAt = "started_at"
+        case spawnedAt = "spawned_at"
         case stoppedReason = "stopped_reason"
         case wakeOnMessage = "wake_on_message"
         case movedTo = "moved_to"
@@ -113,6 +118,7 @@ public struct LeoAgent: Codable, Equatable, Identifiable, Sendable {
         canonicalPath = try c.decodeIfPresent(String.self, forKey: .canonicalPath)
         status = try c.decodeIfPresent(LeoAgentStatus.self, forKey: .status)
         startedAt = try c.decodeIfPresent(String.self, forKey: .startedAt)
+        spawnedAt = (try? c.decodeIfPresent(String.self, forKey: .spawnedAt)) ?? nil
         restarts = try c.decodeIfPresent(Int.self, forKey: .restarts)
         stoppedReason = try c.decodeIfPresent(String.self, forKey: .stoppedReason)
         wakeOnMessage = try c.decodeIfPresent(Bool.self, forKey: .wakeOnMessage)

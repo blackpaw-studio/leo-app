@@ -12,13 +12,30 @@ public struct LeoAgentSection: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let name: String
     public let density: LeoSectionDensity
+    /// How the section orders its members; `agents` stays the manual order.
+    public let sort: LeoSectionSort
     public let agents: [String]
 
-    public init(id: String, name: String, density: LeoSectionDensity, agents: [String] = []) {
+    public init(id: String, name: String, density: LeoSectionDensity, sort: LeoSectionSort = .manual, agents: [String] = []) {
         self.id = id
         self.name = name
         self.density = density
+        self.sort = sort
         self.agents = agents
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, density, sort, agents
+    }
+
+    /// A daemon older than the sort field sends none: that reads as Manual.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        density = try c.decode(LeoSectionDensity.self, forKey: .density)
+        sort = try c.decodeIfPresent(LeoSectionSort.self, forKey: .sort) ?? .manual
+        agents = try c.decode([String].self, forKey: .agents)
     }
 }
 
