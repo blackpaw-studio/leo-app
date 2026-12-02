@@ -11,7 +11,7 @@ struct LeoAgentTilePresentation: Equatable {
 
     enum Dot: Equatable { case running, working, stopped }
 
-    enum Badge: Equatable { case needsInput, error, finished }
+    enum Badge: Equatable { case needsInput, error }
 
     let glyph: Glyph
     let dot: Dot
@@ -39,7 +39,6 @@ struct LeoAgentTilePresentation: Equatable {
         switch state {
         case .needsYou: badge = .needsInput
         case .error: badge = .error
-        case .done: badge = .finished
         default: badge = nil
         }
         isDimmed = presentation.isNameDimmed

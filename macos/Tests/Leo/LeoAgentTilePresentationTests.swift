@@ -38,7 +38,8 @@ struct LeoAgentTilePresentationTests {
     @Test func attentionBadgesFollowTheRowsAttention() {
         #expect(LeoAgentTilePresentation(row: row("a", attention: .needsInput), error: nil).badge == .needsInput)
         #expect(LeoAgentTilePresentation(row: row("a", attention: .errored), error: nil).badge == .error)
-        #expect(LeoAgentTilePresentation(row: row("a", attention: .finished), error: nil).badge == .finished)
+        // A finished agent gets no badge: long-lived assistants sit in `.done`, and a dot read as "unread".
+        #expect(LeoAgentTilePresentation(row: row("a", attention: .finished), error: nil).badge == nil)
         #expect(LeoAgentTilePresentation(row: row("a"), error: nil).badge == nil)
     }
 

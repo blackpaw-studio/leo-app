@@ -77,7 +77,6 @@ struct LeoAgentTileView: View {
         switch badge {
         case .needsInput: Color(nsColor: .systemOrange)
         case .error: Color(nsColor: .systemRed)
-        case .finished: Color(nsColor: .systemBlue)
         }
     }
 }
