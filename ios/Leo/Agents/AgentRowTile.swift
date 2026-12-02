@@ -11,17 +11,20 @@ enum AgentRowTile {
     private static let emojiSize: CGFloat = 22
     private static let dotDiameter: CGFloat = 12
     private static let ringWidth: CGFloat = 2.5
+    private static let accentWidth: CGFloat = 2
 
-    static func image(emoji: String, statusTint: UIColor) -> UIImage {
-        let light = render(emoji: emoji, statusTint: statusTint, style: .light)
-        let dark = render(emoji: emoji, statusTint: statusTint, style: .dark)
+    /// `accent` outlines the tile in the agent's color (a grid tile has no
+    /// leading bar to carry it).
+    static func image(emoji: String, statusTint: UIColor, accent: UIColor? = nil) -> UIImage {
+        let light = render(emoji: emoji, statusTint: statusTint, accent: accent, style: .light)
+        let dark = render(emoji: emoji, statusTint: statusTint, accent: accent, style: .dark)
         // The scale is part of the match: without it the dark variant reads as 1x and draws oversized.
         let darkTraits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .dark), UITraitCollection(displayScale: dark.scale)])
         light.imageAsset?.register(dark, with: darkTraits)
         return light
     }
 
-    private static func render(emoji: String, statusTint: UIColor, style: UIUserInterfaceStyle) -> UIImage {
+    private static func render(emoji: String, statusTint: UIColor, accent: UIColor?, style: UIUserInterfaceStyle) -> UIImage {
         let traits = UITraitCollection(userInterfaceStyle: style)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
@@ -29,6 +32,12 @@ enum AgentRowTile {
             traits.performAsCurrent {
                 UIColor.tertiarySystemFill.setFill()
                 UIBezierPath(roundedRect: tile, cornerRadius: cornerRadius).fill()
+                if let accent {
+                    let outline = UIBezierPath(roundedRect: tile.insetBy(dx: accentWidth / 2, dy: accentWidth / 2), cornerRadius: cornerRadius)
+                    outline.lineWidth = accentWidth
+                    accent.setStroke()
+                    outline.stroke()
+                }
                 let font = UIFont.systemFont(ofSize: emojiSize)
                 let text = NSAttributedString(string: emoji, attributes: [.font: font])
                 let bounds = text.size()

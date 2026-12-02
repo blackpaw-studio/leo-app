@@ -76,6 +76,10 @@ final class RootTabBarController: UITabBarController, UITabBarControllerDelegate
             guard let self else { return }
             presentTaskDismissError(store.fleet.taskDismissError)
         }
+        observe { [weak self] in
+            guard let self else { return }
+            presentSectionError(store.fleet.sectionError)
+        }
 
         // The unread badge needs threads even before the Chats tab has been opened.
         store.send(.chatsEntryAppeared)
@@ -256,6 +260,15 @@ private final class MoveProgressView: UIView {
 }
 
 extension RootTabBarController {
+    /// A failed move between sections: why, once. The list already shows the daemon's layout.
+    private func presentSectionError(_ message: String?) {
+        guard let message else { return }
+        store.send(.fleet(.sectionErrorShown))
+        let alert = UIAlertController(title: String(localized: "Couldn't Move Agent"), message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
+        (presentedViewController ?? self).present(alert, animated: true)
+    }
+
     /// A refused task dismissal: the daemon's reason, once.
     private func presentTaskDismissError(_ message: String?) {
         guard let message else { return }

@@ -1,4 +1,5 @@
 import LeoFeatures
+import LeoKit
 import Testing
 
 @testable import Leo
@@ -7,10 +8,16 @@ struct AgentContextMenuTests {
     private func offering(
         agent: Agent? = Self.agent(),
         _ availability: MoveAvailability,
-        appearance: Bool = true
+        appearance: Bool = true,
+        layout: LeoSectionLayout? = nil
     ) -> AgentContextMenu.Offering {
-        AgentContextMenu.Offering(agent: agent, availability: availability, supportsAppearance: appearance)
+        AgentContextMenu.Offering(agent: agent, availability: availability, supportsAppearance: appearance, layout: layout)
     }
+
+    private static let layout = LeoSectionLayout(rev: 1, sections: [
+        LeoAgentSection(id: "a", name: "Assistants", density: .tiles, agents: []),
+        LeoAgentSection(id: "b", name: "Pinned", density: .rows, agents: ["zeus"]),
+    ])
 
     private static func agent(moved: Bool = false) -> Agent {
         Agent(name: "zeus", status: .running, activity: .working, movedTo: moved ? "hestia" : nil)
@@ -43,5 +50,18 @@ struct AgentContextMenuTests {
         #expect(result.moveHosts.isEmpty)
         #expect(result.offersDuplicate)
         #expect(!result.isEmpty)
+    }
+
+    @Test func sectionMenuListsSectionsAndRemove() {
+        let result = offering(.unsupported, appearance: false, layout: Self.layout)
+        #expect(result.sections.choices.map(\.name) == ["Assistants", "Pinned"])
+        #expect(result.sections.offersRemove)
+        #expect(!result.isEmpty)
+    }
+
+    @Test func noSectionMenuForOldDaemon() {
+        let result = offering(.unsupported, appearance: false, layout: nil)
+        #expect(result.sections.isEmpty)
+        #expect(result.isEmpty)
     }
 }

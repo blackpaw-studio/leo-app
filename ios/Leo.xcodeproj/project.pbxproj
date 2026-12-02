@@ -16,6 +16,7 @@
 		0712673420101122689B3124 /* DelegationCells.swift in Sources */ = {isa = PBXBuildFile; fileRef = B456BB9CE2DFD38176C9881F /* DelegationCells.swift */; };
 		0A738BC4B723F8A148040CE9 /* ChatMessageCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F23F292F5C3FAFF0DC837F8 /* ChatMessageCell.swift */; };
 		0CA243D5884B9B2737859629 /* ChatMarkdownFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A27542FA12CEA4CBD545FA /* ChatMarkdownFixture.swift */; };
+		0D4E669D9C7FB691A61693D3 /* SectionsFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C96429B158E8E84CE7330A3C /* SectionsFixture.swift */; };
 		0E92577B6EF55D8B16B82942 /* LeoAppearancePalette+UIKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D9A1F7848ADA6B35BFA29E /* LeoAppearancePalette+UIKit.swift */; };
 		15A91201486195EC72F38990 /* TerminalViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C736E4B042BE982C20D63C /* TerminalViewController.swift */; };
 		17B64C906E62DAC38A190468 /* BrowserFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1748556E60A9506A5B900C93 /* BrowserFixture.swift */; };
@@ -104,6 +105,7 @@
 		929ACF5783DFA6EEC13FB3CF /* LeoFeatures in Frameworks */ = {isa = PBXBuildFile; productRef = D76C56FEE239FEB25E23F15F /* LeoFeatures */; };
 		969BB67F442F42B4E155F597 /* SchemaFieldControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAF56D7F1045B740E912F0F2 /* SchemaFieldControls.swift */; };
 		9D9F47A3C6410164E2BF82D4 /* AgentPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A3E500114C72A2CED014F5E /* AgentPresentation.swift */; };
+		9E6D57D6BD37E1A2BC7B2502 /* AgentTileCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83AB841136FA89ACDA7102F9 /* AgentTileCell.swift */; };
 		9EE030FDA72503DABA19F046 /* ConfigEditorNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22A905AA871540E60BA88896 /* ConfigEditorNavigationTests.swift */; };
 		A12B133B8AE1ECB6DA8E49EA /* ChatPresentationViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520926774D23B50A5B70C6F4 /* ChatPresentationViewerTests.swift */; };
 		A5FCC89BFBCD93DBE1D05662 /* AgentRowTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BFB67E77A5BA319D698F594 /* AgentRowTile.swift */; };
@@ -292,6 +294,7 @@
 		808ACB070357AC2F526795EE /* ChatBriefHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatBriefHeaderView.swift; sourceTree = "<group>"; };
 		80E3274DBD24B71FE785DF4D /* DaemonViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaemonViewController.swift; sourceTree = "<group>"; };
 		814B887B4D27ECED43048979 /* ServiceViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceViewController.swift; sourceTree = "<group>"; };
+		83AB841136FA89ACDA7102F9 /* AgentTileCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentTileCell.swift; sourceTree = "<group>"; };
 		841E8494F49152B0FF0A07A8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8489DDAE52EDC6E8AF2BF84B /* SchemaFieldEditorViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaFieldEditorViewController.swift; sourceTree = "<group>"; };
 		85312DEFDA5F0131BB647E0E /* LeoIOSBrowserPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoIOSBrowserPage.swift; sourceTree = "<group>"; };
@@ -342,6 +345,7 @@
 		C78FE255C8409BCCAE741BD7 /* LeoChatPasteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoChatPasteTests.swift; sourceTree = "<group>"; };
 		C857AD83FD8CECA32A4AB586 /* LeoChatMarkdownViewerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoChatMarkdownViewerTests.swift; sourceTree = "<group>"; };
 		C90AC43D9476285D3D1C5BF5 /* AgentDetailViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDetailViewController.swift; sourceTree = "<group>"; };
+		C96429B158E8E84CE7330A3C /* SectionsFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SectionsFixture.swift; sourceTree = "<group>"; };
 		CB1449AF007C779C9BAE7CC9 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		CB4AA411389E96719E10F589 /* TaskPromptViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskPromptViewController.swift; sourceTree = "<group>"; };
 		CE83AB0F7C602D5245597AC2 /* ChatAskControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAskControls.swift; sourceTree = "<group>"; };
@@ -484,6 +488,7 @@
 				5EAF1F1D0EFF386B66C8BE13 /* ProgressFixture.swift */,
 				517F37819D8EF92B650935BF /* RootTabBarController.swift */,
 				CB1449AF007C779C9BAE7CC9 /* SceneDelegate.swift */,
+				C96429B158E8E84CE7330A3C /* SectionsFixture.swift */,
 				7FD870297E92A050DCBF5C6C /* SelectionSplitViewController.swift */,
 			);
 			path = App;
@@ -556,6 +561,7 @@
 				4065490780CE08A678843AA3 /* AgentContextMenu.swift */,
 				6BFB67E77A5BA319D698F594 /* AgentRowTile.swift */,
 				0FE39999ECDA1982AB15718A /* AgentsViewController.swift */,
+				83AB841136FA89ACDA7102F9 /* AgentTileCell.swift */,
 				A4081841A7C0C1970593F348 /* AppearanceCells.swift */,
 			);
 			path = Agents;
@@ -1086,6 +1092,7 @@
 				71E2F304ED78C5FD123524D3 /* AgentEntity.swift in Sources */,
 				9D9F47A3C6410164E2BF82D4 /* AgentPresentation.swift in Sources */,
 				A5FCC89BFBCD93DBE1D05662 /* AgentRowTile.swift in Sources */,
+				9E6D57D6BD37E1A2BC7B2502 /* AgentTileCell.swift in Sources */,
 				4F2A4BB3AA8CBE3BA1F79B5F /* AgentsSplitViewController.swift in Sources */,
 				F0277EE768ABDF3A4910CCB3 /* AgentsViewController.swift in Sources */,
 				5E33999748F7BFB74748A8B0 /* AppDelegate.swift in Sources */,
@@ -1162,6 +1169,7 @@
 				23BA2AE75A68A78E325DA39C /* SchemaFieldEditorViewController.swift in Sources */,
 				377B2E9AEAA174DDF41C34A2 /* SchemaFieldHandlers.swift in Sources */,
 				C742D594F0F4412B9EB51943 /* SchemaFormHost.swift in Sources */,
+				0D4E669D9C7FB691A61693D3 /* SectionsFixture.swift in Sources */,
 				B82ADE680F35CE217C65C86D /* SelectionSplitViewController.swift in Sources */,
 				37AF693D97B78B606ADA8AAB /* SendMessageToAgent.swift in Sources */,
 				6F18F0E5564F090690F5D3EA /* ServiceViewController.swift in Sources */,

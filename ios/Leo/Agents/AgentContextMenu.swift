@@ -12,16 +12,19 @@ enum AgentContextMenu {
         var moveHosts: [String]
         var offersDuplicate: Bool
         var offersAppearance: Bool
+        /// "Move to Section ▸" and "Remove from Section"; empty on a daemon without sections.
+        var sections: AgentSectionMenu
 
-        var isEmpty: Bool { !offersDuplicate && !offersAppearance }
+        var isEmpty: Bool { !offersDuplicate && !offersAppearance && sections.isEmpty }
 
         /// `agent` is nil when the daemon no longer reports the agent (an
         /// orphaned chat thread): nothing applies to it.
-        init(agent: Agent?, availability: MoveAvailability, supportsAppearance: Bool) {
+        init(agent: Agent?, availability: MoveAvailability, supportsAppearance: Bool, layout: LeoSectionLayout? = nil) {
             let moves = agent?.canMove == true && availability.offersDuplicate
             moveHosts = moves ? availability.hosts : []
             offersDuplicate = moves
             offersAppearance = agent != nil && supportsAppearance
+            sections = AgentSectionMenu(agent: agent, layout: layout)
         }
     }
 
@@ -31,7 +34,8 @@ enum AgentContextMenu {
         return Offering(
             agent: session?.agents[id: ref.name],
             availability: store.withState { $0.moveAvailability(for: ref.daemonID) },
-            supportsAppearance: session?.supportsAppearance == true
+            supportsAppearance: session?.supportsAppearance == true,
+            layout: session?.layout
         )
     }
 
@@ -47,7 +51,7 @@ enum AgentContextMenu {
 
     @MainActor
     static func elements(for ref: AgentRef, offering: Offering, store: StoreOf<AppFeature>) -> [UIMenuElement] {
-        var elements: [UIMenuElement] = []
+        var elements: [UIMenuElement] = sectionElements(for: ref, menu: offering.sections, store: store)
         if offering.offersDuplicate {
             if !offering.moveHosts.isEmpty {
                 let move = UIMenu(
@@ -86,6 +90,31 @@ enum AgentContextMenu {
             }
             appearance.accessibilityIdentifier = "agent.appearance"
             elements.append(appearance)
+        }
+        return elements
+    }
+
+    /// Move to Section ▸ (a checkmark on the agent's own section) and Remove from Section.
+    @MainActor
+    private static func sectionElements(for ref: AgentRef, menu: AgentSectionMenu, store: StoreOf<AppFeature>) -> [UIMenuElement] {
+        guard !menu.isEmpty else { return [] }
+        let move = UIMenu(
+            title: String(localized: "Move to Section"),
+            image: UIImage(systemName: "rectangle.3.group"),
+            children: menu.choices.map { choice in
+                UIAction(title: choice.name, attributes: choice.isCurrent ? .disabled : [], state: choice.isCurrent ? .on : .off) { [weak store] _ in
+                    store?.send(.fleet(.moveToSection(ref, sectionID: choice.id)))
+                }
+            }
+        )
+        move.accessibilityIdentifier = "agent.section.moveTo"
+        var elements: [UIMenuElement] = [move]
+        if menu.offersRemove {
+            let remove = UIAction(title: String(localized: "Remove from Section"), image: UIImage(systemName: "minus.circle")) { [weak store] _ in
+                store?.send(.fleet(.moveToSection(ref, sectionID: nil)))
+            }
+            remove.accessibilityIdentifier = "agent.section.remove"
+            elements.append(remove)
         }
         return elements
     }

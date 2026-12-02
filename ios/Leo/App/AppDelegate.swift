@@ -18,6 +18,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         if AppearanceFixture.isRequested { prepareDependencies { AppearanceFixture.prepare(&$0) } }
         if SettingsFixture.isRequested { prepareDependencies { SettingsFixture.prepare(&$0) } }
         if MoveFixture.isRequested { prepareDependencies { MoveFixture.prepare(&$0) } }
+        if SectionsFixture.isRequested { prepareDependencies { SectionsFixture.prepare(&$0) } }
         if ProgressFixture.isRequested { prepareDependencies { ProgressFixture.prepare(&$0) } }
         if BrowserFixture.isRequested { prepareDependencies { BrowserFixture.prepare(&$0) } }
         if BriefFixture.isRequested { prepareDependencies { BriefFixture.prepare(&$0) } }
@@ -51,7 +52,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         if MachinesFixture.isRequested { MachinesFixture.openMachines(Self.store) }
         if SettingsFixture.isRequested { SettingsFixture.openMachines(Self.store) }
         // These fixtures are about the Agents list, not the Chats tab the app launches on.
-        if AppearanceFixture.isRequested || MoveFixture.isRequested { Self.store.send(.tabSelected(.agents)) }
+        if AppearanceFixture.isRequested || MoveFixture.isRequested || SectionsFixture.isRequested { Self.store.send(.tabSelected(.agents)) }
         if AppearanceFixture.isRequested { AppearanceFixture.open(Self.store) }
         if ProgressFixture.isRequested { ProgressFixture.open(Self.store) }
         if BrowserFixture.isRequested { BrowserFixture.open(Self.store) }

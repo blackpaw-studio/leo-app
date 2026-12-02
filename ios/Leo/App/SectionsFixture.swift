@@ -1,0 +1,86 @@
+#if DEBUG
+import ComposableArchitecture
+import LeoFeatures
+import LeoKit
+import UIKit
+
+/// Two machines (`-sectionsFixture`): Dionysus with `sidebar_layout` and a
+/// tiles section, a rows section and agents in none; Hestia without it. For the
+/// sections screenshots and the long-press menu. Writes go to an in-memory
+/// layout that enforces `base_rev`, so a move shows up. No daemon is needed.
+enum SectionsFixture {
+    static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsFixture") }
+
+    private static func daemon(_ name: String) -> PairedDaemon {
+        PairedDaemon(
+            id: "fixture-\(name)", name: name, baseURL: URL(string: "https://\(name.lowercased()).lan")!, urls: [],
+            deviceID: "fixture-device", pairedAt: Date(timeIntervalSince1970: 0)
+        )
+    }
+
+    private static let dionysus = daemon("Dionysus")
+    private static let hestia = daemon("Hestia")
+
+    private static let assistants = "5C1E0000-0000-4000-8000-000000000001"
+    private static let pinned = "9A0B0000-0000-4000-8000-000000000002"
+
+    private static let looks: [String: LeoAgentAppearance] = [
+        "home": LeoAgentAppearance(emoji: "🏠", color: .orange, emojiSource: .manual, colorSource: .manual),
+        "health": LeoAgentAppearance(emoji: "🫀", color: .red, emojiSource: .manual, colorSource: .manual),
+        "trader": LeoAgentAppearance(emoji: "📈", color: .green, emojiSource: .manual, colorSource: .manual),
+        "radio": LeoAgentAppearance(emoji: "📻", color: nil, emojiSource: .manual),
+        "leo-app": LeoAgentAppearance(emoji: "🦁", color: .indigo, emojiSource: .manual, colorSource: .manual),
+    ]
+
+    private static func agent(
+        _ name: String, activity: LeoActivity = .idle, status: LeoAgentStatus = .running, attention: LeoAttentionSignal? = nil
+    ) -> LeoObservedAgent {
+        LeoObservedAgent(
+            name: name, status: status, activity: activity, currentAction: nil, lastActivityAt: nil, attention: attention,
+            startedAt: nil, template: "coding", harness: "claude", appearance: looks[name]
+        )
+    }
+
+    private static let states: [String: LeoObservedState] = [
+        dionysus.id: LeoObservedState(agents: [
+            agent("home", attention: LeoAttentionSignal(state: .needsInput, revision: 1)),
+            agent("health"), agent("trader", activity: .working), agent("radio", status: .stopped),
+            agent("leo-app", activity: .working), agent("scratch"), agent("notes"),
+        ]),
+        hestia.id: LeoObservedState(agents: [agent("athena"), agent("ajax", activity: .working)]),
+    ]
+
+    private static let initial = LeoSectionLayout(rev: 3, sections: [
+        LeoAgentSection(id: assistants, name: "Assistants", density: .tiles, agents: ["home", "health", "trader", "radio"]),
+        LeoAgentSection(id: pinned, name: "Pinned", density: .rows, agents: ["leo-app"]),
+    ])
+
+    static func prepare(_ values: inout DependencyValues) {
+        let layout = LockIsolated(initial)
+        values.pairedDaemons.load = { [dionysus, hestia] in [dionysus, hestia] }
+        values.pairedDaemons.save = { _ in }
+        values.secrets.load = { _ in DaemonSecrets(token: "fixture") }
+        values.daemonClient.events = { connection in
+            AsyncThrowingStream {
+                let features = connection.daemonID == dionysus.id ? ["sidebar_layout"] : []
+                $0.yield(.hello(seq: 1, at: nil, version: "0.92.0", serverTime: nil, bootID: "fixture", features: features))
+            }
+        }
+        values.daemonClient.fetchState = { states[$0.daemonID] ?? LeoObservedState(agents: []) }
+        values.daemonClient.sectionLayout = { _ in layout.value }
+        values.daemonClient.putSectionLayout = { _, baseRev, sections in
+            try layout.withValue { current in
+                guard baseRev == current.rev else { throw LeoSectionLayoutError.conflict(current: current) }
+                current = LeoSectionLayout(rev: current.rev + 1, sections: sections)
+                return current
+            }
+        }
+        values.daemonClient.moveHosts = { _ in .unavailable }
+        // No permission prompt over the screenshots.
+        values.pushClient.authorization = { .denied }
+        values.chatClient.threads = { _ in [] }
+        values.chatClient.messages = { _, _, _ in LeoChatPage(messages: [], hasMore: false) }
+        values.chatClient.markRead = { _, _, _ in }
+    }
+}
+#endif
