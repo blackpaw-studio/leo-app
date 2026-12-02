@@ -5,7 +5,8 @@ import Foundation
 public struct LeoWebDaemonClient: LeoMoveJobClient {
     public let defaultTimeout: TimeInterval
     public let mutationTimeout: TimeInterval
-    private let transport: any LeoWebTransport
+    /// Internal so the section-layout conformance can reuse it.
+    let transport: any LeoWebTransport
 
     public init(transport: any LeoWebTransport, defaultTimeout: TimeInterval = 10, mutationTimeout: TimeInterval = 30) {
         self.transport = transport

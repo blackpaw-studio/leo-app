@@ -109,7 +109,8 @@ public struct LeoSocketDaemonClient: LeoDaemonClient {
     public let socketPath: String
     public let defaultTimeout: TimeInterval
     public let mutationTimeout: TimeInterval
-    private let transport: any LeoDaemonTransport
+    /// Internal so the section-layout conformance can reuse it.
+    let transport: any LeoDaemonTransport
 
     public init(socketPath: String,
                 defaultTimeout: TimeInterval = 5,
