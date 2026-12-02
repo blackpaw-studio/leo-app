@@ -156,6 +156,30 @@
 			<key>UTTypeTagSpecification</key>
 			<dict/>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>studio.blackpaw.leo.sidebar-agent</string>
+			<key>UTTypeDescription</key>
+			<string>Leo Sidebar Agent</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict/>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>studio.blackpaw.leo.sidebar-user-section</string>
+			<key>UTTypeDescription</key>
+			<string>Leo Sidebar User Section</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict/>
+		</dict>
 	</array>
 </dict>
 </plist>

@@ -53,9 +53,52 @@ enum LeoSidebarLayout {
         return lhsActive == rhsActive ? nil : lhsActive
     }
 
-    static func sections(rows: [LeoAgentRow], query: String, preferences: LeoSidebarPreferences, host: LeoHostID) -> [LeoSidebarSection] {
+    /// Whether a section id is one of the daemon's user sections.
+    static func isUserSectionID(_ id: String) -> Bool { id.hasPrefix(userSectionPrefix) }
+
+    static func userSectionID(_ uuid: String) -> String { userSectionPrefix + uuid }
+
+    /// The daemon's id inside a `section:<uuid>` section id.
+    static func userSectionUUID(_ id: String) -> String? {
+        isUserSectionID(id) ? String(id.dropFirst(userSectionPrefix.count)) : nil
+    }
+
+    private static let userSectionPrefix = "section:"
+
+    /// `layout` is the host's daemon layout; nil (an old daemon, or none yet)
+    /// keeps today's local Pinned. With one, Needs You still comes first, then
+    /// the user's sections in stored order (each with its members in stored
+    /// order, shown even when empty so it can take a drop), then the
+    /// automatic groups for agents in no section.
+    static func sections(
+        rows: [LeoAgentRow], query: String, preferences: LeoSidebarPreferences, host: LeoHostID, layout: LeoSectionLayout? = nil
+    ) -> [LeoSidebarSection] {
         if isFiltering(query) { return LeoSidebarSectioning.sections(for: filtered(rows, query: query, order: preferences.sortOrder)) }
-        return Dictionary(grouping: rows) { sectionID(of: $0, preferences: preferences) }
+        guard let layout else { return legacySections(rows: rows, preferences: preferences, host: host) }
+        let needsYou = rows.filter(isNeedsYou)
+        let grouping = LeoSectionGrouping.groups(agentNames: rows.map(\.name), layout: layout, excluded: Set(needsYou.map(\.name)))
+        let byName = Dictionary(rows.map { ($0.name, $0) }) { first, _ in first }
+        let users = grouping.sections.map { group in
+            let id = userSectionID(group.section.id)
+            return LeoSidebarSection(
+                id: id, title: group.section.name, rows: group.members.compactMap { byName[$0] },
+                isCollapsed: preferences.isCollapsed(id, host: host), user: group.section
+            )
+        }
+        let ungrouped = Set(grouping.ungrouped)
+        let automatic = Dictionary(grouping: rows.filter { ungrouped.contains($0.name) }) { autoSectionID(of: $0, preferences: preferences) }
+            .sorted { lhs, rhs in
+                let lhsRank = sectionRank(lhs.key)
+                let rhsRank = sectionRank(rhs.key)
+                return lhsRank != rhsRank ? lhsRank < rhsRank : lhs.key < rhs.key
+            }
+            .map { key, rows in section(id: key, rows: sorted(rows, by: preferences.sortOrder), preferences: preferences, host: host) }
+        let needs = needsYou.isEmpty ? [] : [section(id: needsYouSectionID, rows: sorted(needsYou, by: preferences.sortOrder), preferences: preferences, host: host)]
+        return needs + users + automatic
+    }
+
+    private static func legacySections(rows: [LeoAgentRow], preferences: LeoSidebarPreferences, host: LeoHostID) -> [LeoSidebarSection] {
+        Dictionary(grouping: rows) { sectionID(of: $0, preferences: preferences) }
             .sorted { lhs, rhs in
                 let lhsRank = sectionRank(lhs.key)
                 let rhsRank = sectionRank(rhs.key)
@@ -79,23 +122,35 @@ enum LeoSidebarLayout {
 
     /// Rows a person can see, top to bottom: with a filter, the ranked
     /// matches (B-009); without, every row outside a collapsed section.
-    static func visibleRows(rows: [LeoAgentRow], query: String, preferences: LeoSidebarPreferences, host: LeoHostID) -> [LeoAgentRow] {
+    static func visibleRows(
+        rows: [LeoAgentRow], query: String, preferences: LeoSidebarPreferences, host: LeoHostID, layout: LeoSectionLayout? = nil
+    ) -> [LeoAgentRow] {
         if isFiltering(query) { return filtered(rows, query: query, order: preferences.sortOrder) }
-        return sections(rows: rows, query: "", preferences: preferences, host: host)
+        return sections(rows: rows, query: "", preferences: preferences, host: host, layout: layout)
             .filter { !$0.isCollapsed }
             .flatMap(\.rows)
     }
 
     /// The unfiltered display order, collapsed sections included (Jump).
-    static func orderedRows(_ rows: [LeoAgentRow], preferences: LeoSidebarPreferences) -> [LeoAgentRow] {
-        sections(rows: rows, query: "", preferences: preferences, host: .local).flatMap(\.rows)
+    static func orderedRows(_ rows: [LeoAgentRow], preferences: LeoSidebarPreferences, layout: LeoSectionLayout? = nil) -> [LeoAgentRow] {
+        sections(rows: rows, query: "", preferences: preferences, host: .local, layout: layout).flatMap(\.rows)
     }
 
     /// The section a row is shown in when nothing is filtered: Needs You
     /// first, then Pinned, then the mode's own grouping.
-    static func sectionID(of row: LeoAgentRow, preferences: LeoSidebarPreferences) -> String {
-        if row.attention == .needsInput || row.attention == .errored { return needsYouSectionID }
+    static func sectionID(of row: LeoAgentRow, preferences: LeoSidebarPreferences, layout: LeoSectionLayout? = nil) -> String {
+        if isNeedsYou(row) { return needsYouSectionID }
+        if let layout {
+            return layout.section(containing: row.name).map { userSectionID($0.id) } ?? autoSectionID(of: row, preferences: preferences)
+        }
         if preferences.pinned.contains(row.id) { return pinnedSectionID }
+        return autoSectionID(of: row, preferences: preferences)
+    }
+
+    private static func isNeedsYou(_ row: LeoAgentRow) -> Bool { row.attention == .needsInput || row.attention == .errored }
+
+    /// The mode's own grouping, for an agent in no user section.
+    private static func autoSectionID(of row: LeoAgentRow, preferences: LeoSidebarPreferences) -> String {
         switch preferences.groupBy {
         case .status: return LeoSidebarSectioning.sectionKey(for: row.status)
         case .attention: return attentionSectionID(of: row)

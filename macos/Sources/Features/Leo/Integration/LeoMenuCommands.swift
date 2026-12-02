@@ -71,6 +71,9 @@ enum LeoMenuCommands {
     static func showsMoveItems(_ context: AgentContext) -> Bool { context.movesSupported }
 
     /// Agents ▸ Pin Agent / Unpin Agent (⌥⌘P) on the selected row (B-010).
+    /// The Agents menu's and the row menu's section submenu, on a host with sections.
+    static let moveToSectionTitle = "Move to Section"
+
     static func pinToggleTitle(isPinned: Bool) -> String { isPinned ? "Unpin Agent" : "Pin Agent" }
 
     /// View ▸ Hide Subagents / Show Subagents (⌥⌘S, B-331): a Show/Hide

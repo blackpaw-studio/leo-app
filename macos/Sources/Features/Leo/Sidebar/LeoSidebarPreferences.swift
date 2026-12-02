@@ -37,13 +37,19 @@ struct LeoSidebarPreferences: Codable, Equatable, Sendable {
     /// (`LeoSidebarSectionOrder` keys). Empty until the first move; a
     /// section that isn't in it goes at the bottom.
     var sectionOrder: [String]
+    /// Hosts whose local pins already moved into a daemon section (or were
+    /// dropped for one): the migration runs once per host.
+    var sectionsMigratedHosts: Set<LeoHostID>
+    /// Hosts where the user declined "Group N assistants as tiles?".
+    var dismissedAssistantSuggestionHosts: Set<LeoHostID>
 
     init(
         sortOrder: LeoSidebarSortOrder = .lastActivity, groupBy: LeoSidebarGroupBy = .status,
         pinned: Set<LeoAgentRow.ID> = [], collapsed: [LeoHostID: Set<String>] = [:],
         expanded: [LeoHostID: Set<String>] = [:], collapsedMachines: Set<LeoHostID> = [],
         hidesSubagents: Bool = false, toggledSubagents: Set<LeoAgentRow.ID> = [],
-        expandedPluginSections: Set<String> = [], sectionOrder: [String] = []
+        expandedPluginSections: Set<String> = [], sectionOrder: [String] = [],
+        sectionsMigratedHosts: Set<LeoHostID> = [], dismissedAssistantSuggestionHosts: Set<LeoHostID> = []
     ) {
         self.sortOrder = sortOrder
         self.groupBy = groupBy
@@ -55,6 +61,8 @@ struct LeoSidebarPreferences: Codable, Equatable, Sendable {
         self.toggledSubagents = toggledSubagents
         self.expandedPluginSections = expandedPluginSections
         self.sectionOrder = sectionOrder
+        self.sectionsMigratedHosts = sectionsMigratedHosts
+        self.dismissedAssistantSuggestionHosts = dismissedAssistantSuggestionHosts
     }
 
     /// Lenient: a field that's missing or unreadable falls back to its
@@ -72,6 +80,9 @@ struct LeoSidebarPreferences: Codable, Equatable, Sendable {
         toggledSubagents = (try? container.decodeIfPresent(Set<LeoAgentRow.ID>.self, forKey: .toggledSubagents)) ?? defaults.toggledSubagents
         expandedPluginSections = (try? container.decodeIfPresent(Set<String>.self, forKey: .expandedPluginSections)) ?? defaults.expandedPluginSections
         sectionOrder = (try? container.decodeIfPresent([String].self, forKey: .sectionOrder)) ?? defaults.sectionOrder
+        sectionsMigratedHosts = (try? container.decodeIfPresent(Set<LeoHostID>.self, forKey: .sectionsMigratedHosts)) ?? defaults.sectionsMigratedHosts
+        dismissedAssistantSuggestionHosts = (try? container.decodeIfPresent(Set<LeoHostID>.self, forKey: .dismissedAssistantSuggestionHosts))
+            ?? defaults.dismissedAssistantSuggestionHosts
     }
 
     static func decode(_ data: Data?) -> LeoSidebarPreferences {
@@ -139,6 +150,26 @@ struct LeoSidebarPreferences: Codable, Equatable, Sendable {
     func togglingPin(_ id: LeoAgentRow.ID) -> LeoSidebarPreferences {
         var updated = self
         updated.pinned = pinned.symmetricDifference([id])
+        return updated
+    }
+
+    /// The names pinned on `host`, in a stable order.
+    func pinnedNames(on host: LeoHostID) -> [String] {
+        pinned.filter { $0.host == host }.map(\.name).sorted()
+    }
+
+    /// `host`'s pins moved into a daemon section (or dropped for one): they are
+    /// cleared, other hosts' stay, and the host won't migrate again.
+    func migratingSections(of host: LeoHostID) -> LeoSidebarPreferences {
+        var updated = self
+        updated.pinned = pinned.filter { $0.host != host }
+        updated.sectionsMigratedHosts.insert(host)
+        return updated
+    }
+
+    func dismissingAssistantSuggestion(on host: LeoHostID) -> LeoSidebarPreferences {
+        var updated = self
+        updated.dismissedAssistantSuggestionHosts.insert(host)
         return updated
     }
 

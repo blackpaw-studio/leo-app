@@ -450,6 +450,7 @@ import LeoKit
                 Task { await notifier.handle(host: host, finishes: finishes) }
             },
             onChat: { host, signal in chatRelay.send(LeoChatFeedDelivery(host: host, signal: signal)) },
+            onSectionLayout: { [weak model] host, layout in model?.receiveSectionLayout(layout, for: host) },
             onSnapshot: { [weak model] host, snapshot in
                 model?.receive(snapshot, for: host)
                 // B-270: a hello advertising dispatch placement re-attaches
@@ -510,6 +511,7 @@ import LeoKit
         // including one still connecting.
         model.retryRequested = { [weak machines] in machines?.reconnectUnavailable() }
         model.reconnectRequested = { [weak machines] host in machines?.reconnect(host) }
+        model.sectionClients = { [weak clients] host in clients?.daemon(for: host) as? any LeoSectionLayoutClient }
         model.editMachineRequested = { [weak self] host in self?.presentMachinesSettings(selecting: host) }
         model.disableMachineRequested = { [weak machines, weak model] host in
             do { try machines?.setEnabled(host, false) } catch {

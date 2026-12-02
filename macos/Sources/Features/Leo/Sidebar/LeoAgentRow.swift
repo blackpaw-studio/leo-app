@@ -89,6 +89,9 @@ struct LeoAgentRowView: View {
     /// Whether the row is in the Pinned section, and the toggle (B-010).
     var isPinned = false
     var togglePin: () -> Void = {}
+    /// The host's daemon sections; nil (an older daemon) keeps Pin/Unpin.
+    var sectionLayout: LeoSectionLayout?
+    var sectionActions = LeoSectionMenuActions()
     /// Opens the New Agent sheet in worktree mode for this row (B-176). The
     /// sheet lives on the sidebar, so it outlives this row re-sorting or
     /// being filtered out.
@@ -105,6 +108,8 @@ struct LeoAgentRowView: View {
     var unreadCount = 0
     /// B-331: the dispatch rows' collapse, for a row that has any.
     var subagents: LeoAgentRowContent.Subagents?
+    /// Drawn as a tile (a tiles section); the click, menu and sheets are the row's.
+    var isTile = false
     @Environment(\.leoPluginSurfaces) private var pluginSurfaces
     @State private var showingTasks = false
     @State private var showingRename = false
@@ -120,13 +125,21 @@ struct LeoAgentRowView: View {
     /// The row's task summary, for the VoiceOver value and action.
     private var task: LeoTaskRowSummary? { LeoAgentRowPresentation(row: row, error: error).task }
 
+    @ViewBuilder private var rowContent: some View {
+        if isTile {
+            LeoAgentTileView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount)
+        } else {
+            LeoAgentRowContent(
+                row: row, error: error, moveStage: actions.moveStages[row.id], isSelected: isSelected, isPending: actions.pendingActions.contains(row.id),
+                nameHighlights: nameHighlights, inWorkingSection: inWorkingSection, unreadCount: unreadCount,
+                subagents: subagents, dismissTask: { actions.dismissTask(host: row.host, agent: row.name, id: $0.id) },
+                showingTasks: $showingTasks
+            )
+        }
+    }
+
     var body: some View {
-        LeoAgentRowContent(
-            row: row, error: error, moveStage: actions.moveStages[row.id], isSelected: isSelected, isPending: actions.pendingActions.contains(row.id),
-            nameHighlights: nameHighlights, inWorkingSection: inWorkingSection, unreadCount: unreadCount,
-            subagents: subagents, dismissTask: { actions.dismissTask(host: row.host, agent: row.name, id: $0.id) },
-            showingTasks: $showingTasks
-        )
+        rowContent
         .contentShape(Rectangle())
         // The whole row is the target, like Finder or Mail (B-049);
         // there's no per-row button to aim for. Not tap gestures:
@@ -209,9 +222,35 @@ struct LeoAgentRowView: View {
             .disabled(row.workspace?.isEmpty ?? true)
         Button("Open Browser") { openBrowser() }
         pluginViewItems
-        Button(LeoMenuCommands.pinToggleTitle(isPinned: isPinned), action: togglePin)
+        sectionMenu
         Divider()
         Button("Delete…", role: .destructive) { showingDelete = true }.disabled(!availability.delete)
+    }
+
+    /// Move to Section ▸ (the host has sections), else Pin/Unpin.
+    @ViewBuilder private var sectionMenu: some View {
+        let items = LeoSectionMenu.items(layout: sectionLayout, agent: row.name, isPinned: isPinned)
+        if sectionLayout == nil {
+            Button(LeoMenuCommands.pinToggleTitle(isPinned: isPinned), action: togglePin)
+        } else {
+            Menu(LeoMenuCommands.moveToSectionTitle) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in sectionItem(item) }
+            }
+        }
+    }
+
+    @ViewBuilder private func sectionItem(_ item: LeoSectionMenu.Item) -> some View {
+        switch item {
+        case .section(let id, let name, let isCurrent):
+            Toggle(name, isOn: Binding(get: { isCurrent }, set: { _ in sectionActions.move(id) }))
+        case .newSection:
+            Divider()
+            Button("New Section…", action: sectionActions.create)
+        case .removeFromSection:
+            Button("Remove from Section", action: sectionActions.remove)
+        case .pin:
+            EmptyView()
+        }
     }
 
     /// Plugin views, next to Browse Files and Open Browser: one per view of every plugin that is on.
