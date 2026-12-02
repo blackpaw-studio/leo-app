@@ -38,9 +38,20 @@ struct LeoSectionOperationTests {
         #expect(moved.sections[1].agents == (index < 0 ? ["a1", "b1"] : ["b1", "a1"]))
     }
 
-    @Test func moveAgentWithinItsSectionReorders() throws {
-        let moved = try Self.base.applying(.moveAgent("a1", toSection: Self.idA, index: 2))
-        #expect(moved.sections[0].agents == ["a2", "a3", "a1"])
+    /// `index` is an offset in the list before the move (SwiftUI `onMove` /
+    /// `NSTableView` drop row), so a downward move lands where it was dropped.
+    @Test(arguments: [
+        ("a1", 2, ["a2", "a1", "a3"]),  // dropped between a2 and a3
+        ("a1", 3, ["a2", "a3", "a1"]),  // dropped after the last row
+        ("a1", 0, ["a1", "a2", "a3"]),  // dropped on its own top edge
+        ("a1", 1, ["a1", "a2", "a3"]),  // dropped on its own bottom edge
+        ("a3", 0, ["a3", "a1", "a2"]),  // upward move to the top
+        ("a3", 1, ["a1", "a3", "a2"]),  // upward move between a1 and a2
+        ("a2", 3, ["a1", "a3", "a2"]),  // downward move to the end
+    ])
+    func moveAgentWithinItsSectionLandsWhereItWasDropped(agent: String, index: Int, expected: [String]) throws {
+        let moved = try Self.base.applying(.moveAgent(agent, toSection: Self.idA, index: index))
+        #expect(moved.sections[0].agents == expected)
         #expect(moved.sections[1] == Self.base.sections[1])
     }
 
@@ -98,10 +109,21 @@ struct LeoSectionOperationTests {
         #expect(changed.sections.map(\.density) == [.tiles, .tiles])
     }
 
-    @Test(arguments: [1, 9])
+    @Test(arguments: [2, 9])
     func moveSectionToOrPastTheEndPutsItLast(index: Int) throws {
         let moved = try Self.base.applying(.moveSection(id: Self.idA, toIndex: index))
         #expect(moved.sections.map(\.id) == [Self.idB, Self.idA])
+    }
+
+    @Test func moveSectionDroppedOnItsOwnEdgeChangesNothing() throws {
+        #expect(try Self.base.applying(.moveSection(id: Self.idA, toIndex: 1)).sections == Self.base.sections)
+        #expect(try Self.base.applying(.moveSection(id: Self.idA, toIndex: 0)).sections == Self.base.sections)
+    }
+
+    @Test func moveSectionDownwardLandsWhereItWasDropped() throws {
+        let three = LeoSectionLayout(rev: 1, sections: Self.base.sections + [Self.section(Self.idC, "C")])
+        let moved = try three.applying(.moveSection(id: Self.idA, toIndex: 2))  // between B and C
+        #expect(moved.sections.map(\.id) == [Self.idB, Self.idA, Self.idC])
     }
 
     @Test func moveSectionBeforeTheStartPutsItFirst() throws {
@@ -157,6 +179,17 @@ struct LeoSectionOperationTests {
     ])
     func validationRejectsWhatTheDaemonRejects(sections: [LeoAgentSection], expected: LeoSectionError) {
         #expect(throws: expected) { try LeoSectionLayout(rev: 0, sections: sections).validated() }
+    }
+
+    /// The daemon counts runes (unicode scalars), not grapheme clusters: a
+    /// family emoji is five of them.
+    @Test func nameLengthCountsUnicodeScalarsLikeTheDaemon() throws {
+        let family = "👨‍👩‍👧"
+        #expect(family.count == 1 && family.unicodeScalars.count == 5)
+        try LeoSectionLayout(rev: 0, sections: [Self.section(Self.idA, String(repeating: family, count: 8))]).validated()
+        #expect(throws: LeoSectionError.invalidName) {
+            try LeoSectionLayout(rev: 0, sections: [Self.section(Self.idA, String(repeating: family, count: 9))]).validated()
+        }
     }
 
     @Test func aNameOfExactlyFortyCharactersIsValid() throws {

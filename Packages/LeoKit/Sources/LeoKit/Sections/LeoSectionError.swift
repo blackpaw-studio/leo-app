@@ -5,6 +5,7 @@ import Foundation
 public enum LeoSectionLimits {
     public static let maxSections = 20
     public static let maxAgents = 200
+    /// Counted in unicode scalars, as the daemon counts runes.
     public static let nameLength = 1...40
 }
 
@@ -28,7 +29,7 @@ extension LeoSectionError: LocalizedError {
         case .sectionMissing: "That section no longer exists."
         case .invalidID: "A section has an invalid id."
         case .duplicateID: "Two sections share an id."
-        case .invalidName: "A section name must be 1 to \(LeoSectionLimits.nameLength.upperBound) characters."
+        case .invalidName: "A section name must be 1 to \(LeoSectionLimits.nameLength.upperBound) characters (a family emoji counts as several)."
         case .tooManySections: "A machine can have at most \(LeoSectionLimits.maxSections) sections."
         case .tooManyAgents: "A machine can place at most \(LeoSectionLimits.maxAgents) agents in sections."
         case .emptyAgentName: "A section holds an agent with no name."

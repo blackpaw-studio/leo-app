@@ -3,7 +3,10 @@ import Foundation
 /// One edit to a layout. Pure: `LeoSectionLayout.applying(_:)` returns the
 /// edited layout, so the writer can re-apply the same edit to a newer one.
 public enum LeoSectionOperation: Equatable, Sendable {
-    /// Puts the agent in a section (leaving any other); `index` nil appends.
+    /// Puts the agent in a section (leaving any other). `index` is an offset
+    /// in the target's member list *before* the move, as SwiftUI `onMove` and
+    /// `NSTableView` drops report it, so a downward move within a section
+    /// lands where it was dropped. Clamped to the list; nil appends.
     case moveAgent(String, toSection: String, index: Int?)
     /// Takes the agent out of its section.
     case removeAgent(String)
@@ -11,6 +14,8 @@ public enum LeoSectionOperation: Equatable, Sendable {
     case create(id: String, name: String, density: LeoSectionDensity, agents: [String], index: Int?)
     case rename(id: String, name: String)
     case setDensity(id: String, LeoSectionDensity)
+    /// `toIndex` is an offset in the section list before the move (same rule
+    /// as `moveAgent`), clamped to it.
     case moveSection(id: String, toIndex: Int)
     /// Drops the section; its agents fall back to the automatic groups.
     case delete(id: String)
@@ -27,7 +32,8 @@ extension LeoSectionLayout {
             next = sections.map { section in
                 let others = section.agents.filter { $0 != agent }
                 guard section.id == id else { return section.with(agents: others) }
-                return section.with(agents: others.inserting(agent, at: index))
+                let adjusted = Self.postRemovalIndex(index, in: section.agents, of: agent)
+                return section.with(agents: others.inserting(agent, at: adjusted))
             }
         case .removeAgent(let agent):
             next = sections.map { $0.with(agents: $0.agents.filter { $0 != agent }) }
@@ -42,7 +48,8 @@ extension LeoSectionLayout {
             next = try replacing(id) { $0.with(density: density) }
         case .moveSection(let id, let index):
             guard let section = sections.first(where: { $0.id == id }) else { throw .sectionMissing(id) }
-            next = sections.filter { $0.id != id }.inserting(section, at: index)
+            let adjusted = Self.postRemovalIndex(index, in: sections.map(\.id), of: id)
+            next = sections.filter { $0.id != id }.inserting(section, at: adjusted)
         case .delete(let id):
             guard sections.contains(where: { $0.id == id }) else { throw .sectionMissing(id) }
             next = sections.filter { $0.id != id }
@@ -61,7 +68,7 @@ extension LeoSectionLayout {
         for section in sections {
             guard UUID(uuidString: section.id) != nil else { throw .invalidID(section.id) }
             guard ids.insert(section.id).inserted else { throw .duplicateID(section.id) }
-            guard LeoSectionLimits.nameLength.contains(section.name.trimmed.count) else { throw .invalidName }
+            guard LeoSectionLimits.nameLength.contains(section.name.trimmed.unicodeScalars.count) else { throw .invalidName }
             for agent in section.agents {
                 guard !agent.isEmpty else { throw .emptyAgentName }
                 guard agents.insert(agent).inserted else { throw .duplicateAgent(agent) }
@@ -69,6 +76,15 @@ extension LeoSectionLayout {
             }
         }
         guard agentCount <= LeoSectionLimits.maxAgents else { throw .tooManyAgents }
+    }
+
+    /// A pre-removal drop offset turned into the offset to insert at once the
+    /// moved element is out of `list`: offsets past its old position shift up by one.
+    private static func postRemovalIndex<Element: Equatable>(_ offset: Int?, in list: [Element], of element: Element) -> Int? {
+        guard let offset else { return nil }
+        let clamped = Swift.min(Swift.max(offset, 0), list.count)
+        guard let current = list.firstIndex(of: element), current < clamped else { return clamped }
+        return clamped - 1
     }
 
     private func replacing(_ id: String, _ change: (LeoAgentSection) -> LeoAgentSection) throws(LeoSectionError) -> [LeoAgentSection] {

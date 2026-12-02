@@ -48,3 +48,23 @@ struct LeoSectionLayoutModelTests {
         #expect(layout.section(containing: "nope") == nil)
     }
 }
+
+struct LeoSectionLayoutAdoptionTests {
+    private static func layout(rev: Int, _ name: String) -> LeoSectionLayout {
+        LeoSectionLayout(rev: rev, sections: [LeoAgentSection(id: LeoSectionOperationTests.idA, name: name, density: .rows)])
+    }
+
+    @Test func aHigherRevisionIsAdopted() {
+        #expect(Self.layout(rev: 3, "held").adopting(Self.layout(rev: 4, "new")) == Self.layout(rev: 4, "new"))
+    }
+
+    @Test(arguments: [3, 2, 0])
+    func anEqualOrLowerRevisionIsDropped(rev: Int) {
+        let held = Self.layout(rev: 3, "held")
+        #expect(held.adopting(Self.layout(rev: rev, "stale")) == held)
+    }
+
+    @Test func anyStoredLayoutBeatsTheEmptyOneHeldBeforeTheFirstFetch() {
+        #expect(LeoSectionLayout.empty.adopting(Self.layout(rev: 1, "first")) == Self.layout(rev: 1, "first"))
+    }
+}

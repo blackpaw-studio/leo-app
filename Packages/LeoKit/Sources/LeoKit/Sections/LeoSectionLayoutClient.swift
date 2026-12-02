@@ -6,19 +6,24 @@ public enum LeoSectionLayoutError: Error, Equatable, Sendable {
     case conflict(current: LeoSectionLayout)
     /// The retry after a conflict conflicted too; adopt `server` when known.
     case retryFailed(server: LeoSectionLayout?)
+    /// The edit no longer fits the layout a 409 returned (its section was
+    /// deleted, or it would break a limit). Nothing was retried; adopt `server`.
+    case reapplyFailed(LeoSectionError, server: LeoSectionLayout)
 }
 
 extension LeoSectionLayoutError: LocalizedError {
     public var errorDescription: String? {
         switch self {
-        case .conflict, .retryFailed: "The sections changed on another device. Showing the latest."
+        case .conflict, .retryFailed, .reapplyFailed: "The sections changed on another device. Showing the latest."
         }
     }
 }
 
 /// The daemon's sidebar layout (`sidebar_layout`) over the socket or the web listener.
 public protocol LeoSectionLayoutClient: Sendable {
-    /// `GET /sidebar/layout`. Nil when the daemon has no such route (404).
+    /// `GET /sidebar/layout`. Nil when the daemon has no layout to give: no such
+    /// route (404, an old daemon) or a store that failed at boot (503, which
+    /// still advertises `sidebar_layout`).
     func fetchLayout() async throws -> LeoSectionLayout?
     /// `PUT /sidebar/layout`. Throws `LeoSectionLayoutError.conflict` on a stale `baseRev`.
     func putLayout(baseRev: Int, sections: [LeoAgentSection]) async throws -> LeoSectionLayout
@@ -39,11 +44,13 @@ public struct LeoSectionLayoutHTTPClient: LeoSectionLayoutClient {
         self.mutationTimeout = mutationTimeout
     }
 
+    private static let noLayoutStatuses: Set<Int> = [404, 503]
+
     private var path: String { "\(prefix)/sidebar/layout" }
 
     public func fetchLayout() async throws -> LeoSectionLayout? {
         let response = try await transport.send(LeoHTTPRequest(method: "GET", path: path), timeout: defaultTimeout)
-        if response.status == 404 { return nil }
+        if Self.noLayoutStatuses.contains(response.status) { return nil }
         return try Self.layout(response)
     }
 
@@ -106,8 +113,10 @@ public struct LeoSectionLayoutWriter: Sendable {
     /// `current` is what the caller last saw. On a conflict the same edit is
     /// applied to the daemon's layout and sent once more; a second conflict
     /// throws `.retryFailed` with the daemon's newest layout. An edit that no
-    /// longer fits the daemon's layout (its section was deleted) throws the
-    /// `LeoSectionError` without a second request.
+    /// longer fits the daemon's layout (its section was deleted, or it would
+    /// break a limit) throws `.reapplyFailed` with that layout and sends no
+    /// second request. An edit invalid against `current` throws its
+    /// `LeoSectionError` before any request.
     public func apply(
         _ op: LeoSectionOperation, to current: LeoSectionLayout, via client: any LeoSectionLayoutClient
     ) async throws -> LeoSectionLayout {
@@ -115,7 +124,12 @@ public struct LeoSectionLayoutWriter: Sendable {
         do {
             return try await client.putLayout(baseRev: current.rev, sections: proposed.sections)
         } catch LeoSectionLayoutError.conflict(let server) {
-            let reapplied = try server.applying(op)
+            let reapplied: LeoSectionLayout
+            do {
+                reapplied = try server.applying(op)
+            } catch {
+                throw LeoSectionLayoutError.reapplyFailed(error, server: server)
+            }
             do {
                 return try await client.putLayout(baseRev: server.rev, sections: reapplied.sections)
             } catch LeoSectionLayoutError.conflict(let newest) {

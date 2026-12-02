@@ -75,10 +75,18 @@ struct LeoSectionLayoutClientTests {
         #expect(sent.method == "GET" && sent.path == wire.path && sent.body == nil)
     }
 
-    @Test(arguments: Wire.allCases)
-    func fetchOfAnOldDaemonIsNilNotAnError(wire: Wire) async throws {
-        let (client, _) = wire.client([(404, "404 page not found")])
+    /// 404: an old daemon. 503: a daemon whose layout store failed at boot,
+    /// which still advertises the flag.
+    @Test(arguments: Wire.allCases, [404, 503])
+    func fetchOfADaemonWithoutALayoutIsNilNotAnError(wire: Wire, status: Int) async throws {
+        let (client, _) = wire.client([(status, #"{"ok":false,"error":"unavailable"}"#)])
         #expect(try await client.fetchLayout() == nil)
+    }
+
+    @Test(arguments: Wire.allCases)
+    func fetchOfOtherFailuresStillThrows(wire: Wire) async {
+        let (client, _) = wire.client([(500, #"{"ok":false,"error":"boom"}"#)])
+        await #expect(throws: LeoDaemonError.self) { _ = try await client.fetchLayout() }
     }
 
     @Test(arguments: Wire.allCases)
@@ -173,11 +181,28 @@ struct LeoSectionLayoutClientTests {
     }
 
     @Test(arguments: Wire.allCases)
-    func anOperationInvalidAfterTheConflictThrowsWithoutRetrying(wire: Wire) async throws {
+    func anOperationInvalidAfterTheConflictThrowsTheServerLayoutWithoutRetrying(wire: Wire) async throws {
         let (client, requests) = wire.client([Self.conflict(rev: 9, [Self.sectionJSON(Self.idB, "B")])])
+        let server = LeoSectionLayout(rev: 9, sections: [LeoAgentSection(id: Self.idB, name: "B", density: .rows)])
 
-        await #expect(throws: LeoSectionError.sectionMissing(Self.idA)) {
+        await #expect(throws: LeoSectionLayoutError.reapplyFailed(.sectionMissing(Self.idA), server: server)) {
             _ = try await Self.writer.apply(Self.renameA, to: Self.stored, via: client)
+        }
+        #expect(try await requests().count == 1)
+    }
+
+    @Test(arguments: Wire.allCases)
+    func anOperationThatBreaksALimitOnTheServerLayoutAlsoCarriesIt(wire: Wire) async throws {
+        let twenty = (0..<20).map { Self.sectionJSON(UUID().uuidString, "S\($0)") }
+        let (client, requests) = wire.client([Self.conflict(rev: 9, twenty)])
+        let create = LeoSectionOperation.create(id: Self.idC, name: "One more", density: .rows, agents: [], index: nil)
+
+        do {
+            _ = try await Self.writer.apply(create, to: Self.stored, via: client)
+            Issue.record("expected the write to fail")
+        } catch LeoSectionLayoutError.reapplyFailed(let reason, let server) {
+            #expect(reason == .tooManySections)
+            #expect(server.rev == 9 && server.sections.count == 20)
         }
         #expect(try await requests().count == 1)
     }

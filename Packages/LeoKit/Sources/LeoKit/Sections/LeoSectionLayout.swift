@@ -40,6 +40,14 @@ public struct LeoSectionLayout: Codable, Equatable, Sendable {
         self.sections = sections
     }
 
+    /// The layout to hold after `incoming` arrives (an event or a fetch): the
+    /// incoming one only when its `rev` is higher, else this one. Both apps
+    /// route every received layout through this so a late or replayed event
+    /// never regresses an optimistic or newer state.
+    public func adopting(_ incoming: LeoSectionLayout) -> LeoSectionLayout {
+        incoming.rev > rev ? incoming : self
+    }
+
     public func section(containing name: String) -> LeoAgentSection? {
         sections.first { $0.agents.contains(name) }
     }

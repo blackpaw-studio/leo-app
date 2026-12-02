@@ -16,6 +16,10 @@ public enum LeoSectionMigration {
         case clearLocalOnly
     }
 
+    /// A 409 (another client wrote first) or a 400 (the daemon refused the
+    /// layout) on the `.put` this returns means the migration cannot proceed:
+    /// handle it as `.clearLocalOnly`, so the local pins are dropped and the
+    /// daemon's layout wins.
     public static func plan(
         server: LeoSectionLayout, localPins: [String], makeID: () -> String = { UUID().uuidString }
     ) -> Plan {
