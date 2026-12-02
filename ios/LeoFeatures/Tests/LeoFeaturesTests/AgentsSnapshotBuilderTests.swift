@@ -82,3 +82,51 @@ struct AgentsSnapshotBuilderTests {
         #expect(result.map(\.id.key) == ["section:a"])
     }
 }
+
+/// A section's members follow its sort; the stored order is only the manual one.
+struct AgentsSnapshotBuilderSortTests {
+    private func build(_ section: LeoAgentSection, _ agents: [Agent]) -> [String] {
+        let daemon = AgentSection(
+            daemon: .dionysus, connection: .connected, agents: agents,
+            layout: LeoSectionLayout(rev: 1, sections: [section])
+        )
+        return AgentsSnapshotBuilder.build([daemon])[0].agents.map(\.name)
+    }
+
+    @Test func statusSortListsWorkingBeforeStopped() {
+        let section = LeoAgentSection(id: "s", name: "S", density: .rows, sort: .status, agents: ["old", "busy"])
+        let names = build(section, [
+            Agent(name: "old", status: .stopped), Agent(name: "busy", status: .running, activity: .working),
+        ])
+        #expect(names == ["busy", "old"])
+    }
+
+    @Test func nameSortIsAlphabeticalWhateverTheStoredOrder() {
+        let section = LeoAgentSection(id: "s", name: "S", density: .rows, sort: .name, agents: ["c", "b", "a"])
+        #expect(build(section, ["a", "b", "c"].map { Agent(name: $0, status: .running) }) == ["a", "b", "c"])
+    }
+
+    @Test func manualSortKeepsTheStoredOrder() {
+        let section = LeoAgentSection(id: "s", name: "S", density: .rows, sort: .manual, agents: ["c", "a", "b"])
+        #expect(build(section, ["a", "b", "c"].map { Agent(name: $0, status: .running) }) == ["c", "a", "b"])
+    }
+
+    @Test func activitySortPutsNewestFirstAndNoTimeLast() {
+        let section = LeoAgentSection(id: "s", name: "S", density: .rows, sort: .activity, agents: ["a", "b", "c"])
+        let names = build(section, [
+            Agent(name: "a", status: .running, lastActivityAt: "2026-12-02T10:00:00Z"),
+            Agent(name: "b", status: .running),
+            Agent(name: "c", status: .running, lastActivityAt: "2026-12-02T11:00:00Z"),
+        ])
+        #expect(names == ["c", "a", "b"])
+    }
+
+    @Test func createdSortUsesSpawnTime() {
+        let section = LeoAgentSection(id: "s", name: "S", density: .rows, sort: .created, agents: ["a", "b"])
+        let names = build(section, [
+            Agent(name: "a", status: .running, spawnedAt: "2026-12-02T11:00:00Z"),
+            Agent(name: "b", status: .running, spawnedAt: "2026-12-01T11:00:00Z"),
+        ])
+        #expect(names == ["b", "a"])
+    }
+}

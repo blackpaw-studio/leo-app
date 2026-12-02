@@ -719,6 +719,7 @@ extension DaemonSession {
             agent.daemonDisplayName = spawned.daemonDisplayName
             agent.template = spawned.template ?? agent.template
             agent.startedAt = spawned.startedAt ?? agent.startedAt
+            agent.spawnedAt = spawned.spawnedAt ?? agent.spawnedAt
             agent.adopt(attention)
             if let environments { agent.environments = environments.applied(to: agent.environments) }
             agents[id: spawned.name] = agent

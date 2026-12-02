@@ -81,7 +81,10 @@ public enum AgentsSnapshotBuilder {
         let sections = grouping.sections.filter { !$0.members.isEmpty }.map { group in
             Block(
                 key: "section:\(group.section.id)", heading: .section(group.section.name),
-                density: group.section.density, agents: group.members.compactMap { byName[$0] }
+                density: group.section.density,
+                agents: LeoAgentOrdering.ordered(
+                    group.members.compactMap { byName[$0] }, key: \.sortKey, by: group.section.sort
+                )
             )
         }
         let rest = grouping.ungrouped.compactMap { byName[$0] }
@@ -91,5 +94,29 @@ public enum AgentsSnapshotBuilder {
 
     private static func ungrouped(_ agents: [Agent], heading: AgentsListSection.Heading?) -> Block {
         Block(key: ungroupedKey, heading: heading, density: .rows, agents: agents)
+    }
+}
+
+extension Agent {
+    /// What the shared section ordering reads. iOS tracks no `activeSince`, so
+    /// Activity sort is newest-first without the Mac's busy-streak tier.
+    fileprivate var sortKey: LeoAgentSortKey {
+        LeoAgentSortKey(
+            name: name, displayName: displayName, lastActivity: lastActivityAt.flatMap(Self.date),
+            activeSince: nil, status: sortStatus, spawnedAt: spawnedAt.flatMap(Self.date)
+        )
+    }
+
+    private var sortStatus: LeoAgentSortStatus {
+        switch priority {
+        case .needsInput, .errored: .needsYou
+        case .working: .working
+        case .stopped: .stopped
+        default: .runningOrIdle
+        }
+    }
+
+    private static func date(_ text: String) -> Date? {
+        (try? Date(text, strategy: .iso8601)) ?? (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))
     }
 }

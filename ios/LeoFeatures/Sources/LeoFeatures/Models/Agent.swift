@@ -41,6 +41,8 @@ public struct Agent: Equatable, Identifiable, Sendable {
     public var brief: LeoAgentBrief?
     /// When the agent last did anything (ISO 8601), from `/state`; compared with a brief's age.
     public var lastActivityAt: String?
+    /// First-spawn time (ISO 8601); survives restarts. Drives the Created section sort.
+    public var spawnedAt: String?
 
     /// What the user sees: `display_name` when set, else `name`. `name` stays
     /// the identifier for API calls, refs, and persistence.
@@ -53,7 +55,7 @@ public struct Agent: Equatable, Identifiable, Sendable {
         attention: LeoAttentionSignal? = nil, template: String? = nil, harness: String? = nil,
         environments: LeoAgentEnvironments? = nil, appearance: LeoAgentAppearance? = nil, startedAt: String? = nil,
         movedTo: String? = nil, movedAt: String? = nil, displayName: String? = nil, tasks: [LeoAgentTask] = [],
-        brief: LeoAgentBrief? = nil, lastActivityAt: String? = nil
+        brief: LeoAgentBrief? = nil, lastActivityAt: String? = nil, spawnedAt: String? = nil
     ) {
         self.name = name
         self.status = status
@@ -71,6 +73,7 @@ public struct Agent: Equatable, Identifiable, Sendable {
         self.tasks = tasks
         self.brief = brief
         self.lastActivityAt = lastActivityAt
+        self.spawnedAt = spawnedAt
     }
 
     public init(_ observed: LeoObservedAgent) {
