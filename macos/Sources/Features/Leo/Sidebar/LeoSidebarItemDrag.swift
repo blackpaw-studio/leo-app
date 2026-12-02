@@ -75,17 +75,6 @@ extension UTType {
     static func payload(on pasteboard: NSPasteboard, types: [UTType]) -> String? {
         types.lazy.compactMap { pasteboard.string(forType: NSPasteboard.PasteboardType($0.identifier)) }.first
     }
-
-    /// What a drag of `dragged` carries, as `type`.
-    func provider(for dragged: LeoSectionDrop.Dragged, type: UTType) -> NSItemProvider {
-        let payload = Data(begin(dragged).utf8)
-        let provider = NSItemProvider()
-        provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { completion in
-            completion(payload, nil)
-            return nil
-        }
-        return provider
-    }
 }
 
 private struct LeoItemDropDelegate: DropDelegate {
@@ -110,21 +99,12 @@ private struct LeoItemDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         defer { isTargeted = false }
-        guard isTargeted || accepted else { return false }
-        // An agent drag starts in AppKit and its payload is on the drag
-        // pasteboard now; a section header's SwiftUI drag only promises it.
-        if let payload = LeoSidebarItemDrags.payload(on: NSPasteboard(name: .drag), types: types.filter { $0 == .leoSidebarAgent }) {
-            drags.commit(payload: payload, perform: perform)
-            return true
-        }
-        guard let provider = types.lazy.compactMap({ info.itemProviders(for: [$0]).first }).first else { return false }
-        let drags = drags
-        let perform = perform
-        let identifier = types.first { provider.hasItemConformingToTypeIdentifier($0.identifier) }?.identifier ?? types[0].identifier
-        _ = provider.loadDataRepresentation(forTypeIdentifier: identifier) { data, _ in
-            let payload = data.flatMap { String(data: $0, encoding: .utf8) }
-            Task { @MainActor in drags.commit(payload: payload, perform: perform) }
-        }
+        // Agent and user-section drags start in AppKit
+        // (`LeoSidebarDragController`), so the payload is on the drag
+        // pasteboard now.
+        guard isTargeted || accepted,
+              let payload = LeoSidebarItemDrags.payload(on: NSPasteboard(name: .drag), types: types) else { return false }
+        drags.commit(payload: payload, perform: perform)
         return true
     }
 }

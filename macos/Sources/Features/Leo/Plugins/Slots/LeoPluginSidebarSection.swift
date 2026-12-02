@@ -146,7 +146,7 @@ struct LeoPluginSectionHeader: View {
                 if let accessory { LeoPluginSectionAccessory(accessory: accessory).accessibilityHidden(true) }
             }
             .contentShape(Rectangle())
-            .modifier(SectionDragSource(mover: mover))
+            .modifier(SectionDragSource(mover: mover, click: toggle))
         }
         .buttonStyle(.plain)
         .help(expanded ? "Collapse \(entry.title)" : "Expand \(entry.title)")
@@ -172,10 +172,13 @@ struct LeoPluginSectionHeader: View {
         }
     }
 
+    /// The header's presses are the drag controller's, so a click toggles
+    /// through it rather than the button.
     private struct SectionDragSource: ViewModifier {
         let mover: LeoSidebarSectionMover?
+        let click: () -> Void
         @ViewBuilder func body(content: Content) -> some View {
-            if let mover { content.leoSidebarSectionDragSource(mover) } else { content }
+            if let mover { content.leoSidebarSectionDragSource(mover, click: click) } else { content }
         }
     }
 }

@@ -95,7 +95,7 @@ import LeoKit
     /// An agent or a user-section header being dragged to a section.
     let itemDrags = LeoSidebarItemDrags()
     /// Starts agent drags from AppKit, in every window's sidebar.
-    lazy var agentDrags = LeoAgentDragController(drags: itemDrags)
+    lazy var dragController = LeoSidebarDragController(itemDrags: itemDrags, sectionDrags: sectionDrags)
     /// Each machine's daemon-stored sections; absent while its daemon has none
     /// (an older one), when local Pinned stays. Changed only by `+Sections`.
     @Published var layouts: [LeoHostID: LeoSectionLayout] = [:]

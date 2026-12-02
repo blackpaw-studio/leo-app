@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// A sidebar section header. A collapsible one is a button -- the whole
 /// title is the click target, and VoiceOver reads it as one that expands or
@@ -8,8 +7,8 @@ import UniformTypeIdentifiers
 struct LeoSidebarSectionHeader: View {
     let section: LeoSidebarSection
     let toggle: () -> Void
-    /// What dragging the header carries; nil for a header that doesn't move.
-    var dragProvider: (() -> NSItemProvider)?
+    /// What dragging the header moves; nil for a header that doesn't move.
+    var dragSource: LeoSidebarDragSource?
 
     var body: some View {
         if section.isCollapsible {
@@ -24,7 +23,7 @@ struct LeoSidebarSectionHeader: View {
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
-                .modifier(OptionalDrag(provider: dragProvider))
+                .modifier(OptionalDrag(source: dragSource, toggle: toggle))
             }
             .buttonStyle(.plain)
             .help(section.isCollapsed ? "Show \(section.title)" : "Hide \(section.title)")
@@ -57,12 +56,19 @@ struct LeoSidebarSectionHeader: View {
     }
 }
 
-/// A drag source only when there is something to carry. On the button's
-/// label: on the button itself its click tracking takes the mouse.
+/// A drag source only when there is something to move. Its presses are
+/// the drag controller's, so a click toggles through it, not the button.
 private struct OptionalDrag: ViewModifier {
-    let provider: (() -> NSItemProvider)?
+    let source: LeoSidebarDragSource?
+    let toggle: () -> Void
 
     @ViewBuilder func body(content: Content) -> some View {
-        if let provider { content.onDrag(provider) } else { content }
+        if let source {
+            content.background {
+                LeoSidebarDragHandle(source: source, click: { _, _ in toggle() }).accessibilityHidden(true)
+            }
+        } else {
+            content
+        }
     }
 }

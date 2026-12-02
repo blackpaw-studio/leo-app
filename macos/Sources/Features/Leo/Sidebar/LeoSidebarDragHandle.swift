@@ -1,32 +1,34 @@
 import AppKit
 import SwiftUI
 
-/// What an agent row or tile drags, who owns its presses, and what the list's
-/// own selection did on a click (nil for a tile, which the list never selects).
-struct LeoAgentDragSource {
-    let controller: LeoAgentDragController
-    let dragged: LeoSectionDrop.Dragged
+/// What a row, tile or header drags, who owns its presses, and what the
+/// list's own selection did on a click (an agent row's only: the list never
+/// selects a tile or a header).
+struct LeoSidebarDragSource {
+    let controller: LeoSidebarDragController
+    let item: LeoSidebarDragItem
     var selectInList: (() -> Void)?
 }
 
-/// Hands an agent row's or tile's presses to `LeoAgentDragController`: it
-/// drags the agent, and a click goes to `click` (the row's click, as
-/// `LeoRowClickCatcher` would report it) and the list's selection. It takes
-/// no part in hit testing and is hidden from accessibility ("Move to Section"
-/// in the menus is that path).
-struct LeoAgentDragHandle: NSViewRepresentable {
-    let source: LeoAgentDragSource
-    /// The row's click: the release's modifiers and click count.
+/// Hands a row's, tile's or header's presses to `LeoSidebarDragController`:
+/// it drags the item, and a click goes to `click` (an agent row's click, as
+/// `LeoRowClickCatcher` would report it; a header's collapse toggle) and the
+/// list's selection. It takes no part in hit testing and is hidden from
+/// accessibility (the menus' "Move to Section", Move Up and Move Down are
+/// that path).
+struct LeoSidebarDragHandle: NSViewRepresentable {
+    let source: LeoSidebarDragSource
+    /// The click: the release's modifiers and click count.
     let click: (NSEvent.ModifierFlags, Int) -> Void
     /// The row's click region (see `LeoRowClickCatcher`): a press on the
     /// chevron stays the chevron's.
     var trailingExclusion: CGFloat = 0
     var trailingExclusionHeight: CGFloat = .infinity
 
-    func makeNSView(context: Context) -> LeoAgentDragHandleView { LeoAgentDragHandleView() }
+    func makeNSView(context: Context) -> LeoSidebarDragHandleView { LeoSidebarDragHandleView() }
 
-    func updateNSView(_ view: LeoAgentDragHandleView, context: Context) {
-        view.dragged = source.dragged
+    func updateNSView(_ view: LeoSidebarDragHandleView, context: Context) {
+        view.item = source.item
         view.region = LeoRowClickRegion(trailingExclusion: trailingExclusion, trailingExclusionHeight: trailingExclusionHeight)
         view.isEnabled = context.environment.isEnabled
         view.onClick = { [click, selectInList = source.selectInList] modifiers, count in
@@ -37,12 +39,12 @@ struct LeoAgentDragHandle: NSViewRepresentable {
     }
 }
 
-final class LeoAgentDragHandleView: NSView {
-    var dragged: LeoSectionDrop.Dragged?
+final class LeoSidebarDragHandleView: NSView {
+    var item: LeoSidebarDragItem?
     var region = LeoRowClickRegion()
     var isEnabled = true
     var onClick: (NSEvent.ModifierFlags, Int) -> Void = { _, _ in }
-    weak var controller: LeoAgentDragController? {
+    weak var controller: LeoSidebarDragController? {
         didSet {
             guard controller !== oldValue else { return }
             oldValue?.unregister(self)
@@ -67,16 +69,19 @@ final class LeoAgentDragHandleView: NSView {
         controller?.register(self)
     }
 
-    /// Whether a press `event` lands on this row's click region.
+    /// Whether a press `event` lands on this view's click region.
     func takesPress(_ event: NSEvent) -> Bool {
-        isEnabled && dragged != nil && leoRowContains(event, region: region)
+        isEnabled && item != nil && leoRowContains(event, region: region)
     }
+
+    /// Where this is in its window, to pick the innermost of nested handles.
+    var frameInWindow: CGRect { convert(bounds, to: nil) }
 
     /// A press the controller owned ended as a click on this row. The list
     /// never saw the mouse-down, so this does what it did: bring the window
     /// forward (not on a ⌘-click, which leaves it where it is) and focus the
     /// list, so arrow keys move from the clicked row.
-    func performClick(_ click: LeoAgentDragGesture.Click) {
+    func performClick(_ click: LeoSidebarDragGesture.Click) {
         guard let window else { return }
         if !click.modifiers.contains(.command) {
             if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }

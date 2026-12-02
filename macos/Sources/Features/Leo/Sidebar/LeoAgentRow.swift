@@ -112,7 +112,7 @@ struct LeoAgentRowView: View {
     var isTile = false
     /// What dragging the row moves; nil when it can't be dragged (no daemon
     /// sections, or the filter is on).
-    var dragSource: LeoAgentDragSource?
+    var dragSource: LeoSidebarDragSource?
     @Environment(\.leoPluginSurfaces) private var pluginSurfaces
     @State private var showingTasks = false
     @State private var showingRename = false
@@ -151,11 +151,11 @@ struct LeoAgentRowView: View {
         // own modifiers and count, so a double-click is the second
         // click (B-048). It never takes the click from the list's
         // own selection.
-        // A row that drags owns its presses (`LeoAgentDragHandle`); its
+        // A row that drags owns its presses (`LeoSidebarDragHandle`); its
         // clicks reach `click` the same way.
         .background {
             if let dragSource {
-                LeoAgentDragHandle(
+                LeoSidebarDragHandle(
                     source: dragSource, click: click,
                     trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
                     trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight

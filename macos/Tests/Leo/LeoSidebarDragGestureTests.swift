@@ -2,19 +2,20 @@ import AppKit
 import Testing
 
 @testable import Ghostty
+@testable import LeoKit
 
 /// A plain press on an agent row belongs to the row: it is a click until it
 /// moves the threshold away, then a drag, once. Presses that open the context
 /// menu, or land off the row, stay the list's.
-struct LeoAgentDragGestureTests {
+struct LeoSidebarDragGestureTests {
     private let start = CGPoint(x: 100, y: 40)
-    private let threshold = LeoAgentDragGesture.dragThreshold
+    private let threshold = LeoSidebarDragGesture.dragThreshold
     private var far: CGPoint { CGPoint(x: start.x + 50, y: start.y) }
 
     private func pressed(
-        button: LeoAgentDragGesture.Button = .primary, modifiers: NSEvent.ModifierFlags = [], isOnRow: Bool = true
-    ) -> (gesture: LeoAgentDragGesture, owns: Bool) {
-        var gesture = LeoAgentDragGesture()
+        button: LeoSidebarDragGesture.Button = .primary, modifiers: NSEvent.ModifierFlags = [], isOnRow: Bool = true
+    ) -> (gesture: LeoSidebarDragGesture, owns: Bool) {
+        var gesture = LeoSidebarDragGesture()
         let owns = gesture.down(at: start, button: button, modifiers: modifiers, isOnRow: isOnRow)
         return (gesture, owns)
     }
@@ -94,8 +95,8 @@ struct LeoAgentDragGestureTests {
     }
 
     @Test func aDoubleClickIsTwoPressesEachDispatchedOnRelease() {
-        var gesture = LeoAgentDragGesture()
-        var clicks: [LeoAgentDragGesture.Output] = []
+        var gesture = LeoSidebarDragGesture()
+        var clicks: [LeoSidebarDragGesture.Output] = []
 
         for count in 1...2 {
             let owns = gesture.down(at: start, button: .primary, modifiers: [], isOnRow: true)
@@ -132,5 +133,28 @@ struct LeoAgentDragGestureTests {
         let released = gesture.up(isOnRow: true, modifiers: [], clickCount: 1)
         #expect(owns)
         #expect(released == .click(.init(modifiers: [], count: 1)))
+    }
+
+    // MARK: Whose handle
+
+    @Test func theInnermostHandleUnderThePressTakesIt() {
+        let header = CGRect(x: 0, y: 0, width: 200, height: 40)
+        let title = CGRect(x: 0, y: 0, width: 80, height: 20)
+
+        #expect(LeoSidebarDragGesture.innermost([header, title], frame: { $0 }) == title)
+        #expect(LeoSidebarDragGesture.innermost([title, header], frame: { $0 }) == title)
+        #expect(LeoSidebarDragGesture.innermost([header], frame: { $0 }) == header)
+        #expect(LeoSidebarDragGesture.innermost([CGRect](), frame: { $0 }) == nil)
+    }
+}
+
+/// What each kind of drag puts on the drag pasteboard: only its own drop
+/// targets read it.
+struct LeoSidebarDragItemTests {
+    @Test func eachDragCarriesItsOwnType() {
+        let host = LeoHostID.local
+        #expect(LeoSidebarDragItem.item(.agent(LeoAgentRow.ID(host: host, name: "a"))).type == .leoSidebarAgent)
+        #expect(LeoSidebarDragItem.item(.section(host: host, id: "s")).type == .leoSidebarUserSection)
+        #expect(LeoSidebarDragItem.section(key: LeoSidebarSectionOrder.terminals).type == .leoSidebarSection)
     }
 }

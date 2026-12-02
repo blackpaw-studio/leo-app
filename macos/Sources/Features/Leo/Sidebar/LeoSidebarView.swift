@@ -439,8 +439,8 @@ struct LeoSidebarView: View {
             } else {
                 LeoSidebarSectionHeader(
                     section: section, toggle: { model.toggleCollapsed(section.id, host: host) },
-                    dragProvider: section.user.map { user in
-                        { model.itemDrags.provider(for: .section(host: host, id: user.id), type: .leoSidebarUserSection) }
+                    dragSource: section.user.map { user in
+                        LeoSidebarDragSource(controller: model.dragController, item: .item(.section(host: host, id: user.id)))
                     }
                 )
             }
@@ -473,7 +473,7 @@ struct LeoSidebarView: View {
                 // right after a click selected it.
                 let current = LeoSidebarSelection.current(model: model, terminals: terminals)
                 guard LeoSidebarSelection.shouldApplyListWrite(
-                    newValue, current: current, tileAgents: model.tileAgentIDs, isPressingAgent: model.agentDrags.isPressingAgent
+                    newValue, current: current, tileAgents: model.tileAgentIDs, isPressingAgent: model.dragController.isPressing
                 ) else { return }
                 LeoSidebarSelection.select(newValue, model: model, terminals: terminals)
             }
@@ -555,11 +555,11 @@ struct LeoSidebarView: View {
     /// An agent drags to a section whenever its host has sections and the
     /// filter is off. Its row then owns its presses, so a click also makes the
     /// selection the list would have made; a tile has no list selection.
-    private func dragSource(for row: LeoAgentRow, isTile: Bool) -> LeoAgentDragSource? {
+    private func dragSource(for row: LeoAgentRow, isTile: Bool) -> LeoSidebarDragSource? {
         guard model.layouts[row.host] != nil, !LeoSidebarLayout.isFiltering(model.query) else { return nil }
         let selection = selectionBinding
-        return LeoAgentDragSource(
-            controller: model.agentDrags, dragged: .agent(row.id),
+        return LeoSidebarDragSource(
+            controller: model.dragController, item: .item(.agent(row.id)),
             selectInList: isTile ? nil : { selection.wrappedValue = .agent(row.id) }
         )
     }

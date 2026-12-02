@@ -3,9 +3,9 @@ import AppKit
 /// A plain press on an agent row or tile: the row's own, from mouse-down to
 /// mouse-up, so the list never tracks it. It becomes a drag once it has
 /// moved `dragThreshold` from where it went down, and is a click when it is
-/// released on the row before that. Pure; `LeoAgentDragController` feeds it
+/// released on the row before that. Pure; `LeoSidebarDragController` feeds it
 /// the mouse events and swallows the ones the row owns.
-struct LeoAgentDragGesture: Equatable {
+struct LeoSidebarDragGesture: Equatable {
     /// How far a press moves, in points, before it is a drag.
     static let dragThreshold: CGFloat = 4
 
@@ -69,4 +69,12 @@ struct LeoAgentDragGesture: Equatable {
         guard case .pressed = state, isOnRow else { return .none }
         return .click(Click(modifiers: modifiers, count: clickCount))
     }
+
+    /// Of the handles under a press, the one it belongs to: the innermost,
+    /// as a header's title (its click toggles) sits inside the header.
+    static func innermost<Candidate>(_ candidates: [Candidate], frame: (Candidate) -> CGRect) -> Candidate? {
+        candidates.min { area(frame($0)) < area(frame($1)) }
+    }
+
+    private static func area(_ rect: CGRect) -> CGFloat { rect.width * rect.height }
 }

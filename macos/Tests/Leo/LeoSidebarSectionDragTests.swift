@@ -28,6 +28,21 @@ import Testing
         #expect(!drags.isDragging)
         #expect(drags.draggedKey(forPayload: payload) == nil)
     }
+
+    @Test func aSessionThatEndsWithoutADropClearsTheDrag() {
+        let drags = LeoSidebarSectionDrags()
+        let payload = drags.begin(LeoSidebarSectionOrder.terminals)
+        drags.sessionEnded(payload: payload)
+        #expect(!drags.isDragging)
+    }
+
+    @Test func theEndOfAnOlderSessionLeavesTheNewerDragAlone() {
+        let drags = LeoSidebarSectionDrags()
+        let older = drags.begin(LeoSidebarSectionOrder.terminals)
+        let newer = drags.begin(LeoSidebarSectionOrder.agents)
+        drags.sessionEnded(payload: older)
+        #expect(drags.draggedKey(forPayload: newer) == LeoSidebarSectionOrder.agents)
+    }
 }
 
 /// Dropping agents and user-section headers on the sidebar's sections.
