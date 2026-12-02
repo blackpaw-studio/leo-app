@@ -30,6 +30,8 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         navigationItem.largeTitleDisplayMode = .always
+        // The list sections draw their own grouped background; a tiles section has none, so the view supplies it.
+        collectionView.backgroundColor = .systemGroupedBackground
         collectionView.delegate = self
         collectionView.accessibilityIdentifier = "agents.list"
         collectionView.translatesAutoresizingMaskIntoConstraints = false
