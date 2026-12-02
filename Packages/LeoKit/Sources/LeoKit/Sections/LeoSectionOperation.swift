@@ -1,0 +1,104 @@
+import Foundation
+
+/// One edit to a layout. Pure: `LeoSectionLayout.applying(_:)` returns the
+/// edited layout, so the writer can re-apply the same edit to a newer one.
+public enum LeoSectionOperation: Equatable, Sendable {
+    /// Puts the agent in a section (leaving any other); `index` nil appends.
+    case moveAgent(String, toSection: String, index: Int?)
+    /// Takes the agent out of its section.
+    case removeAgent(String)
+    /// Adds a section holding `agents`, taken from their current sections.
+    case create(id: String, name: String, density: LeoSectionDensity, agents: [String], index: Int?)
+    case rename(id: String, name: String)
+    case setDensity(id: String, LeoSectionDensity)
+    case moveSection(id: String, toIndex: Int)
+    /// Drops the section; its agents fall back to the automatic groups.
+    case delete(id: String)
+}
+
+extension LeoSectionLayout {
+    /// The layout after `op`, validated against the daemon's limits. `rev`
+    /// is unchanged: only the daemon bumps it.
+    public func applying(_ op: LeoSectionOperation) throws(LeoSectionError) -> LeoSectionLayout {
+        let next: [LeoAgentSection]
+        switch op {
+        case .moveAgent(let agent, let id, let index):
+            guard sections.contains(where: { $0.id == id }) else { throw .sectionMissing(id) }
+            next = sections.map { section in
+                let others = section.agents.filter { $0 != agent }
+                guard section.id == id else { return section.with(agents: others) }
+                return section.with(agents: others.inserting(agent, at: index))
+            }
+        case .removeAgent(let agent):
+            next = sections.map { $0.with(agents: $0.agents.filter { $0 != agent }) }
+        case .create(let id, let name, let density, let agents, let index):
+            let members = agents.uniqued()
+            let taken = Set(members)
+            let created = LeoAgentSection(id: id, name: name.trimmed, density: density, agents: members)
+            next = sections.map { $0.with(agents: $0.agents.filter { !taken.contains($0) }) }.inserting(created, at: index)
+        case .rename(let id, let name):
+            next = try replacing(id) { $0.with(name: name.trimmed) }
+        case .setDensity(let id, let density):
+            next = try replacing(id) { $0.with(density: density) }
+        case .moveSection(let id, let index):
+            guard let section = sections.first(where: { $0.id == id }) else { throw .sectionMissing(id) }
+            next = sections.filter { $0.id != id }.inserting(section, at: index)
+        case .delete(let id):
+            guard sections.contains(where: { $0.id == id }) else { throw .sectionMissing(id) }
+            next = sections.filter { $0.id != id }
+        }
+        let result = LeoSectionLayout(rev: rev, sections: next)
+        try result.validated()
+        return result
+    }
+
+    /// Throws the first rule the daemon would answer `invalid_layout` for.
+    public func validated() throws(LeoSectionError) {
+        guard sections.count <= LeoSectionLimits.maxSections else { throw .tooManySections }
+        var ids = Set<String>()
+        var agents = Set<String>()
+        var agentCount = 0
+        for section in sections {
+            guard UUID(uuidString: section.id) != nil else { throw .invalidID(section.id) }
+            guard ids.insert(section.id).inserted else { throw .duplicateID(section.id) }
+            guard LeoSectionLimits.nameLength.contains(section.name.trimmed.count) else { throw .invalidName }
+            for agent in section.agents {
+                guard !agent.isEmpty else { throw .emptyAgentName }
+                guard agents.insert(agent).inserted else { throw .duplicateAgent(agent) }
+                agentCount += 1
+            }
+        }
+        guard agentCount <= LeoSectionLimits.maxAgents else { throw .tooManyAgents }
+    }
+
+    private func replacing(_ id: String, _ change: (LeoAgentSection) -> LeoAgentSection) throws(LeoSectionError) -> [LeoAgentSection] {
+        guard sections.contains(where: { $0.id == id }) else { throw .sectionMissing(id) }
+        return sections.map { $0.id == id ? change($0) : $0 }
+    }
+}
+
+extension LeoAgentSection {
+    func with(name: String? = nil, density: LeoSectionDensity? = nil, agents: [String]? = nil) -> LeoAgentSection {
+        LeoAgentSection(id: id, name: name ?? self.name, density: density ?? self.density, agents: agents ?? self.agents)
+    }
+}
+
+extension Array {
+    /// A copy with `element` inserted at `index`, clamped to the bounds; nil appends.
+    func inserting(_ element: Element, at index: Int?) -> [Element] {
+        var copy = self
+        copy.insert(element, at: Swift.min(Swift.max(index ?? count, 0), count))
+        return copy
+    }
+}
+
+extension Array where Element: Hashable {
+    func uniqued() -> [Element] {
+        var seen = Set<Element>()
+        return filter { seen.insert($0).inserted }
+    }
+}
+
+extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
