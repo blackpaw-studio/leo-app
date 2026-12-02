@@ -12,7 +12,7 @@ struct LeoSidebarSectionHeader: View {
 
     var body: some View {
         if section.isCollapsible {
-            Button(action: toggle) {
+            LeoSidebarHeaderButton(action: toggle, dragSource: dragSource) {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
@@ -22,10 +22,7 @@ struct LeoSidebarSectionHeader: View {
                     titleAndCount
                     Spacer(minLength: 0)
                 }
-                .contentShape(Rectangle())
-                .modifier(OptionalDrag(source: dragSource, toggle: toggle))
             }
-            .buttonStyle(.plain)
             .help(section.isCollapsed ? "Show \(section.title)" : "Hide \(section.title)")
             .accessibilityLabel(accessibilityTitle)
             .accessibilityValue(section.isCollapsed ? "Collapsed" : "Expanded")
@@ -53,22 +50,5 @@ struct LeoSidebarSectionHeader: View {
 
     private var accessibilityTitle: String {
         section.showsCount ? "\(section.title), \(section.rows.count)" : section.title
-    }
-}
-
-/// A drag source only when there is something to move. Its presses are
-/// the drag controller's, so a click toggles through it, not the button.
-private struct OptionalDrag: ViewModifier {
-    let source: LeoSidebarDragSource?
-    let toggle: () -> Void
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if let source {
-            content.background {
-                LeoSidebarDragHandle(source: source, click: { _, _ in toggle() }).accessibilityHidden(true)
-            }
-        } else {
-            content
-        }
     }
 }

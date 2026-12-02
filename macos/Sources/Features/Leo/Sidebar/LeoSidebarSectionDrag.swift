@@ -57,6 +57,11 @@ struct LeoSidebarSectionMover {
     /// Drops the dragged section on this header: it takes this slot.
     let drop: (_ dragged: String) -> Void
 
+    /// The header's drag: this section, through `controller`.
+    var dragSource: LeoSidebarDragSource {
+        LeoSidebarDragSource(controller: controller, item: .section(key: key))
+    }
+
     func canMove(_ direction: LeoSidebarSectionOrder.Direction) -> Bool {
         LeoSidebarSectionOrder.canMove(key, direction, visible: visible)
     }
@@ -137,14 +142,13 @@ extension View {
         leoSidebarSectionDragSource(mover, click: click).leoSidebarSectionDropTarget(mover)
     }
 
-    /// Dragging this moves the section, and a click does `click`: the press
-    /// is `LeoSidebarDragController`'s, so a `Button` under it never sees
-    /// it. A header whose title is a button puts this on the button's label
-    /// with the button's action, inside the header's own.
+    /// Dragging this moves the section, and a click does `click`. A header
+    /// whose title toggles it uses `LeoSidebarHeaderButton` for the title,
+    /// inside this one: a `Button` here would also take the click.
     func leoSidebarSectionDragSource(_ mover: LeoSidebarSectionMover, click: @escaping () -> Void = {}) -> some View {
         background {
             LeoSidebarDragHandle(
-                source: LeoSidebarDragSource(controller: mover.controller, item: .section(key: mover.key)),
+                source: mover.dragSource,
                 click: { _, _ in click() }
             )
             .accessibilityHidden(true)
