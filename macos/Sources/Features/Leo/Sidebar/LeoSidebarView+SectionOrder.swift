@@ -52,7 +52,7 @@ extension LeoSidebarView {
     func sectionMover(_ key: String, in layout: LeoSidebarBlockLayout) -> LeoSidebarSectionMover {
         let visible = layout.sections
         return LeoSidebarSectionMover(
-            key: key, visible: visible, drags: model.sectionDrags,
+            key: key, visible: visible, drags: model.sectionDrags, controller: model.dragController,
             move: { [model] in model.moveSection(key, $0, visible: visible) },
             drop: { [model] in model.moveSection($0, onto: key, visible: visible) }
         )

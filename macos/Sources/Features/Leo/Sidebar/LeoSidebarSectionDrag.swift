@@ -35,6 +35,14 @@ extension UTType {
     }
 
     func end() { current = nil }
+
+    /// The drag session that carried `payload` is over, dropped or not. It
+    /// clears the drag only if it is still the current one: a newer drag
+    /// may have begun before an older session reports its end.
+    func sessionEnded(payload: String) {
+        guard current?.payload == payload else { return }
+        end()
+    }
 }
 
 /// What a section header's Move Up / Move Down and drag and drop do.
@@ -43,9 +51,16 @@ struct LeoSidebarSectionMover {
     let key: String
     let visible: [String]
     let drags: LeoSidebarSectionDrags
+    /// Owns the header's presses: its drag, and its click.
+    let controller: LeoSidebarDragController
     let move: (LeoSidebarSectionOrder.Direction) -> Void
     /// Drops the dragged section on this header: it takes this slot.
     let drop: (_ dragged: String) -> Void
+
+    /// The header's drag: this section, through `controller`.
+    var dragSource: LeoSidebarDragSource {
+        LeoSidebarDragSource(controller: controller, item: .section(key: key))
+    }
 
     func canMove(_ direction: LeoSidebarSectionOrder.Direction) -> Bool {
         LeoSidebarSectionOrder.canMove(key, direction, visible: visible)
@@ -87,18 +102,6 @@ private struct LeoSidebarSectionDropModifier: ViewModifier {
     }
 }
 
-/// What a section header's drag carries: a one-off payload only this
-/// process can read (see `LeoSidebarSectionDrags`).
-@MainActor private func sectionDragProvider(_ mover: LeoSidebarSectionMover) -> NSItemProvider {
-    let payload = Data(mover.drags.begin(mover.key).utf8)
-    let provider = NSItemProvider()
-    provider.registerDataRepresentation(forTypeIdentifier: UTType.leoSidebarSection.identifier, visibility: .ownProcess) { completion in
-        completion(payload, nil)
-        return nil
-    }
-    return provider
-}
-
 private struct LeoSidebarSectionDropDelegate: DropDelegate {
     let mover: LeoSidebarSectionMover
     @Binding var landing: VerticalEdge?
@@ -107,45 +110,53 @@ private struct LeoSidebarSectionDropDelegate: DropDelegate {
         mover.drags.isDragging && info.hasItemsConforming(to: [.leoSidebarSection])
     }
 
-    func dropEntered(info: DropInfo) {
-        landing = mover.drags.currentKey.flatMap(mover.landingEdge(of:))
-    }
+    /// Where the current drag lands here, from the drag alone: `landing`
+    /// only draws the line, and resets if SwiftUI rebuilds the header.
+    private var edge: VerticalEdge? { mover.drags.currentKey.flatMap(mover.landingEdge(of:)) }
+
+    func dropEntered(info: DropInfo) { landing = edge }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: landing == nil ? .forbidden : .move)
+        let edge = edge
+        if landing != edge { landing = edge }
+        return DropProposal(operation: edge == nil ? .forbidden : .move)
     }
 
     func dropExited(info: DropInfo) { landing = nil }
 
     func performDrop(info: DropInfo) -> Bool {
-        let accepts = landing != nil
+        let accepts = edge != nil
         landing = nil
-        guard accepts, let provider = info.itemProviders(for: [.leoSidebarSection]).first else { return false }
-        let drags = mover.drags
+        // The drag started in AppKit (`LeoSidebarDragController`), so its
+        // payload is on the drag pasteboard now; read it before the session
+        // ends the drag.
+        guard accepts,
+              let payload = LeoSidebarItemDrags.payload(on: NSPasteboard(name: .drag), types: [.leoSidebarSection]),
+              let key = mover.drags.draggedKey(forPayload: payload) else { return false }
+        mover.drags.end()
         let drop = mover.drop
-        _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.leoSidebarSection.identifier) { data, _ in
-            let payload = data.flatMap { String(data: $0, encoding: .utf8) }
-            Task { @MainActor in
-                guard let payload, let key = drags.draggedKey(forPayload: payload) else { return }
-                drags.end()
-                drop(key)
-            }
-        }
+        LeoSidebarItemDrags.afterDragSession { drop(key) }
         return true
     }
 }
 
 extension View {
     /// Makes a section header draggable and a drop target (B-438).
-    func leoSidebarSectionDrag(_ mover: LeoSidebarSectionMover) -> some View {
-        leoSidebarSectionDragSource(mover).leoSidebarSectionDropTarget(mover)
+    func leoSidebarSectionDrag(_ mover: LeoSidebarSectionMover, click: @escaping () -> Void = {}) -> some View {
+        leoSidebarSectionDragSource(mover, click: click).leoSidebarSectionDropTarget(mover)
     }
 
-    /// Dragging this moves the section. A header whose title is a `Button`
-    /// puts this on the button's label: on the button or around it, the
-    /// button's click tracking takes the mouse and no drag starts.
-    func leoSidebarSectionDragSource(_ mover: LeoSidebarSectionMover) -> some View {
-        onDrag { sectionDragProvider(mover) }
+    /// Dragging this moves the section, and a click does `click`. A header
+    /// whose title toggles it uses `LeoSidebarHeaderButton` for the title,
+    /// inside this one: a `Button` here would also take the click.
+    func leoSidebarSectionDragSource(_ mover: LeoSidebarSectionMover, click: @escaping () -> Void = {}) -> some View {
+        background {
+            LeoSidebarDragHandle(
+                source: mover.dragSource,
+                click: { _, _ in click() }
+            )
+            .accessibilityHidden(true)
+        }
     }
 
     /// A section dragged onto this takes its section's slot.

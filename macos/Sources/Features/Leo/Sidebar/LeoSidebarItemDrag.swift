@@ -41,6 +41,13 @@ extension UTType {
 
     var currentItem: LeoSectionDrop.Dragged? { current?.dragged }
 
+    /// What a target that `accepts` answers on each move of the drag over
+    /// it: decided by the current drag alone, never by the target view's
+    /// state, which SwiftUI resets when it rebuilds the row mid-hover.
+    func dropOperation(accepts: (LeoSectionDrop.Dragged) -> Bool) -> DropOperation {
+        currentItem.map(accepts) == true ? .move : .forbidden
+    }
+
     /// Starts dragging `dragged`; returns the payload the drag carries.
     func begin(_ dragged: LeoSectionDrop.Dragged) -> String {
         let payload = UUID().uuidString
@@ -54,15 +61,26 @@ extension UTType {
 
     func end() { current = nil }
 
-    /// What a drag of `dragged` carries, as `type`.
-    func provider(for dragged: LeoSectionDrop.Dragged, type: UTType) -> NSItemProvider {
-        let payload = Data(begin(dragged).utf8)
-        let provider = NSItemProvider()
-        provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .ownProcess) { completion in
-            completion(payload, nil)
-            return nil
-        }
-        return provider
+    /// The drag session that carried `payload` is over, dropped or not. It
+    /// clears the drag only if it is still the current one: a newer drag
+    /// may have begun before an older session reports its end.
+    func sessionEnded(payload: String) {
+        guard current?.payload == payload else { return }
+        end()
+    }
+
+    /// What an AppKit drag session carries: only `payload`, as `type`.
+    func pasteboardItem(payload: String, type: UTType) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setString(payload, forType: NSPasteboard.PasteboardType(type.identifier))
+        return item
+    }
+
+    /// The payload a drag put on `pasteboard` as the first of `types` it
+    /// has. Read at once, while the drop is still being performed: an
+    /// asynchronous load can land after the session ended the drag.
+    static func payload(on pasteboard: NSPasteboard, types: [UTType]) -> String? {
+        types.lazy.compactMap { pasteboard.string(forType: NSPasteboard.PasteboardType($0.identifier)) }.first
     }
 }
 
@@ -72,28 +90,33 @@ private struct LeoItemDropDelegate: DropDelegate {
     /// Whether dropping the current drag here would do anything.
     let accepts: (LeoSectionDrop.Dragged) -> Bool
     let perform: (LeoSectionDrop.Dragged) -> Void
+    /// Shows the insert line only. Whether the drop lands is the drag's
+    /// call (`dropOperation`): this resets if SwiftUI rebuilds the row.
     @Binding var isTargeted: Bool
 
-    private var accepted: Bool { drags.currentItem.map(accepts) ?? false }
+    private var accepted: Bool { drags.dropOperation(accepts: accepts) == .move }
 
-    func validateDrop(info: DropInfo) -> Bool { accepted && info.hasItemsConforming(to: types) }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: types) && drags.currentItem != nil }
 
     func dropEntered(info: DropInfo) { isTargeted = accepted }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: accepted ? .move : .forbidden) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let operation = drags.dropOperation(accepts: accepts)
+        // A rebuilt row lost its line: put it back.
+        if isTargeted != (operation == .move) { isTargeted = operation == .move }
+        return DropProposal(operation: operation)
+    }
 
     func dropExited(info: DropInfo) { isTargeted = false }
 
     func performDrop(info: DropInfo) -> Bool {
-        isTargeted = false
-        guard accepted, let provider = types.lazy.compactMap({ info.itemProviders(for: [$0]).first }).first else { return false }
-        let drags = drags
-        let perform = perform
-        let identifier = types.first { provider.hasItemConformingToTypeIdentifier($0.identifier) }?.identifier ?? types[0].identifier
-        _ = provider.loadDataRepresentation(forTypeIdentifier: identifier) { data, _ in
-            let payload = data.flatMap { String(data: $0, encoding: .utf8) }
-            Task { @MainActor in drags.commit(payload: payload, perform: perform) }
-        }
+        defer { isTargeted = false }
+        // Agent and user-section drags start in AppKit
+        // (`LeoSidebarDragController`), so the payload is on the drag
+        // pasteboard now.
+        guard accepted,
+              let payload = LeoSidebarItemDrags.payload(on: NSPasteboard(name: .drag), types: types) else { return false }
+        drags.commit(payload: payload, perform: perform)
         return true
     }
 }

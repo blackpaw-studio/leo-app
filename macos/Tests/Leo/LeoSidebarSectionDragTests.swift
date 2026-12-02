@@ -28,6 +28,21 @@ import Testing
         #expect(!drags.isDragging)
         #expect(drags.draggedKey(forPayload: payload) == nil)
     }
+
+    @Test func aSessionThatEndsWithoutADropClearsTheDrag() {
+        let drags = LeoSidebarSectionDrags()
+        let payload = drags.begin(LeoSidebarSectionOrder.terminals)
+        drags.sessionEnded(payload: payload)
+        #expect(!drags.isDragging)
+    }
+
+    @Test func theEndOfAnOlderSessionLeavesTheNewerDragAlone() {
+        let drags = LeoSidebarSectionDrags()
+        let older = drags.begin(LeoSidebarSectionOrder.terminals)
+        let newer = drags.begin(LeoSidebarSectionOrder.agents)
+        drags.sessionEnded(payload: older)
+        #expect(drags.draggedKey(forPayload: newer) == LeoSidebarSectionOrder.agents)
+    }
 }
 
 /// Dropping agents and user-section headers on the sidebar's sections.
@@ -75,6 +90,18 @@ import Testing
                 == .moveAgent("c", toSection: Self.s1, index: 0))
         #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s2, index: 0), layout: layout)
                 == .moveAgent("a", toSection: Self.s2, index: 0))
+    }
+
+    @Test func reorderInANonManualSectionIsNotRejected() {
+        let isManual: (String) -> Bool = { $0 != Self.s1 }
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s1, index: 2), layout: layout, isManual: isManual)
+                == .moveAgent("a", toSection: Self.s1, index: 3))
+    }
+
+    @Test func crossSectionDropOnANonManualMemberAppends() {
+        let isManual: (String) -> Bool = { $0 != Self.s2 }
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s2, index: 0), layout: layout, isManual: isManual)
+                == .moveAgent("a", toSection: Self.s2, index: nil))
     }
 
     @Test func dropOnAHeaderAppendsAndNoLayoutDoesNothing() {

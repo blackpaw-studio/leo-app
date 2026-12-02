@@ -48,7 +48,7 @@ struct LeoMachineSectionHeader: View {
     }
 
     private var titleButton: some View {
-        Button(action: actions.toggle) {
+        LeoSidebarHeaderButton(action: actions.toggle, dragSource: mover.dragSource) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.semibold))
@@ -63,12 +63,9 @@ struct LeoMachineSectionHeader: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .contentShape(Rectangle())
-            // The button's click tracking keeps a drag from the title from
-            // reaching the header's own drag (B-438).
-            .leoSidebarSectionDragSource(mover)
         }
-        .buttonStyle(.plain)
+        // The title's click toggles; the rest of the header only drags
+        // (B-438). Disabled, the header's own drag handle takes the press.
         .disabled(!presentation.canToggleCollapse)
         .help(presentation.nameTooltip ?? "")
         .accessibilityLabel(presentation.accessibilityLabel)

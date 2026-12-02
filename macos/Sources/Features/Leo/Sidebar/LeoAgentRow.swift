@@ -110,6 +110,9 @@ struct LeoAgentRowView: View {
     var subagents: LeoAgentRowContent.Subagents?
     /// Drawn as a tile (a tiles section); the click, menu and sheets are the row's.
     var isTile = false
+    /// What dragging the row moves; nil when it can't be dragged (no daemon
+    /// sections, or the filter is on).
+    var dragSource: LeoSidebarDragSource?
     @Environment(\.leoPluginSurfaces) private var pluginSurfaces
     @State private var showingTasks = false
     @State private var showingRename = false
@@ -148,11 +151,23 @@ struct LeoAgentRowView: View {
         // own modifiers and count, so a double-click is the second
         // click (B-048). It never takes the click from the list's
         // own selection.
-        .background(LeoRowClickCatcher(
-            identity: row.id, onClick: click,
-            trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
-            trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight
-        ).accessibilityHidden(true))
+        // A row that drags owns its presses (`LeoSidebarDragHandle`); its
+        // clicks reach `click` the same way.
+        .background {
+            if let dragSource {
+                LeoSidebarDragHandle(
+                    source: dragSource, click: click,
+                    trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
+                    trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight
+                ).accessibilityHidden(true)
+            } else {
+                LeoRowClickCatcher(
+                    identity: row.id, onClick: click,
+                    trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
+                    trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight
+                ).accessibilityHidden(true)
+            }
+        }
         // One element per row: the name's label (name, state), then the
         // detail and time. There's no button in the row to press, so the
         // row itself is the press.

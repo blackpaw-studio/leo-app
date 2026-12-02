@@ -131,7 +131,7 @@ struct LeoPluginSectionHeader: View {
     }
 
     private var headerButton: some View {
-        Button(action: toggle) {
+        LeoSidebarHeaderButton(action: toggle, dragSource: mover?.dragSource) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.semibold))
@@ -145,10 +145,7 @@ struct LeoPluginSectionHeader: View {
                 Spacer(minLength: 4)
                 if let accessory { LeoPluginSectionAccessory(accessory: accessory).accessibilityHidden(true) }
             }
-            .contentShape(Rectangle())
-            .modifier(SectionDragSource(mover: mover))
         }
-        .buttonStyle(.plain)
         .help(expanded ? "Collapse \(entry.title)" : "Expand \(entry.title)")
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(expanded ? "Expanded" : "Collapsed")
@@ -169,13 +166,6 @@ struct LeoPluginSectionHeader: View {
         let mover: LeoSidebarSectionMover?
         @ViewBuilder func body(content: Content) -> some View {
             if let mover { content.leoSidebarSectionDropTarget(mover) } else { content }
-        }
-    }
-
-    private struct SectionDragSource: ViewModifier {
-        let mover: LeoSidebarSectionMover?
-        @ViewBuilder func body(content: Content) -> some View {
-            if let mover { content.leoSidebarSectionDragSource(mover) } else { content }
         }
     }
 }
