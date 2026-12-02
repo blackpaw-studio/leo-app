@@ -17,6 +17,12 @@ extension LeoSidebarModel {
         LeoSectionLimits.nameLength.contains(name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count)
     }
 
+    /// The agents drawn as tiles now (in an open tiles section), which have no
+    /// list row of their own.
+    var tileAgentIDs: Set<LeoAgentRow.ID> {
+        Set(machineSections.flatMap(\.sections).filter { $0.density == .tiles && !$0.isCollapsed }.flatMap(\.rows).map(\.id))
+    }
+
     func sectionLayout(for host: LeoHostID) -> LeoSectionLayout? { layouts[host] }
 
     /// A layout from `host`'s feed (a fetch or an event); nil means its daemon has none.
@@ -117,7 +123,7 @@ extension LeoSidebarModel {
     /// no layout, there are fewer than three, or the user said not now.
     func assistantSuggestion(for host: LeoHostID) -> [String]? {
         guard let layout = layouts[host], !preferences.dismissedAssistantSuggestionHosts.contains(host) else { return nil }
-        let agents = (snapshots[host]?.rows ?? []).map {
+        let agents = (snapshots[host]?.rows ?? []).filter { $0.movedTo == nil }.map {
             LeoAgent(
                 name: $0.name, template: nil, repo: $0.repo, workspace: nil, branch: nil, canonicalPath: nil,
                 status: $0.status, startedAt: nil, restarts: nil, stoppedReason: nil, wakeOnMessage: nil

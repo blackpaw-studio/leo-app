@@ -219,6 +219,18 @@ import Testing
         #expect(model.assistantSuggestion(for: .remote("box")) == nil)
     }
 
+    @Test func agentsMovedAwayAreNotSuggested() {
+        let moved = LeoAgentRow(
+            host: .local, name: "gone", template: nil, status: .stopped, activity: .idle, actionDetail: nil, movedTo: "other"
+        )
+        let (model, _, _) = makeModel(rows: [row("h"), row("m"), moved], prefs: .init(sectionsMigratedHosts: [.local]))
+        model.receiveSectionLayout(layout(1, []), for: .local)
+        #expect(model.assistantSuggestion(for: .local) == nil, "two live assistants and a dormant record is not three")
+        let (withThird, _, _) = makeModel(rows: [row("h"), row("m"), row("t"), moved], prefs: .init(sectionsMigratedHosts: [.local]))
+        withThird.receiveSectionLayout(layout(1, []), for: .local)
+        #expect(withThird.assistantSuggestion(for: .local) == ["h", "m", "t"])
+    }
+
     @Test func creatingTheAssistantsSectionPutsATilesSectionOfThoseAgents() async {
         let rows = [row("h"), row("m"), row("t")]
         let (model, client, _) = makeModel(rows: rows, prefs: .init(sectionsMigratedHosts: [.local]))

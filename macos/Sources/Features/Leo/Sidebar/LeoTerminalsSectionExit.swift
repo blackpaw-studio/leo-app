@@ -77,6 +77,8 @@ extension LeoTerminalsSectionExit {
     /// A row to land on, or the list's top.
     enum Landing: Equatable {
         case row(LeoSidebarItemID)
+        /// The one row of the tiles section holding the agent.
+        case tilesRow(LeoTilesRowID)
         /// Where the list launches (B-105): above the first section's
         /// header by the list's top margin, which `scrollTo` on that
         /// header can't reach, so the list's scroll view goes there itself.
@@ -85,6 +87,7 @@ extension LeoTerminalsSectionExit {
         @MainActor func scroll(_ proxy: ScrollViewProxy, scrollView: NSScrollView) {
             switch self {
             case .row(let id): proxy.scrollTo(id)
+            case .tilesRow(let id): proxy.scrollTo(id)
             case .top: LeoTerminalsViewport.scrollToTop(scrollView)
             }
         }
@@ -94,10 +97,13 @@ extension LeoTerminalsSectionExit {
     /// row, if an expanded section lists it; else the list's top. Nil with
     /// no sections.
     static func landing(selectedAgent: LeoAgentRow.ID?, in sections: [LeoSidebarSection]) -> Landing? {
-        let isListed = { (agent: LeoAgentRow.ID) in
-            sections.contains { !$0.isCollapsed && $0.rows.contains { $0.id == agent } }
+        if let selectedAgent,
+           let section = sections.first(where: { !$0.isCollapsed && $0.rows.contains { $0.id == selectedAgent } }),
+           let row = section.rows.first(where: { $0.id == selectedAgent }) {
+            let target = LeoSidebarScrollTarget.id(for: row, in: section)
+            if let tiles = target.base as? LeoTilesRowID { return .tilesRow(tiles) }
+            return .row(.agent(selectedAgent))
         }
-        if let selectedAgent, isListed(selectedAgent) { return .row(.agent(selectedAgent)) }
         return sections.isEmpty ? nil : .top
     }
 }

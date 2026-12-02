@@ -11,6 +11,9 @@ extension TerminalController {
         runtime.model.togglePin(row.id)
     }
 
+    /// Move to Section ▸ is a submenu; the item itself does nothing.
+    @IBAction func moveSelectedLeoAgentToSection(_ sender: Any?) {}
+
     @IBAction func sortLeoAgentsByLastActivity(_ sender: Any?) { leoRuntime?.model.setSortOrder(.lastActivity) }
 
     @IBAction func sortLeoAgentsByName(_ sender: Any?) { leoRuntime?.model.setSortOrder(.name) }
@@ -29,24 +32,40 @@ extension TerminalController {
         return leoToolState.agentPane.isEnabled
     }
 
-    /// Pin Agent on a host with no sections; "Move to Section ▸" (no ⌥⌘P) on
-    /// one that has them.
+    /// Pin Agent (⌥⌘P) stays one fixed item: hidden and disabled on a host with
+    /// sections, where Move to Section ▸ replaces it.
     func validateLeoPinMenuItem(_ item: NSMenuItem) -> Bool {
         let model = leoRuntime?.model
-        if let model, let row = selectedLeoRow, let layout = model.sectionLayout(for: row.host) {
-            item.title = LeoMenuCommands.moveToSectionTitle
-            item.keyEquivalent = ""
-            item.submenu = LeoSectionNSMenu.make(
-                items: LeoSectionMenu.items(layout: layout, agent: row.name, isPinned: false), actions: model.sectionMenuActions(for: row)
-            )
-        } else {
-            let isPinned = selectedLeoRow.map { model?.isPinned($0.id) ?? false } ?? false
-            item.title = LeoMenuCommands.pinToggleTitle(isPinned: isPinned)
-            item.keyEquivalent = "p"
-            item.keyEquivalentModifierMask = [.option, .command]
-            item.submenu = nil
+        let state = LeoMenuCommands.pinItemState(
+            hostHasSections: selectedLeoRow.map { model?.sectionLayout(for: $0.host) != nil } ?? false,
+            canTogglePin: LeoMenuCommands.canTogglePin(selectedLeoAgentContext)
+        )
+        let isPinned = selectedLeoRow.map { model?.isPinned($0.id) ?? false } ?? false
+        item.title = LeoMenuCommands.pinToggleTitle(isPinned: isPinned)
+        item.isHidden = state.isHidden
+        return state.isEnabled
+    }
+
+    /// Move to Section ▸, on a host with sections: its submenu is built here
+    /// from the selected agent and the host's layout.
+    func validateLeoMoveToSectionMenuItem(_ item: NSMenuItem) -> Bool {
+        let model = leoRuntime?.model
+        let row = selectedLeoRow
+        let layout = row.flatMap { model?.sectionLayout(for: $0.host) }
+        let state = LeoMenuCommands.moveToSectionItemState(
+            hostHasSections: layout != nil, canMove: LeoMenuCommands.canTogglePin(selectedLeoAgentContext)
+        )
+        item.isHidden = state.isHidden
+        item.submenu = layout.flatMap { layout in
+            row.flatMap { row in
+                model.map {
+                    LeoSectionNSMenu.make(
+                        items: LeoSectionMenu.items(layout: layout, agent: row.name, isPinned: false), actions: $0.sectionMenuActions(for: row)
+                    )
+                }
+            }
         }
-        return LeoMenuCommands.canTogglePin(selectedLeoAgentContext)
+        return state.isEnabled
     }
 
     func validateLeoSortMenuItem(_ item: NSMenuItem, order: LeoSidebarSortOrder) -> Bool {

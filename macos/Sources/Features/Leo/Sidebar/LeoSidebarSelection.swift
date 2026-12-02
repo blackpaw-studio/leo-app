@@ -35,6 +35,14 @@ enum LeoSidebarItemID: Hashable, Sendable {
             ?? model.selection.map(LeoSidebarItemID.agent)
     }
 
+    /// Whether a selection the list wrote is applied. A tile agent has no
+    /// tagged row, so the list may write nil back right after a click selected
+    /// it; that write is not a deselection.
+    static func shouldApplyListWrite(_ written: LeoSidebarItemID?, current: LeoSidebarItemID?, tileAgents: Set<LeoAgentRow.ID>) -> Bool {
+        guard written == nil, case .agent(let id)? = current else { return true }
+        return !tileAgents.contains(id)
+    }
+
     /// The list's own selection change (click, arrow keys): selects only,
     /// never shows.
     static func select(_ item: LeoSidebarItemID?, model: LeoSidebarModel, terminals: LeoWindowTerminals) {

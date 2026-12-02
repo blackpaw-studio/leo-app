@@ -135,6 +135,9 @@ actor LeoSidebarFeed {
     let onSectionLayout: @MainActor @Sendable (LeoHostID, LeoSectionLayout?) -> Void
     var sectionLayout: LeoSectionLayout?
     var sectionLayoutFetch: Task<Void, Never>?
+    /// A layout was delivered and not since retracted, so a hello that no
+    /// longer advertises `sidebar_layout` has something to retract.
+    var hasDeliveredSectionLayout = false
     let wallClock: @Sendable () -> Date
     var running = false
     var needsState = true

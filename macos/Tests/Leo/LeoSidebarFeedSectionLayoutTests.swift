@@ -70,6 +70,16 @@ struct LeoSidebarFeedSectionLayoutTests {
         await harness.stop()
     }
 
+    @Test func aReconnectHelloWithoutTheFeatureDeliversNil() async throws {
+        let harness = LayoutHarness(served: Self.layout(3))
+        try await started(harness)
+        #expect(await harness.delivered.last == .some(Self.layout(3)))
+        await harness.activity.send(Self.hello([]))
+        try await harness.waitForDelivery { $0 == nil }
+        #expect(await harness.delivered.last == .some(nil))
+        await harness.stop()
+    }
+
     @Test func unsupportedDaemonDeliversNil() async throws {
         let harness = LayoutHarness(served: nil)
         try await started(harness)

@@ -349,6 +349,23 @@ struct LeoSidebarView: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
         }
+        .background(
+            LeoSidebarArrowKeys { direction in
+                let outcome = LeoSidebarKeyStep.outcome(
+                    from: LeoSidebarSelection.current(model: model, terminals: terminals), direction: direction,
+                    items: model.navigableItems(terminalIDs: terminals.rows.map(\.id)), tileAgents: model.tileAgentIDs
+                )
+                switch outcome {
+                case .passThrough: return false
+                case .stay: return true
+                case .select(let item):
+                    LeoSidebarSelection.select(item, model: model, terminals: terminals)
+                    return true
+                }
+            }
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        )
     }
 
     @ViewBuilder private func machineSection(_ machine: LeoMachineSection, mover: LeoSidebarSectionMover) -> some View {
@@ -451,7 +468,13 @@ struct LeoSidebarView: View {
     private var selectionBinding: Binding<LeoSidebarItemID?> {
         Binding(
             get: { LeoSidebarSelection.current(model: model, terminals: terminals) },
-            set: { LeoSidebarSelection.select($0, model: model, terminals: terminals) }
+            set: { newValue in
+                // A tile agent has no tagged row, so the list may write nil back
+                // right after a click selected it.
+                let current = LeoSidebarSelection.current(model: model, terminals: terminals)
+                guard LeoSidebarSelection.shouldApplyListWrite(newValue, current: current, tileAgents: model.tileAgentIDs) else { return }
+                LeoSidebarSelection.select(newValue, model: model, terminals: terminals)
+            }
         )
     }
 
@@ -496,6 +519,8 @@ struct LeoSidebarView: View {
             .padding(.vertical, LeoAgentTileMetrics.verticalInset)
             .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
             .leoSelectionDisabled()
+            // The row `scrollTo` can reach; a tile inside it can't be.
+            .id(LeoTilesRowID(host: host, sectionID: section.id))
         }
     }
 

@@ -176,7 +176,13 @@ struct LeoOffscreenAttentionOverlay: ViewModifier {
         if let target {
             LeoOffscreenAttentionIndicator(
                 presentation: LeoOffscreenAttention.presentation(edge: edge, target: target, offscreenCount: count)
-            ) { proxy.scrollTo(LeoSidebarItemID.agent(target.id), anchor: .center) }
+            ) {
+                if let tiles = target.tilesRow {
+                    proxy.scrollTo(tiles, anchor: .center)
+                } else {
+                    proxy.scrollTo(LeoSidebarItemID.agent(target.id), anchor: .center)
+                }
+            }
             .padding(6)
         }
     }

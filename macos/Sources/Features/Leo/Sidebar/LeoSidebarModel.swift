@@ -166,7 +166,12 @@ import LeoKit
 
     func isPinned(_ id: LeoAgentRow.ID) -> Bool { preferences.pinned.contains(id) }
 
-    func togglePin(_ id: LeoAgentRow.ID) { update(preferences.togglingPin(id)) }
+    /// Pins stay local to a host whose daemon has no sections; on one with
+    /// sections, a section is the pin, so this does nothing.
+    func togglePin(_ id: LeoAgentRow.ID) {
+        guard layouts[id.host] == nil else { return }
+        update(preferences.togglingPin(id))
+    }
 
     /// Collapsed sections are remembered per machine.
     func isCollapsed(_ sectionID: String, host: LeoHostID) -> Bool { preferences.isCollapsed(sectionID, host: host) }

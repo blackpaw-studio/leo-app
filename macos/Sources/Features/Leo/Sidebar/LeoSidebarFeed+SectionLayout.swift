@@ -9,6 +9,12 @@ import LeoKit
 /// the sidebar keeps its local Pinned.
 extension LeoSidebarFeed {
     func receiveSectionLayoutHello() {
+        guard daemonFeatures.contains(.sidebarLayout) else {
+            // A daemon that lost the feature (downgrade, reconnect to an older
+            // one): fall back to the local Pinned.
+            retractSectionLayout()
+            return
+        }
         fetchSectionLayout()
     }
 
@@ -26,6 +32,14 @@ extension LeoSidebarFeed {
         sectionLayoutFetch?.cancel()
         sectionLayoutFetch = nil
         sectionLayout = nil
+    }
+
+    private func retractSectionLayout() {
+        sectionLayoutFetch?.cancel()
+        sectionLayoutFetch = nil
+        sectionLayout = nil
+        guard hasDeliveredSectionLayout else { return }
+        deliverSectionLayout(nil, host: connectionHost)
     }
 
     private func fetchSectionLayout() {
@@ -65,6 +79,7 @@ extension LeoSidebarFeed {
     }
 
     private func deliverSectionLayout(_ layout: LeoSectionLayout?, host: LeoHostID) {
+        hasDeliveredSectionLayout = layout != nil
         let deliver = onSectionLayout
         Task { await deliver(host, layout) }
     }
