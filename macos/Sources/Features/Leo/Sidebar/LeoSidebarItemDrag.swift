@@ -119,11 +119,6 @@ private struct LeoItemDropModifier: ViewModifier {
 }
 
 extension View {
-    /// Dragging this carries `dragged`, as `type`.
-    func leoItemDragSource(_ dragged: LeoSectionDrop.Dragged, type: UTType, drags: LeoSidebarItemDrags) -> some View {
-        onDrag { drags.provider(for: dragged, type: type) }
-    }
-
     /// Takes a drop of an in-app drag of `types` that `accepts`; a line shows it lands here.
     func leoItemDropTarget(
         types: [UTType], drags: LeoSidebarItemDrags, accepts: @escaping (LeoSectionDrop.Dragged) -> Bool,

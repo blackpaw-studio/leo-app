@@ -103,7 +103,6 @@ struct LeoSectionMemberModifier: ViewModifier {
             if let user = section.user {
                 let target = LeoSectionDrop.Target.member(host: row.host, sectionID: user.id, index: memberIndex(in: user))
                 content
-                    .leoItemDragSource(.agent(row.id), type: .leoSidebarAgent, drags: model.itemDrags)
                     .leoItemDropTarget(
                         types: [.leoSidebarAgent], drags: model.itemDrags,
                         accepts: { [model] in LeoSectionDrop.operation(dragged: $0, target: target, layout: model.layouts[row.host]) != nil },
@@ -113,7 +112,7 @@ struct LeoSectionMemberModifier: ViewModifier {
                         }
                     )
             } else {
-                content.leoItemDragSource(.agent(row.id), type: .leoSidebarAgent, drags: model.itemDrags)
+                content
             }
         } else {
             content
