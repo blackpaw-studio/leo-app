@@ -151,15 +151,18 @@ struct LeoAgentRowView: View {
         // own modifiers and count, so a double-click is the second
         // click (B-048). It never takes the click from the list's
         // own selection.
-        .background(LeoRowClickCatcher(
-            identity: row.id, onClick: click,
-            trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
-            trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight
-        ).accessibilityHidden(true))
+        // A row that drags owns its presses (`LeoAgentDragHandle`); its
+        // clicks reach `click` the same way.
         .background {
             if let dragSource {
                 LeoAgentDragHandle(
-                    source: dragSource,
+                    source: dragSource, click: click,
+                    trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
+                    trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight
+                ).accessibilityHidden(true)
+            } else {
+                LeoRowClickCatcher(
+                    identity: row.id, onClick: click,
                     trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
                     trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight
                 ).accessibilityHidden(true)

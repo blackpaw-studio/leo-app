@@ -1,17 +1,23 @@
 import AppKit
 import SwiftUI
 
-/// What an agent row or tile drags, and who starts the drag.
+/// What an agent row or tile drags, who owns its presses, and what the list's
+/// own selection did on a click (nil for a tile, which the list never selects).
 struct LeoAgentDragSource {
     let controller: LeoAgentDragController
     let dragged: LeoSectionDrop.Dragged
+    var selectInList: (() -> Void)?
 }
 
-/// Marks an agent row or tile as a drag source for `LeoAgentDragController`.
-/// Passive, like `LeoRowClickCatcher`: it takes no part in hit testing and is
-/// hidden from accessibility ("Move to Section" in the menus is that path).
+/// Hands an agent row's or tile's presses to `LeoAgentDragController`: it
+/// drags the agent, and a click goes to `click` (the row's click, as
+/// `LeoRowClickCatcher` would report it) and the list's selection. It takes
+/// no part in hit testing and is hidden from accessibility ("Move to Section"
+/// in the menus is that path).
 struct LeoAgentDragHandle: NSViewRepresentable {
     let source: LeoAgentDragSource
+    /// The row's click: the release's modifiers and click count.
+    let click: (NSEvent.ModifierFlags, Int) -> Void
     /// The row's click region (see `LeoRowClickCatcher`): a press on the
     /// chevron stays the chevron's.
     var trailingExclusion: CGFloat = 0
@@ -23,6 +29,10 @@ struct LeoAgentDragHandle: NSViewRepresentable {
         view.dragged = source.dragged
         view.region = LeoRowClickRegion(trailingExclusion: trailingExclusion, trailingExclusionHeight: trailingExclusionHeight)
         view.isEnabled = context.environment.isEnabled
+        view.onClick = { [click, selectInList = source.selectInList] modifiers, count in
+            click(modifiers, count)
+            selectInList?()
+        }
         view.controller = source.controller
     }
 }
@@ -31,6 +41,7 @@ final class LeoAgentDragHandleView: NSView {
     var dragged: LeoSectionDrop.Dragged?
     var region = LeoRowClickRegion()
     var isEnabled = true
+    var onClick: (NSEvent.ModifierFlags, Int) -> Void = { _, _ in }
     weak var controller: LeoAgentDragController? {
         didSet {
             guard controller !== oldValue else { return }
@@ -61,12 +72,28 @@ final class LeoAgentDragHandleView: NSView {
         isEnabled && dragged != nil && leoRowContains(event, region: region)
     }
 
+    /// A press the controller owned ended as a click on this row. The list
+    /// never saw the mouse-down, so this does what it did: bring the window
+    /// forward (not on a ⌘-click, which leaves it where it is) and focus the
+    /// list, so arrow keys move from the clicked row.
+    func performClick(_ click: LeoAgentDragGesture.Click) {
+        guard let window else { return }
+        if !click.modifiers.contains(.command) {
+            if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+            if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+        }
+        if let list = ancestor(NSTableView.self), window.firstResponder !== list {
+            window.makeFirstResponder(list)
+        }
+        onClick(click.modifiers, click.count)
+    }
+
     /// The row as drawn now, slightly see-through. Rendered from the list
     /// row's layer: `cacheDisplay` leaves SwiftUI's text out.
     func dragImage() -> NSImage {
         let size = bounds.size
         let image = NSImage(size: size)
-        guard let source = enclosingTableRowView ?? superview, let layer = source.layer,
+        guard let source = ancestor(NSTableRowView.self) ?? superview, let layer = source.layer,
               let snapshot = Self.render(layer, rect: convert(bounds, to: source), isFlipped: source.isFlipped,
                                          scale: window?.backingScaleFactor ?? 2) else { return image }
         image.lockFocus()
@@ -93,10 +120,10 @@ final class LeoAgentDragHandleView: NSView {
         return context.makeImage()
     }
 
-    private var enclosingTableRowView: NSTableRowView? {
+    private func ancestor<View: NSView>(_ type: View.Type) -> View? {
         var view = superview
         while let current = view {
-            if let row = current as? NSTableRowView { return row }
+            if let match = current as? View { return match }
             view = current.superview
         }
         return nil

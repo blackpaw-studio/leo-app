@@ -548,14 +548,20 @@ struct LeoSidebarView: View {
             unreadCount: unread.count(for: row.id),
             subagents: isTile ? nil : subagents(for: row),
             isTile: isTile,
-            dragSource: dragSource(for: row)
+            dragSource: dragSource(for: row, isTile: isTile)
         )
     }
 
-    /// An agent drags to a section whenever its host has sections and the filter is off.
-    private func dragSource(for row: LeoAgentRow) -> LeoAgentDragSource? {
+    /// An agent drags to a section whenever its host has sections and the
+    /// filter is off. Its row then owns its presses, so a click also makes the
+    /// selection the list would have made; a tile has no list selection.
+    private func dragSource(for row: LeoAgentRow, isTile: Bool) -> LeoAgentDragSource? {
         guard model.layouts[row.host] != nil, !LeoSidebarLayout.isFiltering(model.query) else { return nil }
-        return LeoAgentDragSource(controller: model.agentDrags, dragged: .agent(row.id))
+        let selection = selectionBinding
+        return LeoAgentDragSource(
+            controller: model.agentDrags, dragged: .agent(row.id),
+            selectInList: isTile ? nil : { selection.wrappedValue = .agent(row.id) }
+        )
     }
 
     /// The chevron for a row with dispatches (B-331); only once the daemon's

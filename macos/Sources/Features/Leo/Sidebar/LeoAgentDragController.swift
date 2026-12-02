@@ -1,13 +1,19 @@
 import AppKit
 
-/// Starts agent drags in AppKit, from one app-wide local event monitor.
+/// Owns plain left-presses on agent rows and tiles, from one app-wide local
+/// event monitor: a press that moves far enough starts an `NSDraggingSession`,
+/// and one released on its row is dispatched as the row's click.
 ///
-/// SwiftUI's `.onDrag` on a `List` row goes through the list's own drag
-/// tracking, which worked once per launch, then lagged and froze the app.
-/// Here the list never learns a drag happened: a handle under each row or
-/// tile (`LeoAgentDragHandleView`) only says where it is and what it drags,
-/// and this controller turns a press that moves far enough into an
-/// `NSDraggingSession`, whose end always reaches `draggingSession(_:endedAt:operation:)`.
+/// The list never sees these presses. SwiftUI hands the list a mouse-down
+/// late (a gesture recognizer's delayed event), and `NSTableView` then tracks
+/// it in its own loop until a mouse-up. When the main thread lags, a drag
+/// session can take that mouse-up first, and the list's loop waits for one
+/// that never comes: the sidebar stops taking clicks. SwiftUI's own `.onDrag`
+/// on a row worked once per launch for the same family of reasons.
+///
+/// A handle under each row or tile (`LeoAgentDragHandleView`) says where it
+/// is, what it drags and what its click does. Right-clicks, Control-clicks
+/// and presses off the rows (the chevron, the task indicator) stay the list's.
 /// Drops stay with SwiftUI's `.onDrop` (`leoItemDropTarget`).
 @MainActor final class LeoAgentDragController: NSObject, NSDraggingSource {
     private let drags: LeoSidebarItemDrags
@@ -28,9 +34,8 @@ import AppKit
     }
 
     /// Whether a press on an agent row is held (it may yet become a drag) or
-    /// its drag is under way. The list selects the row under the pointer on
-    /// the first move it sees and as a drag starts; neither is a click.
-    var isPressingAgent: Bool { press != nil || !sessions.isEmpty }
+    /// its drag is under way: the list's selection doesn't change meanwhile.
+    var isPressingAgent: Bool { gesture.ownsPress || !sessions.isEmpty }
 
     init(drags: LeoSidebarItemDrags) {
         self.drags = drags
@@ -52,30 +57,43 @@ import AppKit
         }
     }
 
-    /// Reads only the event itself, so a drag starts in a window that isn't
-    /// key too. Never swallows a down or an up: the list still selects, and
-    /// the rows' click catchers still see their clicks.
+    /// Reads only the event itself, so presses work in a window that isn't
+    /// key too. Returns nil for every event of a press the row owns.
     private func handle(_ event: NSEvent) -> NSEvent? {
         switch event.type {
-        case .leftMouseDown:
-            let handle = handles.allObjects.first { $0.takesPress(event) }
-            press = handle.flatMap { handle in handle.dragged.map { Press(handle: handle, dragged: $0) } }
-            gesture.down(at: event.locationInWindow, button: .primary, modifiers: event.modifierFlags, isOnRow: press != nil)
-            return event
-        case .leftMouseDragged:
-            guard gesture.moved(to: event.locationInWindow) == .beginDrag else { return event }
-            defer { press = nil }
-            guard let press, let handle = press.handle, handle.window === event.window else { return event }
-            begin(press.dragged, from: handle, with: event)
-            // The session owns the pointer from here; the list never sees this move.
-            return nil
-        case .leftMouseUp:
-            gesture.up()
-            press = nil
-            return event
-        default:
-            return event
+        case .leftMouseDown: pressDown(event)
+        case .leftMouseDragged: pressMoved(event)
+        case .leftMouseUp: pressUp(event)
+        default: event
         }
+    }
+
+    private func pressDown(_ event: NSEvent) -> NSEvent? {
+        let handle = handles.allObjects.first { $0.takesPress(event) }
+        let owns = gesture.down(at: event.locationInWindow, button: .primary, modifiers: event.modifierFlags, isOnRow: handle != nil)
+        press = owns ? handle.flatMap { handle in handle.dragged.map { Press(handle: handle, dragged: $0) } } : nil
+        return owns ? nil : event
+    }
+
+    private func pressMoved(_ event: NSEvent) -> NSEvent? {
+        guard gesture.ownsPress else { return event }
+        if gesture.moved(to: event.locationInWindow) == .beginDrag,
+           let press, let handle = press.handle, handle.window === event.window {
+            begin(press.dragged, from: handle, with: event)
+        }
+        return nil
+    }
+
+    private func pressUp(_ event: NSEvent) -> NSEvent? {
+        guard gesture.ownsPress else { return event }
+        let pressed = press
+        press = nil
+        // Still the same agent's row under the pointer: a rebind to another
+        // agent, or a release elsewhere, is no click.
+        let handle = pressed?.handle.flatMap { $0.dragged == pressed?.dragged && $0.takesPress(event) ? $0 : nil }
+        let output = gesture.up(isOnRow: handle != nil, modifiers: event.modifierFlags, clickCount: event.clickCount)
+        if case .click(let click) = output { handle?.performClick(click) }
+        return nil
     }
 
     private func begin(_ dragged: LeoSectionDrop.Dragged, from handle: LeoAgentDragHandleView, with event: NSEvent) {
@@ -95,6 +113,7 @@ import AppKit
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        gesture.dragEnded()
         guard let payload = sessions.removeValue(forKey: ObjectIdentifier(session)) else { return }
         drags.sessionEnded(payload: payload)
     }
