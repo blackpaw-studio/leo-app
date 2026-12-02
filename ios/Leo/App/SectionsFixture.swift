@@ -63,14 +63,21 @@ enum SectionsFixture {
         hestia.id: LeoObservedState(agents: [agent("athena"), agent("ajax", activity: .working)]),
     ]
 
-    private static let initial = LeoSectionLayout(rev: 3, sections: [
+    /// `-sectionsTilesLast`: Dionysus alone, every agent sectioned, the tiles section last: the
+    /// shape where nothing but the screen's own background sits under the grid.
+    private static var tilesLast: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsTilesLast") }
+
+    private static let initial = tilesLast ? LeoSectionLayout(rev: 3, sections: [
+        LeoAgentSection(id: pinned, name: "Pinned", density: .rows, agents: ["leo-app", "scratch", "notes"]),
+        LeoAgentSection(id: assistants, name: "Assistants", density: .tiles, agents: ["home", "health", "trader", "radio"]),
+    ]) : LeoSectionLayout(rev: 3, sections: [
         LeoAgentSection(id: assistants, name: "Assistants", density: .tiles, agents: ["home", "health", "trader", "radio"]),
         LeoAgentSection(id: pinned, name: "Pinned", density: .rows, agents: ["leo-app"]),
     ])
 
     static func prepare(_ values: inout DependencyValues) {
         let layout = LockIsolated(initial)
-        values.pairedDaemons.load = { [dionysus, hestia] in [dionysus, hestia] }
+        values.pairedDaemons.load = { [dionysus, hestia] in tilesLast ? [dionysus] : [dionysus, hestia] }
         values.pairedDaemons.save = { _ in }
         values.secrets.load = { _ in DaemonSecrets(token: "fixture") }
         values.daemonClient.events = { connection in

@@ -71,6 +71,8 @@ final class AgentListHeaderCell: UICollectionViewListCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        // A list cell outside a list section would otherwise fill with the list cell's own background.
+        backgroundConfiguration = .clear()
         stack.axis = .vertical
         stack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(stack)
