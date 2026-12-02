@@ -37,8 +37,13 @@ enum LeoSidebarItemID: Hashable, Sendable {
 
     /// Whether a selection the list wrote is applied. A tile agent has no
     /// tagged row, so the list may write nil back right after a click selected
-    /// it; that write is not a deselection.
-    static func shouldApplyListWrite(_ written: LeoSidebarItemID?, current: LeoSidebarItemID?, tileAgents: Set<LeoAgentRow.ID>) -> Bool {
+    /// it; that write is not a deselection. While an agent is dragged
+    /// (`isDraggingAgent`), the list selects the row under the pointer as the
+    /// drag starts; a drag never selects.
+    static func shouldApplyListWrite(
+        _ written: LeoSidebarItemID?, current: LeoSidebarItemID?, tileAgents: Set<LeoAgentRow.ID>, isDraggingAgent: Bool = false
+    ) -> Bool {
+        guard !isDraggingAgent else { return false }
         guard written == nil, case .agent(let id)? = current else { return true }
         return !tileAgents.contains(id)
     }

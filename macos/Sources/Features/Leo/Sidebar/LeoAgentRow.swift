@@ -110,6 +110,9 @@ struct LeoAgentRowView: View {
     var subagents: LeoAgentRowContent.Subagents?
     /// Drawn as a tile (a tiles section); the click, menu and sheets are the row's.
     var isTile = false
+    /// What dragging the row moves; nil when it can't be dragged (no daemon
+    /// sections, or the filter is on).
+    var dragSource: LeoAgentDragSource?
     @Environment(\.leoPluginSurfaces) private var pluginSurfaces
     @State private var showingTasks = false
     @State private var showingRename = false
@@ -153,6 +156,15 @@ struct LeoAgentRowView: View {
             trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
             trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight
         ).accessibilityHidden(true))
+        .background {
+            if let dragSource {
+                LeoAgentDragHandle(
+                    source: dragSource,
+                    trailingExclusion: subagents == nil ? 0 : LeoAgentRowMetrics.disclosureTrailingEdge,
+                    trailingExclusionHeight: LeoAgentRowMetrics.disclosureTrailingHeight
+                ).accessibilityHidden(true)
+            }
+        }
         // One element per row: the name's label (name, state), then the
         // detail and time. There's no button in the row to press, so the
         // row itself is the press.

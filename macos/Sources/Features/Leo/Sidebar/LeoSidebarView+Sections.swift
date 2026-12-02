@@ -90,8 +90,8 @@ struct LeoSectionHeaderModifier: ViewModifier {
     }
 }
 
-/// An agent row or tile as a drag source (whenever its host has sections) and,
-/// inside a user section, a drop target that takes the agent's slot.
+/// An agent row or tile inside a user section as a drop target that takes the
+/// agent's slot. Dragging it starts in AppKit (`LeoAgentDragHandle`).
 struct LeoSectionMemberModifier: ViewModifier {
     let model: LeoSidebarModel
     let section: LeoSidebarSection

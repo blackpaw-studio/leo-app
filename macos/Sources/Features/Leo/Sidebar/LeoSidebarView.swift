@@ -472,7 +472,9 @@ struct LeoSidebarView: View {
                 // A tile agent has no tagged row, so the list may write nil back
                 // right after a click selected it.
                 let current = LeoSidebarSelection.current(model: model, terminals: terminals)
-                guard LeoSidebarSelection.shouldApplyListWrite(newValue, current: current, tileAgents: model.tileAgentIDs) else { return }
+                guard LeoSidebarSelection.shouldApplyListWrite(
+                    newValue, current: current, tileAgents: model.tileAgentIDs, isDraggingAgent: model.agentDrags.isDragging
+                ) else { return }
                 LeoSidebarSelection.select(newValue, model: model, terminals: terminals)
             }
         )
@@ -545,8 +547,15 @@ struct LeoSidebarView: View {
             inWorkingSection: section.id == LeoSidebarLayout.workingSectionID,
             unreadCount: unread.count(for: row.id),
             subagents: isTile ? nil : subagents(for: row),
-            isTile: isTile
+            isTile: isTile,
+            dragSource: dragSource(for: row)
         )
+    }
+
+    /// An agent drags to a section whenever its host has sections and the filter is off.
+    private func dragSource(for row: LeoAgentRow) -> LeoAgentDragSource? {
+        guard model.layouts[row.host] != nil, !LeoSidebarLayout.isFiltering(model.query) else { return nil }
+        return LeoAgentDragSource(controller: model.agentDrags, dragged: .agent(row.id))
     }
 
     /// The chevron for a row with dispatches (B-331); only once the daemon's

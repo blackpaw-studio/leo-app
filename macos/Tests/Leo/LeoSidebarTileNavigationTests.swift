@@ -54,6 +54,14 @@ import Testing
         #expect(LeoSidebarSelection.shouldApplyListWrite(item("d"), current: item("b"), tileAgents: tiles), "a real selection always applies")
     }
 
+    @Test func aWriteWhileAnAgentIsDraggedIsIgnored() {
+        // The list selects the row under the pointer as the drag starts: a
+        // drag moves the agent, it doesn't switch the window to it (or a neighbor).
+        #expect(!LeoSidebarSelection.shouldApplyListWrite(item("d"), current: item("a"), tileAgents: tiles, isDraggingAgent: true))
+        #expect(!LeoSidebarSelection.shouldApplyListWrite(nil, current: item("a"), tileAgents: tiles, isDraggingAgent: true))
+        #expect(LeoSidebarSelection.shouldApplyListWrite(item("d"), current: item("a"), tileAgents: tiles, isDraggingAgent: false))
+    }
+
     @Test func tileAgentsAreTheMembersOfOpenTilesSections() {
         let layout = LeoSectionLayout(rev: 1, sections: [
             LeoAgentSection(id: "s1", name: "T", density: .tiles, agents: ["b", "c"]),

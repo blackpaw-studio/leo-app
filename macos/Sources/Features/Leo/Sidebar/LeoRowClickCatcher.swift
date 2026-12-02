@@ -84,23 +84,7 @@ final class LeoRowClickCatcherView: NSView {
     }
 
     private func contains(_ event: NSEvent) -> Bool {
-        guard let window, event.window === window, !isHiddenOrHasHiddenAncestor else { return false }
-        // `visibleRect` alone can reach past the view's own bounds.
-        let point = convert(event.locationInWindow, from: nil)
-        let region = LeoRowClickRegion(trailingExclusion: trailingExclusion, trailingExclusionHeight: trailingExclusionHeight)
-        return region.contains(point, in: bounds, isFlipped: isFlipped) && visibleRect.contains(point) && !isOverExemptView(event, in: window)
-    }
-
-    /// Whether the click landed on a view that owns its own clicks.
-    private func isOverExemptView(_ event: NSEvent, in window: NSWindow) -> Bool {
-        guard let content = window.contentView else { return false }
-        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        var view = content.hitTest(point)
-        while let current = view {
-            if current is LeoRowClickExempt { return true }
-            view = current.superview
-        }
-        return false
+        leoRowContains(event, region: LeoRowClickRegion(trailingExclusion: trailingExclusion, trailingExclusionHeight: trailingExclusionHeight))
     }
 
     private func removeMonitor() {
@@ -135,6 +119,30 @@ struct LeoRowClickRegion: Equatable {
         let overTrailing = point.x > bounds.maxX - trailingExclusion
             && bounds.height - fromBottom <= trailingExclusionHeight
         return !overTrailing
+    }
+}
+
+extension NSView {
+    /// Whether a mouse `event` landed on this view's visible `region` (in this
+    /// view's window), and not on a view inside the row that owns its own clicks.
+    func leoRowContains(_ event: NSEvent, region: LeoRowClickRegion) -> Bool {
+        guard let window, event.window === window, !isHiddenOrHasHiddenAncestor else { return false }
+        // `visibleRect` alone can reach past the view's own bounds.
+        let point = convert(event.locationInWindow, from: nil)
+        return region.contains(point, in: bounds, isFlipped: isFlipped) && visibleRect.contains(point)
+            && !Self.isOverExemptView(event, in: window)
+    }
+
+    /// Whether the click landed on a view that owns its own clicks.
+    private static func isOverExemptView(_ event: NSEvent, in window: NSWindow) -> Bool {
+        guard let content = window.contentView else { return false }
+        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        var view = content.hitTest(point)
+        while let current = view {
+            if current is LeoRowClickExempt { return true }
+            view = current.superview
+        }
+        return false
     }
 }
 
