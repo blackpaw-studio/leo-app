@@ -94,8 +94,6 @@ extension LeoSectionLayout {
         guard agentCount <= LeoSectionLimits.maxAgents else { throw .tooManyAgents }
     }
 
-    /// A pre-removal drop offset turned into the offset to insert at once the
-    /// moved element is out of `list`: offsets past its old position shift up by one.
     /// `shown` with `agent` moved to `index`, then the stored members it doesn't list.
     private static func droppedOrder(shown: [String], agent: String, index: Int, stored: [String]) -> [String] {
         let listed = shown.uniqued()
@@ -104,6 +102,8 @@ extension LeoSectionLayout {
         return moved + stored.filter { !placed.contains($0) }
     }
 
+    /// A pre-removal drop offset turned into the offset to insert at once the
+    /// moved element is out of `list`: offsets past its old position shift up by one.
     private static func postRemovalIndex<Element: Equatable>(_ offset: Int?, in list: [Element], of element: Element) -> Int? {
         guard let offset else { return nil }
         let clamped = Swift.min(Swift.max(offset, 0), list.count)
