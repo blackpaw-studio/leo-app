@@ -28,6 +28,8 @@ public struct LeoDaemonFeatures: Equatable, Sendable {
         case agentBrief = "agent_brief"
         /// A failed turn reports `errored` (with an error preview).
         case attentionTurnFailed = "attention.turn_failed"
+        /// The daemon stores the sidebar sections (`GET`/`PUT /sidebar/layout`) and publishes `sidebar_layout_changed`.
+        case sidebarLayout = "sidebar_layout"
     }
 
     public static let none = LeoDaemonFeatures([])

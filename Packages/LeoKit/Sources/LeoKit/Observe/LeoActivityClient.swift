@@ -192,6 +192,9 @@ public enum LeoObserveEvent: Equatable, Sendable {
     case agentBrief(seq: Int, at: String?, agent: String, brief: LeoAgentBrief?)
     /// The machine's `brief.enabled` flipped (`brief_config_changed`).
     case briefConfigChanged(seq: Int, enabled: Bool)
+    /// The daemon's sidebar layout changed (`sidebar_layout_changed`); it carries the whole
+    /// layout. Drop one whose `rev` is not newer than the held one.
+    case sidebarLayoutChanged(seq: Int, layout: LeoSectionLayout)
     /// An event the app recognizes as carrying a seq but doesn't consume
     /// (anything newer, or a malformed dispatch, turn, usage or compaction).
     /// It only advances the sequence, so skipping it never reads as a gap.
@@ -411,6 +414,13 @@ public actor LeoActivityClient {
             if let p = LeoAgentBriefWire.configEnabled(data) { return .briefConfigChanged(seq: p.seq, enabled: p.enabled) }
             leoActivityClientLogger.debug("activityClient: malformed brief_config_changed kept as a sequence-only event")
             return sequence(in: data).map { .other(seq: $0, type: name) }
+        case LeoSectionLayout.eventType:
+            struct Seq: Decodable { let seq: Int }
+            if let p = try? decoder.decode(Seq.self, from: data), let layout = try? decoder.decode(LeoSectionLayout.self, from: data) {
+                return .sidebarLayoutChanged(seq: p.seq, layout: layout)
+            }
+            leoActivityClientLogger.debug("activityClient: malformed sidebar_layout_changed kept as a sequence-only event")
+            return sequence(in: data).map { .other(seq: $0, type: name) }
         case "agent_seen":
             struct Payload: Decodable {
                 let seq: Int; let agent: String; let seenAt: LeoChatTimestamp
@@ -490,7 +500,8 @@ extension LeoObserveEvent {
              .agentStopped(let seq, _, _, _), .dispatchChanged(let seq, _), .dispatchRemoved(let seq, _), .other(let seq, _),
              .agentTurnCompleted(let seq, _), .agentUsage(let seq, _, _), .agentCompaction(let seq, _),
              .agentAppearanceChanged(let seq, _, _, _), .agentTaskChanged(let seq, _, _, _, _), .chat(let seq, _),
-             .agentSeen(let seq, _, _), .agentBrief(let seq, _, _, _), .briefConfigChanged(let seq, _): return seq
+             .agentSeen(let seq, _, _), .agentBrief(let seq, _, _, _), .briefConfigChanged(let seq, _),
+             .sidebarLayoutChanged(let seq, _): return seq
         case .connected, .disconnected, .gap, .snapshot: return -1
         }
     }

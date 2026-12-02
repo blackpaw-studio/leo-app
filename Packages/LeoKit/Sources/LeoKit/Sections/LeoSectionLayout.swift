@@ -29,6 +29,9 @@ public struct LeoSectionLayout: Codable, Equatable, Sendable {
     /// What a daemon that never stored a layout answers.
     public static let empty = LeoSectionLayout(rev: 0, sections: [])
 
+    /// The SSE event name the daemon publishes after every stored change.
+    public static let eventType = "sidebar_layout_changed"
+
     public let rev: Int
     public let sections: [LeoAgentSection]
 
