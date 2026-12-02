@@ -9,6 +9,12 @@ enum LeoSectionMenu {
         case newSection
         case removeFromSection
         case pin(isPinned: Bool)
+
+        /// The agent's own section is checked and can't be chosen again.
+        var isEnabled: Bool {
+            if case .section(_, _, let isCurrent) = self { return !isCurrent }
+            return true
+        }
     }
 
     static func items(layout: LeoSectionLayout?, agent: String, isPinned: Bool) -> [Item] {

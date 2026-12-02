@@ -108,6 +108,7 @@ extension TerminalController {
             case .section(let id, let name, let isCurrent):
                 let entry = ActionItem(title: name) { actions.move(id) }
                 entry.state = isCurrent ? .on : .off
+                entry.isEnabled = item.isEnabled
                 menu.addItem(entry)
             case .newSection:
                 menu.addItem(.separator())

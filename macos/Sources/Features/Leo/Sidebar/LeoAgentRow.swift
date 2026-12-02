@@ -243,6 +243,7 @@ struct LeoAgentRowView: View {
         switch item {
         case .section(let id, let name, let isCurrent):
             Toggle(name, isOn: Binding(get: { isCurrent }, set: { _ in sectionActions.move(id) }))
+                .disabled(!item.isEnabled)
         case .newSection:
             Divider()
             Button("New Section…", action: sectionActions.create)
