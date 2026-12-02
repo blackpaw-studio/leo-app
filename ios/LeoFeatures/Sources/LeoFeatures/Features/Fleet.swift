@@ -16,6 +16,11 @@ public struct DaemonSession: Equatable, Identifiable, Sendable {
     /// The latest machine load sample; `nil` before the first, after a
     /// disconnect, and on a daemon that has none to give.
     public var stats: LeoMachineStats?
+    /// The daemon's sidebar sections (`sidebar_layout`); nil on a daemon that
+    /// has none to give, and before the first fetch. Read through
+    /// `LeoSectionLayout.adopting`, so a late or replayed layout never
+    /// regresses a newer one.
+    public var layout: LeoSectionLayout?
     /// The daemon answered `machine_stats_unavailable`: no meters, no polling
     /// until it reconnects.
     public var isStatsUnavailable = false
@@ -40,6 +45,9 @@ public struct DaemonSession: Equatable, Identifiable, Sendable {
     /// Whether the daemon can move, copy and duplicate agents (`agent_move`).
     public var supportsMove: Bool { features.contains(.agentMove) }
 
+    /// Whether the daemon stores a sidebar layout (`sidebar_layout`).
+    public var supportsSections: Bool { features.contains(.sidebarLayout) }
+
     /// The meters to draw, or `nil` when there are none (old daemon, 503,
     /// no sample yet, disconnected).
     public var meters: [MachineMeter]? {
@@ -57,6 +65,8 @@ public struct AgentSection: Equatable, Identifiable, Sendable {
     public let daemon: PairedDaemon
     public let connection: ConnectionStatus
     public let agents: [Agent]
+    /// The daemon's sections; nil when it has none (`AgentsSnapshotBuilder`).
+    public var layout: LeoSectionLayout?
 
     public var id: String { daemon.id }
 
@@ -87,6 +97,8 @@ public struct Fleet {
         public var isCompactWidth = false
         /// Why the last task dismissal failed; the screen shows it, then clears it.
         public var taskDismissError: String?
+        /// Why the last move between sections failed; the screen shows it, then clears it.
+        public var sectionError: String?
         /// The time elapsed and ETA text is judged at; ticks every second while
         /// the app is active and a task runs. Views read this, never `Date()`.
         public var progressClock = Date(timeIntervalSince1970: 0)
@@ -104,7 +116,8 @@ public struct Fleet {
                 .map { session in
                     AgentSection(
                         daemon: session.daemon, connection: session.connection,
-                        agents: session.agents.sorted { ($0.priority, $0.displayName, $0.name) < ($1.priority, $1.displayName, $1.name) }
+                        agents: session.agents.sorted { ($0.priority, $0.displayName, $0.name) < ($1.priority, $1.displayName, $1.name) },
+                        layout: session.layout
                     )
                 }
                 .sorted { lhs, rhs in
@@ -173,6 +186,14 @@ public struct Fleet {
         case taskDismissFailed(String)
         /// A task just finished live (never from a snapshot or replay).
         case taskFinished(DaemonSession.ID, LeoTaskFinish)
+        /// A fetched layout; nil when the daemon has none to give.
+        case layoutLoaded(DaemonSession.ID, LeoSectionLayout?)
+        /// Long press > Move to Section; nil removes the agent from its section.
+        case moveToSection(AgentRef, sectionID: String?)
+        case sectionLayoutWritten(DaemonSession.ID, LeoSectionLayout)
+        /// The write failed; `server` is the daemon's newest layout when it sent one.
+        case sectionLayoutWriteFailed(DaemonSession.ID, message: String, server: LeoSectionLayout?)
+        case sectionErrorShown
     }
 
     enum CancelID: Hashable {
@@ -205,8 +226,9 @@ public struct Fleet {
             case .connect(let id):
                 return connect(id, state: &state)
 
-            case .sequenceGap:
-                return .none
+            case .sequenceGap(let id):
+                // Layout events carry the whole layout, but one may have been lost.
+                return loadLayout(id, state: state)
 
             case .connected(let id, let bootID, let features, let snapshot):
                 // `failures` is not reset on hello: a daemon that says hello and
@@ -216,6 +238,7 @@ public struct Fleet {
                 state.sessions[id: id]?.isStatsUnavailable = false
                 state.sessions[id: id]?.applySnapshot(snapshot, bootID: bootID, now: now())
                 return .merge(
+                    loadLayout(id, state: state),
                     pollStats(id, state: state),
                     .run { [clock] send in
                         try await clock.sleep(for: LeoReconnectBackoff.defaultStableWindow)
@@ -264,11 +287,14 @@ public struct Fleet {
             case .refreshRequested(let id):
                 guard let daemon = state.sessions[id: id]?.daemon else { return .none }
                 let (daemonClient, secrets) = (daemonClient, secrets)
-                return .run { send in
-                    guard let saved = try secrets.load(daemon.id) else { return }
-                    let snapshot = try await daemonClient.fetchState(DaemonConnection(daemon: daemon, secrets: saved))
-                    await send(.snapshotLoaded(id, snapshot))
-                } catch: { _, _ in }
+                return .merge(
+                    .run { send in
+                        guard let saved = try secrets.load(daemon.id) else { return }
+                        let snapshot = try await daemonClient.fetchState(DaemonConnection(daemon: daemon, secrets: saved))
+                        await send(.snapshotLoaded(id, snapshot))
+                    } catch: { _, _ in },
+                    loadLayout(id, state: state)
+                )
 
             case .retryButtonTapped(let id):
                 state.sessions[id: id]?.failures = 0
@@ -381,6 +407,26 @@ public struct Fleet {
             case .taskFinished:
                 return .none
 
+            case .layoutLoaded(let id, let layout):
+                state.sessions[id: id]?.adoptFetched(layout)
+                return .none
+
+            case .moveToSection(let ref, let sectionID):
+                return moveToSection(ref, sectionID: sectionID, state: state)
+
+            case .sectionLayoutWritten(let id, let layout):
+                state.sessions[id: id]?.adopt(layout)
+                return .none
+
+            case .sectionLayoutWriteFailed(let id, let message, let server):
+                if let server { state.sessions[id: id]?.adopt(server) }
+                state.sectionError = message
+                return .none
+
+            case .sectionErrorShown:
+                state.sectionError = nil
+                return .none
+
             case .task:
                 let pairedDaemons = pairedDaemons
                 return .run { send in
@@ -454,6 +500,46 @@ public struct Fleet {
     private static func endsStatsPolling(_ code: String?) -> Bool {
         guard let code else { return false }
         return [LeoMachineStats.unavailableCode, "unauthorized", "forbidden"].contains(code)
+    }
+
+    /// Reads the daemon's layout, when it advertises one. A failed read keeps
+    /// what is shown; the next event or reconnect brings the layout.
+    private func loadLayout(_ id: DaemonSession.ID, state: State) -> Effect<Action> {
+        guard let session = state.sessions[id: id], session.supportsSections else { return .none }
+        let (daemonClient, secrets, daemon) = (daemonClient, secrets, session.daemon)
+        return .run { send in
+            guard let saved = try secrets.load(daemon.id) else { return }
+            let layout = try await daemonClient.sectionLayout(DaemonConnection(daemon: daemon, secrets: saved))
+            await send(.layoutLoaded(id, layout))
+        } catch: { _, _ in }
+    }
+
+    /// One write, re-applied once on a 409 (`LeoSectionLayoutWriter`). The
+    /// daemon's answer (and its `sidebar_layout_changed` event) is what
+    /// updates the list: nothing is shown optimistically.
+    private func moveToSection(_ ref: AgentRef, sectionID: String?, state: State) -> Effect<Action> {
+        guard let session = state.sessions[id: ref.daemonID], let layout = session.layout else { return .none }
+        let operation: LeoSectionOperation = sectionID.map { .moveAgent(ref.name, toSection: $0, index: nil) } ?? .removeAgent(ref.name)
+        let (daemonClient, secrets, daemon) = (daemonClient, secrets, session.daemon)
+        return .run { send in
+            guard let saved = try secrets.load(daemon.id) else { throw MissingToken(daemonName: daemon.name) }
+            let client = DaemonSectionClient(connection: DaemonConnection(daemon: daemon, secrets: saved), daemonClient: daemonClient)
+            let written = try await LeoSectionLayoutWriter().apply(operation, to: layout, via: client)
+            await send(.sectionLayoutWritten(daemon.id, written))
+        } catch: { error, send in
+            guard !(error is CancellationError) else { return }
+            await send(.sectionLayoutWriteFailed(daemon.id, message: error.localizedDescription, server: Self.serverLayout(in: error)))
+        }
+    }
+
+    /// The daemon's newest layout, when a failed write carried one.
+    static func serverLayout(in error: any Error) -> LeoSectionLayout? {
+        switch error as? LeoSectionLayoutError {
+        case .retryFailed(let server): server
+        case .reapplyFailed(_, let server): server
+        case .conflict(let current): current
+        case nil: nil
+        }
     }
 
     private func save(_ state: State) -> Effect<Action> {
@@ -574,12 +660,28 @@ extension DaemonSession {
         for name in agents.ids { syncTasks(of: name, now: now) }
     }
 
+    /// A layout from an event or a write: kept only when newer than the one held.
+    mutating func adopt(_ incoming: LeoSectionLayout) {
+        layout = layout?.adopting(incoming) ?? incoming
+    }
+
+    /// A fetched layout; nil (no route, or a store that failed at boot) clears it.
+    mutating func adoptFetched(_ fetched: LeoSectionLayout?) {
+        guard let fetched else {
+            layout = nil
+            return
+        }
+        adopt(fetched)
+    }
+
     /// Folds one event in; returns the tasks that just finished live.
     @discardableResult
     mutating func apply(_ event: LeoObserveEvent, now: Date = Date()) -> [LeoTaskFinish] {
         let finishes = taskReducer.apply(event: event)
         applyAgent(event)
         switch event {
+        case .sidebarLayoutChanged(_, let layout):
+            adopt(layout)
         case .agentTaskChanged(_, _, let name, _, _), .agentStopped(_, _, let name, _):
             syncTasks(of: name, now: now)
         case .snapshot:

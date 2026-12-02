@@ -44,6 +44,14 @@ public struct DaemonClient: Sendable {
     /// /api/agent/{name}/move`, then `GET /api/agent/moves/{id}`) to its
     /// outcome. A refusal at start throws.
     public var move: @Sendable (_ connection: DaemonConnection, _ agent: String, _ request: LeoMoveRequest) async throws -> LeoAgentMoveOutcome
+    /// `GET /api/v1/sidebar/layout` (`sidebar_layout`): the daemon's sections;
+    /// nil when it has none to give (an old daemon, or a store that failed at boot).
+    public var sectionLayout: @Sendable (_ connection: DaemonConnection) async throws -> LeoSectionLayout?
+    /// `PUT /api/v1/sidebar/layout`: stores `sections` if `baseRev` is still
+    /// current; a stale one throws `LeoSectionLayoutError.conflict`.
+    public var putSectionLayout: @Sendable (
+        _ connection: DaemonConnection, _ baseRev: Int, _ sections: [LeoAgentSection]
+    ) async throws -> LeoSectionLayout
 }
 
 /// A stats sample is polled every few seconds, so a slow daemon is skipped
@@ -99,6 +107,10 @@ extension DaemonClient: DependencyKey {
             },
             move: { connection, agent, request in
                 try await LeoAgentMover(client: client(connection)).run(agent, request)
+            },
+            sectionLayout: { try await client($0).fetchLayout() },
+            putSectionLayout: { connection, baseRev, sections in
+                try await client(connection).putLayout(baseRev: baseRev, sections: sections)
             }
         )
     }
