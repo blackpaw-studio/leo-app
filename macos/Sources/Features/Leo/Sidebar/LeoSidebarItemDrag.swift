@@ -17,6 +17,27 @@ extension UTType {
 /// outside the app moves an agent.
 @MainActor final class LeoSidebarItemDrags {
     private var current: (payload: String, dragged: LeoSectionDrop.Dragged)?
+    private let schedule: (@escaping @MainActor () -> Void) -> Void
+
+    init(schedule: @escaping (@escaping @MainActor () -> Void) -> Void = LeoSidebarItemDrags.afterDragSession) {
+        self.schedule = schedule
+    }
+
+    /// Runs `work` once the drag session is over. A drop edits the layout and
+    /// the list reorders; a main-queue hop (a `Task`) still runs inside the
+    /// session's event-tracking loop, so the list changes under the drag that is
+    /// ending. The default run-loop mode only runs after that loop exits.
+    static func afterDragSession(_ work: @escaping @MainActor () -> Void) {
+        RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated { work() } }
+    }
+
+    /// A drop's payload arrived: ends the drag and runs `perform` for it, if
+    /// the payload is the current drag's.
+    func commit(payload: String?, perform: @escaping (LeoSectionDrop.Dragged) -> Void) {
+        guard let payload, let dragged = dragged(forPayload: payload) else { return }
+        end()
+        schedule { perform(dragged) }
+    }
 
     var currentItem: LeoSectionDrop.Dragged? { current?.dragged }
 
@@ -71,11 +92,7 @@ private struct LeoItemDropDelegate: DropDelegate {
         let identifier = types.first { provider.hasItemConformingToTypeIdentifier($0.identifier) }?.identifier ?? types[0].identifier
         _ = provider.loadDataRepresentation(forTypeIdentifier: identifier) { data, _ in
             let payload = data.flatMap { String(data: $0, encoding: .utf8) }
-            Task { @MainActor in
-                guard let payload, let dragged = drags.dragged(forPayload: payload) else { return }
-                drags.end()
-                perform(dragged)
-            }
+            Task { @MainActor in drags.commit(payload: payload, perform: perform) }
         }
         return true
     }

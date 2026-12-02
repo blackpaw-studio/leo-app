@@ -1,0 +1,30 @@
+import AppKit
+import Testing
+
+@testable import Ghostty
+@testable import LeoKit
+
+/// The Agents menu's Move to Section ▸ and the row's context menu list the
+/// same items: the agent's own section is checked and can't be chosen again.
+@MainActor struct LeoSectionMenuBuilderTests {
+    private let layout = LeoSectionLayout(rev: 1, sections: [
+        LeoAgentSection(id: "s1", name: "One", density: .rows, agents: ["a"]),
+        LeoAgentSection(id: "s2", name: "Two", density: .rows, agents: []),
+    ])
+
+    @Test func theAgentsOwnSectionIsTheOnlyItemThatCannotBeChosen() {
+        let items = LeoSectionMenu.items(layout: layout, agent: "a", isPinned: false)
+        #expect(items.filter { !$0.isEnabled } == [.section(id: "s1", name: "One", isCurrent: true)])
+    }
+
+    @Test func theMenuBarSubmenuChecksAndDisablesTheCurrentSection() {
+        let menu = LeoSectionNSMenu.make(items: LeoSectionMenu.items(layout: layout, agent: "a", isPinned: false), actions: LeoSectionMenuActions())
+        let byTitle = Dictionary(uniqueKeysWithValues: menu.items.filter { !$0.isSeparatorItem }.map { ($0.title, $0) })
+        #expect(byTitle["One"]?.state == .on)
+        #expect(byTitle["One"]?.isEnabled == false)
+        #expect(byTitle["Two"]?.state == .off)
+        #expect(byTitle["Two"]?.isEnabled == true)
+        #expect(byTitle["New Section…"]?.isEnabled == true)
+        #expect(byTitle["Remove from Section"]?.isEnabled == true)
+    }
+}
