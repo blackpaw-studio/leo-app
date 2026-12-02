@@ -110,18 +110,22 @@ private struct LeoSidebarSectionDropDelegate: DropDelegate {
         mover.drags.isDragging && info.hasItemsConforming(to: [.leoSidebarSection])
     }
 
-    func dropEntered(info: DropInfo) {
-        landing = mover.drags.currentKey.flatMap(mover.landingEdge(of:))
-    }
+    /// Where the current drag lands here, from the drag alone: `landing`
+    /// only draws the line, and resets if SwiftUI rebuilds the header.
+    private var edge: VerticalEdge? { mover.drags.currentKey.flatMap(mover.landingEdge(of:)) }
+
+    func dropEntered(info: DropInfo) { landing = edge }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: landing == nil ? .forbidden : .move)
+        let edge = edge
+        if landing != edge { landing = edge }
+        return DropProposal(operation: edge == nil ? .forbidden : .move)
     }
 
     func dropExited(info: DropInfo) { landing = nil }
 
     func performDrop(info: DropInfo) -> Bool {
-        let accepts = landing != nil
+        let accepts = edge != nil
         landing = nil
         // The drag started in AppKit (`LeoSidebarDragController`), so its
         // payload is on the drag pasteboard now; read it before the session

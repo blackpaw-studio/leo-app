@@ -41,6 +41,13 @@ extension UTType {
 
     var currentItem: LeoSectionDrop.Dragged? { current?.dragged }
 
+    /// What a target that `accepts` answers on each move of the drag over
+    /// it: decided by the current drag alone, never by the target view's
+    /// state, which SwiftUI resets when it rebuilds the row mid-hover.
+    func dropOperation(accepts: (LeoSectionDrop.Dragged) -> Bool) -> DropOperation {
+        currentItem.map(accepts) == true ? .move : .forbidden
+    }
+
     /// Starts dragging `dragged`; returns the payload the drag carries.
     func begin(_ dragged: LeoSectionDrop.Dragged) -> String {
         let payload = UUID().uuidString
@@ -83,17 +90,22 @@ private struct LeoItemDropDelegate: DropDelegate {
     /// Whether dropping the current drag here would do anything.
     let accepts: (LeoSectionDrop.Dragged) -> Bool
     let perform: (LeoSectionDrop.Dragged) -> Void
-    /// Whether this target takes the current drag: worked out once as the
-    /// drag enters, then reused on every move over it.
+    /// Shows the insert line only. Whether the drop lands is the drag's
+    /// call (`dropOperation`): this resets if SwiftUI rebuilds the row.
     @Binding var isTargeted: Bool
 
-    private var accepted: Bool { drags.currentItem.map(accepts) ?? false }
+    private var accepted: Bool { drags.dropOperation(accepts: accepts) == .move }
 
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: types) && drags.currentItem != nil }
 
     func dropEntered(info: DropInfo) { isTargeted = accepted }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: isTargeted ? .move : .forbidden) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let operation = drags.dropOperation(accepts: accepts)
+        // A rebuilt row lost its line: put it back.
+        if isTargeted != (operation == .move) { isTargeted = operation == .move }
+        return DropProposal(operation: operation)
+    }
 
     func dropExited(info: DropInfo) { isTargeted = false }
 
@@ -102,7 +114,7 @@ private struct LeoItemDropDelegate: DropDelegate {
         // Agent and user-section drags start in AppKit
         // (`LeoSidebarDragController`), so the payload is on the drag
         // pasteboard now.
-        guard isTargeted || accepted,
+        guard accepted,
               let payload = LeoSidebarItemDrags.payload(on: NSPasteboard(name: .drag), types: types) else { return false }
         drags.commit(payload: payload, perform: perform)
         return true

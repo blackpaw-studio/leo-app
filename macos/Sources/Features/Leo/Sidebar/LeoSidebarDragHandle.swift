@@ -69,9 +69,12 @@ final class LeoSidebarDragHandleView: NSView {
         controller?.register(self)
     }
 
-    /// Whether a press `event` lands on this view's click region.
+    /// Whether a press `event` lands on this view's click region. Not while
+    /// the window shows a sheet or the app runs a modal window: the sidebar
+    /// is blocked then, and the press is theirs.
     func takesPress(_ event: NSEvent) -> Bool {
-        isEnabled && item != nil && leoRowContains(event, region: region)
+        isEnabled && item != nil && window?.attachedSheet == nil && NSApp.modalWindow == nil
+            && leoRowContains(event, region: region)
     }
 
     /// Where this is in its window, to pick the innermost of nested handles.

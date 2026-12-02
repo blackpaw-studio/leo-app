@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 
@@ -16,6 +17,16 @@ import UniformTypeIdentifiers
     @MainActor private final class Deferred {
         var blocks: [@MainActor () -> Void] = []
         func run() { let pending = blocks; blocks = []; pending.forEach { $0() } }
+    }
+
+    @Test func aTargetAnswersForTheCurrentDragAloneOnEveryMove() {
+        let drags = LeoSidebarItemDrags()
+        #expect(drags.dropOperation(accepts: { _ in true }) == .forbidden, "no drag under way")
+
+        _ = drags.begin(agent)
+
+        #expect(drags.dropOperation(accepts: { $0 == agent }) == .move)
+        #expect(drags.dropOperation(accepts: { _ in false }) == .forbidden)
     }
 
     @Test func theEditWaitsForTheSessionToEndAndTheDragIsOverAtOnce() {
