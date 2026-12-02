@@ -25,16 +25,16 @@ enum LeoSidebarLayout {
     /// one-second times); then the rest, newest snapshot time first; ties
     /// and rows without a time by name -- unless none of these rows has a
     /// time (no snapshot yet, or the daemon reports none), when the daemon's
-    /// order is kept rather than a time invented (D-073, D-082).
+    /// order is kept rather than a time invented (D-073, D-082). The ranking
+    /// itself is LeoKit's `LeoAgentOrdering.activityOrdered`, shared with
+    /// sorted sections.
     static func sorted(_ rows: [LeoAgentRow], by order: LeoSidebarSortOrder) -> [LeoAgentRow] {
         switch order {
         case .name:
             return rows.sorted(by: nameAscending)
         case .lastActivity:
             guard rows.contains(where: { activityTime($0) != nil }) else { return rows }
-            return rows.sorted { lhs, rhs in
-                activeFirst(lhs, rhs) ?? newerFirst(rankTime(lhs), rankTime(rhs)) ?? nameAscending(lhs, rhs)
-            }
+            return LeoAgentOrdering.activityOrdered(rows, key: globalSortKey)
         }
     }
 
@@ -42,16 +42,6 @@ enum LeoSidebarLayout {
     /// snapshot attached to this row (D-074, D-075). Never a live
     /// `agent_activity` event, so events alone don't reorder rows.
     static func activityTime(_ row: LeoAgentRow) -> Date? { row.metadata?.lastActiveAt }
-
-    /// Within a tier: an active row's streak start, else its activity time.
-    private static func rankTime(_ row: LeoAgentRow) -> Date? { row.metadata?.activeSince ?? activityTime(row) }
-
-    /// Nil when both rows are in the same tier.
-    private static func activeFirst(_ lhs: LeoAgentRow, _ rhs: LeoAgentRow) -> Bool? {
-        let lhsActive = lhs.metadata?.activeSince != nil
-        let rhsActive = rhs.metadata?.activeSince != nil
-        return lhsActive == rhsActive ? nil : lhsActive
-    }
 
     /// Whether a section id is one of the daemon's user sections.
     static func isUserSectionID(_ id: String) -> Bool { id.hasPrefix(userSectionPrefix) }
@@ -81,7 +71,7 @@ enum LeoSidebarLayout {
         let users = grouping.sections.map { group in
             let id = userSectionID(group.section.id)
             return LeoSidebarSection(
-                id: id, title: group.section.name, rows: group.members.compactMap { byName[$0] },
+                id: id, title: group.section.name, rows: sortedMembers(group.members.compactMap { byName[$0] }, by: group.section.sort),
                 isCollapsed: preferences.isCollapsed(id, host: host), user: group.section
             )
         }
@@ -218,16 +208,6 @@ enum LeoSidebarLayout {
         case "starting": 1
         case "stopped": 2
         default: 3
-        }
-    }
-
-    /// Nil when the times don't decide it: equal, or both unknown.
-    private static func newerFirst(_ lhs: Date?, _ rhs: Date?) -> Bool? {
-        switch (lhs, rhs) {
-        case let (lhs?, rhs?): lhs == rhs ? nil : lhs > rhs
-        case (.some, nil): true
-        case (nil, .some): false
-        case (nil, nil): nil
         }
     }
 

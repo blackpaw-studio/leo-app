@@ -44,7 +44,7 @@ struct LeoAssistantSuggestionRow: View {
 }
 
 /// A subsection header's section menu and drop targets: a user section's
-/// Rename / Density / Delete, and a drop of an agent or another section's
+/// Rename / Density / Sort By / Delete, and a drop of an agent or another section's
 /// header; an automatic group takes an agent out of its section.
 struct LeoSectionHeaderModifier: ViewModifier {
     let model: LeoSidebarModel
@@ -74,17 +74,28 @@ struct LeoSectionHeaderModifier: ViewModifier {
                 ))
             }
         }
+        Menu("Sort By") {
+            ForEach(LeoSectionSortPresentation.menuItems(current: user.sort), id: \.sort) { item in
+                Toggle(item.title, isOn: Binding(
+                    get: { item.isChecked },
+                    set: { _ in model.performSectionOperation(.setSort(id: user.id, item.sort), host: host) }
+                ))
+            }
+        }
         Divider()
         Button("Delete…", role: .destructive) { model.requestDeleteSection(user.id, host: host) }
     }
 
+    /// The names in this section as displayed, for a drop inside a sorted one.
+    private func shown(_ sectionID: String) -> [String] { section.id == LeoSidebarLayout.userSectionID(sectionID) ? section.rows.map(\.name) : [] }
+
     private func accepts(_ target: LeoSectionDrop.Target) -> (LeoSectionDrop.Dragged) -> Bool {
-        { [model] dragged in LeoSectionDrop.operation(dragged: dragged, target: target, layout: model.layouts[host]) != nil }
+        { [model] dragged in LeoSectionDrop.operation(dragged: dragged, target: target, layout: model.layouts[host], shown: shown) != nil }
     }
 
     private func perform(_ target: LeoSectionDrop.Target) -> (LeoSectionDrop.Dragged) -> Void {
         { [model] dragged in
-            guard let op = LeoSectionDrop.operation(dragged: dragged, target: target, layout: model.layouts[host]) else { return }
+            guard let op = LeoSectionDrop.operation(dragged: dragged, target: target, layout: model.layouts[host], shown: shown) else { return }
             model.performSectionOperation(op, host: host)
         }
     }
@@ -105,9 +116,9 @@ struct LeoSectionMemberModifier: ViewModifier {
                 content
                     .leoItemDropTarget(
                         types: [.leoSidebarAgent], drags: model.itemDrags,
-                        accepts: { [model] in LeoSectionDrop.operation(dragged: $0, target: target, layout: model.layouts[row.host]) != nil },
+                        accepts: { [model] in LeoSectionDrop.operation(dragged: $0, target: target, layout: model.layouts[row.host], shown: shown) != nil },
                         perform: { [model] in
-                            guard let op = LeoSectionDrop.operation(dragged: $0, target: target, layout: model.layouts[row.host]) else { return }
+                            guard let op = LeoSectionDrop.operation(dragged: $0, target: target, layout: model.layouts[row.host], shown: shown) else { return }
                             model.performSectionOperation(op, host: row.host)
                         }
                     )
@@ -119,9 +130,13 @@ struct LeoSectionMemberModifier: ViewModifier {
         }
     }
 
-    /// The row's offset among the section's stored members, which hidden
-    /// (needs-you, deleted) agents can make differ from its place on screen.
+    /// The names in this section as displayed.
+    private func shown(_ sectionID: String) -> [String] { section.rows.map(\.name) }
+
+    /// The row's slot: its offset among the stored members for a manual
+    /// section (hidden needs-you or deleted agents can make that differ from
+    /// its place on screen), its place on screen for a sorted one.
     private func memberIndex(in user: LeoAgentSection) -> Int {
-        user.agents.firstIndex(of: row.name) ?? index
+        user.sort.effective == .manual ? user.agents.firstIndex(of: row.name) ?? index : index
     }
 }

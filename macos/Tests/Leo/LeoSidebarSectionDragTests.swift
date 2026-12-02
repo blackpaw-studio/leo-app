@@ -92,16 +92,38 @@ import Testing
                 == .moveAgent("a", toSection: Self.s2, index: 0))
     }
 
-    @Test func reorderInANonManualSectionIsNotRejected() {
-        let isManual: (String) -> Bool = { $0 != Self.s1 }
-        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s1, index: 2), layout: layout, isManual: isManual)
-                == .moveAgent("a", toSection: Self.s1, index: 3))
+    /// `layout` with `section` sorted by `sort`.
+    private func sorted(_ section: String, _ sort: LeoSectionSort) -> LeoSectionLayout {
+        LeoSectionLayout(rev: layout.rev, sections: layout.sections.map { $0.id == section ? LeoAgentSection(id: $0.id, name: $0.name, density: $0.density, sort: sort, agents: $0.agents) : $0 })
     }
 
-    @Test func crossSectionDropOnANonManualMemberAppends() {
-        let isManual: (String) -> Bool = { $0 != Self.s2 }
-        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s2, index: 0), layout: layout, isManual: isManual)
+    @Test func reorderInASortedSectionReordersTheOrderShown() {
+        // Stored a, b, c; shown c, a, b. "a" dropped on "b" (shown slot 2) lands after it.
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s1, index: 2), layout: sorted(Self.s1, .name), shown: { _ in ["c", "a", "b"] })
+                == .reorderSorted(id: Self.s1, agent: "a", toIndex: 3, shown: ["c", "a", "b"]))
+        // "b" dropped on "c" (shown slot 0) lands before it.
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("b")), target: .member(host: .local, sectionID: Self.s1, index: 0), layout: sorted(Self.s1, .name), shown: { _ in ["c", "a", "b"] })
+                == .reorderSorted(id: Self.s1, agent: "b", toIndex: 0, shown: ["c", "a", "b"]))
+    }
+
+    @Test func droppingASortedMemberOnItselfDoesNotSwitchToManual() {
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s1, index: 1), layout: sorted(Self.s1, .name), shown: { _ in ["c", "a", "b"] }) == nil)
+    }
+
+    @Test func aMemberNotShownIsNotReordered() {
+        // "a" is stored but lifted out (Needs You): the drop just re-adds it, keeping the sort.
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s1, index: 0), layout: sorted(Self.s1, .name), shown: { _ in ["b", "c"] })
+                == .moveAgent("a", toSection: Self.s1, index: nil))
+    }
+
+    @Test func crossSectionDropOnASortedMemberAppendsAndKeepsTheSort() {
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s2, index: 0), layout: sorted(Self.s2, .status), shown: { _ in ["d"] })
                 == .moveAgent("a", toSection: Self.s2, index: nil))
+    }
+
+    @Test func anUnknownSortCountsAsManual() {
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .member(host: .local, sectionID: Self.s1, index: 2), layout: sorted(Self.s1, .unknown("rank")))
+                == .moveAgent("a", toSection: Self.s1, index: 3))
     }
 
     @Test func dropOnAHeaderAppendsAndNoLayoutDoesNothing() {

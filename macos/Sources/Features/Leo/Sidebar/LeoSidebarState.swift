@@ -56,6 +56,8 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
     let harness: String?
     /// The agent's configured model (`/agents/list`); nil from daemons that omit it.
     let model: String?
+    /// The list's `spawned_at`: first spawn, surviving restarts (Section Sort's Created order); nil from older daemons.
+    let spawnedAt: String?
     /// The committed live attention signal (state, reason, preview, daemon
     /// time), overlaid with `attention`; the inbox derives from it.
     let attentionSignal: LeoAttentionSignal?
@@ -73,7 +75,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
         lastTurn: LeoTurnPreview? = nil, compaction: LeoRowCompaction? = nil, wakeOnMessage: Bool? = nil,
         environments: LeoAgentEnvironments? = nil, appearance: LeoAgentAppearance? = nil,
         movedTo: String? = nil, movedAt: String? = nil, tasks: LeoRowTasks = .none,
-        harness: String? = nil, model: String? = nil, attentionSignal: LeoAttentionSignal? = nil, attentionBootID: String? = nil, brief: LeoAgentBrief? = nil
+        harness: String? = nil, model: String? = nil, spawnedAt: String? = nil, attentionSignal: LeoAttentionSignal? = nil, attentionBootID: String? = nil, brief: LeoAgentBrief? = nil
     ) {
         self.host = host
         self.name = name
@@ -99,6 +101,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
         self.tasks = tasks
         self.harness = harness
         self.model = model
+        self.spawnedAt = spawnedAt
         self.attentionSignal = attentionSignal
         self.attentionBootID = attentionBootID
         self.brief = brief
@@ -109,7 +112,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: reason, startedAt: startedAt,
             metadata: metadata, lastTurn: lastTurn, compaction: compaction, wakeOnMessage: wakeOnMessage,
-            environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: signal, attentionBootID: bootID, brief: brief
+            environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: signal, attentionBootID: bootID, brief: brief
         )
     }
 
@@ -118,7 +121,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction, wakeOnMessage: wakeOnMessage,
-            environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 
@@ -127,7 +130,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction, wakeOnMessage: wakeOnMessage,
-            environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 
@@ -136,7 +139,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction, wakeOnMessage: wakeOnMessage,
-            environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 
@@ -145,7 +148,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction,
-            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 
@@ -154,7 +157,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction,
-            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 
@@ -163,7 +166,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction,
-            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 
@@ -173,7 +176,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction,
             wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks,
-            harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 
@@ -182,7 +185,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction,
-            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 
@@ -191,7 +194,7 @@ struct LeoAgentRow: Identifiable, Equatable, Sendable {
             host: host, name: name, displayName: displayName, template: template, status: status, activity: activity, actionDetail: actionDetail,
             workspace: workspace, repo: repo, branch: branch, attention: attention, attentionReason: attentionReason,
             startedAt: startedAt, metadata: metadata, lastTurn: lastTurn, compaction: compaction,
-            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
+            wakeOnMessage: wakeOnMessage, environments: environments, appearance: appearance, movedTo: movedTo, movedAt: movedAt, tasks: tasks, harness: harness, model: model, spawnedAt: spawnedAt, attentionSignal: attentionSignal, attentionBootID: attentionBootID, brief: brief
         )
     }
 

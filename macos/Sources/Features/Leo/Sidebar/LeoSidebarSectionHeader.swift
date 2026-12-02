@@ -1,3 +1,4 @@
+import LeoKit
 import SwiftUI
 
 /// A sidebar section header. A collapsible one is a button -- the whole
@@ -25,7 +26,7 @@ struct LeoSidebarSectionHeader: View {
             }
             .help(section.isCollapsed ? "Show \(section.title)" : "Hide \(section.title)")
             .accessibilityLabel(accessibilityTitle)
-            .accessibilityValue(section.isCollapsed ? "Collapsed" : "Expanded")
+            .accessibilityValue(LeoSectionSortPresentation.accessibilityValue(isCollapsed: section.isCollapsed, sort: section.user?.sort ?? .manual))
             .accessibilityHint(section.isCollapsed ? "Shows this section’s agents" : "Hides this section’s agents")
         } else {
             HStack(spacing: 4) {

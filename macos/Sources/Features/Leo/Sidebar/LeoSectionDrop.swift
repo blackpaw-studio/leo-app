@@ -22,20 +22,26 @@ enum LeoSectionDrop {
     /// unknown section, or a drop that changes nothing. A drop on a row or
     /// header takes that slot: below it when the dragged one comes from above.
     ///
-    /// `isManual` says whether a section keeps the order people give it (every
-    /// section, until Section Sort). A sorted section places what joins it, so
-    /// a drop from another section on one of its members just adds the agent.
-    /// A drop inside a sorted section is still a reorder: Section Sort turns it
-    /// into `.reorderSorted` with the order shown; until then it moves the agent.
+    /// A section in a derived order (Section Sort) reads `index` as a slot in
+    /// the order shown (`shown` gives a section's member names as displayed).
+    /// Dropping one of its members there is a reorder: it becomes Manual with
+    /// the order shown, the move applied (`.reorderSorted`); onto itself it does
+    /// nothing. An agent joining from elsewhere (or one `shown` doesn't list,
+    /// such as a Needs You agent) is just added and the section keeps its sort.
     static func operation(
-        dragged: Dragged, target: Target, layout: LeoSectionLayout?, isManual: (String) -> Bool = { _ in true }
+        dragged: Dragged, target: Target, layout: LeoSectionLayout?, shown: (String) -> [String] = { _ in [] }
     ) -> LeoSectionOperation? {
         guard let layout else { return nil }
         switch (dragged, target) {
         case (.agent(let id), .member(let host, let sectionID, let index)):
             guard id.host == host, let section = layout.sections.first(where: { $0.id == sectionID }) else { return nil }
+            if section.sort.effective != .manual {
+                let order = shown(sectionID)
+                guard let from = order.firstIndex(of: id.name) else { return .moveAgent(id.name, toSection: sectionID, index: nil) }
+                guard from != index else { return nil }
+                return .reorderSorted(id: sectionID, agent: id.name, toIndex: from < index ? index + 1 : index, shown: order)
+            }
             let from = section.agents.firstIndex(of: id.name)
-            if from == nil, !isManual(sectionID) { return .moveAgent(id.name, toSection: sectionID, index: nil) }
             return .moveAgent(id.name, toSection: sectionID, index: from.map { $0 < index } == true ? index + 1 : index)
         case (.agent(let id), .sectionHeader(let host, let sectionID)):
             guard id.host == host, layout.sections.contains(where: { $0.id == sectionID }) else { return nil }
