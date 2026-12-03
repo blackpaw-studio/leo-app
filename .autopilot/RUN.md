@@ -72,6 +72,17 @@ Lane: B-492
   Call: Mac only (iOS chat has its own composer/TCA reducers and already focuses its composer on Reply) — repo Mac/iOS rule
   Call: Window-scoped `replyToChatMessage` environment action, not a model-level focus counter; only the clicked window gets the focus request — AUTONOMY (agent call), VISION 1
 
+Lane: B-493
+  Branch: autopilot-lane/B-493
+  Base: d33ca809a9556e8d82afefe7cb4fe8ef574c6c7a
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T20:28:39Z
+  Reverifies: 0
+  Reviewed-tip: none
+
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
 Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visually verified
