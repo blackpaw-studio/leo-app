@@ -453,6 +453,13 @@ struct LeoWindowVisibilityState: Equatable {
         requestChatFocus()
     }
 
+    /// Reply to a chat message: sets the reply target on `chat`'s draft and
+    /// puts the cursor in this window's composer, ready to type (B-492).
+    func reply(to messageID: String, in chat: LeoChatPaneModel) {
+        chat.setReply(to: messageID)
+        requestChatFocus()
+    }
+
     func requestChatFocus() {
         isChatFocusPending = true
         chatFocusRequest += 1

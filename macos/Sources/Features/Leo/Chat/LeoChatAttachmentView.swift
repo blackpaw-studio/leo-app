@@ -18,6 +18,19 @@ extension EnvironmentValues {
     }
 }
 
+private struct LeoChatReplyKey: EnvironmentKey {
+    static let defaultValue: ((String) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// What a message's Reply button does. Unset, it only sets the reply
+    /// target; the chat pane sets it to also focus the composer (B-492).
+    var replyToChatMessage: ((String) -> Void)? {
+        get { self[LeoChatReplyKey.self] }
+        set { self[LeoChatReplyKey.self] = newValue }
+    }
+}
+
 /// An attachment: images inline, anything else a row that opens the file
 /// in its default app once downloaded.
 struct LeoChatAttachmentView: View {

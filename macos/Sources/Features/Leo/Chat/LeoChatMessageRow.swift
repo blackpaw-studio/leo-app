@@ -141,6 +141,7 @@ struct LeoChatTaskCard: View {
     let message: LeoChatMessage
     /// Not observed: it only hands `chat` down and calls an action.
     let chat: LeoChatPaneModel
+    @Environment(\.replyToChatMessage) private var replyTo
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -153,7 +154,7 @@ struct LeoChatTaskCard: View {
             }
             if !message.displayText.isEmpty { LeoChatMarkdownText(text: message.displayText) }
             ForEach(message.attachments) { LeoChatAttachmentView(attachment: $0, chat: chat, siblings: message.attachments) }
-            Button { chat.setReply(to: message.id) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
+            Button { (replyTo ?? { chat.setReply(to: $0) })(message.id) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                 .buttonStyle(.link)
                 .font(.callout)
         }

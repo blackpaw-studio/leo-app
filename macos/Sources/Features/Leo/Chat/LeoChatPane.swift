@@ -149,6 +149,7 @@ struct LeoChatPane: View {
                 )
             }
         }
+        .environment(\.replyToChatMessage) { session.reply(to: $0, in: chat) }
         .environment(\.openChatAttachment) { attachment, fullWindow, gallery in
             let agent = row.id
             Task {

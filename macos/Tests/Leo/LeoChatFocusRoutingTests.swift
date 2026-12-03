@@ -79,4 +79,20 @@ struct LeoChatFocusRoutingTests {
         let session = makeSession(selected: nil, contentWidth: 800)
         #expect(gate(of: session)())
     }
+
+    // MARK: - Reply (B-492)
+
+    @Test func replyingToAMessageSetsTheReplyAndAsksForTheComposerFocus() async {
+        let chat = LeoChatPaneModel(
+            clients: [.local: FakeChatClient()], recorder: FakeVoiceRecorder(),
+            attachmentDirectory: FileManager.default.temporaryDirectory.appending(path: "leo-reply-focus-\(UUID().uuidString)")
+        )
+        await chat.show(Self.a)
+        let session = makeSession(selected: Self.a, chatAgents: [Self.a], contentWidth: 800)
+        let before = session.chatFocusRequest
+        session.reply(to: "m1", in: chat)
+        #expect(chat.draft(for: Self.a).replyTo == "m1")
+        #expect(session.chatFocusRequest == before + 1)
+        #expect(session.takeChatFocusRequest())
+    }
 }
