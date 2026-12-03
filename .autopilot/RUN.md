@@ -110,12 +110,15 @@ Lane: B-497
   Branch: autopilot-lane/B-497
   Base: 1b97f2e9cda6016f587e5941f470f9293090c3ad
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
-  Dispatched: 2026-12-03T21:16:00Z
-  Reverifies: 0
-  Reviewed-tip: none
+  Dispatched: 2026-12-03T21:59:44Z
+  Reverifies: 1
+  Reviewed-tip: f6920cd102063491b07d4f14afee0b6603a9f400
+  Call: Installed but signed-out agent anchors the setup plan, ranked below signed-in; only "none installed" blocks Continue — VISION 2 (no invented state)
+  Call: Copy-only UI change (step text says sign-in can wait); per-row "Sign in…" kept — stop list (no feature removed)
+  Call: Platform = Mac only, because iOS has no setup/onboarding flow; logic lives in LeoKit — AGENTS.md parity rule
 
 Lane: B-500
   Branch: autopilot-lane/B-500
