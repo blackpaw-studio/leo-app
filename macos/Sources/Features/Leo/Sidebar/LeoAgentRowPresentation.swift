@@ -131,6 +131,12 @@ struct LeoAgentRowPresentation: Equatable {
         barColor = row.appearance?.color
     }
 
+    /// A compact row's tooltip: the detail line it doesn't draw, the task's
+    /// progress (with its percent), then the usual help.
+    var compactHelp: String {
+        [detail.text, task?.tooltip, help].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     /// The detail line's ink: the state's, except that the "No activity yet"
     /// placeholder stays a step quieter.
     var detailInk: LeoInk {

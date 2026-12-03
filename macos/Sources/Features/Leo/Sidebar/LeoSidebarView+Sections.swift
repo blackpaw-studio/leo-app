@@ -44,7 +44,7 @@ struct LeoAssistantSuggestionRow: View {
 }
 
 /// A subsection header's section menu and drop targets: a user section's
-/// Rename / Density / Sort By / Delete, and a drop of an agent or another section's
+/// Rename / Style / Sort By / Delete, and a drop of an agent or another section's
 /// header; an automatic group takes an agent out of its section.
 struct LeoSectionHeaderModifier: ViewModifier {
     let model: LeoSidebarModel
@@ -66,12 +66,17 @@ struct LeoSectionHeaderModifier: ViewModifier {
 
     @ViewBuilder private func menu(for user: LeoAgentSection) -> some View {
         Button("Rename…") { model.promptRenameSection(user.id, host: host) }
-        Menu("Density") {
-            ForEach(LeoSectionDensity.allCases, id: \.self) { density in
-                Toggle(density == .rows ? "Rows" : "Tiles", isOn: Binding(
-                    get: { user.density == density },
-                    set: { _ in model.performSectionOperation(.setStyle(id: user.id, density.style), host: host) }
+        Menu("Style") {
+            ForEach(LeoSectionStylePresentation.menuItems(current: user.style, supportsStyle: user.supportsStyle), id: \.style) { item in
+                Toggle(item.title, isOn: Binding(
+                    get: { item.isChecked },
+                    set: { _ in
+                        guard let op = LeoSectionStylePresentation.operation(choosing: item, in: user.id) else { return }
+                        model.performSectionOperation(op, host: host)
+                    }
                 ))
+                .disabled(!item.isEnabled)
+                .help(item.help ?? "")
             }
         }
         Menu("Sort By") {
@@ -87,7 +92,7 @@ struct LeoSectionHeaderModifier: ViewModifier {
     }
 
     /// The names in this section as displayed, for a drop inside a sorted one.
-    private func shown(_ sectionID: String) -> [String] { section.id == LeoSidebarLayout.userSectionID(sectionID) ? section.rows.map(\.name) : [] }
+    private func shown(_ sectionID: String) -> [String] { section.id == LeoSidebarLayout.userSectionID(sectionID) ? section.displayRows.map(\.name) : [] }
 
     private func accepts(_ target: LeoSectionDrop.Target) -> (LeoSectionDrop.Dragged) -> Bool {
         { [model] dragged in LeoSectionDrop.operation(dragged: dragged, target: target, layout: model.layouts[host], shown: shown) != nil }
@@ -108,11 +113,15 @@ struct LeoSectionMemberModifier: ViewModifier {
     let section: LeoSidebarSection
     let row: LeoAgentRow
     let index: Int
+    /// The Focus card: a drop on it makes the agent the focus agent.
+    var isFocusCard = false
 
     @ViewBuilder func body(content: Content) -> some View {
         if model.layouts[row.host] != nil, !LeoSidebarLayout.isFiltering(model.query) {
             if let user = section.user {
-                let target = LeoSectionDrop.Target.member(host: row.host, sectionID: user.id, index: memberIndex(in: user))
+                let target: LeoSectionDrop.Target = isFocusCard
+                    ? .focusCard(host: row.host, sectionID: user.id)
+                    : .member(host: row.host, sectionID: user.id, index: memberIndex(in: user))
                 content
                     .leoItemDropTarget(
                         types: [.leoSidebarAgent], drags: model.itemDrags,
@@ -131,7 +140,7 @@ struct LeoSectionMemberModifier: ViewModifier {
     }
 
     /// The names in this section as displayed.
-    private func shown(_ sectionID: String) -> [String] { section.rows.map(\.name) }
+    private func shown(_ sectionID: String) -> [String] { section.displayRows.map(\.name) }
 
     /// The row's slot: its offset among the stored members for a manual
     /// section (hidden needs-you or deleted agents can make that differ from

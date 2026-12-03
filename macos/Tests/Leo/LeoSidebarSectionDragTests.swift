@@ -131,4 +131,44 @@ import Testing
                 == .moveAgent("a", toSection: Self.s3, index: nil))
         #expect(LeoSectionDrop.operation(dragged: .agent(id("a")), target: .sectionHeader(host: .local, sectionID: Self.s3), layout: nil) == nil)
     }
+
+    // MARK: Focus card
+
+    private static let f = "44444444-4444-4444-4444-444444444444"
+
+    private var focusLayout: LeoSectionLayout {
+        LeoSectionLayout(rev: 1, sections: layout.sections + [
+            LeoAgentSection(id: Self.f, name: "Focus", density: .tiles, styleRaw: "focus", sort: .activity, agents: ["x", "y", "z"]),
+        ])
+    }
+
+    @Test func aCardDropInASectionSortedByActivityMakesTheAgentFocusAndKeepsTheSort() {
+        let op = LeoSectionDrop.operation(
+            dragged: .agent(id("z")), target: .focusCard(host: .local, sectionID: Self.f), layout: focusLayout, shown: { _ in ["y", "z"] }
+        )
+        #expect(op == .makeFocus(id: Self.f, agent: "z"))
+        let applied = try? focusLayout.applying(op!)
+        #expect(applied?.sections.last?.agents == ["z", "x", "y"])
+        #expect(applied?.sections.last?.sort == .activity)
+    }
+
+    @Test func aCardDropFromAnotherSectionMovesTheAgentInAsFocus() {
+        let op = LeoSectionDrop.operation(dragged: .agent(id("a")), target: .focusCard(host: .local, sectionID: Self.f), layout: focusLayout)
+        #expect(op == .makeFocus(id: Self.f, agent: "a"))
+        let applied = try? focusLayout.applying(op!)
+        #expect(applied?.sections.last?.agents == ["a", "x", "y", "z"])
+        #expect(applied?.sections.first?.agents == ["b", "c"])
+    }
+
+    @Test func aDropOnTheCardOfItsOwnFocusAgentOrAnotherMachinesAgentDoesNothing() {
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("x")), target: .focusCard(host: .local, sectionID: Self.f), layout: focusLayout) == nil)
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("a", host: .remote("m"))), target: .focusCard(host: .local, sectionID: Self.f), layout: focusLayout) == nil)
+        #expect(LeoSectionDrop.operation(dragged: .section(host: .local, id: Self.s1), target: .focusCard(host: .local, sectionID: Self.f), layout: focusLayout) == nil)
+    }
+
+    @Test func aDropOnAHelperTileBehavesAsOnTiles() {
+        // Sorted by activity, shown card-first as y, z: dropping z on y (slot 0) is a reorder.
+        #expect(LeoSectionDrop.operation(dragged: .agent(id("z")), target: .member(host: .local, sectionID: Self.f, index: 0), layout: focusLayout, shown: { _ in ["y", "z"] })
+                == .reorderSorted(id: Self.f, agent: "z", toIndex: 0, shown: ["y", "z"]))
+    }
 }
