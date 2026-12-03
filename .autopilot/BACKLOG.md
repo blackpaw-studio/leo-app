@@ -4006,3 +4006,7 @@ Inbox: 20261202T193154244836Z-e768977d#1
 Note: iOS section Activity sort only refreshes on /state snapshots; live agentActivity events don't update lastActivityAt (Fleet.swift ~734). Fold into the iOS activeSince/streak follow-up.
 Source: owner (/idea, 2026-12-02)
 Inbox: 20261202T202349482363Z-5f7c4b45#1
+
+## B-507 · External usage plugin shows "$NaN" when session cost is missing   [idea]
+Note: blackpaw-studio/leo-plugin-usage may call formatMoney(session.costUsd) unguarded; since B-493 costUsd is optional for codex/opencode/antigravity, so it would show "$NaN" until it handles a missing cost (VISION 2).
+Source: autopilot polish (B-493)

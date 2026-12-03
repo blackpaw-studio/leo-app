@@ -2,7 +2,8 @@ Status: running
 Started: 2026-12-03T18:12:41Z
 Budget: 20 items, until 2026-12-04T06:12:41Z
 Digested-through: 0
-Filed: 0/3 bugs, 0/5 ideas
+Filed: 0/3 bugs, 1/5 ideas
+Self-filed: B-493 → B-507 idea — External usage plugin shows "$NaN" when session cost is missing
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 Note: previous run (2026-12-03T00:39Z) died; recovered B-485 (Wip: none) and B-486 (Wip: 473e8db84) as first picks, Tier full.
@@ -76,12 +77,17 @@ Lane: B-493
   Branch: autopilot-lane/B-493
   Base: d33ca809a9556e8d82afefe7cb4fe8ef574c6c7a
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T20:28:39Z
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: e01c77820854ffe63ebacdec99ab1589032f8bc9
+  Call: LeoPluginUsageSnapshot.session always sends tokens and omits only costUsd when unreported — VISION 2 (no fake $0; a reported 0 is kept)
+  Call: an implausible cost also keeps tokens and drops only the cost — AUTONOMY bug-fix call
+  Call: SDK costUsd made optional and Status plugin hides the cost when absent, to avoid "$NaN" — AUTONOMY bug-fix call
+  Call: rebuilt and committed the tracked bundle main.js; npm ci from the existing lockfile (no new deps) — AUTONOMY implementation call
+  Call: Mac only; the change sits in LeoKit but iOS has no plugin host — AGENTS.md parity rule
 
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
