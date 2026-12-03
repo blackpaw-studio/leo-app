@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Section Styles</title>
+<style>
+/* Sidebar section display styles — mockups only.
+   Data uses fields the app already has: emoji / initials, palette color,
+   row state (needs you · working · compacting · done · error · idle · stopped),
+   detail line (attention, error, task/progress, tool, brief, turn preview,
+   fallback), last-active time, unread count, task percent. */
+:root {
+  --desk-a: #d9e2ec; --desk-b: #e8e1ee;
+  --win-bg: #ffffff; --side-bg: rgba(240, 239, 243, 0.92);
+  --term: #fbfbfc; --term-ink: rgba(0,0,0,.35);
+  --card: #ffffff; --card-edge: rgba(0,0,0,.08);
+  --sep: rgba(0,0,0,.085);
+  --label: rgba(0,0,0,.86); --label-2: rgba(0,0,0,.52); --label-3: rgba(0,0,0,.28);
+  --accent: #0088ff; --accent-soft: rgba(0,136,255,.13);
+  --green: #28b44c; --blue: #0088ff; --orange: #f08a1c; --red: #ff383c; --indigo: #6155f5; --gray: #8e8e93;
+  --fill: rgba(0,0,0,.055); --fill-2: rgba(0,0,0,.035);
+  --win-shadow: 0 0 0 .5px rgba(0,0,0,.18), 0 18px 48px rgba(0,0,0,.18);
+  --side-shadow: 0 0 0 .5px rgba(0,0,0,.10), 0 2px 10px rgba(0,0,0,.05);
+  --ring: #ffffff;
+  --sys: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --win-bg: #1f1f21; --side-bg: rgba(44, 43, 47, 0.94);
+  --term: #161618; --term-ink: rgba(255,255,255,.3);
+  --card: #2c2c2f; --card-edge: rgba(255,255,255,.07);
+  --sep: rgba(255,255,255,.08);
+  --label: rgba(255,255,255,.9); --label-2: rgba(255,255,255,.55); --label-3: rgba(255,255,255,.28);
+  --accent: #0091ff; --accent-soft: rgba(0,145,255,.24);
+  --green: #30d158; --blue: #0091ff; --orange: #ff9f0a; --red: #ff453a; --indigo: #7d7aff; --gray: #98989d;
+  --fill: rgba(255,255,255,.08); --fill-2: rgba(255,255,255,.05);
+  --win-shadow: 0 0 0 .5px rgba(255,255,255,.12), 0 18px 48px rgba(0,0,0,.5);
+  --side-shadow: 0 0 0 .5px rgba(255,255,255,.09), 0 2px 10px rgba(0,0,0,.25);
+  --ring: #2c2b2f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: linear-gradient(135deg, var(--desk-a), var(--desk-b)); }
+body { margin: 0; padding: 36px 36px 48px; font-family: var(--sys); color: var(--label); -webkit-font-smoothing: antialiased; }
+.page-head { max-width: 1240px; margin: 0 0 28px; }
+.page-head h1 { font-size: 26px; font-weight: 700; margin: 0 0 6px; letter-spacing: -.01em; }
+.page-head p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--label-2); max-width: 920px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 12px; color: var(--label-2); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+.grid { display: grid; grid-template-columns: repeat(2, 652px); gap: 28px 32px; }
+.block { background: rgba(255,255,255,.55); border-radius: 20px; padding: 18px 18px 16px; box-shadow: 0 0 0 .5px rgba(0,0,0,.08); }
+.block h2 { margin: 0; font-size: 17px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.tag { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 99px; background: var(--fill); color: var(--label-2); text-transform: uppercase; letter-spacing: .04em; }
+.tag.new { background: rgba(0,136,255,.12); color: #0070d6; }
+.tag.rec { background: rgba(40,180,76,.14); color: #1d8a3a; }
+.cap { margin: 8px 0 12px; display: grid; grid-template-columns: 64px 1fr; gap: 3px 8px; font-size: 12px; line-height: 1.4; color: var(--label); }
+.cap b { color: var(--label-2); font-weight: 600; }
+.frames { display: flex; gap: 16px; align-items: flex-start; }
+.frame-wrap { display: flex; flex-direction: column; gap: 6px; }
+.frame-meta { font-size: 11px; color: var(--label-2); display: flex; justify-content: space-between; padding: 0 4px; }
+
+/* Window slice: floating glass sidebar + a strip of terminal content. */
+.frame { position: relative; height: 640px; border-radius: 16px; background: var(--win-bg); box-shadow: var(--win-shadow); overflow: hidden; color: var(--label); }
+.frame .term { position: absolute; top: 0; bottom: 0; right: 0; width: 22px; background: var(--term); border-left: .5px solid var(--sep); }
+.frame .term::before { content: ""; position: absolute; left: 6px; top: 52px; width: 10px; height: 160px; background: repeating-linear-gradient(var(--term-ink) 0 2px, transparent 2px 13px); opacity: .5; }
+.side { position: absolute; top: 7px; left: 7px; bottom: 7px; border-radius: 13px; background: var(--side-bg); box-shadow: var(--side-shadow); overflow: hidden; }
+.lights { position: absolute; top: 13px; left: 13px; display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.scroll { position: absolute; top: 38px; left: 0; right: 0; bottom: 0; overflow: hidden; padding: 0 8px 16px; }
+.fade { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; background: linear-gradient(transparent, var(--side-bg)); pointer-events: none; display: none; }
+.frame.overflow .fade { display: block; }
+.frame.overflow .scroller { display: block; }
+.scroller { display: none; position: absolute; right: 3px; top: 44px; width: 4px; border-radius: 3px; background: var(--label-3); }
+
+.machine { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--label); padding: 4px 8px 2px; }
+.machine .mdot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.gh { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--label-2); padding: 10px 8px 3px; }
+.gh .chev { width: 8px; height: 8px; opacity: .7; }
+.gh .sort { margin-left: auto; font-weight: 500; color: var(--label-3); }
+
+/* ---------- shared atoms ---------- */
+.sym { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.sym svg { width: 13px; height: 13px; }
+.emoji { font-size: 13px; line-height: 1; }
+.name { font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dim { color: var(--label-2); }
+.time { font-size: 11px; color: var(--label-2); flex: none; font-variant-numeric: tabular-nums; }
+.unread { flex: none; min-width: 17px; height: 15px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+.pie { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.2px var(--blue); }
+.sel { background: var(--accent-soft); }
+.ink-orange { color: var(--orange); } .ink-red { color: var(--red); } .ink-blue { color: var(--blue); } .ink-indigo { color: var(--indigo); } .ink-green { color: var(--green); } .ink-3 { color: var(--label-3); }
+
+/* ---------- rows (existing) ---------- */
+.row { display: flex; align-items: stretch; padding: 4px 6px 4px 4px; border-radius: 8px; }
+.row .bar { width: 3px; border-radius: 2px; margin-right: 4px; flex: none; }
+.row .sym { margin-right: 6px; margin-top: 0; }
+.row .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row .l1 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.row .l1 .name { flex: 1; }
+.row .l2 { font-size: 11px; line-height: 14px; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- tiles (existing) ---------- */
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 8px 6px; }
+.tile { position: relative; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 22px; flex: none; }
+.tile.s32 { width: 32px; height: 32px; border-radius: 9px; font-size: 17px; }
+.tile .ini { font-size: 13px; font-weight: 600; color: var(--label-2); font-family: ui-rounded, var(--sys); }
+.tile.dimmed > .g { opacity: .5; }
+.tile .dot { position: absolute; right: -3px; bottom: -3px; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ring); }
+.tile .bdg { position: absolute; right: -5px; top: -5px; }
+.tile .bdg.c { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ring); }
+.tile .bdg.unread { box-shadow: 0 0 0 1.5px var(--ring); min-width: 15px; height: 14px; font-size: 9.5px; padding: 0 4px; }
+
+/* ---------- compact ---------- */
+.cmp { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px 0 4px; border-radius: 7px; }
+.cmp .bar { width: 3px; height: 14px; border-radius: 2px; flex: none; }
+.cmp .name { flex: 1; }
+
+/* ---------- chips ---------- */
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; padding: 3px 4px 6px; }
+.chip { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px 0 4px; border-radius: 8px; background: var(--fill-2); box-shadow: inset 0 0 0 .5px var(--card-edge); min-width: 0; position: relative; }
+.chip .gl { width: 19px; height: 19px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; flex: none; }
+.chip .gl .ini { font-size: 9px; font-weight: 700; color: var(--label-2); }
+.chip .name { font-size: 12px; flex: 1; }
+.chip .d { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.chip.dimmed .gl, .chip.dimmed .name { opacity: .5; }
+.chip .unread { height: 14px; min-width: 15px; font-size: 9.5px; padding: 0 4px; }
+
+/* ---------- cards ---------- */
+.cards { display: flex; flex-direction: column; gap: 6px; padding: 3px 2px 6px; }
+.card { background: var(--card); border-radius: 11px; box-shadow: 0 0 0 .5px var(--card-edge), 0 1px 2px rgba(0,0,0,.04); padding: 8px 9px 8px; display: flex; flex-direction: column; gap: 4px; }
+.card.sel { box-shadow: 0 0 0 2px var(--accent); }
+.card .top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.card .gl { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; flex: none; }
+.card .gl .ini { font-size: 10.5px; font-weight: 700; color: var(--label-2); }
+.card .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.card .nm .name { font-weight: 600; }
+.card .st { font-size: 11px; display: flex; align-items: center; gap: 3px; white-space: nowrap; overflow: hidden; }
+.card .st .stx { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.card .st svg { width: 10px; height: 10px; flex: none; }
+.card .body { font-size: 11.5px; line-height: 15px; color: var(--label-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card .prog { height: 3px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.card .prog i { display: block; height: 100%; background: var(--blue); border-radius: 2px; }
+.card.dimmed { opacity: .6; }
+
+/* ---------- hero ---------- */
+.hero { padding: 3px 2px 0; }
+.hero .card { padding: 10px; gap: 6px; }
+.hero .card .gl { width: 34px; height: 34px; font-size: 20px; border-radius: 10px; }
+.hero .card .name { font-size: 14px; }
+.hero .card .body { -webkit-line-clamp: 3; font-size: 12px; line-height: 16px; }
+.hero + .tiles { padding-top: 8px; gap: 7px; }
+
+/* ---------- lanes ---------- */
+.lane { padding: 2px 6px 4px; }
+.lane-h { display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; color: var(--label-2); padding: 3px 2px 4px; }
+.lane-h .d { width: 6px; height: 6px; border-radius: 50%; }
+.lane-h .n { color: var(--label-3); font-weight: 500; }
+.lane-b { display: flex; flex-wrap: wrap; gap: 4px; }
+.mini { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px 0 4px; border-radius: 11px; background: var(--fill-2); box-shadow: inset 0 0 0 .5px var(--card-edge); font-size: 11.5px; max-width: 100%; position: relative; }
+.mini .gl { font-size: 12px; width: 16px; text-align: center; flex: none; }
+.mini .gl .ini { font-size: 8.5px; font-weight: 700; color: var(--label-2); }
+.mini .name { font-size: 11.5px; }
+.mini.dimmed { opacity: .55; }
+.mini .unread { height: 13px; min-width: 14px; font-size: 9px; padding: 0 4px; }
+.mini .xb { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+
+/* ---------- summary ---------- */
+.sum { margin: 3px 2px 6px; padding: 8px 9px; border-radius: 11px; background: var(--fill-2); box-shadow: inset 0 0 0 .5px var(--card-edge); display: flex; flex-direction: column; gap: 6px; }
+.sum.sel { background: var(--accent-soft); }
+.stack { display: flex; align-items: center; }
+.stack .av { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; margin-right: 3px; position: relative; flex: none; }
+.stack .av .ini { font-size: 9px; font-weight: 700; color: var(--label-2); }
+.stack .av.dimmed > .g { opacity: .5; }
+.stack .av .wk { position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 1.5px var(--ring); }
+.stack .more { margin-left: 4px; font-size: 11px; font-weight: 600; color: var(--label-2); }
+.stack .chev { margin-left: auto; color: var(--label-3); font-size: 13px; }
+.counts { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--label-2); }
+.counts span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.counts .d { width: 6px; height: 6px; border-radius: 50%; }
+.sum .latest { font-size: 11px; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sum .latest b { color: var(--label); font-weight: 600; }
+
+.foot { margin-top: 28px; font-size: 12px; color: var(--label-2); max-width: 1336px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>Sidebar section styles</h1>
+  <p>Six new display styles for a user section, next to today's <b>Rows</b> and <b>Tiles</b>. Every frame shows the same machine:
+  the unchanged <b>Needs You</b> group, a 3-agent <b>Core</b> section and a 15-agent <b>Assistants</b> section. Left frame is light at 300&nbsp;pt,
+  right is dark at 220&nbsp;pt (the narrow end). The meter under each frame is the height the content needs; frames are 640&nbsp;pt tall and clip past that.
+  Only fields the app already has are used.</p>
+  <div class="legend" id="legend"></div>
+</div>
+<div class="grid" id="grid"></div>
+<p class="foot">Needs You still pulls any agent waiting on you out of its section (LeoSectionGrouping <code>excluded</code>), so no style has to make an
+attention state loud; they only need to make <i>working</i>, <i>error</i>, <i>done</i> and <i>unread</i> legible. Each style would be a new
+<code>density</code> value on the section (<code>rows | tiles | …</code>), chosen from the header's Density ▸ menu; Sort By applies to every style unchanged.</p>
+
+<script>
+// ---------- data: only fields the app has ----------
+const C = { blue:[0,136,255], purple:[175,82,222], teal:[48,176,199], pink:[255,45,85], green:[52,199,89], red:[255,59,48],
+  orange:[255,149,0], indigo:[88,86,214], cyan:[50,173,230], yellow:[255,204,0], gray:[142,142,147], brown:[162,132,94], mint:[0,199,190] };
+// state: needs | working | compacting | done | error | idle | stopped
+// kind: which detail case wins (attention, error, progress, tool, brief, turn, fallback)
+const A = {
+  olympus:  { e:'🏛', c:'orange', s:'needs', kind:'attention', d:'Bash: nomad job run web.nomad', t:'1m' },
+  assistant:{ e:'🚀', c:'blue',   s:'working', kind:'progress', d:'Drafting weekly digest · 3 of 5', pct:60, t:'now' },
+  'leo-app':{ e:null, c:'purple', s:'working', kind:'tool', d:'Edit', pct:null, t:'now', last:'Plan step 4 of 7: wire the section density menu' },
+  'leo-daemon':{ e:null, c:'indigo', s:'idle', kind:'brief', d:'Waiting on PR #212 review', t:'12m', u:2 },
+  home:     { e:'🏠', c:'teal',   s:'idle', kind:'brief', d:'Thermostat schedule set for the week', t:'2h' },
+  health:   { e:'💊', c:'pink',   s:'idle', kind:'turn', d:'Logged 7.2 h sleep, HRV 58', t:'38m', u:1 },
+  trader:   { e:'📈', c:'green',  s:'working', kind:'tool', d:'WebFetch', t:'now', last:'Checked NVDA after hours: +2.1%' },
+  inbox:    { e:'📬', c:'blue',   s:'working', kind:'progress', d:'Triaging 14 new messages', pct:40, t:'now' },
+  calendar: { e:'📅', c:'red',    s:'done', kind:'turn', d:'Booked dentist, Tue 3 pm', t:'5m', u:1 },
+  travel:   { e:'✈️', c:'cyan',   s:'error', kind:'error', d:'Flight API returned 503', t:'9m' },
+  'pr-watch':{ e:null, c:'gray',  s:'compacting', kind:'tool', d:'Compacting (automatic)', t:'now', last:'Watching 6 open PRs on leo-app' },
+  music:    { e:'🎧', c:'indigo', s:'idle', kind:'brief', d:'Queued Friday focus playlist', t:'3h' },
+  finance:  { e:'💰', c:'yellow', s:'idle', kind:'brief', d:'Q4 estimate due Jan 15', t:'1d' },
+  recipes:  { e:'🍳', c:'orange', s:'idle', kind:'fallback', d:'claude · $0.18', t:'1d' },
+  news:     { e:'📰', c:'gray',   s:'idle', kind:'turn', d:'Morning brief sent', t:'6h' },
+  reading:  { e:'📚', c:'brown',  s:'idle', kind:'turn', d:'Next: ch. 7 of Thinking in Systems', t:'2d' },
+  garden:   { e:'🌱', c:'green',  s:'stopped', kind:'fallback', d:'No activity yet', t:'4d' },
+  photos:   { e:'📷', c:'purple', s:'stopped', kind:'fallback', d:'claude · $1.02', t:'3d' },
+  fitness:  { e:'🏃', c:'mint',   s:'stopped', kind:'fallback', d:'claude · $0.07', t:'5d' },
+};
+const NEEDS = ['olympus'];
+const SECTIONS = [
+  { name:'Core', sort:null, agents:['assistant','leo-app','leo-daemon'] },
+  { name:'Assistants', sort:'Status', agents:['trader','inbox','pr-watch','calendar','travel','health','home','music','finance','recipes','news','reading','garden','photos','fitness'] },
+];
+const SELECTED = 'assistant';
+
+// ---------- helpers ----------
+const rgba = (c, a) => `rgb(${C[c].join(' ')} / ${a})`;
+const initials = n => { const w = n.split(/[^\p{L}\p{N}]+/u).filter(Boolean); return (w.slice(0,2).map(x=>x[0]).join('') || n[0]).toUpperCase(); };
+const glyph = (n, cls='') => A[n].e ? `<span class="g ${cls}">${A[n].e}</span>` : `<span class="g ini">${initials(n)}</span>`;
+const isDim = n => A[n].s === 'stopped';
+const tileDot = s => ({ working:'var(--blue)', compacting:'var(--blue)', stopped:'var(--gray)' }[s] || 'var(--green)');
+const STATE = {
+  needs:     { word:'Needs you', ink:'ink-orange', two:true },
+  working:   { word:'Working', ink:'ink-blue', two:true },
+  compacting:{ word:'Compacting', ink:'ink-indigo', two:false, trail:'Compacting' },
+  done:      { word:'Done', ink:'ink-green', two:true },
+  error:     { word:'Error', ink:'ink-red', two:true },
+  idle:      { word:'Idle', ink:'ink-3', two:false },
+  stopped:   { word:'Stopped', ink:'ink-3', two:false },
+};
+const SVG = {
+  needs: '<svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="3" fill="currentColor"/><path d="M4.5 6l2 2-2 2M8 10.5h3.5" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  working: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6.5A5.2 5.2 0 0 0 3.6 5"/><path d="M3 2.6V5.4h2.8"/><path d="M3 9.5A5.2 5.2 0 0 0 12.4 11"/><path d="M13 13.4V10.6h-2.8"/></svg>',
+  compacting: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5l4 4M6.5 3v3.5H3M13.5 13.5l-4-4M9.5 13V9.5H13"/></svg>',
+  done: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg>',
+  error: '<svg viewBox="0 0 16 16"><path d="M8 1.6l6.8 12.2H1.2z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="1.2"/><path d="M8 6v3.6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="#fff"/></svg>',
+  idle: '<svg viewBox="0 0 16 16"><path d="M10.8 11.6A5.6 5.6 0 0 1 6.2 2.2a5.8 5.8 0 1 0 7.6 7.6 5.6 5.6 0 0 1-3 1.8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+  stopped: '<svg viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1.8" fill="currentColor"/></svg>',
+};
+const sym = n => `<span class="sym ${STATE[A[n].s].ink}">${SVG[A[n].s]}</span>`;
+const detailInk = n => ({ attention:'ink-orange', error:'ink-red' }[A[n].kind] || '');
+const pie = p => `<span class="pie" style="background:conic-gradient(var(--blue) ${p*3.6}deg, transparent 0)"></span>`;
+const trailing = n => {
+  const a = A[n];
+  if (a.u) return `<span class="unread">${a.u}</span>`;
+  if (a.pct != null) return pie(a.pct);
+  if (a.s === 'compacting') return `<span class="time ink-indigo">Compacting</span>`;
+  return `<span class="time">${a.t}</span>`;
+};
+const sel = n => n === SELECTED ? ' sel' : '';
+const glFill = n => `background:${rgba(A[n].c, .16)}`;
+
+// ---------- renderers: each takes a section's agent list ----------
+const R = {};
+R.rows = ns => ns.map(n => {
+  const a = A[n], st = STATE[a.s];
+  const two = st.two || a.kind === 'brief' || a.pct != null;
+  return `<div class="row${sel(n)}" data-agent><span class="bar" style="background:${rgba(a.c,1)}"></span>${sym(n)}
+    <div class="main"><div class="l1">${a.e?`<span class="emoji">${a.e}</span>`:''}<span class="name${isDim(n)?' dim':''}">${n}</span>${trailing(n)}</div>
+    ${two?`<div class="l2 ${detailInk(n)}">${a.d}</div>`:''}</div></div>`;
+}).join('');
+
+const tile = (n, small) => {
+  const a = A[n];
+  const badge = a.u ? `<span class="bdg unread">${a.u}</span>`
+    : a.s === 'error' ? `<span class="bdg c" style="background:var(--red)"></span>` : '';
+  const stroke = n === SELECTED ? '0 0 0 2px var(--accent)' : `inset 0 0 0 1px ${rgba(a.c,.7)}`;
+  return `<div class="tile${small?' s32':''}${isDim(n)?' dimmed':''}" data-agent style="${glFill(n)};box-shadow:${stroke}" title="${n}">${glyph(n)}
+    <span class="dot" style="background:${tileDot(a.s)}"></span>${badge}</div>`;
+};
+R.tiles = ns => `<div class="tiles">${ns.map(n => tile(n)).join('')}</div>`;
+
+R.compact = ns => ns.map(n => {
+  const a = A[n];
+  return `<div class="cmp${sel(n)}" data-agent><span class="bar" style="background:${rgba(a.c,1)}"></span>${sym(n)}
+    ${a.e?`<span class="emoji">${a.e}</span>`:''}<span class="name${isDim(n)?' dim':''}">${n}</span>${trailing(n)}</div>`;
+}).join('');
+
+const statusDot = n => {
+  const s = A[n].s;
+  if (s === 'error') return 'var(--red)';
+  if (s === 'done') return 'var(--green)';
+  return tileDot(s);
+};
+R.chips = ns => `<div class="chips">${ns.map(n => {
+  const a = A[n];
+  const end = a.u ? `<span class="unread">${a.u}</span>` : `<span class="d" style="background:${statusDot(n)}"></span>`;
+  const ring = n === SELECTED ? ';box-shadow:0 0 0 2px var(--accent)' : '';
+  return `<div class="chip${isDim(n)?' dimmed':''}" data-agent style="${ring}"><span class="gl" style="${glFill(n)}">${glyph(n)}</span><span class="name">${n}</span>${end}</div>`;
+}).join('')}</div>`;
+
+const card = n => {
+  const a = A[n], st = STATE[a.s];
+  const stateLine = a.s === 'error' ? 'Error' : a.kind === 'tool' && a.s === 'working' ? `Working · ${a.d}` : st.word;
+  // Body: the row's detail, except a bare tool name or compaction note, which the state line already says; then the last turn.
+  const body = a.last && a.kind === 'tool' ? a.last : a.d;
+  const trail = a.s === 'compacting' ? `<span class="time">${a.t}</span>` : trailing(n);
+  return `<div class="card${sel(n)}${isDim(n)?' dimmed':''}" data-agent>
+    <div class="top"><span class="gl" style="${glFill(n)}">${glyph(n)}</span>
+      <div class="nm"><span class="name">${n}</span><span class="st ${st.ink}">${SVG[a.s]}<span class="stx">${stateLine}</span></span></div>${trail}</div>
+    <div class="body ${detailInk(n)}">${body}</div>
+    ${a.pct!=null?`<div class="prog"><i style="width:${a.pct}%"></i></div>`:''}</div>`;
+};
+R.cards = ns => `<div class="cards">${ns.map(card).join('')}</div>`;
+
+R.hero = ns => `<div class="hero">${card(ns[0])}</div><div class="tiles">${ns.slice(1).map(n => tile(n, true)).join('')}</div>`;
+
+const LANES = [
+  { key:'Working', match:s => s==='working'||s==='compacting', dot:'var(--blue)' },
+  { key:'Running', match:s => s==='idle'||s==='done'||s==='error', dot:'var(--green)' },
+  { key:'Stopped', match:s => s==='stopped', dot:'var(--gray)' },
+];
+const mini = n => {
+  const a = A[n];
+  const end = a.u ? `<span class="unread">${a.u}</span>` : a.s==='error' ? `<span class="xb" style="background:var(--red)"></span>` : a.s==='done' ? `<span class="xb" style="background:var(--green)"></span>` : '';
+  const ring = n === SELECTED ? ';box-shadow:0 0 0 2px var(--accent)' : '';
+  return `<span class="mini${isDim(n)?' dimmed':''}" data-agent style="${ring}"><span class="gl">${a.e||`<span class="ini">${initials(n)}</span>`}</span><span class="name">${n}</span>${end}</span>`;
+};
+R.lanes = ns => LANES.map(l => {
+  const m = ns.filter(n => l.match(A[n].s));
+  if (!m.length) return '';
+  return `<div class="lane"><div class="lane-h"><span class="d" style="background:${l.dot}"></span>${l.key}<span class="n">${m.length}</span></div><div class="lane-b">${m.map(mini).join('')}</div></div>`;
+}).join('');
+
+R.summary = (ns, width) => {
+  const room = Math.max(3, Math.floor((width - 80) / 25));
+  const shown = ns.slice(0, Math.min(ns.length, room));
+  const count = f => ns.filter(n => f(A[n])).length;
+  const parts = [
+    [count(a => a.s==='working'||a.s==='compacting'), 'working', 'var(--blue)'],
+    [count(a => a.s==='error'), 'error', 'var(--red)'],
+    [count(a => a.s==='done'), 'done', 'var(--green)'],
+    [ns.reduce((t,n) => t + (A[n].u||0), 0), 'unread', 'var(--accent)'],
+    [count(a => a.s==='stopped'), 'stopped', 'var(--gray)'],
+  ].filter(p => p[0] > 0);
+  const latest = ns.find(n => A[n].s === 'working') || ns[0];
+  return `<div class="sum${ns.includes(SELECTED)?' sel':''}" data-agent>
+    <div class="stack">${shown.map(n => `<span class="av${isDim(n)?' dimmed':''}" style="${glFill(n)}">${glyph(n)}${['working','compacting'].includes(A[n].s)?'<i class="wk"></i>':''}</span>`).join('')}
+      ${ns.length > shown.length ? `<span class="more">+${ns.length - shown.length}</span>` : ''}<span class="chev">›</span></div>
+    <div class="counts">${parts.map(([v,w,c]) => `<span><i class="d" style="background:${c}"></i>${v} ${w}</span>`).join('')}</div>
+    <div class="latest"><b>${latest}</b> · ${A[latest].last || A[latest].d}</div></div>`;
+};
+
+// ---------- styles ----------
+const STYLES = [
+  { key:'rows', title:'Rows', tag:'existing', who:'Default. Every agent gets its name, state symbol and live detail line.',
+    trade:'Most information per agent, least per point: 15 agents overflow a laptop-height sidebar.',
+    mac:'Shipped (LeoAgentRowView).', ios:'Shipped: the existing list cells.' },
+  { key:'tiles', title:'Tiles', tag:'existing', who:'Many single-purpose assistants with distinct emoji.',
+    trade:'Densest today, but no names: agents without an emoji become indistinct initials, and state is a 9 pt dot.',
+    mac:'Shipped (LeoAgentTileView); name + detail on hover.', ios:'Shipped: AgentRowTile grid; no hover, so long-press preview carries the name.' },
+  { key:'compact', title:'Compact', tag:'new', rec:true, who:'Sections where the subtitle adds little but names still matter (most "Assistants" sections).',
+    trade:'One 24 pt line each, about 40% of Rows\' height; the detail line moves to the tooltip, so a working agent says only "working".',
+    mac:'Same row view with line 2 hidden; matches Finder/Mail sidebar density. Keeps drag, context menu, arrow keys as-is.',
+    ios:'44 pt min hit target, so iOS gains less: a plain UITableView cell without subtitle, trailing time/unread as accessory.' },
+  { key:'chips', title:'Chips', tag:'new', who:'Tiles users who keep forgetting which emoji is which; mixes emoji and repo agents well.',
+    trade:'Names stay visible at near-tile density, but long names truncate hard at 220 pt (~9 characters per chip).',
+    mac:'Two-column grid from 200 pt, three from ~300 pt; tooltip carries the detail line.',
+    ios:'Compositional-layout grid, 2 columns on iPhone, 44 pt chips; long-press menu as today.' },
+  { key:'cards', title:'Cards', tag:'new', who:'A few important agents you return to: "where was I" at a glance (brief, last turn, task bar).',
+    trade:'Richest view and 2× a row\'s height; fine for 3, wasteful for 15. Pairs with Sort: Recent Activity.',
+    mac:'Card is content-layer, not glass; selection is the accent ring. Detail wraps to 2 lines (rows allow 1).',
+    ios:'Native fit: inset-grouped cells with the same three lines. Closest to the iOS Agents tab already.' },
+  { key:'hero', title:'Focus', tag:'new', rec:true, who:'The "one main assistant + many small helpers" section the brief describes.',
+    trade:'The first agent (manual order, or top of the chosen sort) gets a card; the rest are 32 pt tiles. Who is first can surprise under Activity sort.',
+    mac:'No new data: hero = first member. Dragging a tile onto the card swaps the hero.',
+    ios:'Hero as a full-width cell, helpers in a horizontally scrolling tile row (orthogonal section) to save height.' },
+  { key:'lanes', title:'Lanes', tag:'new', who:'Busy sections where the question is "what is running right now?"',
+    trade:'Lanes are the Status sort tiers made visible. Agents hop lanes as state changes, so moves must animate (no teleports).',
+    mac:'Empty lanes hide. Lane is display-only: dropping into a lane just adds to the section.',
+    ios:'Same lanes as list sub-headers; pills become 32 pt to meet touch size, so it wraps more.' },
+  { key:'summary', title:'Summary', tag:'new', who:'Set-and-forget agents you only check when something changes (Needs You already pulls them out).',
+    trade:'One block for the whole section; nothing is one click away. Click opens a popover list, so it suits low-traffic sections only.',
+    mac:'Popover (NSPopover) with Compact rows; ⌥-click expands inline to Tiles. VoiceOver reads the counts line.',
+    ios:'Tap pushes a list of the section; the stack + counts row is a single cell.' },
+];
+
+// ---------- page ----------
+const SIDE_W = { light: 300, dark: 220 };
+function sidebar(style, theme) {
+  const w = SIDE_W[theme];
+  const sections = SECTIONS.map(s => `<div class="gh"><svg class="chev" viewBox="0 0 8 8"><path d="M1.5 2.5L4 5l2.5-2.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>${s.name}</div>
+    ${R[style.key](s.agents, w - 16)}`).join('');
+  return `<div class="frame-wrap"><div class="frame" data-theme="${theme}" style="width:${w + 36}px">
+    <div class="side" style="width:${w}px"><div class="lights"><i></i><i></i><i></i></div>
+      <div class="scroll"><div class="content">
+        <div class="machine"><span class="mdot"></span>Dionysus</div>
+        <div class="gh"><svg class="chev" viewBox="0 0 8 8"><path d="M1.5 2.5L4 5l2.5-2.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>Needs You</div>
+        ${R.rows(NEEDS)}
+        ${sections}
+      </div></div><div class="fade"></div><div class="scroller"></div></div>
+    <div class="term"></div></div>
+    <div class="frame-meta"><span>${theme} · ${w} pt</span><span class="need"></span></div></div>`;
+}
+document.getElementById('grid').innerHTML = STYLES.map(s => `<section class="block">
+  <h2>${s.title} <span class="tag ${s.tag==='new'?'new':''}">${s.tag}</span>${s.rec?'<span class="tag rec">recommended</span>':''}</h2>
+  <div class="cap"><b>For</b><span>${s.who}</span><b>Trade-off</b><span>${s.trade}</span><b>Mac</b><span>${s.mac}</span><b>iOS</b><span>${s.ios}</span></div>
+  <div class="frames">${sidebar(s,'light')}${sidebar(s,'dark')}</div></section>`).join('');
+
+document.getElementById('legend').innerHTML = ['needs','working','compacting','done','error','idle','stopped']
+  .map(s => `<span><span class="sym ${STATE[s].ink}">${SVG[s]}</span>${STATE[s].word}</span>`).join('')
+  + '<span><span class="unread">2</span>unread</span><span><span class="pie" style="background:conic-gradient(var(--blue) 216deg, transparent 0)"></span>task %</span>';
+
+// Height each layout needs, and a scroll indicator when it overflows.
+for (const f of document.querySelectorAll('.frame')) {
+  const scroll = f.querySelector('.scroll'), content = f.querySelector('.content');
+  const need = Math.ceil(content.getBoundingClientRect().height);
+  const avail = scroll.clientHeight;
+  const meta = f.parentElement.querySelector('.need');
+  meta.textContent = `needs ${need} pt` + (need > avail ? ` · overflows ${need - avail}` : '');
+  if (need > avail) {
+    f.classList.add('overflow');
+    f.querySelector('.scroller').style.height = `${Math.max(30, avail * avail / need - 12)}px`;
+  }
+}
+</script>
+</body>
+</html>
