@@ -270,6 +270,30 @@ actor LeoSidebarFeed {
         process(scheduler.reduce(.sseRefreshDue))
     }
 
+    private func sseCooldownElapsed() {
+        guard running, selectedHostAvailable else { return }
+        process(scheduler.reduce(.sseCooldownElapsed))
+    }
+
+    /// Runs `fire` after `interval`, replacing any pending SSE timer (the
+    /// coalescing window and the cooldown share one slot: only one is ever live).
+    private func scheduleSSETimer(after interval: TimeInterval, label: String, fire: @escaping @Sendable (LeoSidebarFeed) async -> Void) {
+        sseRefreshTask?.cancel()
+        sseRefreshTask = Task { [weak self, sleeper] in
+            do {
+                try await sleeper(UInt64(interval * 1_000_000_000))
+            } catch is CancellationError {
+                return
+            } catch {
+                Self.logger.error("Leo sidebar \(label, privacy: .public) sleep failed: \(String(describing: error), privacy: .public)")
+                return
+            }
+            guard !Task.isCancelled else { return }
+            guard let self else { return }
+            await fire(self)
+        }
+    }
+
     func setPolling(_ pollable: Bool) {
         guard running else { return }
         pollingRequested = pollable
@@ -525,20 +549,9 @@ actor LeoSidebarFeed {
                     await self.tick()
                 }
             case .scheduleSSERefresh(let interval):
-                sseRefreshTask?.cancel()
-                sseRefreshTask = Task { [weak self, sleeper] in
-                    do {
-                        try await sleeper(UInt64(interval * 1_000_000_000))
-                    } catch is CancellationError {
-                        return
-                    } catch {
-                        Self.logger.error("Leo sidebar SSE-coalescing sleep failed: \(String(describing: error), privacy: .public)")
-                        return
-                    }
-                    guard !Task.isCancelled else { return }
-                    guard let self else { return }
-                    await self.sseRefreshDue()
-                }
+                scheduleSSETimer(after: interval, label: "SSE-coalescing") { await $0.sseRefreshDue() }
+            case .scheduleSSECooldown(let interval):
+                scheduleSSETimer(after: interval, label: "SSE-cooldown") { await $0.sseCooldownElapsed() }
             case .pause:
                 pollTask?.cancel()
                 pollTask = nil
