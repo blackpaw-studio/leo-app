@@ -2,8 +2,9 @@ Status: running
 Started: 2026-12-03T18:12:41Z
 Budget: 20 items, until 2026-12-04T06:12:41Z
 Digested-through: 5
-Filed: 0/3 bugs, 1/5 ideas
+Filed: 0/3 bugs, 2/5 ideas
 Self-filed: B-493 → B-507 idea — External usage plugin shows "$NaN" when session cost is missing
+Self-filed: B-494 → B-508 idea — Sidebar row badge still shows leftover attention for stopped agents
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 Note: previous run (2026-12-03T00:39Z) died; recovered B-485 (Wip: none) and B-486 (Wip: 473e8db84) as first picks, Tier full.
@@ -94,12 +95,15 @@ Lane: B-494
   Branch: autopilot-lane/B-494
   Base: 10d46cfad44cb2fcb46fe94acb8e0d3c0feec960
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T20:59:33Z
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 3b7af2a1cdead000d2ff09ae409d74d639de517d
+  Call: Skip stopped agents in the Dock count (`overlayingAttention`) rather than letting any action clear it — VISION 2 (no badge for a state the user can't act on); consistent with D-1051/D-1052
+  Call: Mac only — iOS sets no app-icon badge; its Chats tab badge comes from the inbox, which already drops stopped agents (D-1052) — repo Mac/iOS rule
+  Call: Left the sidebar row badge for stopped agents alone — out of scope
 
 Lane: B-497
   Branch: autopilot-lane/B-497

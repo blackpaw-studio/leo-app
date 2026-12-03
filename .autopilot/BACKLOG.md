@@ -4014,3 +4014,7 @@ Inbox: 20261202T202349482363Z-5f7c4b45#1
 ## B-507 · External usage plugin shows "$NaN" when session cost is missing   [idea]
 Note: blackpaw-studio/leo-plugin-usage may call formatMoney(session.costUsd) unguarded; since B-493 costUsd is optional for codex/opencode/antigravity, so it would show "$NaN" until it handles a missing cost (VISION 2).
 Source: autopilot polish (B-493)
+
+## B-508 · Sidebar row badge still shows leftover attention for stopped agents   [idea]
+Note: after B-494 the Dock count skips stopped agents but the sidebar row badge doesn't, so row and Dock disagree — VISION 2 (calm, only actionable attention).
+Source: autopilot polish (B-494)
