@@ -101,6 +101,17 @@ Lane: B-494
   Reverifies: 0
   Reviewed-tip: none
 
+Lane: B-497
+  Branch: autopilot-lane/B-497
+  Base: 1b97f2e9cda6016f587e5941f470f9293090c3ad
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T21:16:00Z
+  Reverifies: 0
+  Reviewed-tip: none
+
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
 Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visually verified
