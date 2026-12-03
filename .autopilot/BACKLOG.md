@@ -3984,6 +3984,12 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233438144396Z-6c19d190#1
 
+## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [ready (next run)]
+Type: bug
+Report: Chat layout briefly reports covering at launch (observedContentWidth starts at 0) — LeoWindowSession.observedContentWidth is 0 until onAppear, so currentChatLayout briefly reports the covering layout at launch; focus routing and the toolbar view-switch highlight can be briefly wrong (panes unaffected).
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-505)
+
 ## B-496 · iOS prompt box and interrupt, compact, and clear controls (B-262 parity)   [ready]
 Issue: #464
 Why: Drive an agent from the phone without opening the terminal; iOS half of B-262 (Mac done), reopens B-256 for iOS
@@ -4024,3 +4030,11 @@ Source: autopilot polish (B-493)
 ## B-508 · Sidebar row badge still shows leftover attention for stopped agents   [idea]
 Note: after B-494 the Dock count skips stopped agents but the sidebar row badge doesn't, so row and Dock disagree — VISION 2 (calm, only actionable attention).
 Source: autopilot polish (B-494)
+
+## B-510 · Chat still covers the terminal when the terminal column is under 801 pt   [idea]
+Note: narrow window plus wide sidebar, or the editor/Files dock open, still puts chat over the terminal; splitting there means lowering the 480/320 minimums — a design call (VISION 6).
+Source: autopilot polish (B-505)
+
+## B-511 · Chat image bubble and timestamp clipped at the 320 pt minimum chat width   [idea]
+Note: at 320 pt the image bubble's right edge and timestamp clip ("9:3"); not checked whether it predates B-505.
+Source: autopilot polish (B-505)

@@ -2,9 +2,12 @@ Status: running
 Started: 2026-12-03T18:12:41Z
 Budget: 20 items, until 2026-12-04T06:12:41Z
 Digested-through: 5
-Filed: 0/3 bugs, 2/5 ideas
+Filed: 1/3 bugs, 4/5 ideas
 Self-filed: B-493 → B-507 idea — External usage plugin shows "$NaN" when session cost is missing
 Self-filed: B-494 → B-508 idea — Sidebar row badge still shows leftover attention for stopped agents
+Self-filed: B-505 → B-509 bug — Chat layout briefly reports covering at launch (observedContentWidth starts at 0)
+Self-filed: B-505 → B-510 idea — Chat still covers the terminal when the terminal column is under 801 pt
+Self-filed: B-505 → B-511 idea — Chat image bubble and timestamp clipped at the 320 pt minimum chat width
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 Note: previous run (2026-12-03T00:39Z) died; recovered B-485 (Wip: none) and B-486 (Wip: 473e8db84) as first picks, Tier full.
@@ -148,12 +151,14 @@ Lane: B-505
   Branch: autopilot-lane/B-505
   Base: 5bb9c5a6ff2f23cd6fe4b825caa5f2f211ab2a68
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T22:15:23Z
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: cc38753b854cc9273011fe43a286ecb25374721d
+  Call: Replace the hard-coded 1000 pt side-by-side threshold with 480+1+320 = 801 and keep chat covering below that; reverses d62879ff6's replace-below-1000 behaviour, as the report asks — AUTONOMY (bug-fix approach is an agent call)
+  Call: Mac only; iOS has no side-by-side chat — Mac/iOS parity rule
 
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
