@@ -3,6 +3,9 @@ import LeoKit
 
 enum LeoAgentTileMetrics {
     static let size: CGFloat = 40
+    /// A Focus section's helper tiles.
+    static let helperSize: CGFloat = 32
+    static let helperSpacing: CGFloat = 7
     static let spacing: CGFloat = 8
     static let cornerRadius: CGFloat = 10
     static let dotSize: CGFloat = 9
@@ -22,62 +25,25 @@ struct LeoAgentTileView: View {
     let error: String?
     let isSelected: Bool
     let unreadCount: Int
+    /// The tile's side: a Focus section's helpers are smaller than a tiles section's.
+    var size = LeoAgentTileMetrics.size
 
     var body: some View {
         let tile = LeoAgentTilePresentation(row: row, error: error)
         let accent = tile.accent?.swiftUIColor ?? Color.secondary
         let shape = RoundedRectangle(cornerRadius: LeoAgentTileMetrics.cornerRadius, style: .continuous)
-        glyph(tile.glyph)
-            .frame(width: LeoAgentTileMetrics.size, height: LeoAgentTileMetrics.size)
+        LeoAgentGlyphView(glyph: tile.glyph, emojiFont: size < LeoAgentTileMetrics.size ? .title3 : .title2)
+            .frame(width: size, height: size)
             .background(shape.fill(accent.opacity(LeoAgentTileMetrics.accentFillOpacity)))
             .overlay(shape.strokeBorder(isSelected ? Color.accentColor : accent.opacity(tile.accent == nil ? 0.25 : 0.7), lineWidth: isSelected ? 2 : 1))
             .opacity(tile.isDimmed ? LeoAgentTileMetrics.dimmedOpacity : 1)
-            .overlay(alignment: .bottomTrailing) { dot(tile.dot).offset(x: 3, y: 3) }
-            .overlay(alignment: .topTrailing) { badge(tile.badge).offset(x: 5, y: -5) }
+            .overlay(alignment: .bottomTrailing) { LeoAgentStatusDotView(color: LeoAgentTileColors.dot(tile.dot)).offset(x: 3, y: 3) }
+            .overlay(alignment: .topTrailing) { LeoAgentBadgeView(badge: tile.badge, unreadCount: unreadCount).offset(x: 5, y: -5) }
             .contentShape(Rectangle())
             .help(tile.help)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(tile.accessibilityLabel)
-    }
-
-    @ViewBuilder private func glyph(_ glyph: LeoAgentTilePresentation.Glyph) -> some View {
-        switch glyph {
-        case .emoji(let emoji): Text(emoji).font(.title2).lineLimit(1)
-        case .initials(let initials): Text(initials).font(.system(.callout, design: .rounded).weight(.semibold)).foregroundStyle(.secondary)
-        }
-    }
-
-    private func dot(_ dot: LeoAgentTilePresentation.Dot) -> some View {
-        Circle()
-            .fill(dotColor(dot))
-            .frame(width: LeoAgentTileMetrics.dotSize, height: LeoAgentTileMetrics.dotSize)
-            .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
-    }
-
-    private func dotColor(_ dot: LeoAgentTilePresentation.Dot) -> Color {
-        switch dot {
-        case .running: Color(nsColor: .systemGreen)
-        case .working: Color(nsColor: .systemBlue)
-        case .stopped: Color(nsColor: .systemGray)
-        }
-    }
-
-    @ViewBuilder private func badge(_ badge: LeoAgentTilePresentation.Badge?) -> some View {
-        if unreadCount > 0 {
-            LeoUnreadCountBadge(count: unreadCount)
-        } else if let badge {
-            Circle()
-                .fill(badgeColor(badge))
-                .frame(width: LeoAgentTileMetrics.dotSize + 2, height: LeoAgentTileMetrics.dotSize + 2)
-                .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
-        }
-    }
-
-    private func badgeColor(_ badge: LeoAgentTilePresentation.Badge) -> Color {
-        switch badge {
-        case .needsInput: Color(nsColor: .systemOrange)
-        case .error: Color(nsColor: .systemRed)
-        }
+            .accessibilityLabel(LeoAgentAccessibility.label(name: row.displayName))
+            .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount))
     }
 }
 

@@ -27,4 +27,32 @@ import Testing
         #expect(byTitle["New Section…"]?.isEnabled == true)
         #expect(byTitle["Remove from Section"]?.isEnabled == true)
     }
+
+    // MARK: Make Focus Agent
+
+    private let focusLayout = LeoSectionLayout(rev: 1, sections: [
+        LeoAgentSection(id: "f", name: "Focus", density: .tiles, styleRaw: "focus", agents: ["a", "b"]),
+        LeoAgentSection(id: "t", name: "Tiles", density: .tiles, styleRaw: "", agents: ["c"]),
+    ])
+
+    @Test func makeFocusIsOfferedOnAFocusSectionsHelpersOnly() {
+        #expect(LeoSectionMenu.items(layout: focusLayout, agent: "b", isPinned: false).contains(.makeFocus))
+        #expect(!LeoSectionMenu.items(layout: focusLayout, agent: "a", isPinned: false).contains(.makeFocus))
+    }
+
+    @Test func makeFocusIsNotOfferedOutsideAFocusSection() {
+        #expect(!LeoSectionMenu.items(layout: focusLayout, agent: "c", isPinned: false).contains(.makeFocus))
+        #expect(!LeoSectionMenu.items(layout: focusLayout, agent: "loose", isPinned: false).contains(.makeFocus))
+        #expect(!LeoSectionMenu.items(layout: nil, agent: "b", isPinned: false).contains(.makeFocus))
+    }
+
+    @Test func theMenuBarSubmenuRunsMakeFocus() {
+        var fired = 0
+        let actions = LeoSectionMenuActions(makeFocus: { fired += 1 })
+        let menu = LeoSectionNSMenu.make(items: LeoSectionMenu.items(layout: focusLayout, agent: "b", isPinned: false), actions: actions)
+        let item = menu.items.first { $0.title == "Make Focus Agent" }
+        #expect(item != nil)
+        if let item { _ = item.target?.perform(item.action, with: item) }
+        #expect(fired == 1)
+    }
 }

@@ -115,6 +115,9 @@ extension TerminalController {
                 menu.addItem(ActionItem(title: "New Section…", handler: actions.create))
             case .removeFromSection:
                 menu.addItem(ActionItem(title: "Remove from Section", handler: actions.remove))
+            case .makeFocus:
+                menu.addItem(.separator())
+                menu.addItem(ActionItem(title: "Make Focus Agent", handler: actions.makeFocus))
             case .pin:
                 break
             }

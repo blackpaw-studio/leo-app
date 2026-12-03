@@ -17,7 +17,7 @@ enum LeoSidebarScrollTarget {
     /// `scrollTo` matches a view's id by type, so callers scroll with this
     /// or the agent's `LeoSidebarItemID`, never an `AnyHashable`.
     static func tilesRow(for row: LeoAgentRow, in section: LeoSidebarSection) -> LeoTilesRowID? {
-        guard section.density == .tiles, !section.isCollapsed else { return nil }
+        guard section.isGrid, !section.isCollapsed else { return nil }
         return LeoTilesRowID(host: row.host, sectionID: section.id)
     }
 }

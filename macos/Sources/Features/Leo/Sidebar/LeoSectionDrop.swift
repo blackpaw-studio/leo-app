@@ -11,6 +11,9 @@ enum LeoSectionDrop {
     enum Target: Equatable {
         /// On the agent at `index` of a user section's members (a row or a tile).
         case member(host: LeoHostID, sectionID: String, index: Int)
+        /// On a Focus section's card: the dropped agent becomes the focus agent,
+        /// in any sort (the spec's exception to the sorted-section rules).
+        case focusCard(host: LeoHostID, sectionID: String)
         /// On a user section's header.
         case sectionHeader(host: LeoHostID, sectionID: String)
         /// On an automatic group (Running, Stopped…): the agent leaves its section.
@@ -43,6 +46,9 @@ enum LeoSectionDrop {
             }
             let from = section.agents.firstIndex(of: id.name)
             return .moveAgent(id.name, toSection: sectionID, index: from.map { $0 < index } == true ? index + 1 : index)
+        case (.agent(let id), .focusCard(let host, let sectionID)):
+            guard id.host == host, let section = layout.sections.first(where: { $0.id == sectionID }) else { return nil }
+            return section.agents.first == id.name ? nil : .makeFocus(id: sectionID, agent: id.name)
         case (.agent(let id), .sectionHeader(let host, let sectionID)):
             guard id.host == host, layout.sections.contains(where: { $0.id == sectionID }) else { return nil }
             return .moveAgent(id.name, toSection: sectionID, index: nil)

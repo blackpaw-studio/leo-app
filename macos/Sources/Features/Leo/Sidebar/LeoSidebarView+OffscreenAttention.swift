@@ -12,9 +12,9 @@ extension LeoSidebarView {
                     LeoSidebarListRows.Group(
                         isCollapsed: section.isCollapsed,
                         agents: section.rows.map {
-                            .init(id: $0.id, dispatchRows: section.density == .tiles ? 0 : model.visibleDispatchRows(for: $0).count)
+                            .init(id: $0.id, dispatchRows: section.isGrid ? 0 : model.visibleDispatchRows(for: $0).count)
                         },
-                        isTiles: section.density == .tiles
+                        isTiles: section.isGrid
                     )
                 },
                 leadingRows: showsAssistantSuggestion(machine.host) ? 1 : 0

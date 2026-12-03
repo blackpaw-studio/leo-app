@@ -21,7 +21,6 @@ struct LeoAgentTilePresentation: Equatable {
     let accent: LeoAppearanceColor?
     /// The hover: the name, then the detail line.
     let help: String
-    let accessibilityLabel: String
 
     init(row: LeoAgentRow, error: String?) {
         let presentation = LeoAgentRowPresentation(row: row, error: error)
@@ -44,7 +43,6 @@ struct LeoAgentTilePresentation: Equatable {
         isDimmed = presentation.isNameDimmed
         accent = presentation.barColor
         help = [row.displayName, presentation.detail.text].filter { !$0.isEmpty }.joined(separator: "\n")
-        accessibilityLabel = presentation.accessibilityLabel(name: row.displayName)
     }
 
     /// Up to two letters: the first of each of the first two words.
