@@ -20,7 +20,7 @@ struct AgentsSnapshotBuilderTests {
         let result = AgentsSnapshotBuilder.build([daemon(agents: ["zeus", "hera"])])
         #expect(result.map(\.id.key) == ["ungrouped"])
         #expect(result[0].agents.map(\.name) == ["zeus", "hera"])
-        #expect(result[0].density == .rows)
+        #expect(result[0].style == .rows)
         #expect(result[0].heading == nil)
     }
 
@@ -35,7 +35,7 @@ struct AgentsSnapshotBuilderTests {
             .init(daemonID: PairedDaemon.dionysus.id, key: "ungrouped"),
             .init(daemonID: PairedDaemon.hestia.id, key: "ungrouped"),
         ])
-        #expect(result[0].density == .tiles)
+        #expect(result[0].style == .tiles)
         #expect(result[0].heading == .section("Assistants"))
         #expect(result[0].agents.map(\.name) == ["home", "health"])
         // The daemon header sits on each daemon's first sub-section only.
@@ -80,6 +80,36 @@ struct AgentsSnapshotBuilderTests {
         let sections = [LeoAgentSection.make("a", "Pinned", agents: ["zeus"])]
         let result = AgentsSnapshotBuilder.build([daemon(agents: ["zeus"], layout: layout(sections))])
         #expect(result.map(\.id.key) == ["section:a"])
+    }
+
+    @Test func aSectionsStyleIsCarriedThrough() {
+        let section = LeoAgentSection(id: "s", name: "S", density: .tiles, styleRaw: "chips", agents: ["a"])
+        let result = AgentsSnapshotBuilder.build([daemon(agents: ["a"], layout: layout([section]))])
+        #expect(result[0].style == .chips)
+        #expect(result[0].focus == nil)
+    }
+
+    @Test func aFocusSectionSplitsOffItsFirstManualMemberWhateverTheSort() {
+        let section = LeoAgentSection(
+            id: "s", name: "S", density: .tiles, styleRaw: "focus", sort: .activity, agents: ["a", "b", "c"]
+        )
+        let agents = [
+            Agent(name: "a", status: .running, lastActivityAt: "2026-12-02T09:00:00Z"),
+            Agent(name: "b", status: .running, lastActivityAt: "2026-12-02T10:00:00Z"),
+            Agent(name: "c", status: .running, lastActivityAt: "2026-12-02T11:00:00Z"),
+        ]
+        let source = AgentSection(daemon: .dionysus, connection: .connected, agents: agents, layout: layout([section]))
+        let result = AgentsSnapshotBuilder.build([source])[0]
+        #expect(result.style == .focus)
+        #expect(result.focus?.name == "a")
+        #expect(result.helpers.map(\.name) == ["c", "b"])
+    }
+
+    @Test func theUngroupedBlockStaysRowsBesideAFocusSection() {
+        let section = LeoAgentSection(id: "s", name: "S", density: .tiles, styleRaw: "focus", agents: ["a"])
+        let result = AgentsSnapshotBuilder.build([daemon(agents: ["a", "z"], layout: layout([section]))])
+        #expect(result.last?.style == .rows)
+        #expect(result.last?.focus == nil)
     }
 }
 
