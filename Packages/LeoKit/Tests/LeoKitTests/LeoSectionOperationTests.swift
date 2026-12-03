@@ -104,8 +104,8 @@ struct LeoSectionOperationTests {
         #expect(renamed.sections[1].agents == ["b1"])
     }
 
-    @Test func setDensitySwitchesOnlyThatSection() throws {
-        let changed = try Self.base.applying(.setDensity(id: Self.idA, .tiles))
+    @Test func setStyleSwitchesOnlyThatSection() throws {
+        let changed = try Self.base.applying(.setStyle(id: Self.idA, .tiles))
         #expect(changed.sections.map(\.density) == [.tiles, .tiles])
     }
 
@@ -146,7 +146,7 @@ struct LeoSectionOperationTests {
     @Test(arguments: [
         LeoSectionOperation.moveAgent("a1", toSection: "gone", index: nil),
         .rename(id: "gone", name: "X"),
-        .setDensity(id: "gone", .tiles),
+        .setStyle(id: "gone", .tiles),
         .moveSection(id: "gone", toIndex: 0),
         .delete(id: "gone"),
     ])

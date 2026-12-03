@@ -13,10 +13,16 @@ public enum LeoSectionOperation: Equatable, Sendable {
     /// Adds a section holding `agents`, taken from their current sections.
     case create(id: String, name: String, density: LeoSectionDensity, agents: [String], index: Int?)
     case rename(id: String, name: String)
-    case setDensity(id: String, LeoSectionDensity)
+    /// Sets the style and the density older clients render for it. On a
+    /// daemon that stores no `style`, only Rows and Tiles are allowed and they
+    /// change the density alone (`styleUnsupported` otherwise).
+    case setStyle(id: String, LeoSectionStyle)
     /// Changes how the section orders its members. `agents` (the manual
     /// order) is untouched, so switching back to Manual restores it.
     case setSort(id: String, LeoSectionSort)
+    /// Makes `agent` the section's focus agent: first in its stored order,
+    /// taken from its current section if another. `sort` is untouched.
+    case makeFocus(id: String, agent: String)
     /// A drop inside a section shown in a derived order: the section becomes
     /// Manual with `agents` = `shown` with `agent` moved to `toIndex` (an
     /// offset in `shown` before the move, as `moveAgent`). Stored members not
@@ -49,12 +55,22 @@ extension LeoSectionLayout {
         case .create(let id, let name, let density, let agents, let index):
             let members = agents.uniqued()
             let taken = Set(members)
-            let created = LeoAgentSection(id: id, name: name.trimmed, density: density, agents: members)
+            // A new section inherits style support so its menu works before the round-trip.
+            let inheritedStyle = sections.contains { $0.supportsStyle } ? "" : nil
+            let created = LeoAgentSection(id: id, name: name.trimmed, density: density, styleRaw: inheritedStyle, agents: members)
             next = sections.map { $0.with(agents: $0.agents.filter { !taken.contains($0) }) }.inserting(created, at: index)
         case .rename(let id, let name):
             next = try replacing(id) { $0.with(name: name.trimmed) }
-        case .setDensity(let id, let density):
-            next = try replacing(id) { LeoAgentSection(id: $0.id, name: $0.name, density: density, styleRaw: $0.styleRaw, sort: $0.sort, agents: $0.agents) }
+        case .setStyle(let id, let style):
+            guard let target = sections.first(where: { $0.id == id }) else { throw .sectionMissing(id) }
+            guard target.supportsStyle || !style.needsDaemonSupport else { throw .styleUnsupported }
+            next = try replacing(id) { $0.with(style: style) }
+        case .makeFocus(let id, let agent):
+            guard sections.contains(where: { $0.id == id }) else { throw .sectionMissing(id) }
+            next = sections.map { section in
+                let others = section.agents.filter { $0 != agent }
+                return section.with(agents: section.id == id ? [agent] + others : others)
+            }
         case .setSort(let id, let sort):
             next = try replacing(id) { $0.with(sort: sort) }
         case .reorderSorted(let id, let agent, let index, let shown):
@@ -122,6 +138,12 @@ extension LeoAgentSection {
     /// untouched so an edit never rewrites what another client stored.
     func with(name: String? = nil, sort: LeoSectionSort? = nil, agents: [String]? = nil) -> LeoAgentSection {
         LeoAgentSection(id: id, name: name ?? self.name, densityRaw: densityRaw, styleRaw: styleRaw, sort: sort ?? self.sort, agents: agents ?? self.agents)
+    }
+
+    /// A copy showing `style`: writes the fallback density, and the stored
+    /// style only when the daemon sent the field (nil stays nil).
+    func with(style: LeoSectionStyle) -> LeoAgentSection {
+        LeoAgentSection(id: id, name: name, densityRaw: style.fallbackDensity.rawValue, styleRaw: supportsStyle ? style.storedValue : nil, sort: sort, agents: agents)
     }
 }
 
