@@ -54,7 +54,7 @@ extension LeoSectionLayout {
         case .rename(let id, let name):
             next = try replacing(id) { $0.with(name: name.trimmed) }
         case .setDensity(let id, let density):
-            next = try replacing(id) { $0.with(density: density) }
+            next = try replacing(id) { LeoAgentSection(id: $0.id, name: $0.name, density: density, styleRaw: $0.styleRaw, sort: $0.sort, agents: $0.agents) }
         case .setSort(let id, let sort):
             next = try replacing(id) { $0.with(sort: sort) }
         case .reorderSorted(let id, let agent, let index, let shown):
@@ -118,8 +118,10 @@ extension LeoSectionLayout {
 }
 
 extension LeoAgentSection {
-    func with(name: String? = nil, density: LeoSectionDensity? = nil, sort: LeoSectionSort? = nil, agents: [String]? = nil) -> LeoAgentSection {
-        LeoAgentSection(id: id, name: name ?? self.name, density: density ?? self.density, sort: sort ?? self.sort, agents: agents ?? self.agents)
+    /// A copy with the given fields replaced. Raw density and style carry over
+    /// untouched so an edit never rewrites what another client stored.
+    func with(name: String? = nil, sort: LeoSectionSort? = nil, agents: [String]? = nil) -> LeoAgentSection {
+        LeoAgentSection(id: id, name: name ?? self.name, densityRaw: densityRaw, styleRaw: styleRaw, sort: sort ?? self.sort, agents: agents ?? self.agents)
     }
 }
 
