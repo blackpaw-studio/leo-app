@@ -1,3 +1,4 @@
+import LeoFeatures
 import LeoKit
 import Testing
 import UIKit
@@ -47,6 +48,28 @@ struct AgentCellTests {
         let first = try #require(findBadge(in: laidOut(cell)))
         cell.setAccessories(badge: badge, indicator: nil)
         #expect(findBadge(in: laidOut(cell)) === first)
+    }
+
+    private func hasTimeLabel(_ cell: AgentCell) -> Bool { cell.accessories.count > 1 }  // the time label rides beside the chevron
+
+    @Test func compactRowShowsRelativeTimeUnlessABadgeTakesTheSlot() {
+        let now = Date()
+        let stamp = ISO8601DateFormatter().string(from: now.addingTimeInterval(-300))
+        let idle = Agent(name: "a", status: .running, lastActivityAt: stamp)
+        let cell = AgentCell()
+        cell.configure(agent: idle, mode: .compact, showsRowTiles: false, now: now)
+        #expect(hasTimeLabel(cell))
+        let rows = AgentCell()
+        rows.configure(agent: idle, mode: .row, showsRowTiles: false, now: now)
+        #expect(!hasTimeLabel(rows))
+    }
+
+    @Test func reusedCellDropsTheFocusLabelWhenReconfiguredAsARow() {
+        let cell = AgentCell()
+        cell.configure(agent: Agent(name: "a", status: .running), mode: .focusCard, showsRowTiles: false, now: Date())
+        #expect(cell.accessibilityLabel?.contains("focus agent") == true)
+        cell.configure(agent: Agent(name: "b", status: .running), mode: .row, showsRowTiles: false, now: Date())
+        #expect(cell.accessibilityLabel?.contains("focus agent") != true)
     }
 
     /// A cell in a window, where trait overrides resolve.
@@ -146,5 +169,33 @@ struct AgentCellTests {
         view.apply(.progress(fraction: 0.5))
         #expect(view.subviews.allSatisfy { !($0 is UIActivityIndicatorView) })
         #expect(view.layer.sublayers?.contains { $0 is CAShapeLayer && !$0.isHidden } == true)
+    }
+
+    private func compactCell() -> AgentCell {
+        let cell = AgentCell()
+        cell.configure(agent: Agent(name: "zeus", status: .running), mode: .compact, showsRowTiles: false, now: Date())
+        return cell
+    }
+
+    @Test func aCompactRowShowsNoSubtitle() throws {
+        let content = try #require(compactCell().contentConfiguration as? UIListContentConfiguration)
+        #expect(content.text == "zeus")
+        #expect(content.secondaryText == nil)
+    }
+
+    @Test func aRowKeepsItsSubtitle() throws {
+        let cell = AgentCell()
+        cell.configure(agent: Agent(name: "zeus", status: .running), mode: .row, showsRowTiles: false, now: Date())
+        let content = try #require(cell.contentConfiguration as? UIListContentConfiguration)
+        #expect(content.secondaryText == Agent(name: "zeus", status: .running).summary)
+        #expect(content.secondaryText?.isEmpty == false)
+    }
+
+    @Test func aCompactRowIsAtLeastATapTargetTall() {
+        let fitted = laidOut(compactCell()).systemLayoutSizeFitting(
+            CGSize(width: 402, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+        )
+        #expect(fitted.height >= AgentCell.minimumTapHeight)
     }
 }

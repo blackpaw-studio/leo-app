@@ -55,6 +55,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         if AppearanceFixture.isRequested || MoveFixture.isRequested || SectionsFixture.isRequested { Self.store.send(.tabSelected(.agents)) }
         if AppearanceFixture.isRequested { AppearanceFixture.open(Self.store) }
         if SectionsFixture.movesOnLaunch { SectionsFixture.moveAfterLaunch(Self.store) }
+        if SectionsFixture.restylesOnLaunch { SectionsFixture.restyleAfterLaunch(Self.store) }
         if ProgressFixture.isRequested { ProgressFixture.open(Self.store) }
         if BrowserFixture.isRequested { BrowserFixture.open(Self.store) }
         if BriefFixture.isRequested { BriefFixture.open(Self.store) }

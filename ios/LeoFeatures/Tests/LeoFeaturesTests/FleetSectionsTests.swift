@@ -103,6 +103,21 @@ struct FleetSectionsTests {
         await disconnect(store)
     }
 
+    @Test func aLayoutEventThatChangesOnlyTheStyleUpdatesTheSectionsStyle() async {
+        let first = LeoSectionLayout(rev: 1, sections: [LeoAgentSection(id: "a", name: "S", density: .tiles, styleRaw: "", agents: ["zeus"])])
+        let (store, streams) = await connect(features: ["sidebar_layout"]) { first }
+        await store.receive(\.connected) {
+            $0.sessions[id: id]?.connection = .connected
+            $0.sessions[id: id]?.features = LeoDaemonFeatures(["sidebar_layout"])
+        }
+        await store.receive(\.layoutLoaded) { $0.sessions[id: id]?.layout = first }
+        let next = LeoSectionLayout(rev: 2, sections: [LeoAgentSection(id: "a", name: "S", density: .tiles, styleRaw: "focus", agents: ["zeus"])])
+        streams[0].yield(.sidebarLayoutChanged(seq: 2, layout: next))
+        await store.receive(\.eventReceived) { $0.sessions[id: id]?.layout = next }
+        #expect(store.state.sessions[id: id]?.layout?.sections.first?.style == .focus)
+        await disconnect(store)
+    }
+
     @Test func aSequenceGapRefetchesTheLayout() async {
         let fetches = LockIsolated(0)
         let (store, streams) = await connect(features: ["sidebar_layout"]) {
