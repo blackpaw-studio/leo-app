@@ -153,18 +153,13 @@ public struct LeoSocketDaemonClient: LeoDaemonClient {
     }
 
     public func message(_ name: String, text: String) async throws -> LeoMessageDelivery {
-        struct Reply: Decodable, Sendable { let transport: String?; let queued: Bool? }
-        let response = try await control(name, .message, body: try JSONEncoder().encode(["text": text]))
-        if response.status == 202 { return .queued }
-        let reply = try LeoDaemonEnvelope<Reply>.decode(response.body).value()
-        return reply.queued == true ? .queued : .delivered(transport: reply.transport)
+        try await send(LeoControlWire.socket.messageRequest(name: name, text: text)) { try LeoControlWire.delivery(from: $0) }
     }
-    public func interrupt(_ name: String) async throws { _ = try await control(name, .interrupt) }
+    public func interrupt(_ name: String) async throws { try await send(LeoControlWire.socket.request(.interrupt, name: name)) { _ in } }
     public func compact(_ name: String, instructions: String?) async throws {
-        let body = try instructions.map { try JSONEncoder().encode(["instructions": $0]) }
-        _ = try await control(name, .compact, body: body)
+        try await send(LeoControlWire.socket.compactRequest(name: name, instructions: instructions)) { _ in }
     }
-    public func clear(_ name: String) async throws { _ = try await control(name, .clear) }
+    public func clear(_ name: String) async throws { try await send(LeoControlWire.socket.request(.clear, name: name)) { _ in } }
 
     public func startMove(_ name: String, _ request: LeoMoveRequest) async throws -> LeoMoveJob {
         try await moveCall("POST", try route(name, "move"), body: try JSONEncoder().encode(request), unsupportedWhenUnparsed: true)
@@ -276,17 +271,12 @@ public struct LeoSocketDaemonClient: LeoDaemonClient {
         do { try LeoDaemonEnvelope<LeoEmpty>.decode(response.body).expectOK() } catch let error as LeoDaemonError { throw Self.map(error) }
     }
 
-    /// A control POST. The control routes' errors carry no envelope `code`,
-    /// so a non-2xx is named by its HTTP status (`Self.controlCode`); the
-    /// daemon's own message is kept. Returns the 2xx response.
-    private func control(_ name: String, _ verb: LeoControlVerb, body: Data? = nil) async throws -> LeoHTTPResponse {
-        let response = try await transport.send(
-            LeoHTTPRequest(method: "POST", path: try route(name, verb.rawValue), body: body),
-            socketPath: socketPath, timeout: mutationTimeout
-        )
-        guard (200..<300).contains(response.status) else { throw Self.controlError(response) }
-        do { try LeoDaemonEnvelope<LeoEmpty>.decode(response.body).expectOK() } catch let error as LeoDaemonError { throw Self.map(error) }
-        return response
+    /// A control POST built by the shared wire. The control routes' errors
+    /// carry no envelope `code`, so a non-2xx is named by its HTTP status;
+    /// the daemon's own message is kept.
+    private func send<T>(_ request: LeoHTTPRequest, _ parse: (LeoHTTPResponse) throws -> T) async throws -> T {
+        let response = try await transport.send(request, socketPath: socketPath, timeout: mutationTimeout)
+        do { return try parse(try LeoControlWire.checked(response)) } catch let error as LeoDaemonError { throw Self.map(error) }
     }
 
     /// A request whose non-2xx is reported by the daemon's own message
@@ -300,25 +290,10 @@ public struct LeoSocketDaemonClient: LeoDaemonClient {
     }
 
     private static func controlError(_ response: LeoHTTPResponse) -> LeoDaemonError {
-        let envelope = try? LeoDaemonEnvelope<LeoEmpty>.decode(response.body)
-        return map(.daemon(
-            code: envelope?.code ?? controlCode(forStatus: response.status),
-            message: envelope?.error ?? "HTTP \(response.status)",
-            matches: envelope?.matches ?? []
-        ))
+        map(LeoControlWire.error(from: response))
     }
 
-    public static func controlCode(forStatus status: Int) -> String {
-        switch status {
-        case 401: "unauthorized"
-        case 403: "forbidden"
-        case 404: "not_found"
-        case 413: "too_large"
-        case 429: "rate_limited"
-        case 503: "unavailable"
-        default: "http_\(status)"
-        }
-    }
+    public static func controlCode(forStatus status: Int) -> String { LeoControlWire.code(forStatus: status) }
 
     private static func map(_ error: LeoDaemonError) -> LeoDaemonError {
         if case .daemon(let code, let message, _) = error, code == "host_unavailable" { return .hostUnavailable(message) }

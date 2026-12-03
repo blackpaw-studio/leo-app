@@ -77,8 +77,20 @@ public struct LeoWebDaemonClient: LeoMoveJobClient {
         try await start(name)
     }
 
+    public func message(_ name: String, text: String) async throws -> LeoMessageDelivery {
+        try LeoControlWire.delivery(from: try await control(LeoControlWire.web.messageRequest(name: name, text: text)))
+    }
+
     public func interrupt(_ name: String) async throws {
-        try await expectOK("POST", "/api/v1/agents/\(try LeoSocketDaemonClient.pathSegment(name))/interrupt")
+        _ = try await control(LeoControlWire.web.request(.interrupt, name: name))
+    }
+
+    public func compact(_ name: String, instructions: String?) async throws {
+        _ = try await control(LeoControlWire.web.compactRequest(name: name, instructions: instructions))
+    }
+
+    public func clear(_ name: String) async throws {
+        _ = try await control(LeoControlWire.web.request(.clear, name: name))
     }
 
     /// Starts a move or copy of `name` (`agent_move`). The web listener answers
@@ -129,6 +141,10 @@ public struct LeoWebDaemonClient: LeoMoveJobClient {
     private func request(_ method: String, _ path: String, body: Data? = nil) async throws -> LeoHTTPResponse {
         let timeout = method == "GET" ? defaultTimeout : mutationTimeout
         return try Self.checked(try await transport.send(LeoHTTPRequest(method: method, path: path, body: body), timeout: timeout))
+    }
+
+    private func control(_ request: LeoHTTPRequest) async throws -> LeoHTTPResponse {
+        try LeoControlWire.checked(try await transport.send(request, timeout: mutationTimeout))
     }
 
     private func expectOK(_ method: String, _ path: String, body: Data? = nil) async throws {
