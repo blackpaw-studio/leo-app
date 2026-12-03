@@ -19,8 +19,11 @@ struct AgentsItemRefreshTests {
         previous: [AgentRef: Agent], current: [AgentRef: Agent], previousTiles: Set<AgentRef> = [], tiles: Set<AgentRef> = [],
         rowTilesChanged: Bool = false, running: Set<AgentRef> = [], alsoReloaded: Set<AgentRef> = []
     ) -> AgentsItemRefresh.Plan {
-        AgentsItemRefresh.plan(
-            previous: previous, current: current, previousTiles: previousTiles, currentTiles: tiles,
+        func kinds(_ agents: [AgentRef: Agent], _ tiles: Set<AgentRef>) -> [AgentRef: AgentsCellKind] {
+            Dictionary(uniqueKeysWithValues: agents.keys.map { ($0, tiles.contains($0) ? .tile : .row) })
+        }
+        return AgentsItemRefresh.plan(
+            previous: previous, current: current, previousKinds: kinds(previous, previousTiles), currentKinds: kinds(current, tiles),
             rowTilesChanged: rowTilesChanged, runningTasks: running, alsoReloaded: alsoReloaded
         )
     }
@@ -33,6 +36,15 @@ struct AgentsItemRefreshTests {
         let result = plan(previous: agents, current: agents, previousTiles: [hera], tiles: [hera, zeus], rowTilesChanged: true)
         #expect(result.reload == [zeus])
         #expect(result.reconfigure == [hera])
+    }
+
+    @Test func anItemWhoseCellKindChangedBetweenStylesIsReloaded() {
+        let agents = [zeus: agent("zeus")]
+        let result = AgentsItemRefresh.plan(
+            previous: agents, current: agents, previousKinds: [zeus: .tile], currentKinds: [zeus: .chip],
+            rowTilesChanged: false, runningTasks: [], alsoReloaded: []
+        )
+        #expect(result.reload == [zeus])
     }
 
     @Test func aChangedAgentIsReconfiguredInPlace() {

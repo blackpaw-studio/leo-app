@@ -35,4 +35,14 @@ import Testing
         #expect(try LeoMenuXib.titles(forAction: "moveSelectedLeoAgentToSection:") == ["Move to Section"])
         #expect(try LeoMenuXib.shortcuts().allSatisfy { $0.action != "moveSelectedLeoAgentToSection:" })
     }
+
+    @Test func makeFocusShowsOnlyWhereTheAgentCanTakeTheFocus() {
+        #expect(LeoMenuCommands.makeFocusItemState(canMakeFocus: true) == .init(isHidden: false, isEnabled: true))
+        #expect(LeoMenuCommands.makeFocusItemState(canMakeFocus: false) == .init(isHidden: true, isEnabled: false))
+    }
+
+    @Test func makeFocusIsItsOwnShortcutlessMenuItem() throws {
+        #expect(try LeoMenuXib.titles(forAction: "makeSelectedLeoAgentFocus:") == ["Make Focus Agent"])
+        #expect(try LeoMenuXib.shortcuts().allSatisfy { $0.action != "makeSelectedLeoAgentFocus:" })
+    }
 }

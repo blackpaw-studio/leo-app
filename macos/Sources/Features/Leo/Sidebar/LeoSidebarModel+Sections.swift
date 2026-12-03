@@ -17,10 +17,10 @@ extension LeoSidebarModel {
         LeoSectionLimits.nameLength.contains(name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count)
     }
 
-    /// The agents drawn as tiles now (in an open tiles section), which have no
-    /// list row of their own.
-    var tileAgentIDs: Set<LeoAgentRow.ID> {
-        Set(machineSections.flatMap(\.sections).filter { $0.density == .tiles && !$0.isCollapsed }.flatMap(\.rows).map(\.id))
+    /// The agents drawn in a grid now (an open tiles, chips or focus section),
+    /// which have no list row of their own.
+    var gridAgentIDs: Set<LeoAgentRow.ID> {
+        Set(machineSections.flatMap(\.sections).filter { $0.isGrid && !$0.isCollapsed }.flatMap(\.rows).map(\.id))
     }
 
     func sectionLayout(for host: LeoHostID) -> LeoSectionLayout? { layouts[host] }

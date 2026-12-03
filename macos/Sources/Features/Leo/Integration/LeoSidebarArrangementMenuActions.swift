@@ -14,6 +14,12 @@ extension TerminalController {
     /// Move to Section ▸ is a submenu; the item itself does nothing.
     @IBAction func moveSelectedLeoAgentToSection(_ sender: Any?) {}
 
+    /// Agents ▸ Make Focus Agent: the selected agent becomes its Focus section's card.
+    @IBAction func makeSelectedLeoAgentFocus(_ sender: Any?) {
+        guard let runtime = leoRuntime, let row = selectedLeoRow else { return }
+        runtime.model.sectionMenuActions(for: row).makeFocus()
+    }
+
     @IBAction func sortLeoAgentsByLastActivity(_ sender: Any?) { leoRuntime?.model.setSortOrder(.lastActivity) }
 
     @IBAction func sortLeoAgentsByName(_ sender: Any?) { leoRuntime?.model.setSortOrder(.name) }
@@ -68,6 +74,14 @@ extension TerminalController {
         return state.isEnabled
     }
 
+    func validateLeoMakeFocusMenuItem(_ item: NSMenuItem) -> Bool {
+        let layout = selectedLeoRow.flatMap { leoRuntime?.model.sectionLayout(for: $0.host) }
+        let canMakeFocus = selectedLeoRow.map { LeoSectionMenu.canMakeFocus(layout: layout, agent: $0.name) } ?? false
+        let state = LeoMenuCommands.makeFocusItemState(canMakeFocus: canMakeFocus)
+        item.isHidden = state.isHidden
+        return state.isEnabled
+    }
+
     func validateLeoSortMenuItem(_ item: NSMenuItem, order: LeoSidebarSortOrder) -> Bool {
         item.state = leoRuntime?.model.preferences.sortOrder == order ? .on : .off
         return leoSession != nil
@@ -115,7 +129,7 @@ extension TerminalController {
                 menu.addItem(ActionItem(title: "New Section…", handler: actions.create))
             case .removeFromSection:
                 menu.addItem(ActionItem(title: "Remove from Section", handler: actions.remove))
-            case .pin:
+            case .pin, .makeFocus:
                 break
             }
         }

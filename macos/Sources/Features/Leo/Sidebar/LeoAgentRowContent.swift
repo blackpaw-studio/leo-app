@@ -23,6 +23,9 @@ struct LeoAgentRowContent: View {
     /// Unread chat messages from the agent, as a capsule at the end of the
     /// name line. Independent of the leading attention symbol.
     var unreadCount = 0
+    /// Compact (a section's style): never a detail line, whatever the state;
+    /// the tooltip carries it.
+    var isCompact = false
     /// B-331: set only for a row with dispatches.
     var subagents: Subagents?
     /// Dismisses a failed task from the popover on the row's indicator.
@@ -61,14 +64,14 @@ struct LeoAgentRowContent: View {
             stateSymbol(presentation)
             VStack(alignment: .leading, spacing: LeoAgentRowMetrics.lineSpacing) {
                 nameLine(presentation)
-                if presentation.hasSecondLine { detailLine(presentation) }
+                if presentation.hasSecondLine, !isCompact { detailLine(presentation) }
             }
         }
         // The color bar spans the row's lines without adding to its height.
         .padding(.trailing, LeoAgentRowMetrics.colorBarSlot)
         .background(alignment: .trailing) { colorBar(presentation.barColor) }
         .padding(.vertical, LeoAgentRowMetrics.verticalPadding)
-        .help(presentation.help)
+        .help(isCompact ? presentation.compactHelp : presentation.help)
     }
 
     private func nameLine(_ presentation: LeoAgentRowPresentation) -> some View {

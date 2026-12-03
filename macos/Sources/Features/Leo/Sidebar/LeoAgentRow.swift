@@ -75,6 +75,19 @@ struct LeoDeleteSheetActionAvailability {
 }
 
 struct LeoAgentRowView: View {
+    /// Rows and compact rows are list rows; the others are views inside a
+    /// grid section's one list row.
+    enum Presentation: Equatable {
+        case row
+        case compact
+        case tile
+        /// A Focus section's smaller tile.
+        case helperTile
+        case chip
+        /// A Focus section's card.
+        case card
+    }
+
     let row: LeoAgentRow
     let isSelected: Bool
     let attach: (LeoAgentRow, AttachDisposition) -> Void
@@ -108,8 +121,9 @@ struct LeoAgentRowView: View {
     var unreadCount = 0
     /// B-331: the dispatch rows' collapse, for a row that has any.
     var subagents: LeoAgentRowContent.Subagents?
-    /// Drawn as a tile (a tiles section); the click, menu and sheets are the row's.
-    var isTile = false
+    /// How the agent is drawn (its section's style); the click, menu and sheets
+    /// are the row's whichever it is.
+    var presentation = Presentation.row
     /// What dragging the row moves; nil when it can't be dragged (no daemon
     /// sections, or the filter is on).
     var dragSource: LeoSidebarDragSource?
@@ -129,13 +143,20 @@ struct LeoAgentRowView: View {
     private var task: LeoTaskRowSummary? { LeoAgentRowPresentation(row: row, error: error).task }
 
     @ViewBuilder private var rowContent: some View {
-        if isTile {
+        switch presentation {
+        case .tile:
             LeoAgentTileView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount)
-        } else {
+        case .helperTile:
+            LeoAgentTileView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount, size: LeoAgentTileMetrics.helperSize)
+        case .chip:
+            LeoAgentChipView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount)
+        case .card:
+            LeoFocusCardView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount)
+        case .row, .compact:
             LeoAgentRowContent(
                 row: row, error: error, moveStage: actions.moveStages[row.id], isSelected: isSelected, isPending: actions.pendingActions.contains(row.id),
                 nameHighlights: nameHighlights, inWorkingSection: inWorkingSection, unreadCount: unreadCount,
-                subagents: subagents, dismissTask: { actions.dismissTask(host: row.host, agent: row.name, id: $0.id) },
+                isCompact: presentation == .compact, subagents: subagents, dismissTask: { actions.dismissTask(host: row.host, agent: row.name, id: $0.id) },
                 showingTasks: $showingTasks
             )
         }
@@ -248,8 +269,11 @@ struct LeoAgentRowView: View {
         if sectionLayout == nil {
             Button(LeoMenuCommands.pinToggleTitle(isPinned: isPinned), action: togglePin)
         } else {
+            if items.contains(.makeFocus) {
+                Button("Make Focus Agent", action: sectionActions.makeFocus)
+            }
             Menu(LeoMenuCommands.moveToSectionTitle) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in sectionItem(item) }
+                ForEach(Array(items.filter { $0 != .makeFocus }.enumerated()), id: \.offset) { _, item in sectionItem(item) }
             }
         }
     }
@@ -264,7 +288,7 @@ struct LeoAgentRowView: View {
             Button("New Section…", action: sectionActions.create)
         case .removeFromSection:
             Button("Remove from Section", action: sectionActions.remove)
-        case .pin:
+        case .pin, .makeFocus:
             EmptyView()
         }
     }

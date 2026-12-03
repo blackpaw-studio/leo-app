@@ -51,6 +51,10 @@ extension LeoSidebarModel {
             },
             create: { [weak self] in self?.promptNewSection(movingAgent: row.name, host: row.host) },
             remove: { [weak self] in self?.performSectionOperation(.removeAgent(row.name), host: row.host) },
+            makeFocus: { [weak self] in
+                guard let section = self?.layouts[row.host]?.section(containing: row.name) else { return }
+                self?.performSectionOperation(.makeFocus(id: section.id, agent: row.name), host: row.host)
+            },
             togglePin: { [weak self] in self?.togglePin(row.id) }
         )
     }

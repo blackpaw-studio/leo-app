@@ -24,8 +24,30 @@ struct LeoSidebarSection: Identifiable, Equatable {
     /// Pinned and the automatic groups.
     let user: LeoAgentSection?
 
-    /// How the section draws its rows; only a user section can be tiles.
-    var density: LeoSectionDensity { user?.density ?? .rows }
+    /// How the section draws its rows; only a user section has a style.
+    var style: LeoSectionStyle { user?.style ?? .rows }
+
+    /// Focus: the agent the card shows (the first of the section's stored
+    /// order that is listed) and the rest in the section's sort order.
+    private var focusSplit: (focus: String?, helpers: [String])? {
+        guard style == .focus, let user else { return nil }
+        return LeoSectionFocus.split(stored: user.agents, shown: rows.map(\.name))
+    }
+
+    var focusRow: LeoAgentRow? { focusSplit?.focus.flatMap { name in rows.first { $0.name == name } } }
+
+    var helperRows: [LeoAgentRow] {
+        guard let split = focusSplit else { return rows }
+        return split.helpers.compactMap { name in rows.first { $0.name == name } }
+    }
+
+    /// The rows in the order the section draws them: a Focus section puts the
+    /// card first, whatever its sort.
+    var displayRows: [LeoAgentRow] { focusRow.map { [$0] + helperRows } ?? rows }
+
+    /// Whether the section is one list row holding a wrapping grid (tiles,
+    /// chips, focus) rather than a list row per agent.
+    var isGrid: Bool { style.layoutKind == .grid }
 
     init(
         id: String, title: String, rows: [LeoAgentRow], isCollapsed: Bool = false,
@@ -353,7 +375,7 @@ struct LeoSidebarView: View {
             LeoSidebarArrowKeys { direction in
                 let outcome = LeoSidebarKeyStep.outcome(
                     from: LeoSidebarSelection.current(model: model, terminals: terminals), direction: direction,
-                    items: model.navigableItems(terminalIDs: terminals.rows.map(\.id)), tileAgents: model.tileAgentIDs
+                    items: model.navigableItems(terminalIDs: terminals.rows.map(\.id)), tileAgents: model.gridAgentIDs
                 )
                 switch outcome {
                 case .passThrough: return false
@@ -473,7 +495,7 @@ struct LeoSidebarView: View {
                 // right after a click selected it.
                 let current = LeoSidebarSelection.current(model: model, terminals: terminals)
                 guard LeoSidebarSelection.shouldApplyListWrite(
-                    newValue, current: current, tileAgents: model.tileAgentIDs, isPressingAgent: model.dragController.isPressing
+                    newValue, current: current, tileAgents: model.gridAgentIDs, isPressingAgent: model.dragController.isPressing
                 ) else { return }
                 LeoSidebarSelection.select(newValue, model: model, terminals: terminals)
             }
@@ -481,16 +503,15 @@ struct LeoSidebarView: View {
     }
 
     @ViewBuilder private func agentRows(_ section: LeoSidebarSection, host: LeoHostID) -> some View {
-        if section.density == .tiles {
-            tileRows(section, host: host)
-        } else {
-            memberRows(section, host: host)
+        switch section.style.layoutKind {
+        case .grid: gridRows(section, host: host)
+        case .list: memberRows(section, host: host)
         }
     }
 
     private func memberRows(_ section: LeoSidebarSection, host: LeoHostID) -> some View {
         ForEach(Array((section.isCollapsed ? [] : section.rows).enumerated()), id: \.element.id) { index, row in
-            agentRowView(row, section: section, isTile: false)
+            agentRowView(row, section: section, presentation: section.style == .compact ? .compact : .row)
                 .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
                 .tag(Optional(LeoSidebarItemID.agent(row.id)))
                 .id(LeoSidebarItemID.agent(row.id))
@@ -506,28 +527,61 @@ struct LeoSidebarView: View {
         }
     }
 
-    /// A tiles section is one list row holding a wrapping grid of tiles (see
-    /// `LeoSidebarListRows`); the row itself is never selected, each tile
+    /// A tiles, chips or focus section is one list row holding a wrapping grid
+    /// (see `LeoSidebarListRows`); the row itself is never selected, each tile
     /// selects its agent through the row's click.
-    @ViewBuilder private func tileRows(_ section: LeoSidebarSection, host: LeoHostID) -> some View {
+    @ViewBuilder private func gridRows(_ section: LeoSidebarSection, host: LeoHostID) -> some View {
         if !section.isCollapsed, !section.rows.isEmpty {
-            LeoTileFlowLayout {
-                ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
-                    agentRowView(row, section: section, isTile: true)
-                        .id(LeoSidebarItemID.agent(row.id))
-                        .modifier(LeoSectionMemberModifier(model: model, section: section, row: row, index: index))
-                }
-            }
-            .padding(.vertical, LeoAgentTileMetrics.verticalInset)
-            .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
-            .leoSelectionDisabled()
-            // The row `scrollTo` can reach; a tile inside it can't be.
-            .id(LeoTilesRowID(host: host, sectionID: section.id))
+            gridContent(section)
+                .padding(.vertical, section.style == .chips ? LeoAgentChipMetrics.verticalInset : LeoAgentTileMetrics.verticalInset)
+                .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
+                .leoSelectionDisabled()
+                // The row `scrollTo` can reach; a tile inside it can't be.
+                .id(LeoTilesRowID(host: host, sectionID: section.id))
         }
     }
 
-    private func agentRowView(_ row: LeoAgentRow, section: LeoSidebarSection, isTile: Bool) -> some View {
-        LeoAgentRowView(
+    @ViewBuilder private func gridContent(_ section: LeoSidebarSection) -> some View {
+        switch section.style {
+        case .chips:
+            LeoChipFlowLayout {
+                ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
+                    gridMember(row, section: section, index: index, presentation: .chip)
+                }
+            }
+        case .focus:
+            VStack(alignment: .leading, spacing: LeoFocusCardMetrics.gap) {
+                if let focus = section.focusRow {
+                    gridMember(focus, section: section, index: 0, presentation: .card)
+                }
+                if !section.helperRows.isEmpty {
+                    LeoTileFlowLayout(tileSize: LeoAgentTileMetrics.helperSize, spacing: LeoAgentTileMetrics.helperSpacing) {
+                        ForEach(Array(section.helperRows.enumerated()), id: \.element.id) { index, row in
+                            gridMember(row, section: section, index: index + (section.focusRow == nil ? 0 : 1), presentation: .helperTile)
+                        }
+                    }
+                }
+            }
+        default:
+            LeoTileFlowLayout {
+                ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
+                    gridMember(row, section: section, index: index, presentation: .tile)
+                }
+            }
+        }
+    }
+
+    private func gridMember(
+        _ row: LeoAgentRow, section: LeoSidebarSection, index: Int, presentation: LeoAgentRowView.Presentation
+    ) -> some View {
+        agentRowView(row, section: section, presentation: presentation)
+            .id(LeoSidebarItemID.agent(row.id))
+            .modifier(LeoSectionMemberModifier(model: model, section: section, row: row, index: index, isFocusCard: presentation == .card))
+    }
+
+    private func agentRowView(_ row: LeoAgentRow, section: LeoSidebarSection, presentation: LeoAgentRowView.Presentation) -> some View {
+        let isGrid = presentation != .row && presentation != .compact
+        return LeoAgentRowView(
             row: row,
             isSelected: LeoSidebarSelection.current(model: model, terminals: terminals) == .agent(row.id),
             attach: { row, disposition in model.requestAttach(row, from: windowID, disposition: disposition) },
@@ -546,9 +600,9 @@ struct LeoSidebarView: View {
             movesSupported: model.features(for: row.host).contains(.agentMove),
             inWorkingSection: section.id == LeoSidebarLayout.workingSectionID,
             unreadCount: unread.count(for: row.id),
-            subagents: isTile ? nil : subagents(for: row),
-            isTile: isTile,
-            dragSource: dragSource(for: row, isTile: isTile)
+            subagents: isGrid ? nil : subagents(for: row),
+            presentation: presentation,
+            dragSource: dragSource(for: row, isTile: isGrid)
         )
     }
 
