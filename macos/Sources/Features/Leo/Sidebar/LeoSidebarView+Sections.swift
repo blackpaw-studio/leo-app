@@ -70,7 +70,7 @@ struct LeoSectionHeaderModifier: ViewModifier {
             ForEach(LeoSectionDensity.allCases, id: \.self) { density in
                 Toggle(density == .rows ? "Rows" : "Tiles", isOn: Binding(
                     get: { user.density == density },
-                    set: { _ in model.performSectionOperation(.setDensity(id: user.id, density), host: host) }
+                    set: { _ in model.performSectionOperation(.setStyle(id: user.id, density.style), host: host) }
                 ))
             }
         }

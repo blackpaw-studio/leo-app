@@ -5,7 +5,7 @@ public enum LeoSectionDensity: String, Codable, Equatable, Sendable, CaseIterabl
     case rows
     case tiles
 
-    var style: LeoSectionStyle {
+    public var style: LeoSectionStyle {
         switch self {
         case .rows: .rows
         case .tiles: .tiles
