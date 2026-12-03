@@ -3889,12 +3889,14 @@ Source: autopilot polish (B-472)
 Note: 6 timing issues on a loaded first run, passed on rerun (seen during B-472 verify); likely real-clock waits — inject a clock. Suite stability, no user-visible effect.
 Source: autopilot polish (B-472)
 
-## B-490 · Mac chat: Load Earlier spinner can stick after a failed fetch   [ready]
+## B-490 · Mac chat: Load Earlier spinner can stick after a failed fetch   [blocked]
 Issue: #450
 Type: bug
 Report: loadOlder() returns before isLoadingOlder = false on a failed fetch, so a user who hits a network error sees the Load Earlier spinner stuck (pre-existing; found by B-476's verifier).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-476)
+Question: couldn't reproduce — two new tests pass on unmodified code: a failed older-page fetch clears isLoadingOlder, sets loadError, keeps hasMore and lets a retry succeed; a loadOlder superseded by a resync never leaves the spinner up. LeoChatPaneModel.swift:176-178 clears isLoadingOlder before apply(.failure); every loadToken bump clears it too; iOS ChatThread.swift:315-322 clears it on success and failure. Reply "B-490: close" to close it, or "B-490: <more detail>" to retry (e.g. whether the fetch failed with a task filter set or across a reconnect). Work kept on autopilot-shelved/B-490.
+Answer:
 
 ## B-491 · SSH failure diagnostics (Mac only) — capture ssh stderr from…   [idea]
 Note: SSH failure diagnostics (Mac only) — capture ssh stderr from tunnel/connection test/one-off calls, classify (agent unreachable, agent refused/1Password locked, publickey denied, passphrase needed under BatchMode, host key, network), detect 1Password via `ssh -G` identityagent, surface actionable message + Retry/Copy error on machine status & Settings ▸ Machines. Fixes silent failure when 1Password agent is locked/denies. Out: agent settings, IdentityAgent injection, iOS.

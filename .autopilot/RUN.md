@@ -50,11 +50,13 @@ Lane: B-490
   Branch: autopilot-lane/B-490
   Base: fa0b5a3a3f001df3be3d503696c0331d714b607c
   Tier: light
-  State: building
+  State: shelved
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T19:26:31Z
   Reverifies: 0
   Reviewed-tip: none
+  Tokens: 4.68M in (4.51M cache read), ≥20.1k out, 50 requests
 
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
+Finished 2: B-490 blocked
