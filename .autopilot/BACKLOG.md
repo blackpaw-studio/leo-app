@@ -3913,13 +3913,15 @@ Inbox: 20261130T153216416780Z-2f8a2b45#1
 Done: 3c4f011cf (landed 3d6e67e24). Reply on a Mac chat task card focuses that window's composer via a window-scoped replyToChatMessage action; repro test failed before the fix. D-1114..D-1115.
 Verified: not visually verified — Reply appears only on task-card messages in real agents' chats; no scratch agent with one. Mac 5528 pass
 
-## B-493 · usage plugin gets only model, no token counts, for harnesses that…   [ready]
+## B-493 · usage plugin gets only model, no token counts, for harnesses that…   [done]
 Issue: #457
 Type: bug
 Report: usage plugin gets only model, no token counts, for harnesses that report no cost (antigravity, opencode, codex): LeoPluginUsageSnapshot.session (macos LeoPluginUsageSnapshot.swift ~:56) drops the whole session object when isSessionCostReported is false; send tokens without cost instead (Mac only)
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261130T180042401433Z-c16d3a70#1
+Done: 54e895bcb (landed f632dfedf). Usage plugin session keeps token counts when the harness reports no cost; only costUsd is omitted (SDK costUsd optional; Status plugin hides a missing cost). D-1116..D-1120.
+Verified: not visually verified — plugin data contract only; LeoKit 2561, Mac 5528, Status vitest 80 pass
 
 ## B-494 · badge count is impossible to clear. not sure where the counts even…   [ready]
 Issue: #458

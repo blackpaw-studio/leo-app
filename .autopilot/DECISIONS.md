@@ -2897,3 +2897,33 @@ Chose: Window-scoped `replyToChatMessage` environment action, not a model-level 
 Why: AUTONOMY (agent call), VISION 1
 Commit: 3c4f011cf
 Veto: [ ]
+
+## D-1116 · 2026-12-03 · B-493: LeoPluginUsageSnapshot.session always sends tokens and…
+Chose: LeoPluginUsageSnapshot.session always sends tokens and omits only costUsd when unreported
+Why: VISION 2 (no fake $0; a reported 0 is kept)
+Commit: 54e895bcb
+Veto: [ ]
+
+## D-1117 · 2026-12-03 · B-493: an implausible cost also keeps tokens and drops only the…
+Chose: an implausible cost also keeps tokens and drops only the cost
+Why: AUTONOMY bug-fix call
+Commit: 54e895bcb
+Veto: [ ]
+
+## D-1118 · 2026-12-03 · B-493: SDK costUsd made optional and Status plugin hides the cost…
+Chose: SDK costUsd made optional and Status plugin hides the cost when absent, to avoid "$NaN"
+Why: AUTONOMY bug-fix call
+Commit: 54e895bcb
+Veto: [ ]
+
+## D-1119 · 2026-12-03 · B-493: rebuilt and committed the tracked bundle main.js; npm ci…
+Chose: rebuilt and committed the tracked bundle main.js; npm ci from the existing lockfile (no new deps)
+Why: AUTONOMY implementation call
+Commit: 54e895bcb
+Veto: [ ]
+
+## D-1120 · 2026-12-03 · B-493: Mac only; the change sits in LeoKit but iOS has no plugin…
+Chose: Mac only; the change sits in LeoKit but iOS has no plugin host
+Why: AGENTS.md parity rule
+Commit: 54e895bcb
+Veto: [ ]

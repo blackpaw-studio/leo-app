@@ -77,11 +77,12 @@ Lane: B-493
   Branch: autopilot-lane/B-493
   Base: d33ca809a9556e8d82afefe7cb4fe8ef574c6c7a
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T20:28:39Z
   Reverifies: 0
+  Tokens: 6.06M in (5.8M cache read), ≥25.1k out, 72 requests
   Reviewed-tip: e01c77820854ffe63ebacdec99ab1589032f8bc9
   Call: LeoPluginUsageSnapshot.session always sends tokens and omits only costUsd when unreported — VISION 2 (no fake $0; a reported 0 is kept)
   Call: an implausible cost also keeps tokens and drops only the cost — AUTONOMY bug-fix call
@@ -92,3 +93,4 @@ Lane: B-493
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
 Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visually verified
+Finished 4: B-493 landed f632dfedf0479d00700e16763de872dcb4766e66 · not visually verified
