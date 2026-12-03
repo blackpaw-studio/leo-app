@@ -115,7 +115,7 @@ Lane: B-497
   Wip: none
   Dispatched: 2026-12-03T21:59:44Z
   Reverifies: 1
-  Reviewed-tip: f6920cd102063491b07d4f14afee0b6603a9f400
+  Reviewed-tip: f9752e3b9bcacfcda945f9a0919b42c97d7df77a
   Call: Installed but signed-out agent anchors the setup plan, ranked below signed-in; only "none installed" blocks Continue — VISION 2 (no invented state)
   Call: Copy-only UI change (step text says sign-in can wait); per-row "Sign in…" kept — stop list (no feature removed)
   Call: Platform = Mac only, because iOS has no setup/onboarding flow; logic lives in LeoKit — AGENTS.md parity rule
