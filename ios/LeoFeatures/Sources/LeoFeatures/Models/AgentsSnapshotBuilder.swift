@@ -50,7 +50,7 @@ public struct AgentsListSection: Equatable, Identifiable, Sendable {
     public let id: ID
     public let header: Header
     public let style: LeoSectionStyle
-    /// Every member, in the section's displayed order (the Focus card first).
+    /// Every member, in the section's displayed order (the Focus agent is among them; `focus` names it).
     public let agents: [Agent]
     /// A Focus section's card agent: the first manual member, whatever the sort.
     public let focus: Agent?

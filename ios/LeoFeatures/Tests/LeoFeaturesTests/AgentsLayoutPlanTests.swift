@@ -62,4 +62,32 @@ struct AgentsLayoutPlanTests {
         let refs = plan(.focus, ["a", "b", "c"], focus: "b").flatMap(\.refs)
         #expect(Set(refs).count == 3 && refs.count == 3)
     }
+
+    private func reloads(from old: LeoSectionStyle, to new: LeoSectionStyle) -> [AgentsListSection.ID] {
+        let before = AgentsLayoutPlan.sections(for: [block(old, ["a", "b", "c"], focus: "a")])
+        let after = AgentsLayoutPlan.sections(for: [block(new, ["a", "b", "c"], focus: "a")])
+        let id = AgentsListSection.ID(daemonID: "d", key: "section:s")
+        return AgentsLayoutPlan.sectionReloads(previous: before, current: after, restyled: [id])
+    }
+
+    @Test func restyleNeverReloadsASectionAbsentFromThePreviousLayout() {
+        let styles: [LeoSectionStyle] = [.rows, .chips, .focus]
+        for old in styles {
+            for new in styles where old != new {
+                let previousIDs = Set(AgentsLayoutPlan.sections(for: [block(old, ["a", "b", "c"], focus: "a")]).map(\.id))
+                let result = reloads(from: old, to: new)
+                #expect(Set(result).isSubset(of: previousIDs), "\(old) -> \(new)")
+                #expect(result.count == Set(result).count)
+            }
+        }
+    }
+
+    @Test func restyleToFocusReloadsTheSectionThatExistedBefore() {
+        #expect(reloads(from: .chips, to: .focus) == [.init(daemonID: "d", key: "section:s")])
+    }
+
+    @Test func restyleOutOfFocusReloadsBothSectionsOnlyWhenBothSurvive() {
+        // focus -> chips: the helpers section disappears, so only the block's own ID is reloaded.
+        #expect(reloads(from: .focus, to: .chips) == [.init(daemonID: "d", key: "section:s")])
+    }
 }

@@ -29,6 +29,17 @@ public enum AgentsLayoutPlan {
         blocks.flatMap(sections(of:))
     }
 
+    /// Section IDs to reload after a restyle. A reload names a section of the
+    /// snapshot being applied, but only IDs present in both layouts are valid:
+    /// a Focus block's helpers section is new (or gone) across a style change.
+    public static func sectionReloads(
+        previous: [Section], current: [Section], restyled: Set<AgentsListSection.ID>
+    ) -> [AgentsListSection.ID] {
+        let wanted = restyled.union(restyled.map(\.helpers))
+        let before = Set(previous.map(\.id))
+        return current.map(\.id).filter { wanted.contains($0) && before.contains($0) }
+    }
+
     private static func sections(of block: AgentsListSection) -> [Section] {
         let daemonID = block.id.daemonID
         func refs(_ agents: [Agent]) -> [AgentRef] { agents.map { AgentRef(daemonID: daemonID, name: $0.name) } }

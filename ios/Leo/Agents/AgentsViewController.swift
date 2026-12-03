@@ -177,8 +177,8 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             cell.configure(agent: agent)
         }
         let chip = UICollectionView.CellRegistration<AgentChipCell, AgentRef> { [weak self] cell, _, ref in
-            guard let agent = self?.agent(ref) else { return }
-            cell.configure(agent: agent)
+            guard let self, let agent = agent(ref) else { return }
+            cell.configure(agent: agent, now: clock)
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, ref in
             switch self?.cellKinds[ref] {
@@ -226,16 +226,17 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             guard let old = previousByID[section.id] else { return false }
             return old.header != section.header || old.style != section.style
         }
-        let restyledIDs = Set(restyled.flatMap { [$0.id, $0.id.helpers] })
+        let restyledIDs = Set(restyled.map(\.id))
+        let reloadedSections = AgentsLayoutPlan.sectionReloads(previous: previousLayout, current: layoutSections, restyled: restyledIDs)
         let plan = AgentsItemRefresh.plan(
             previous: previousAgents, current: agentsByRef, previousKinds: previousKinds, currentKinds: cellKinds,
             rowTilesChanged: Self.showsRowTiles(previous) != showsTiles, runningTasks: running,
-            alsoReloaded: Set(layoutSections.filter { restyledIDs.contains($0.id) }.flatMap(\.refs))
+            alsoReloaded: Set(layoutSections.filter { reloadedSections.contains($0.id) }.flatMap(\.refs))
         )
         // An item is reloaded or reconfigured, never both: its cell kind may differ between the two.
         snapshot.reconfigureItems(plan.reconfigure.filter(snapshot.itemIdentifiers.contains))
         if !plan.reload.isEmpty { snapshot.reloadItems(Array(plan.reload)) }
-        snapshot.reloadSections(layoutSections.map(\.id).filter(restyledIDs.contains))
+        snapshot.reloadSections(reloadedSections)
         dataSource.apply(snapshot, animatingDifferences: !previous.isEmpty)
         let shape = { (sections: [AgentsLayoutPlan.Section]) in sections.map { [$0.kind == .list ? 0 : 1, $0.showsHeader ? 1 : 0, $0.cell == .compactRow ? 1 : 0] } }
         if shape(previousLayout) != shape(layoutSections) || !restyled.isEmpty { collectionView.collectionViewLayout.invalidateLayout() }
