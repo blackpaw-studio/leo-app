@@ -57,5 +57,19 @@ struct LeoAgentControlAvailabilityTests {
 
     @Test func inFlightActionDisablesTheRest() {
         #expect(Self.all(Self.availability(inFlight: .compact)) == [false, false, false])
+        #expect(!Self.availability(inFlight: .message).canMessage)
+    }
+
+    @Test func messagingFollowsTheSameGateAsCompact() {
+        #expect(Self.availability().canMessage)
+        #expect(Self.availability(activity: .idle).canMessage)
+        #expect(!Self.availability(.stopped).canMessage)
+        #expect(!Self.availability(isDenied: true).canMessage)
+        #expect(!Self.availability(isMoved: true).canMessage)
+        #expect(!Self.availability(features: LeoDaemonFeatures([])).canMessage)
+    }
+
+    @Test func everyControlVerbHasACompletionNotice() {
+        for verb in LeoControlVerb.allCases { #expect(!LeoControlCopy.completedNotice(verb).isEmpty) }
     }
 }

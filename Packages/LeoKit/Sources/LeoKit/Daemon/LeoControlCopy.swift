@@ -20,4 +20,14 @@ public enum LeoControlCopy {
         case .queued: "Queued. The agent will get it when it can."
         }
     }
+
+    /// What a verb that returns no body reports once the daemon took it.
+    public static func completedNotice(_ verb: LeoControlVerb) -> String {
+        switch verb {
+        case .message: "Sent."
+        case .interrupt: "Interrupt requested."
+        case .compact: "Compact requested."
+        case .clear: "Clear requested."
+        }
+    }
 }
