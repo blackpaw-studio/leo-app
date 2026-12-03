@@ -23,11 +23,12 @@ Lane: B-485
   Branch: autopilot-lane/B-485
   Base: 6e155ccf1035151a28529891835ea5b11dd9b83e
   Tier: full
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T18:14:15Z
   Reverifies: 0
+  Tokens: 16M in (15.5M cache read), ≥84.6k out, 148 requests
   Reviewed-tip: cbf3461d330dc05fdf07419f03fd908309625c03
   Call: Keep the 1 s cooldown measured from the refresh request, same shape as B-469's /state cooldown (D-1066) — AUTONOMY implementation approach
   Call: No change to fetchActivityState: it runs only on recovery, never on the flapping path — AUTONOMY implementation approach
@@ -45,3 +46,4 @@ Lane: B-486
   Dispatched: 2026-12-03T18:14:15Z
   Reverifies: 0
   Reviewed-tip: none
+Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified

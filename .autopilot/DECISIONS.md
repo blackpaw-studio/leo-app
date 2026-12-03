@@ -2855,3 +2855,33 @@ Chose: Removed the unreachable terminate-now branch in launchProcess (reviewer c
 Why: AUTONOMY
 Commit: dca5d8387 807bd4d68
 Veto: [ ]
+
+## D-1109 · 2026-12-03 · B-485: Keep the 1 s cooldown measured from the refresh request,…
+Chose: Keep the 1 s cooldown measured from the refresh request, same shape as B-469's /state cooldown (D-1066)
+Why: AUTONOMY implementation approach
+Commit: db79ef6d9 325b25944 7321ab117
+Veto: [ ]
+
+## D-1110 · 2026-12-03 · B-485: No change to fetchActivityState: it runs only on recovery,…
+Chose: No change to fetchActivityState: it runs only on recovery, never on the flapping path
+Why: AUTONOMY implementation approach
+Commit: db79ef6d9 325b25944 7321ab117
+Veto: [ ]
+
+## D-1111 · 2026-12-03 · B-485: Mac only: the sidebar feed is Mac-only code; iOS…
+Chose: Mac only: the sidebar feed is Mac-only code; iOS Fleet.swift doesn't have this bug (D-1067)
+Why: repo rule
+Commit: db79ef6d9 325b25944 7321ab117
+Veto: [ ]
+
+## D-1112 · 2026-12-03 · B-485: Red repro in its own test file so the red proof leaves the…
+Chose: Red repro in its own test file so the red proof leaves the lane's history untouched
+Why: AUTONOMY test infra
+Commit: db79ef6d9 325b25944 7321ab117
+Veto: [ ]
+
+## D-1113 · 2026-12-03 · B-485: Accepted risk: over a slow link a list fetch longer than 1…
+Chose: Accepted risk: over a slow link a list fetch longer than 1 s makes event-driven refetches run back to back; at most one in flight, starts ≥1 s apart (same bound as B-469)
+Why: VISION 3
+Commit: db79ef6d9 325b25944 7321ab117
+Veto: [ ]

@@ -3860,12 +3860,14 @@ Note: In-memory chat history grows without bound in long threads (ChatThread mes
 Update (2026-11-28): Mac needs the same cap — B-476 left the Mac history cap out for the same scroll-anchoring/hasMore reason.
 Source: autopilot polish (B-471)
 
-## B-485 · Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list   [ready]
+## B-485 · Mac sidebar: agent_state_changed/spawned/stopped still refetch the full agent list   [done]
 Issue: #448
 Type: bug
 Report: Left over from B-469 — agent_state_changed/spawned/stopped events still trigger a full agent-list refetch per 100 ms burst (LeoSidebarFeed.swift:497-504, LeoPollScheduler.swift:147), and fetchActivityState does its own baseline /state fetch; with ~50 flapping agents the list is refetched continuously. Fix: patch rows from the event or lengthen/throttle the coalescing window like B-469's /state cooldown.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-469)
+Done: db79ef6d9 325b25944 7321ab117 (landed 601f8c901). Event-driven sidebar list refetches throttled with a 1 s cooldown (one in flight, starts ≥1 s apart); repro test shows 10→1 refetches for a flapping fleet. D-1109..D-1113.
+Verified: not visually verified — no UI change, only list-fetch cadence; Mac 5527 pass
 
 ## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [ready]
 Issue: #449
