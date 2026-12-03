@@ -10,6 +10,8 @@ import UIKit
 /// Launch args: `-controlDetail` opens zeus's detail; `-controlDenied` makes
 /// every control verb answer 403; `-controlQueued` makes a message queue
 /// (a 202); `-controlNoFeature` leaves `agent_control` out of the daemon's hello.
+/// `-controlScript draft:Hello,send,compact,clear,retry` plays those taps on the
+/// open detail, a beat apart, for the screenshots of each state.
 enum ControlFixture {
     static var isRequested: Bool { arguments.contains("-controlFixture") }
 
@@ -62,6 +64,27 @@ enum ControlFixture {
             // Once the fleet has the agent: an action sent earlier is ignored.
             while store.fleet.agent(ref) == nil { try? await Task.sleep(for: .milliseconds(50)) }
             store.send(.notificationOpened(ref))
+            await play(script(), on: store)
+        }
+    }
+
+    private static func script() -> [String] {
+        guard let flag = arguments.firstIndex(of: "-controlScript"), arguments.indices.contains(flag + 1) else { return [] }
+        return arguments[flag + 1].split(separator: ",").map(String.init)
+    }
+
+    @MainActor private static func play(_ steps: [String], on store: StoreOf<AppFeature>) async {
+        for step in steps {
+            try? await Task.sleep(for: .milliseconds(1500))
+            switch step {
+            case "send": store.send(.detail(.sendTapped))
+            case "compact": store.send(.detail(.compactButtonTapped))
+            case "clear": store.send(.detail(.clearButtonTapped))
+            case "interrupt": store.send(.detail(.interruptButtonTapped))
+            case "retry": store.send(.detail(.retryButtonTapped))
+            case _ where step.hasPrefix("draft:"): store.send(.detail(.draftChanged(String(step.dropFirst("draft:".count)))))
+            default: break
+            }
         }
     }
 }
