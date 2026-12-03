@@ -1,11 +1,12 @@
 Status: running
-Started: 2026-12-03T00:39:42Z
-Budget: 20 items, until 2026-12-03T12:39:42Z
+Started: 2026-12-03T18:12:41Z
+Budget: 20 items, until 2026-12-04T06:12:41Z
 Digested-through: 0
 Filed: 0/3 bugs, 0/5 ideas
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
-Note: preflight applied 16 inbox entries (B-491–B-506); promoted B-485, B-486, B-490 to ready.
+Note: previous run (2026-12-03T00:39Z) died; recovered B-485 (Wip: none) and B-486 (Wip: 473e8db84) as first picks, Tier full.
+Note: preflight inbox empty; no ready (next run) items.
 
 Lane: B-058
   Branch: autopilot-lane/B-058
