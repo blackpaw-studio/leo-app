@@ -1,7 +1,7 @@
 Status: running
 Started: 2026-12-03T18:12:41Z
 Budget: 20 items, until 2026-12-04T06:12:41Z
-Digested-through: 5
+Digested-through: 10
 Filed: 1/3 bugs, 4/5 ideas
 Self-filed: B-493 → B-507 idea — External usage plugin shows "$NaN" when session cost is missing
 Self-filed: B-494 → B-508 idea — Sidebar row badge still shows leftover attention for stopped agents
@@ -165,12 +165,13 @@ Lane: B-506
   Branch: autopilot-lane/B-506
   Base: b70702dbb78134fe32e2c4ff403e19152311420c
   Tier: light
-  State: building
+  State: shelved
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T23:03:05Z
   Reverifies: 0
   Reviewed-tip: none
+  Tokens: 1.26M in (1.14M cache read), ≥8.15k out, 16 requests
 
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
@@ -184,3 +185,4 @@ Finished 8: B-497 landed 2011513a7fa5d705f540ca1293b889d54e9514dd · shot /Users
 Note: B-497 verifier reports one --foreground click may have landed in Paint (studio.blackpaw.paint) while it was frontmost; unchecked.
 Note: Mac test theLiveAppMenuItemsSayLeo failed in B-494/B-497 verifier runs (extra "Quit and Keep Windows" menu item); passed on the re-verify full suite.
 Finished 9: B-505 landed 4cd1a0f53ec3285110f748bb66865f217173c3e9 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png
+Finished 10: B-506 blocked

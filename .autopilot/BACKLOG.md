@@ -3978,13 +3978,15 @@ Inbox: 20261202T233034464646Z-9a0d859d#1
 Done: 015522c41 (landed 4cd1a0f53). Mac chat now sits beside the terminal (terminal narrows and wraps) whenever both minimums fit (801 pt), instead of covering it below a hard-coded 1000 pt. D-1127..D-1128.
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png (stopped-agent placeholder; live reflow not seen; width arithmetic unit-tested; Mac 5533 pass)
 
-## B-506 · agents havent really been using the leo app task function well…   [ready]
+## B-506 · agents havent really been using the leo app task function well…   [blocked]
 Issue: #463
 Type: bug
 Report: agents havent really been using the leo app task function well especially for determinate tasks. i almost never see them unless i explicitly ask and my agents run things that are determinate all the time
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233438144396Z-6c19d190#1
+Question: no app defect — determinate progress decodes and renders correctly; nothing in this repo injects leo_progress guidance. The cause is the leo daemon's ProgressGuidance (internal/leomcp/leomcp.go:118): "Long shell commands already appear automatically" tells agents they're covered (auto tasks are indeterminate), the "minute or two" threshold and "when you can say how far along you are" caveat let them skip it, and percent is the only determinate input. Send the leo agent a replacement ProgressGuidance: report known-size work (N files/tests/items/steps) with leo_progress from the start — title + percent (done/total×100), counts in status ("Item 12/40"), finish with succeeded|failed|cancelled; prefer determinate over indeterminate; the auto shell task is only an elapsed-time spinner and your report replaces it; don't wait to be asked, report anything over ~30 s. Optional: done/total args computed by the daemon. I'd pick: send it as written via leo_send_message to the leo agent. Work kept on autopilot-shelved/B-506.
+Answer:
 
 ## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [ready (next run)]
 Type: bug
