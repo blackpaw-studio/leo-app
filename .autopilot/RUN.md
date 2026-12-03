@@ -90,6 +90,17 @@ Lane: B-493
   Call: rebuilt and committed the tracked bundle main.js; npm ci from the existing lockfile (no new deps) — AUTONOMY implementation call
   Call: Mac only; the change sits in LeoKit but iOS has no plugin host — AGENTS.md parity rule
 
+Lane: B-494
+  Branch: autopilot-lane/B-494
+  Base: 10d46cfad44cb2fcb46fe94acb8e0d3c0feec960
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T20:59:33Z
+  Reverifies: 0
+  Reviewed-tip: none
+
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
 Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visually verified
