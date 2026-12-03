@@ -7,7 +7,7 @@ enum LeoFocusCardMetrics {
     static let cornerRadius: CGFloat = 11
     static let padding: CGFloat = 10
     /// The detail's lines, always reserved so a state change never resizes the card.
-    static let detailLines = 3
+    static let detailLines = 2
     static let barHeight: CGFloat = 3
     /// Room between the card and the helper tiles under it.
     static let gap: CGFloat = 8

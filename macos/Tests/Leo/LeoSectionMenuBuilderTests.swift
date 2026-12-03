@@ -46,13 +46,10 @@ import Testing
         #expect(!LeoSectionMenu.items(layout: nil, agent: "b", isPinned: false).contains(.makeFocus))
     }
 
-    @Test func theMenuBarSubmenuRunsMakeFocus() {
-        var fired = 0
-        let actions = LeoSectionMenuActions(makeFocus: { fired += 1 })
-        let menu = LeoSectionNSMenu.make(items: LeoSectionMenu.items(layout: focusLayout, agent: "b", isPinned: false), actions: actions)
-        let item = menu.items.first { $0.title == "Make Focus Agent" }
-        #expect(item != nil)
-        if let item { _ = item.target?.perform(item.action, with: item) }
-        #expect(fired == 1)
+    @Test func theMenuBarSubmenuLeavesMakeFocusToItsOwnAgentsMenuItem() {
+        let items = LeoSectionMenu.items(layout: focusLayout, agent: "b", isPinned: false)
+        #expect(items.contains(.makeFocus))
+        let menu = LeoSectionNSMenu.make(items: items, actions: LeoSectionMenuActions())
+        #expect(!menu.items.contains { $0.title == "Make Focus Agent" })
     }
 }

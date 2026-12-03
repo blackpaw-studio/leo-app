@@ -29,6 +29,13 @@ enum LeoSectionStylePresentation {
         }
     }
 
+    /// What choosing `item` sends: nothing for the checked item, so a click on
+    /// it neither bumps the layout's `rev` nor overwrites an unknown style
+    /// (shown as its checked density fallback) with that fallback.
+    static func operation(choosing item: Item, in sectionID: String) -> LeoSectionOperation? {
+        item.isChecked ? nil : .setStyle(id: sectionID, item.style)
+    }
+
     static func title(of style: LeoSectionStyle) -> String {
         switch style {
         case .rows, .unknown: "Rows"

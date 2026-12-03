@@ -554,9 +554,11 @@ struct LeoSidebarView: View {
                 if let focus = section.focusRow {
                     gridMember(focus, section: section, index: 0, presentation: .card)
                 }
-                LeoTileFlowLayout(tileSize: LeoAgentTileMetrics.helperSize, spacing: LeoAgentTileMetrics.helperSpacing) {
-                    ForEach(Array(section.helperRows.enumerated()), id: \.element.id) { index, row in
-                        gridMember(row, section: section, index: index + (section.focusRow == nil ? 0 : 1), presentation: .helperTile)
+                if !section.helperRows.isEmpty {
+                    LeoTileFlowLayout(tileSize: LeoAgentTileMetrics.helperSize, spacing: LeoAgentTileMetrics.helperSpacing) {
+                        ForEach(Array(section.helperRows.enumerated()), id: \.element.id) { index, row in
+                            gridMember(row, section: section, index: index + (section.focusRow == nil ? 0 : 1), presentation: .helperTile)
+                        }
                     }
                 }
             }

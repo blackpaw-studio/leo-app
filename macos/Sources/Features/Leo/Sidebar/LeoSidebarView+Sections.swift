@@ -70,7 +70,10 @@ struct LeoSectionHeaderModifier: ViewModifier {
             ForEach(LeoSectionStylePresentation.menuItems(current: user.style, supportsStyle: user.supportsStyle), id: \.style) { item in
                 Toggle(item.title, isOn: Binding(
                     get: { item.isChecked },
-                    set: { _ in model.performSectionOperation(.setStyle(id: user.id, item.style), host: host) }
+                    set: { _ in
+                        guard let op = LeoSectionStylePresentation.operation(choosing: item, in: user.id) else { return }
+                        model.performSectionOperation(op, host: host)
+                    }
                 ))
                 .disabled(!item.isEnabled)
                 .help(item.help ?? "")

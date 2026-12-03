@@ -37,4 +37,24 @@ struct LeoSectionStylePresentationTests {
         #expect(items.allSatisfy { $0.isEnabled })
         #expect(items.allSatisfy { $0.help == nil })
     }
+
+    @Test func choosingTheCheckedStyleSendsNothing() {
+        for current in LeoSectionStyle.selectable {
+            let checked = LeoSectionStylePresentation.menuItems(current: current, supportsStyle: true).first { $0.isChecked }
+            #expect(checked.flatMap { LeoSectionStylePresentation.operation(choosing: $0, in: "s1") } == nil)
+        }
+    }
+
+    @Test func anUnknownStyleSurvivesAClickOnItsCheckedFallback() throws {
+        let items = LeoSectionStylePresentation.menuItems(current: .unknown("grid9"), supportsStyle: true)
+        let rows = try #require(items.first { $0.isChecked })
+        #expect(rows.style == .rows)
+        #expect(LeoSectionStylePresentation.operation(choosing: rows, in: "s1") == nil)
+    }
+
+    @Test func choosingAnotherStyleSetsIt() throws {
+        let items = LeoSectionStylePresentation.menuItems(current: .rows, supportsStyle: true)
+        let chips = try #require(items.first { $0.style == .chips })
+        #expect(LeoSectionStylePresentation.operation(choosing: chips, in: "s1") == .setStyle(id: "s1", .chips))
+    }
 }
