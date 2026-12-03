@@ -172,7 +172,7 @@ struct LeoSetupDelegationRow: Equatable, Identifiable {
     var canContinue: Bool {
         switch step {
         case .welcome, .delegation: true
-        case .harnesses: statuses?.values.contains { $0.isUsable } == true
+        case .harnesses: statuses?.values.contains { $0.isInstalled } == true
         case .useCases: !useCases.isEmpty
         case .firstAgent: agentSpec != nil
         case .review: isAwaitingDone || (!isRunning && agentSpec != nil && !writes.isEmpty)

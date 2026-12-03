@@ -3940,13 +3940,15 @@ Note: autocomplete for skills and actions like clear etc in leo chat on macos an
 Source: owner (/idea, 2026-12-02)
 Inbox: 20261202T005525438090Z-227fc125#1
 
-## B-497 · onboarding shouldnt block on signing into coding agents   [ready]
+## B-497 · onboarding shouldnt block on signing into coding agents   [done]
 Issue: #459
 Type: bug
 Report: onboarding shouldnt block on signing into coding agents
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T020229327523Z-f5289fc5#1
+Done: 5ce6f0d98 (landed 2011513a7). First-run setup no longer blocks on coding-agent sign-in: an installed but signed-out agent anchors the plan; only none-installed blocks Continue; Sign in… kept, copy says it can wait. D-1124..D-1126.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-497-1.png
 
 ## B-500 · increase chat file size limit   [blocked]
 Issue: #460
@@ -3966,21 +3968,31 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T232833828365Z-77744656#1
 
-## B-505 · on macos sometimes the chat covers up the terminal instead of…   [ready]
+## B-505 · on macos sometimes the chat covers up the terminal instead of…   [done]
 Issue: #462
 Type: bug
 Report: on macos sometimes the chat covers up the terminal instead of shrinking the width so it wraps
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233034464646Z-9a0d859d#1
+Done: 015522c41 (landed 4cd1a0f53). Mac chat now sits beside the terminal (terminal narrows and wraps) whenever both minimums fit (801 pt), instead of covering it below a hard-coded 1000 pt. D-1127..D-1128.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png (stopped-agent placeholder; live reflow not seen; width arithmetic unit-tested; Mac 5533 pass)
 
-## B-506 · agents havent really been using the leo app task function well…   [ready]
+## B-506 · agents havent really been using the leo app task function well…   [blocked]
 Issue: #463
 Type: bug
 Report: agents havent really been using the leo app task function well especially for determinate tasks. i almost never see them unless i explicitly ask and my agents run things that are determinate all the time
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233438144396Z-6c19d190#1
+Question: no app defect — determinate progress decodes and renders correctly; nothing in this repo injects leo_progress guidance. The cause is the leo daemon's ProgressGuidance (internal/leomcp/leomcp.go:118): "Long shell commands already appear automatically" tells agents they're covered (auto tasks are indeterminate), the "minute or two" threshold and "when you can say how far along you are" caveat let them skip it, and percent is the only determinate input. Send the leo agent a replacement ProgressGuidance: report known-size work (N files/tests/items/steps) with leo_progress from the start — title + percent (done/total×100), counts in status ("Item 12/40"), finish with succeeded|failed|cancelled; prefer determinate over indeterminate; the auto shell task is only an elapsed-time spinner and your report replaces it; don't wait to be asked, report anything over ~30 s. Optional: done/total args computed by the daemon. I'd pick: send it as written via leo_send_message to the leo agent. Work kept on autopilot-shelved/B-506.
+Answer:
+
+## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [ready (next run)]
+Type: bug
+Report: Chat layout briefly reports covering at launch (observedContentWidth starts at 0) — LeoWindowSession.observedContentWidth is 0 until onAppear, so currentChatLayout briefly reports the covering layout at launch; focus routing and the toolbar view-switch highlight can be briefly wrong (panes unaffected).
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-505)
 
 ## B-496 · iOS prompt box and interrupt, compact, and clear controls (B-262 parity)   [ready]
 Issue: #464
@@ -4022,3 +4034,11 @@ Source: autopilot polish (B-493)
 ## B-508 · Sidebar row badge still shows leftover attention for stopped agents   [idea]
 Note: after B-494 the Dock count skips stopped agents but the sidebar row badge doesn't, so row and Dock disagree — VISION 2 (calm, only actionable attention).
 Source: autopilot polish (B-494)
+
+## B-510 · Chat still covers the terminal when the terminal column is under 801 pt   [idea]
+Note: narrow window plus wide sidebar, or the editor/Files dock open, still puts chat over the terminal; splitting there means lowering the 480/320 minimums — a design call (VISION 6).
+Source: autopilot polish (B-505)
+
+## B-511 · Chat image bubble and timestamp clipped at the 320 pt minimum chat width   [idea]
+Note: at 320 pt the image bubble's right edge and timestamp clip ("9:3"); not checked whether it predates B-505.
+Source: autopilot polish (B-505)

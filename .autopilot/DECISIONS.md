@@ -2945,3 +2945,33 @@ Chose: Left the sidebar row badge for stopped agents alone
 Why: out of scope
 Commit: 93a8bf52a
 Veto: [ ]
+
+## D-1124 · 2026-12-03 · B-497: Installed but signed-out agent anchors the setup plan,…
+Chose: Installed but signed-out agent anchors the setup plan, ranked below signed-in; only "none installed" blocks Continue
+Why: VISION 2 (no invented state)
+Commit: 5ce6f0d98
+Veto: [ ]
+
+## D-1125 · 2026-12-03 · B-497: Copy-only UI change (step text says sign-in can wait);…
+Chose: Copy-only UI change (step text says sign-in can wait); per-row "Sign in…" kept
+Why: stop list (no feature removed)
+Commit: 5ce6f0d98
+Veto: [ ]
+
+## D-1126 · 2026-12-03 · B-497: Platform = Mac only, because iOS has no setup/onboarding…
+Chose: Platform = Mac only, because iOS has no setup/onboarding flow; logic lives in LeoKit
+Why: AGENTS.md parity rule
+Commit: 5ce6f0d98
+Veto: [ ]
+
+## D-1127 · 2026-12-03 · B-505: Replace the hard-coded 1000 pt side-by-side threshold with…
+Chose: Replace the hard-coded 1000 pt side-by-side threshold with 480+1+320 = 801 and keep chat covering below that; reverses d62879ff6's replace-below-1000 behaviour, as the report asks
+Why: AUTONOMY (bug-fix approach is an agent call)
+Commit: 015522c41
+Veto: [ ]
+
+## D-1128 · 2026-12-03 · B-505: Mac only; iOS has no side-by-side chat
+Chose: Mac only; iOS has no side-by-side chat
+Why: Mac/iOS parity rule
+Commit: 015522c41
+Veto: [ ]
