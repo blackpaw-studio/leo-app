@@ -23,12 +23,17 @@ Lane: B-485
   Branch: autopilot-lane/B-485
   Base: 6e155ccf1035151a28529891835ea5b11dd9b83e
   Tier: full
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T18:14:15Z
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: cbf3461d330dc05fdf07419f03fd908309625c03
+  Call: Keep the 1 s cooldown measured from the refresh request, same shape as B-469's /state cooldown (D-1066) — AUTONOMY implementation approach
+  Call: No change to fetchActivityState: it runs only on recovery, never on the flapping path — AUTONOMY implementation approach
+  Call: Mac only: the sidebar feed is Mac-only code; iOS Fleet.swift doesn't have this bug (D-1067) — repo rule
+  Call: Red repro in its own test file so the red proof leaves the lane's history untouched — AUTONOMY test infra
+  Call: Accepted risk: over a slow link a list fetch longer than 1 s makes event-driven refetches run back to back; at most one in flight, starts ≥1 s apart (same bound as B-469) — VISION 3
 
 Lane: B-486
   Branch: autopilot-lane/B-486
