@@ -1,4 +1,5 @@
 import AppKit
+import LeoKit
 
 /// Agents ▸ Message Agent / Interrupt / Compact Context / Clear
 /// Conversation… (B-262): the keyboard path to the agent verbs, on the

@@ -1,16 +1,17 @@
 import AppKit
+import LeoKit
 
 /// The sheet that stands between Clear and the daemon (B-262): clearing
 /// drops the agent's conversation, so Cancel is the default button.
 @MainActor enum LeoClearConfirmation {
-    static let cancelTitle = "Cancel"
-    static let clearTitle = "Clear"
+    static let cancelTitle = LeoControlCopy.clearCancelTitle
+    static let clearTitle = LeoControlCopy.clearConfirmTitle
 
     static func makeAlert(agent: String) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Clear \(agent)’s conversation?"
-        alert.informativeText = "This ends the current conversation and starts a fresh one. It can’t be undone."
+        alert.messageText = LeoControlCopy.clearTitle(agent: agent)
+        alert.informativeText = LeoControlCopy.clearDetail
         // The first button is the default (Return); Escape also picks Cancel.
         alert.addButton(withTitle: cancelTitle)
         let clear = alert.addButton(withTitle: clearTitle)

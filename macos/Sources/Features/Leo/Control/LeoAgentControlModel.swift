@@ -45,7 +45,7 @@ enum LeoControlFeedback: Equatable, Sendable {
         guard await confirmClear(row, window) else { return }
         // The sheet was up a while: re-check, and say so rather than drop a confirmed Clear.
         if deniedHosts.contains(row.host) {
-            feedback[row.id] = .error(LeoAgentControlAvailability.deniedMessage)
+            feedback[row.id] = .error(LeoControlCopy.deniedMessage)
             return
         }
         guard inFlight[row.id] == nil else {
@@ -79,9 +79,7 @@ enum LeoControlFeedback: Equatable, Sendable {
     }
 
     private func fail(_ error: Error, _ row: LeoAgentRow) {
-        if case LeoDaemonError.daemon(let code, _, _) = error, code == "unauthorized" || code == "forbidden" {
-            deniedHosts.insert(row.host)
-        }
+        if (error as? LeoDaemonError)?.isControlDenial == true { deniedHosts.insert(row.host) }
         feedback[row.id] = .error(error.localizedDescription)
     }
 }
