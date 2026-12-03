@@ -3893,3 +3893,101 @@ Type: bug
 Report: loadOlder() returns before isLoadingOlder = false on a failed fetch, so a user who hits a network error sees the Load Earlier spinner stuck (pre-existing; found by B-476's verifier).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-476)
+
+## B-491 · SSH failure diagnostics (Mac only) — capture ssh stderr from…   [idea]
+Note: SSH failure diagnostics (Mac only) — capture ssh stderr from tunnel/connection test/one-off calls, classify (agent unreachable, agent refused/1Password locked, publickey denied, passphrase needed under BatchMode, host key, network), detect 1Password via `ssh -G` identityagent, surface actionable message + Retry/Copy error on machine status & Settings ▸ Machines. Fixes silent failure when 1Password agent is locked/denies. Out: agent settings, IdentityAgent injection, iOS.
+Source: owner (/idea, 2026-12-02)
+Inbox: 20261130T134955849089Z-1e465649#1
+
+## B-492 · clicking reply on macos in the chat should focus the text field…   [ready]
+Type: bug
+Report: clicking reply on macos in the chat should focus the text field automatically
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: owner (/issue, 2026-12-02)
+Inbox: 20261130T153216416780Z-2f8a2b45#1
+
+## B-493 · usage plugin gets only model, no token counts, for harnesses that…   [ready]
+Type: bug
+Report: usage plugin gets only model, no token counts, for harnesses that report no cost (antigravity, opencode, codex): LeoPluginUsageSnapshot.session (macos LeoPluginUsageSnapshot.swift ~:56) drops the whole session object when isSessionCostReported is false; send tokens without cost instead (Mac only)
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: owner (/issue, 2026-12-02)
+Inbox: 20261130T180042401433Z-c16d3a70#1
+
+## B-494 · badge count is impossible to clear. not sure where the counts even…   [ready]
+Type: bug
+Report: badge count is impossible to clear. not sure where the counts even come from
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: owner (/issue, 2026-12-02)
+Inbox: 20261202T004509132518Z-1834ec67#1
+
+## B-495 · autocomplete for skills and actions like clear etc in leo chat on…   [idea]
+Note: autocomplete for skills and actions like clear etc in leo chat on macos and ios
+Source: owner (/idea, 2026-12-02)
+Inbox: 20261202T005525438090Z-227fc125#1
+
+## B-497 · onboarding shouldnt block on signing into coding agents   [ready]
+Type: bug
+Report: onboarding shouldnt block on signing into coding agents
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: owner (/issue, 2026-12-02)
+Inbox: 20261202T020229327523Z-f5289fc5#1
+
+## B-500 · increase chat file size limit   [ready]
+Type: bug
+Report: increase chat file size limit
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: owner (/issue, 2026-12-02)
+Inbox: 20261202T152332029167Z-3e1bb4b6#1
+
+## B-504 · right click on the agents in a tiles section doesnt seem to show the…   [ready]
+Type: bug
+Report: right click on the agents in a tiles section doesnt seem to show the context menu for the correct agent
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: owner (/issue, 2026-12-02)
+Inbox: 20261202T232833828365Z-77744656#1
+
+## B-505 · on macos sometimes the chat covers up the terminal instead of…   [ready]
+Type: bug
+Report: on macos sometimes the chat covers up the terminal instead of shrinking the width so it wraps
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: owner (/issue, 2026-12-02)
+Inbox: 20261202T233034464646Z-9a0d859d#1
+
+## B-506 · agents havent really been using the leo app task function well…   [ready]
+Type: bug
+Report: agents havent really been using the leo app task function well especially for determinate tasks. i almost never see them unless i explicitly ask and my agents run things that are determinate all the time
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: owner (/issue, 2026-12-02)
+Inbox: 20261202T233438144396Z-6c19d190#1
+
+## B-496 · iOS prompt box and interrupt, compact, and clear controls (B-262 parity)   [ready]
+Why: Drive an agent from the phone without opening the terminal; iOS half of B-262 (Mac done), reopens B-256 for iOS
+Accept: sending from the iOS box POSTs /api/v1/agents/{name}/message and the turn appears on the agent; interrupt, compact, and clear controls hit their endpoints, with clear behind a confirmation; a 401/403 for a non-operator token shows an inline error and disables the controls; shared request logic lives in LeoKit, reused by Mac
+Out: autocomplete (parked idea); attachments; rich multi-line editing; offline message queueing
+Source: owner (/feature, 2026-12-02)
+Inbox: 20261202T010541222221Z-9a59aa1d#1
+
+## B-498 · Sidebar Sections follow-up (Mac): if a hand test shows agent…   [idea]
+Note: Sidebar Sections follow-up (Mac): if a hand test shows agent drag-and-drop still works only once per launch, replace the SwiftUI List .onDrag row source with an AppKit NSDraggingSource overlay and keep the existing drop delegate. A vanilla SwiftUI List reproduces the problem under Peekaboo; see docs/specs/2026-12-01-sidebar-sections.md.
+Source: owner (/idea, 2026-12-02)
+Inbox: 20261202T134739316784Z-bce138c2#1
+
+## B-499 · Sidebar Sections iOS editing (deferred from v1): create, rename,…   [idea]
+Note: Sidebar Sections iOS editing (deferred from v1): create, rename, reorder, and delete sections and change density on iOS. Mac-only in v1; see docs/specs/2026-12-01-sidebar-sections.md.
+Source: owner (/idea, 2026-12-02)
+Inbox: 20261202T134739392277Z-2ca09b7c#1
+
+## B-501 · Sidebar Sections: per-section sort option (e.g. manual / name / recent…   [idea]
+Note: Sidebar Sections: per-section sort option (e.g. manual / name / recent activity / status), set from the section header menu, stored on the daemon section (needs leo daemon schema field), Mac + iOS display
+Source: owner (/idea, 2026-12-02)
+Inbox: 20261202T164226996172Z-21279ea5#1
+
+## B-502 · iOS section Activity sort lacks the Mac's active-streak anti-churn…   [idea]
+Note: iOS section Activity sort lacks the Mac's active-streak anti-churn tier (needs activeSince on iOS)
+Source: owner (/idea, 2026-12-02)
+Inbox: 20261202T193154244836Z-e768977d#1
+
+## B-503 · iOS section Activity sort only refreshes on /state snapshots; live…   [idea]
+Note: iOS section Activity sort only refreshes on /state snapshots; live agentActivity events don't update lastActivityAt (Fleet.swift ~734). Fold into the iOS activeSince/streak follow-up.
+Source: owner (/idea, 2026-12-02)
+Inbox: 20261202T202349482363Z-5f7c4b45#1
