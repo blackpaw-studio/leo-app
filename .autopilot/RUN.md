@@ -20,7 +20,7 @@ Lane: B-058
 Lane: B-485
   Branch: autopilot-lane/B-485
   Base: 6e155ccf1035151a28529891835ea5b11dd9b83e
-  Tier: light
+  Tier: full
   State: building
   Fixes: 0
   Wip: none
@@ -31,10 +31,10 @@ Lane: B-485
 Lane: B-486
   Branch: autopilot-lane/B-486
   Base: 6e155ccf1035151a28529891835ea5b11dd9b83e
-  Tier: light
+  Tier: full
   State: building
   Fixes: 0
-  Wip: none
+  Wip: 473e8db848c739487eaff9e03455a3ab396b9631
   Dispatched: 2026-12-03T00:43:40Z
   Reverifies: 0
   Reviewed-tip: none
