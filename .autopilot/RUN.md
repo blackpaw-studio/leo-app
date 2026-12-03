@@ -129,6 +129,17 @@ Lane: B-500
   Reviewed-tip: none
   Tokens: 1.13M in (1.03M cache read), ≥6.89k out, 15 requests
 
+Lane: B-504
+  Branch: autopilot-lane/B-504
+  Base: 16faf6f8d7b0f1a5a2342b439903486779e8dbc0
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T21:43:20Z
+  Reverifies: 0
+  Reviewed-tip: none
+
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
 Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visually verified
