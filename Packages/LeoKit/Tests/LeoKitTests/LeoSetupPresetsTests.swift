@@ -60,16 +60,32 @@ struct LeoSetupPresetsTests {
         #expect(rank.secondary == .pi)
     }
 
-    @Test("not installed and not signed in harnesses are never used")
+    @Test("not installed harnesses are never used; signed-out ones only when nothing is signed in")
     func unusableHarnessesAreSkipped() {
         let plan = plan([.claude: .notSignedIn(version: "1"), .codex: .notInstalled, .pi: Self.ready])
         #expect(plan.primary == .pi)
         #expect(plan.secondary == nil)
     }
 
-    @Test("no usable harness yields an empty plan")
+    @Test("a signed-out harness still gets a plan, so onboarding never waits on sign-in")
+    func signedOutHarnessStillPlans() {
+        let plan = plan([.claude: .notSignedIn(version: "1"), .codex: .notInstalled], useCases: [.coding])
+        #expect(plan.primary == .claude)
+        #expect(plan.secondary == nil)
+        #expect(plan.useCaseTemplates.map(\.name) == ["coding"])
+        #expect(!plan.delegationTemplates.isEmpty && !plan.cells.isEmpty)
+    }
+
+    @Test("a signed-in harness outranks a signed-out one; review's second opinion needs a signed-in harness")
+    func signedOutNeverOutranksSignedIn() {
+        let plan = plan([.claude: .notSignedIn(version: nil), .pi: .unknown(version: nil), .codex: Self.ready])
+        #expect(plan.primary == .codex)
+        #expect(plan.secondary == nil)
+    }
+
+    @Test("no installed harness yields an empty plan")
     func noUsableHarness() {
-        let plan = plan([.claude: .notInstalled, .codex: .notSignedIn(version: nil)])
+        let plan = plan([.claude: .notInstalled, .codex: .notInstalled])
         #expect(plan.primary == nil)
         #expect(plan.useCaseTemplates.isEmpty && plan.delegationTemplates.isEmpty && plan.cells.isEmpty)
     }

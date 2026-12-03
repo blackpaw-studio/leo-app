@@ -54,16 +54,29 @@ struct LeoSetupFlowModelTests {
 
     // MARK: Continue enablement
 
-    @Test func continueIsDisabledOnHarnessesUntilOneIsUsable() async {
-        let (model, _) = makeModel(statuses: [.claude: .notSignedIn(version: "2.1"), .codex: .notInstalled, .pi: .notInstalled])
+    @Test func continueIsDisabledOnHarnessesOnlyWhenNothingIsInstalled() async {
+        let (model, _) = makeModel(statuses: Self.allMissing)
         await advance(model, to: .harnesses)
         await model.refreshHarnesses()
         #expect(!model.canContinue)
 
-        let (usable, _) = makeModel(statuses: [.claude: .notSignedIn(version: nil), .opencode: .unknown(version: "1.4")])
+        let (usable, _) = makeModel(statuses: [.claude: .ready(version: nil), .codex: .notInstalled])
         await advance(usable, to: .harnesses)
         await usable.refreshHarnesses()
         #expect(usable.canContinue)
+    }
+
+    @Test func signingInIsOptionalOnHarnesses() async {
+        let (model, recorder) = makeModel(statuses: [.claude: .notSignedIn(version: "2.1"), .codex: .notInstalled])
+        await advance(model, to: .harnesses)
+        await model.refreshHarnesses()
+        #expect(model.canContinue)
+
+        await advance(model, to: .review)
+        #expect(model.canContinue)
+        await model.create()
+        #expect(recorder.executed.count == 1)
+        #expect(recorder.finished.count == 1)
     }
 
     @Test func continueIsDisabledOnHarnessesBeforeTheFirstCheckFinishes() async {

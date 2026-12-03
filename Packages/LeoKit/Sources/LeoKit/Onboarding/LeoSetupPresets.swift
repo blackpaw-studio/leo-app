@@ -28,6 +28,12 @@ public enum LeoHarnessStatus: Equatable, Sendable {
         }
     }
 
+    /// On this Mac at all, signed in or not. Setup never waits on a sign-in, so
+    /// an installed harness can anchor the plan; only a missing one cannot.
+    public var isInstalled: Bool {
+        if case .notInstalled = self { false } else { true }
+    }
+
     fileprivate var isReady: Bool {
         if case .ready = self { true } else { false }
     }
@@ -120,11 +126,15 @@ public enum LeoSetupPresets {
     static func workerName(_ harness: LeoHarness) -> String { "leo-\(harness.rawValue)-worker" }
 }
 
-/// Harnesses that can run an agent, best first: Ready before Unknown, then by rank.
+/// Harnesses setup can plan around, best first: Ready, then Unknown, then
+/// installed but signed out (the person can sign in later), each by rank.
 func leoUsableHarnesses(_ statuses: [LeoHarness: LeoHarnessStatus]) -> [LeoHarness] {
-    statuses.filter { $0.value.isUsable }.keys.sorted { lhs, rhs in
-        let (lhsReady, rhsReady) = (statuses[lhs]?.isReady ?? false, statuses[rhs]?.isReady ?? false)
-        return lhsReady != rhsReady ? lhsReady : lhs.rank < rhs.rank
+    func tier(_ harness: LeoHarness) -> Int {
+        guard let status = statuses[harness] else { return 3 }
+        return status.isReady ? 0 : status.isUsable ? 1 : 2
+    }
+    return statuses.filter { $0.value.isInstalled }.keys.sorted { lhs, rhs in
+        tier(lhs) != tier(rhs) ? tier(lhs) < tier(rhs) : lhs.rank < rhs.rank
     }
 }
 
