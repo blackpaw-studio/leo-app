@@ -3900,6 +3900,7 @@ Source: owner (/idea, 2026-12-02)
 Inbox: 20261130T134955849089Z-1e465649#1
 
 ## B-492 · clicking reply on macos in the chat should focus the text field…   [ready]
+Issue: #456
 Type: bug
 Report: clicking reply on macos in the chat should focus the text field automatically
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3907,6 +3908,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261130T153216416780Z-2f8a2b45#1
 
 ## B-493 · usage plugin gets only model, no token counts, for harnesses that…   [ready]
+Issue: #457
 Type: bug
 Report: usage plugin gets only model, no token counts, for harnesses that report no cost (antigravity, opencode, codex): LeoPluginUsageSnapshot.session (macos LeoPluginUsageSnapshot.swift ~:56) drops the whole session object when isSessionCostReported is false; send tokens without cost instead (Mac only)
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3914,6 +3916,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261130T180042401433Z-c16d3a70#1
 
 ## B-494 · badge count is impossible to clear. not sure where the counts even…   [ready]
+Issue: #458
 Type: bug
 Report: badge count is impossible to clear. not sure where the counts even come from
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3926,6 +3929,7 @@ Source: owner (/idea, 2026-12-02)
 Inbox: 20261202T005525438090Z-227fc125#1
 
 ## B-497 · onboarding shouldnt block on signing into coding agents   [ready]
+Issue: #459
 Type: bug
 Report: onboarding shouldnt block on signing into coding agents
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3933,6 +3937,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T020229327523Z-f5289fc5#1
 
 ## B-500 · increase chat file size limit   [ready]
+Issue: #460
 Type: bug
 Report: increase chat file size limit
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3940,6 +3945,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T152332029167Z-3e1bb4b6#1
 
 ## B-504 · right click on the agents in a tiles section doesnt seem to show the…   [ready]
+Issue: #461
 Type: bug
 Report: right click on the agents in a tiles section doesnt seem to show the context menu for the correct agent
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3947,6 +3953,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T232833828365Z-77744656#1
 
 ## B-505 · on macos sometimes the chat covers up the terminal instead of…   [ready]
+Issue: #462
 Type: bug
 Report: on macos sometimes the chat covers up the terminal instead of shrinking the width so it wraps
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3954,6 +3961,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233034464646Z-9a0d859d#1
 
 ## B-506 · agents havent really been using the leo app task function well…   [ready]
+Issue: #463
 Type: bug
 Report: agents havent really been using the leo app task function well especially for determinate tasks. i almost never see them unless i explicitly ask and my agents run things that are determinate all the time
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
@@ -3961,6 +3969,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233438144396Z-6c19d190#1
 
 ## B-496 · iOS prompt box and interrupt, compact, and clear controls (B-262 parity)   [ready]
+Issue: #464
 Why: Drive an agent from the phone without opening the terminal; iOS half of B-262 (Mac done), reopens B-256 for iOS
 Accept: sending from the iOS box POSTs /api/v1/agents/{name}/message and the turn appears on the agent; interrupt, compact, and clear controls hit their endpoints, with clear behind a confirmation; a 401/403 for a non-operator token shows an inline error and disables the controls; shared request logic lives in LeoKit, reused by Mac
 Out: autocomplete (parked idea); attachments; rich multi-line editing; offline message queueing
