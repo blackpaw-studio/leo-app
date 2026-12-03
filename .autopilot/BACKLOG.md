@@ -3925,13 +3925,15 @@ Inbox: 20261130T180042401433Z-c16d3a70#1
 Done: 54e895bcb (landed f632dfedf). Usage plugin session keeps token counts when the harness reports no cost; only costUsd is omitted (SDK costUsd optional; Status plugin hides a missing cost). D-1116..D-1120.
 Verified: not visually verified — plugin data contract only; LeoKit 2561, Mac 5528, Status vitest 80 pass
 
-## B-494 · badge count is impossible to clear. not sure where the counts even…   [ready]
+## B-494 · badge count is impossible to clear. not sure where the counts even…   [done]
 Issue: #458
 Type: bug
 Report: badge count is impossible to clear. not sure where the counts even come from
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T004509132518Z-1834ec67#1
+Done: 93a8bf52a (landed 389c767d6). Mac Dock badge count skips stopped agents, whose leftover attention could never be cleared; root cause inferred from code; two new tests failed before the fix. D-1121..D-1123.
+Verified: not visually verified — fixture tests (debug app talks to the real daemon); Mac 5530 pass
 
 ## B-495 · autocomplete for skills and actions like clear etc in leo chat on…   [idea]
 Note: autocomplete for skills and actions like clear etc in leo chat on macos and ios

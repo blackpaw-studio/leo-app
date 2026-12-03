@@ -95,11 +95,12 @@ Lane: B-494
   Branch: autopilot-lane/B-494
   Base: 10d46cfad44cb2fcb46fe94acb8e0d3c0feec960
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T20:59:33Z
   Reverifies: 0
+  Tokens: 12.3M in (12M cache read), ≥37k out, 123 requests
   Reviewed-tip: 3b7af2a1cdead000d2ff09ae409d74d639de517d
   Call: Skip stopped agents in the Dock count (`overlayingAttention`) rather than letting any action clear it — VISION 2 (no badge for a state the user can't act on); consistent with D-1051/D-1052
   Call: Mac only — iOS sets no app-icon badge; its Chats tab badge comes from the inbox, which already drops stopped agents (D-1052) — repo Mac/iOS rule
@@ -122,3 +123,4 @@ Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visuall
 Finished 4: B-493 landed f632dfedf0479d00700e16763de872dcb4766e66 · not visually verified
 Note: B-486 runner d-3113fa356d01 cancelled at 3h (21:14Z) while integrated and in review/verify; its nested subagents may still be running in the shelved branch's former lane.
 Finished 5: B-486 blocked
+Finished 6: B-494 landed 389c767d66d437cfa7c21ecb9fd3911d222ef768 · not visually verified
