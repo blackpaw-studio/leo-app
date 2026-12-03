@@ -2,8 +2,9 @@ Status: running
 Started: 2026-12-03T18:12:41Z
 Budget: 20 items, until 2026-12-04T06:12:41Z
 Digested-through: 5
-Filed: 0/3 bugs, 1/5 ideas
+Filed: 0/3 bugs, 2/5 ideas
 Self-filed: B-493 → B-507 idea — External usage plugin shows "$NaN" when session cost is missing
+Self-filed: B-494 → B-508 idea — Sidebar row badge still shows leftover attention for stopped agents
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 Note: previous run (2026-12-03T00:39Z) died; recovered B-485 (Wip: none) and B-486 (Wip: 473e8db84) as first picks, Tier full.
@@ -94,21 +95,51 @@ Lane: B-494
   Branch: autopilot-lane/B-494
   Base: 10d46cfad44cb2fcb46fe94acb8e0d3c0feec960
   Tier: light
-  State: building
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T20:59:33Z
   Reverifies: 0
-  Reviewed-tip: none
+  Tokens: 12.3M in (12M cache read), ≥37k out, 123 requests
+  Reviewed-tip: 3b7af2a1cdead000d2ff09ae409d74d639de517d
+  Call: Skip stopped agents in the Dock count (`overlayingAttention`) rather than letting any action clear it — VISION 2 (no badge for a state the user can't act on); consistent with D-1051/D-1052
+  Call: Mac only — iOS sets no app-icon badge; its Chats tab badge comes from the inbox, which already drops stopped agents (D-1052) — repo Mac/iOS rule
+  Call: Left the sidebar row badge for stopped agents alone — out of scope
 
 Lane: B-497
   Branch: autopilot-lane/B-497
   Base: 1b97f2e9cda6016f587e5941f470f9293090c3ad
   Tier: light
+  State: verifying
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T21:59:44Z
+  Reverifies: 1
+  Reviewed-tip: f6920cd102063491b07d4f14afee0b6603a9f400
+  Call: Installed but signed-out agent anchors the setup plan, ranked below signed-in; only "none installed" blocks Continue — VISION 2 (no invented state)
+  Call: Copy-only UI change (step text says sign-in can wait); per-row "Sign in…" kept — stop list (no feature removed)
+  Call: Platform = Mac only, because iOS has no setup/onboarding flow; logic lives in LeoKit — AGENTS.md parity rule
+
+Lane: B-500
+  Branch: autopilot-lane/B-500
+  Base: e0d2210a44d4102115f72101d6c15c67110658fd
+  Tier: light
+  State: shelved
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T21:41:29Z
+  Reverifies: 0
+  Reviewed-tip: none
+  Tokens: 1.13M in (1.03M cache read), ≥6.89k out, 15 requests
+
+Lane: B-504
+  Branch: autopilot-lane/B-504
+  Base: 16faf6f8d7b0f1a5a2342b439903486779e8dbc0
+  Tier: light
   State: building
   Fixes: 0
   Wip: none
-  Dispatched: 2026-12-03T21:16:00Z
+  Dispatched: 2026-12-03T21:43:20Z
   Reverifies: 0
   Reviewed-tip: none
 
@@ -118,3 +149,5 @@ Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visuall
 Finished 4: B-493 landed f632dfedf0479d00700e16763de872dcb4766e66 · not visually verified
 Note: B-486 runner d-3113fa356d01 cancelled at 3h (21:14Z) while integrated and in review/verify; its nested subagents may still be running in the shelved branch's former lane.
 Finished 5: B-486 blocked
+Finished 6: B-494 landed 389c767d66d437cfa7c21ecb9fd3911d222ef768 · not visually verified
+Finished 7: B-500 blocked

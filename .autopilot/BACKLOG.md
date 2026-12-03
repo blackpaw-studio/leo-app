@@ -3925,13 +3925,15 @@ Inbox: 20261130T180042401433Z-c16d3a70#1
 Done: 54e895bcb (landed f632dfedf). Usage plugin session keeps token counts when the harness reports no cost; only costUsd is omitted (SDK costUsd optional; Status plugin hides a missing cost). D-1116..D-1120.
 Verified: not visually verified — plugin data contract only; LeoKit 2561, Mac 5528, Status vitest 80 pass
 
-## B-494 · badge count is impossible to clear. not sure where the counts even…   [ready]
+## B-494 · badge count is impossible to clear. not sure where the counts even…   [done]
 Issue: #458
 Type: bug
 Report: badge count is impossible to clear. not sure where the counts even come from
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T004509132518Z-1834ec67#1
+Done: 93a8bf52a (landed 389c767d6). Mac Dock badge count skips stopped agents, whose leftover attention could never be cleared; root cause inferred from code; two new tests failed before the fix. D-1121..D-1123.
+Verified: not visually verified — fixture tests (debug app talks to the real daemon); Mac 5530 pass
 
 ## B-495 · autocomplete for skills and actions like clear etc in leo chat on…   [idea]
 Note: autocomplete for skills and actions like clear etc in leo chat on macos and ios
@@ -3946,13 +3948,15 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T020229327523Z-f5289fc5#1
 
-## B-500 · increase chat file size limit   [ready]
+## B-500 · increase chat file size limit   [blocked]
 Issue: #460
 Type: bug
 Report: increase chat file size limit
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T152332029167Z-3e1bb4b6#1
+Question: couldn't reproduce — the app cap already equals the daemon cap: LeoChatUpload.maximumBytes = 50 MB (LeoKit, both platforms) and leo's internal/chat/files.go MaxFileBytes = 50 << 20 (request body cap follows it). Raising only the app cap would just move the rejection to the server. To raise it, the leo daemon needs a new MaxFileBytes (e.g. 200 or 500 MB; also check the upload streams to disk and the remote/relay path allows large bodies), then the app is a one-line change. Reply "B-500: close" to close it, or "B-500: <more detail>" to retry (e.g. "B-500: leo raised MaxFileBytes to N MB, match it"). Work kept on autopilot-shelved/B-500.
+Answer:
 
 ## B-504 · right click on the agents in a tiles section doesnt seem to show the…   [ready]
 Issue: #461
@@ -4014,3 +4018,7 @@ Inbox: 20261202T202349482363Z-5f7c4b45#1
 ## B-507 · External usage plugin shows "$NaN" when session cost is missing   [idea]
 Note: blackpaw-studio/leo-plugin-usage may call formatMoney(session.costUsd) unguarded; since B-493 costUsd is optional for codex/opencode/antigravity, so it would show "$NaN" until it handles a missing cost (VISION 2).
 Source: autopilot polish (B-493)
+
+## B-508 · Sidebar row badge still shows leftover attention for stopped agents   [idea]
+Note: after B-494 the Dock count skips stopped agents but the sidebar row badge doesn't, so row and Dock disagree — VISION 2 (calm, only actionable attention).
+Source: autopilot polish (B-494)

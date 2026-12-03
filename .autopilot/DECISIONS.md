@@ -2927,3 +2927,21 @@ Chose: Mac only; the change sits in LeoKit but iOS has no plugin host
 Why: AGENTS.md parity rule
 Commit: 54e895bcb
 Veto: [ ]
+
+## D-1121 · 2026-12-03 · B-494: Skip stopped agents in the Dock count…
+Chose: Skip stopped agents in the Dock count (`overlayingAttention`) rather than letting any action clear it
+Why: VISION 2 (no badge for a state the user can't act on); consistent with D-1051/D-1052
+Commit: 93a8bf52a
+Veto: [ ]
+
+## D-1122 · 2026-12-03 · B-494: Mac only — iOS sets no app-icon badge; its Chats tab badge…
+Chose: Mac only — iOS sets no app-icon badge; its Chats tab badge comes from the inbox, which already drops stopped agents (D-1052)
+Why: repo Mac/iOS rule
+Commit: 93a8bf52a
+Veto: [ ]
+
+## D-1123 · 2026-12-03 · B-494: Left the sidebar row badge for stopped agents alone
+Chose: Left the sidebar row badge for stopped agents alone
+Why: out of scope
+Commit: 93a8bf52a
+Veto: [ ]

@@ -98,6 +98,9 @@ extension LeoSidebarFeed {
 extension LeoSidebarSnapshot {
     /// Row badges and the Dock count from `reducer`, for rows of its host.
     /// None while disconnected: the rows are stale, so is their attention.
+    /// The Dock count skips stopped agents: nothing they left behind is
+    /// actionable (D-1052), and with no live attachment focus could never
+    /// acknowledge it, so the badge could not clear (B-494).
     func overlayingAttention(_ reducer: LeoAttentionReducer) -> LeoSidebarSnapshot {
         let isLive = !connectivity.isDisconnected
         return LeoSidebarSnapshot(
@@ -112,7 +115,7 @@ extension LeoSidebarSnapshot {
             connectivity: connectivity,
             generation: generation,
             listRefreshSucceeded: listRefreshSucceeded,
-            attentionCount: isLive ? reducer.dockCount(among: Set(rows.map(\.name))) : 0,
+            attentionCount: isLive ? reducer.dockCount(among: Set(rows.filter { $0.status != .stopped }.map(\.name))) : 0,
             dispatchChildren: dispatchChildren
         )
     }
