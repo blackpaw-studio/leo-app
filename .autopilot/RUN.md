@@ -161,6 +161,17 @@ Lane: B-505
   Call: Replace the hard-coded 1000 pt side-by-side threshold with 480+1+320 = 801 and keep chat covering below that; reverses d62879ff6's replace-below-1000 behaviour, as the report asks — AUTONOMY (bug-fix approach is an agent call)
   Call: Mac only; iOS has no side-by-side chat — Mac/iOS parity rule
 
+Lane: B-506
+  Branch: autopilot-lane/B-506
+  Base: b70702dbb78134fe32e2c4ff403e19152311420c
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T23:03:05Z
+  Reverifies: 0
+  Reviewed-tip: none
+
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
 Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visually verified
