@@ -14,6 +14,8 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         case switchEnvironment
         case command(Command)
         case chat, terminal, browser
+        /// The prompt box, and what the last control verb reported (B-496).
+        case prompt, feedback
         case move(MoveRow)
         case task(String)
         case brief(Int)
@@ -25,11 +27,13 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
     }
 
     private enum Command: Hashable {
-        case interrupt, restart, start, stop
+        case interrupt, compact, clear, restart, start, stop
 
         init(_ command: AgentCommand) {
             switch command {
             case .interrupt: self = .interrupt
+            case .compact: self = .compact
+            case .clear: self = .clear
             case .restart: self = .restart
             case .start: self = .start
             case .stop, .setEnvironments: self = .stop
@@ -39,6 +43,8 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         var agentCommand: AgentCommand {
             switch self {
             case .interrupt: .interrupt
+            case .compact: .compact
+            case .clear: .clear
             case .restart: .restart
             case .start: .start
             case .stop: .stop
@@ -67,6 +73,7 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         navigationItem.largeTitleDisplayMode = .never
         collectionView.delegate = self
         collectionView.accessibilityIdentifier = "agent.detail"
+        collectionView.keyboardDismissMode = .interactive
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
@@ -128,6 +135,15 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         let row = UICollectionView.CellRegistration<UICollectionViewListCell, Row> { [weak self] cell, _, row in
             self?.configure(cell, row)
         }
+        let promptRow = UICollectionView.CellRegistration<AgentPromptCell, Row> { [weak self] cell, _, _ in
+            guard let self else { return }
+            cell.configure(
+                draft: store.control.draft, agentName: store.displayName,
+                isEnabled: store.controlAvailability.canMessage, canSend: store.canSend, isSending: store.control.isSending,
+                onChange: { [weak self] in self?.store.send(.draftChanged($0)) },
+                onSend: { [weak self] in self?.store.send(.sendTapped) }
+            )
+        }
         let taskRow = UICollectionView.CellRegistration<ProgressListCell, Row> { [weak self] cell, _, row in
             self?.configure(cell, task: row)
         }
@@ -147,6 +163,7 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { collectionView, indexPath, item in
             if case .header = item { return collectionView.dequeueConfiguredReusableCell(using: header, for: indexPath, item: item) }
             if case .task = item { return collectionView.dequeueConfiguredReusableCell(using: taskRow, for: indexPath, item: item) }
+            if case .prompt = item { return collectionView.dequeueConfiguredReusableCell(using: promptRow, for: indexPath, item: item) }
             return collectionView.dequeueConfiguredReusableCell(using: row, for: indexPath, item: item)
         }
         dataSource.supplementaryViewProvider = { collectionView, _, indexPath in
@@ -158,8 +175,10 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         cell.accessories = []
         cell.accessibilityIdentifier = nil
         switch row {
-        case .header, .task:
+        case .header, .task, .prompt:
             return
+        case .feedback:
+            configure(feedback: cell)
         case .brief(let index):
             guard briefRows.indices.contains(index) else { return }
             let brief = briefRows[index]
@@ -215,13 +234,15 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
             var content = UIListContentConfiguration.cell()
             let (title, symbol, destructive) = switch command {
             case .interrupt: (String(localized: "Interrupt"), "hand.raised.fill", false)
+            case .compact: (String(localized: "Compact"), "arrow.down.right.and.arrow.up.left", false)
+            case .clear: (String(localized: "Clear"), "trash", true)
             case .restart: (String(localized: "Restart"), "arrow.clockwise", false)
             case .start: (String(localized: "Start"), "play.fill", false)
             case .stop: (String(localized: "Stop"), "stop.fill", true)
             }
             content.text = title
             content.image = UIImage(systemName: symbol)
-            let tint: UIColor = store.isBusy ? .tertiaryLabel : destructive ? .systemRed : .tintColor
+            let tint: UIColor = !isEnabled(command) ? .tertiaryLabel : destructive ? .systemRed : .tintColor
             content.textProperties.color = tint
             content.imageProperties.tintColor = tint
             cell.contentConfiguration = content
@@ -279,6 +300,40 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
             cell.contentConfiguration = content
             cell.accessories = [.disclosureIndicator()]
             cell.accessibilityIdentifier = "agent.browser"
+        }
+    }
+
+    /// The line under the prompt box: the denial (with a manual Retry), or what the last verb reported.
+    private func configure(feedback cell: UICollectionViewListCell) {
+        guard let feedback = store.controlFeedback else { return }
+        var content = UIListContentConfiguration.cell()
+        switch feedback {
+        case .error(let text):
+            content.text = text
+            content.textProperties.color = .systemRed
+        case .notice(let text):
+            content.text = text
+            content.textProperties.color = .secondaryLabel
+        }
+        content.textProperties.font = .preferredFont(forTextStyle: .footnote)
+        content.textProperties.numberOfLines = 0
+        cell.contentConfiguration = content
+        cell.accessibilityIdentifier = "agent.prompt.feedback"
+        guard store.control.isDenied else { return }
+        let retry = UIButton(configuration: .plain(), primaryAction: UIAction(title: String(localized: "Retry")) { [weak self] _ in
+            self?.store.send(.retryButtonTapped)
+        })
+        retry.accessibilityIdentifier = "agent.prompt.retry"
+        cell.accessories = [.customView(configuration: .init(customView: retry, placement: .trailing()))]
+    }
+
+    /// Whether a command row may be used now; a denied token or another action in flight turns them off.
+    private func isEnabled(_ command: Command) -> Bool {
+        switch command {
+        case .interrupt: store.canInterrupt
+        case .compact: store.controlAvailability.canCompact
+        case .clear: store.controlAvailability.canClear
+        case .restart, .start, .stop: !store.isBusy && !store.control.isSending
         }
     }
 
@@ -347,13 +402,14 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         let items: [Section: [Row]] = [
             .header: [.header],
             .claude: agent.opensInClaude && !agent.isMoved ? [.openInClaude] : [],
+            .prompt: (store.showsPrompt ? [.prompt] : []) + (store.controlFeedback == nil ? [] : [.feedback]),
             .brief: briefRows.indices.map(Row.brief),
             .tasks: agent.tasks.map { .task($0.id) },
             .live: [.chat, .terminal] + (store.showsBrowser && !agent.isMoved ? [.browser] : []),
             .status: rows.map { .value($0.key) },
             .environment: environmentRows.map { .value($0.key) } + (agent.isMoved ? [] : [.switchEnvironment]),
             .move: moveRows(for: agent).map(Row.move),
-            .actions: agent.availableCommands.map { Row.command(Command($0)) },
+            .actions: commands(for: agent).map(Row.command),
         ]
         // An empty section is left out, or it would still draw its header.
         var snapshot = NSDiffableDataSourceSnapshot<Section, Row>()
@@ -361,6 +417,14 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         for section in snapshot.sectionIdentifiers { snapshot.appendItems(items[section] ?? [], toSection: section) }
         snapshot.reconfigureItems(snapshot.itemIdentifiers)
         dataSource.apply(snapshot, animatingDifferences: false)
+    }
+
+    /// The action rows: Compact and Clear join a live agent's list where the daemon takes control verbs.
+    private func commands(for agent: Agent) -> [Command] {
+        agent.availableCommands.flatMap { command -> [Command] in
+            guard command == .interrupt, store.control.supportsControl else { return [Command(command)] }
+            return [.interrupt, .compact, .clear]
+        }
     }
 
     /// What the Move section offers this agent on its daemon.
@@ -375,7 +439,8 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         case .chat, .terminal, .browser: return !moved
         case .openInClaude: return true
         case .move: return !store.isBusy
-        case .switchEnvironment, .command: return !store.isBusy
+        case .switchEnvironment: return !store.isBusy
+        case .command(let command): return isEnabled(command)
         default: return false
         }
     }
@@ -387,6 +452,8 @@ final class AgentDetailViewController: UIViewController, UICollectionViewDelegat
         case .openInClaude: store.send(.openInClaudeButtonTapped)
         case .switchEnvironment: store.send(.switchEnvironmentButtonTapped)
         case .command(.interrupt): store.send(.interruptButtonTapped)
+        case .command(.compact): store.send(.compactButtonTapped)
+        case .command(.clear): store.send(.clearButtonTapped)
         case .command(.restart): store.send(.restartButtonTapped)
         case .command(.start): store.send(.startButtonTapped)
         case .command(.stop): store.send(.stopButtonTapped)
