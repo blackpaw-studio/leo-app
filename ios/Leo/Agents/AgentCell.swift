@@ -1,3 +1,4 @@
+import LeoFeatures
 import LeoKit
 import UIKit
 
@@ -7,6 +8,15 @@ import UIKit
 final class AgentCell: UICollectionViewListCell {
     /// The most of the row a badge may take; the title and detail keep the rest.
     static let badgeWidthFraction: CGFloat = 0.35
+
+    /// The smallest a row may be, so a compact row stays a tap target.
+    static let minimumTapHeight: CGFloat = 44
+
+    /// How much the cell shows: a row has a detail line, a compact row only
+    /// the name, and a Focus card sits on its own card background.
+    enum Mode: Equatable {
+        case row, compact, focusCard
+    }
 
     let taskIndicator = TaskIndicatorView()
     private var accessoryShape: AccessoryShape?
@@ -77,6 +87,7 @@ final class AgentCell: UICollectionViewListCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumTapHeight).isActive = true
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (cell: AgentCell, _) in
             guard let content = cell.accessoryContent else { return }
             cell.setAccessories(badge: content.badge, indicator: content.indicator)
@@ -145,5 +156,49 @@ final class AgentCell: UICollectionViewListCell {
         guard let secondary = labels.max(by: { $0.frame.minY < $1.frame.minY }), labels.count > 1 else { return nil }
         let width = contentView.bounds.width - secondary.frame.minX - contentView.directionalLayoutMargins.trailing
         return width > 0 ? width : nil
+    }
+}
+
+extension AgentCell {
+    /// Draws `agent`. `showsRowTiles` reserves the emoji tile's width so names
+    /// align when any row in the list shows one.
+    func configure(agent: Agent, mode: Mode, showsRowTiles: Bool, now: Date) {
+        var content = mode == .compact ? UIListContentConfiguration.cell() : UIListContentConfiguration.subtitleCell()
+        let badge = agent.badge
+        let style = agent.rowStyle
+        switch style.leading {
+        case .status(let symbol, let tint):
+            content.image = UIImage(systemName: symbol)
+            content.imageProperties.tintColor = tint
+            content.imageProperties.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title2)
+        case .tile(let emoji, let statusTint):
+            content.image = AgentRowTile.image(emoji: emoji, statusTint: statusTint)
+        }
+        if showsRowTiles { content.imageProperties.reservedLayoutSize = AgentRowTile.size }
+        content.text = agent.displayName
+        content.textProperties.font = .preferredFont(forTextStyle: mode == .focusCard ? .title3 : .headline)
+        var progress = agent.progress(now: now)
+        if mode == .compact {
+            // The compact row is the name alone: no detail line to fit or wrap.
+            progress = nil
+            _ = fittedDetail(nil, suffix: nil, font: content.textProperties.font)
+            _ = detailLineLimit(hasTask: false)
+        } else {
+            content.secondaryText = fittedDetail(progress?.text, suffix: progress?.textSuffix, font: content.secondaryTextProperties.font) ?? agent.summary
+            content.secondaryTextProperties.color = .secondaryLabel
+            content.secondaryTextProperties.numberOfLines = detailLineLimit(hasTask: progress != nil)
+            content.textToSecondaryTextVerticalPadding = 3
+        }
+        contentConfiguration = content
+        setAccessories(badge: agent.priority.needsAttention ? .init(text: badge.label, tint: badge.tint) : nil, indicator: progress?.indicator?.shownOnRow)
+        accessibilityIdentifier = "agent.\(agent.name)"
+        let spoken = [style.bar?.displayName, progress?.spokenValue].compactMap { $0 }
+        accessibilityValue = spoken.isEmpty ? nil : spoken.joined(separator: ", ")
+        configurationUpdateHandler = { cell, state in
+            var background = (mode == .focusCard ? UIBackgroundConfiguration.listGroupedCell() : .listCell()).updated(for: state)
+            if mode == .focusCard { background.cornerRadius = 16 }
+            background.customView = style.bar.map { AgentRowBackground(barColor: $0.uiColor) }
+            cell.backgroundConfiguration = background
+        }
     }
 }

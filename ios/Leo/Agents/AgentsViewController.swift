@@ -5,10 +5,16 @@ import UIKit
 import UIKitNavigation
 
 /// Every agent on every paired daemon, grouped by daemon, attention first.
-/// A daemon with sections shows each as its own block: rows, or a grid of tiles.
+/// A daemon with sections shows each as its own block, in the section's style:
+/// rows, compact rows, tiles, chips, or a Focus card over scrolling helpers.
 final class AgentsViewController: UIViewController, UICollectionViewDelegate {
     @UIBindable private var store: StoreOf<AppFeature>
     private var sections: [AgentsListSection] = []
+    /// The collection view's sections: a block per section, two for Focus.
+    private var layoutSections: [AgentsLayoutPlan.Section] = []
+    /// What each item is drawn with. The cell provider asks by item: the data
+    /// source has no section identifiers yet while it applies its first snapshot.
+    private var cellKinds: [AgentRef: AgentsCellKind] = [:]
     private var agentsByRef: [AgentRef: Agent] = [:]
     /// Whether any daemon is paired: with none, the list says so.
     private var hasDaemons = false
@@ -63,82 +69,103 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
 
     private func makeLayout() -> UICollectionViewLayout {
         UICollectionViewCompositionalLayout { [weak self] index, environment in
-            guard let self, sections.indices.contains(index) else {
+            guard let self, layoutSections.indices.contains(index) else {
                 return NSCollectionLayoutSection.list(using: UICollectionLayoutListConfiguration(appearance: .insetGrouped), layoutEnvironment: environment)
             }
-            switch sections[index].density {
-            case .rows: return rowsSection(sections[index], environment: environment)
-            case .tiles: return tilesSection(sections[index], environment: environment)
+            let section = layoutSections[index]
+            return switch section.kind {
+            case .list: listSection(section, environment: environment)
+            case .tiles: tilesSection(section, environment: environment)
+            case .chips: chipsSection(section, environment: environment)
+            case .focusHero: focusHeroSection(section)
+            case .focusHelpers: focusHelpersSection()
             }
         }
     }
 
-    private func rowsSection(_ section: AgentsListSection, environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+    private func listSection(_ section: AgentsLayoutPlan.Section, environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
         var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
         configuration.trailingSwipeActionsConfigurationProvider = { [weak self] indexPath in self?.swipeActions(at: indexPath) }
         // A single machine's name and status are on the Machines screen.
-        configuration.headerMode = section.header.hasContent ? .supplementary : .none
+        configuration.headerMode = section.showsHeader ? .supplementary : .none
         return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
     }
 
     /// Tiles wrap to the width: as many columns as fit, each an equal share.
-    private func tilesSection(_ section: AgentsListSection, environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+    private func tilesSection(_ section: AgentsLayoutPlan.Section, environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
         let columns = max(1, Int((environment.container.effectiveContentSize.width - 2 * Self.tileInset) / AgentTileCell.width))
-        let height = NSCollectionLayoutDimension.estimated(88)
+        return gridSection(section, columns: columns, height: .estimated(88))
+    }
+
+    /// Chips are a two-column grid of 44 pt capsules (one column when narrower than a chip pair needs).
+    private func chipsSection(_ section: AgentsLayoutPlan.Section, environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+        let columns = environment.container.effectiveContentSize.width < Self.minimumTwoChipWidth ? 1 : 2
+        return gridSection(section, columns: columns, height: .absolute(AgentChipCell.height), spacing: 8)
+    }
+
+    private func gridSection(
+        _ section: AgentsLayoutPlan.Section, columns: Int, height: NSCollectionLayoutDimension, spacing: CGFloat = 0
+    ) -> NSCollectionLayoutSection {
         let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1 / CGFloat(columns)), heightDimension: height))
         let group = NSCollectionLayoutGroup.horizontal(
             layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: height), repeatingSubitem: item, count: columns
         )
+        group.interItemSpacing = .fixed(spacing)
         group.contentInsets = .init(top: 0, leading: Self.tileInset, bottom: 0, trailing: Self.tileInset)
         let layoutSection = NSCollectionLayoutSection(group: group)
+        layoutSection.interGroupSpacing = spacing
         layoutSection.contentInsets = .init(top: 4, leading: 0, bottom: 12, trailing: 0)
-        if section.header.hasContent {
-            let header = NSCollectionLayoutBoundarySupplementaryItem(
-                layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(44)),
-                elementKind: UICollectionView.elementKindSectionHeader, alignment: .top
-            )
-            // Lines up with the inset-grouped sections' headers.
-            header.contentInsets = .init(top: 0, leading: Self.tileInset, bottom: 0, trailing: Self.tileInset)
-            layoutSection.boundarySupplementaryItems = [header]
-        }
+        addHeader(to: layoutSection, if: section.showsHeader)
         return layoutSection
     }
 
+    /// The Focus card: one full-width cell under the block's header.
+    private func focusHeroSection(_ section: AgentsLayoutPlan.Section) -> NSCollectionLayoutSection {
+        let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(80))
+        let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)])
+        group.contentInsets = .init(top: 0, leading: Self.tileInset, bottom: 0, trailing: Self.tileInset)
+        let layoutSection = NSCollectionLayoutSection(group: group)
+        layoutSection.contentInsets = .init(top: 4, leading: 0, bottom: 8, trailing: 0)
+        addHeader(to: layoutSection, if: section.showsHeader)
+        return layoutSection
+    }
+
+    /// The helpers scroll sideways under the card.
+    private func focusHelpersSection() -> NSCollectionLayoutSection {
+        let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .estimated(120), heightDimension: .absolute(AgentChipCell.height)))
+        let group = NSCollectionLayoutGroup.horizontal(
+            layoutSize: .init(widthDimension: .estimated(120), heightDimension: .absolute(AgentChipCell.height)), subitems: [item]
+        )
+        let layoutSection = NSCollectionLayoutSection(group: group)
+        layoutSection.orthogonalScrollingBehavior = .continuousGroupLeadingBoundary
+        layoutSection.interGroupSpacing = 8
+        layoutSection.contentInsets = .init(top: 0, leading: Self.tileInset, bottom: 12, trailing: Self.tileInset)
+        return layoutSection
+    }
+
+    private func addHeader(to layoutSection: NSCollectionLayoutSection, if shown: Bool) {
+        guard shown else { return }
+        let header = NSCollectionLayoutBoundarySupplementaryItem(
+            layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(44)),
+            elementKind: UICollectionView.elementKindSectionHeader, alignment: .top
+        )
+        // Lines up with the inset-grouped sections' headers.
+        header.contentInsets = .init(top: 0, leading: Self.tileInset, bottom: 0, trailing: Self.tileInset)
+        layoutSection.boundarySupplementaryItems = [header]
+    }
+
+    private static let minimumTwoChipWidth: CGFloat = 200
     private static let tileInset: CGFloat = 16
 
     private func configureDataSource() {
         let cell = UICollectionView.CellRegistration<AgentCell, AgentRef> { [weak self] cell, _, ref in
-            guard let agent = self?.agent(ref) else { return }
-            var content = UIListContentConfiguration.subtitleCell()
-            let badge = agent.badge
-            let style = agent.rowStyle
-            switch style.leading {
-            case .status(let symbol, let tint):
-                content.image = UIImage(systemName: symbol)
-                content.imageProperties.tintColor = tint
-                content.imageProperties.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title2)
-            case .tile(let emoji, let statusTint):
-                content.image = AgentRowTile.image(emoji: emoji, statusTint: statusTint)
+            guard let self, let agent = agent(ref) else { return }
+            let mode: AgentCell.Mode = switch cellKinds[ref] {
+            case .compactRow: .compact
+            case .focusCard: .focusCard
+            default: .row
             }
-            // With any tile on screen every row's image gets the tile's width, so names stay aligned.
-            if self?.showsTiles == true { content.imageProperties.reservedLayoutSize = AgentRowTile.size }
-            content.text = agent.displayName
-            content.textProperties.font = .preferredFont(forTextStyle: .headline)
-            let progress = agent.progress(now: self?.clock ?? Date())
-            content.secondaryText = cell.fittedDetail(progress?.text, suffix: progress?.textSuffix, font: content.secondaryTextProperties.font) ?? agent.summary
-            content.secondaryTextProperties.color = .secondaryLabel
-            content.secondaryTextProperties.numberOfLines = cell.detailLineLimit(hasTask: progress != nil)
-            content.textToSecondaryTextVerticalPadding = 3
-            cell.contentConfiguration = content
-            cell.setAccessories(badge: agent.priority.needsAttention ? .init(text: badge.label, tint: badge.tint) : nil, indicator: progress?.indicator?.shownOnRow)
-            cell.accessibilityIdentifier = "agent.\(agent.name)"
-            let spoken = [style.bar?.displayName, progress?.spokenValue].compactMap { $0 }
-            cell.accessibilityValue = spoken.isEmpty ? nil : spoken.joined(separator: ", ")
-            cell.configurationUpdateHandler = { cell, state in
-                var background = UIBackgroundConfiguration.listCell().updated(for: state)
-                background.customView = style.bar.map { AgentRowBackground(barColor: $0.uiColor) }
-                cell.backgroundConfiguration = background
-            }
+            cell.configure(agent: agent, mode: mode, showsRowTiles: showsTiles, now: clock)
         }
         let header = UICollectionView.SupplementaryRegistration<AgentListHeaderCell>(elementKind: UICollectionView.elementKindSectionHeader) { [weak self] view, _, indexPath in
             guard let self, let id = dataSource.sectionIdentifier(for: indexPath.section),
@@ -149,11 +176,16 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             guard let agent = self?.agent(ref) else { return }
             cell.configure(agent: agent)
         }
+        let chip = UICollectionView.CellRegistration<AgentChipCell, AgentRef> { [weak self] cell, _, ref in
+            guard let agent = self?.agent(ref) else { return }
+            cell.configure(agent: agent)
+        }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, ref in
-            if self?.tileRefs.contains(ref) == true {
-                return collectionView.dequeueConfiguredReusableCell(using: tile, for: indexPath, item: ref)
+            switch self?.cellKinds[ref] {
+            case .tile: collectionView.dequeueConfiguredReusableCell(using: tile, for: indexPath, item: ref)
+            case .chip, .helper: collectionView.dequeueConfiguredReusableCell(using: chip, for: indexPath, item: ref)
+            default: collectionView.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: ref)
             }
-            return collectionView.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: ref)
         }
         dataSource.supplementaryViewProvider = { collectionView, _, indexPath in
             collectionView.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
@@ -164,13 +196,7 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
     private var showsTiles: Bool { Self.showsRowTiles(sections) }
 
     private static func showsRowTiles(_ sections: [AgentsListSection]) -> Bool {
-        sections.contains { $0.density == .rows && $0.agents.contains { $0.appearance?.emoji != nil } }
-    }
-
-    /// The agents drawn as tiles. The cell provider asks by item: the data
-    /// source has no section identifiers yet while it applies its first snapshot.
-    private var tileRefs: Set<AgentRef> {
-        Set(sections.filter { $0.density == .tiles }.flatMap { section in section.agents.map { AgentRef(daemonID: section.id.daemonID, name: $0.name) } })
+        sections.contains { $0.style.layoutKind == .list && $0.agents.contains { $0.appearance?.emoji != nil } }
     }
 
     private func agent(_ ref: AgentRef) -> Agent? { agentsByRef[ref] }
@@ -178,16 +204,19 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
     private func render(sections newSections: [AgentsListSection], selection: AgentRef?) {
         let previous = sections
         let previousAgents = agentsByRef
-        let previousTiles = tileRefs
+        let previousKinds = cellKinds
+        let previousLayout = layoutSections
         sections = newSections
+        layoutSections = AgentsLayoutPlan.sections(for: newSections)
+        cellKinds = Dictionary(layoutSections.flatMap { section in section.refs.map { ($0, section.cell) } }, uniquingKeysWith: { first, _ in first })
         agentsByRef = Dictionary(
             newSections.flatMap { section in section.agents.map { (AgentRef(daemonID: section.id.daemonID, name: $0.name), $0) } },
             uniquingKeysWith: { first, _ in first }
         )
         var snapshot = NSDiffableDataSourceSnapshot<AgentsListSection.ID, AgentRef>()
-        for section in newSections {
+        for section in layoutSections {
             snapshot.appendSections([section.id])
-            snapshot.appendItems(section.agents.map { AgentRef(daemonID: section.id.daemonID, name: $0.name) }, toSection: section.id)
+            snapshot.appendItems(section.refs, toSection: section.id)
         }
         let ticked = lastRenderedClock != nil && lastRenderedClock != clock
         lastRenderedClock = clock
@@ -195,20 +224,21 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
         let previousByID = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let restyled = newSections.filter { section in
             guard let old = previousByID[section.id] else { return false }
-            return old.header != section.header || old.density != section.density
+            return old.header != section.header || old.style != section.style
         }
+        let restyledIDs = Set(restyled.flatMap { [$0.id, $0.id.helpers] })
         let plan = AgentsItemRefresh.plan(
-            previous: previousAgents, current: agentsByRef, previousTiles: previousTiles, currentTiles: tileRefs,
+            previous: previousAgents, current: agentsByRef, previousKinds: previousKinds, currentKinds: cellKinds,
             rowTilesChanged: Self.showsRowTiles(previous) != showsTiles, runningTasks: running,
-            alsoReloaded: Set(restyled.flatMap { section in section.agents.map { AgentRef(daemonID: section.id.daemonID, name: $0.name) } })
+            alsoReloaded: Set(layoutSections.filter { restyledIDs.contains($0.id) }.flatMap(\.refs))
         )
         // An item is reloaded or reconfigured, never both: its cell kind may differ between the two.
         snapshot.reconfigureItems(plan.reconfigure.filter(snapshot.itemIdentifiers.contains))
         if !plan.reload.isEmpty { snapshot.reloadItems(Array(plan.reload)) }
-        if !restyled.isEmpty { snapshot.reloadSections(restyled.map(\.id)) }
+        snapshot.reloadSections(layoutSections.map(\.id).filter(restyledIDs.contains))
         dataSource.apply(snapshot, animatingDifferences: !previous.isEmpty)
-        let shape = { (sections: [AgentsListSection]) in sections.map { [$0.header.hasContent, $0.density == .tiles] } }
-        if shape(previous) != shape(newSections) { collectionView.collectionViewLayout.invalidateLayout() }
+        let shape = { (sections: [AgentsLayoutPlan.Section]) in sections.map { [$0.kind == .list ? 0 : 1, $0.showsHeader ? 1 : 0, $0.cell == .compactRow ? 1 : 0] } }
+        if shape(previousLayout) != shape(layoutSections) || !restyled.isEmpty { collectionView.collectionViewLayout.invalidateLayout() }
 
         if let selection, splitViewController?.isCollapsed == false, let indexPath = dataSource.indexPath(for: selection) {
             collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])

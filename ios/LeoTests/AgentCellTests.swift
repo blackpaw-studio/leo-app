@@ -1,3 +1,4 @@
+import LeoFeatures
 import LeoKit
 import Testing
 import UIKit
@@ -146,5 +147,33 @@ struct AgentCellTests {
         view.apply(.progress(fraction: 0.5))
         #expect(view.subviews.allSatisfy { !($0 is UIActivityIndicatorView) })
         #expect(view.layer.sublayers?.contains { $0 is CAShapeLayer && !$0.isHidden } == true)
+    }
+
+    private func compactCell() -> AgentCell {
+        let cell = AgentCell()
+        cell.configure(agent: Agent(name: "zeus", status: .running), mode: .compact, showsRowTiles: false, now: Date())
+        return cell
+    }
+
+    @Test func aCompactRowShowsNoSubtitle() throws {
+        let content = try #require(compactCell().contentConfiguration as? UIListContentConfiguration)
+        #expect(content.text == "zeus")
+        #expect(content.secondaryText == nil)
+    }
+
+    @Test func aRowKeepsItsSubtitle() throws {
+        let cell = AgentCell()
+        cell.configure(agent: Agent(name: "zeus", status: .running), mode: .row, showsRowTiles: false, now: Date())
+        let content = try #require(cell.contentConfiguration as? UIListContentConfiguration)
+        #expect(content.secondaryText == Agent(name: "zeus", status: .running).summary)
+        #expect(content.secondaryText?.isEmpty == false)
+    }
+
+    @Test func aCompactRowIsAtLeastATapTargetTall() {
+        let fitted = laidOut(compactCell()).systemLayoutSizeFitting(
+            CGSize(width: 402, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+        )
+        #expect(fitted.height >= AgentCell.minimumTapHeight)
     }
 }
