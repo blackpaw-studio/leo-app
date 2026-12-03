@@ -3903,13 +3903,15 @@ Note: SSH failure diagnostics (Mac only) — capture ssh stderr from tunnel/conn
 Source: owner (/idea, 2026-12-02)
 Inbox: 20261130T134955849089Z-1e465649#1
 
-## B-492 · clicking reply on macos in the chat should focus the text field…   [ready]
+## B-492 · clicking reply on macos in the chat should focus the text field…   [done]
 Issue: #456
 Type: bug
 Report: clicking reply on macos in the chat should focus the text field automatically
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261130T153216416780Z-2f8a2b45#1
+Done: 3c4f011cf (landed 3d6e67e24). Reply on a Mac chat task card focuses that window's composer via a window-scoped replyToChatMessage action; repro test failed before the fix. D-1114..D-1115.
+Verified: not visually verified — Reply appears only on task-card messages in real agents' chats; no scratch agent with one. Mac 5528 pass
 
 ## B-493 · usage plugin gets only model, no token counts, for harnesses that…   [ready]
 Issue: #457

@@ -2885,3 +2885,15 @@ Chose: Accepted risk: over a slow link a list fetch longer than 1 s makes event-
 Why: VISION 3
 Commit: db79ef6d9 325b25944 7321ab117
 Veto: [ ]
+
+## D-1114 · 2026-12-03 · B-492: Mac only (iOS chat has its own composer/TCA reducers and…
+Chose: Mac only (iOS chat has its own composer/TCA reducers and already focuses its composer on Reply)
+Why: repo Mac/iOS rule
+Commit: 3c4f011cf
+Veto: [ ]
+
+## D-1115 · 2026-12-03 · B-492: Window-scoped `replyToChatMessage` environment action, not…
+Chose: Window-scoped `replyToChatMessage` environment action, not a model-level focus counter; only the clicked window gets the focus request
+Why: AUTONOMY (agent call), VISION 1
+Commit: 3c4f011cf
+Veto: [ ]
