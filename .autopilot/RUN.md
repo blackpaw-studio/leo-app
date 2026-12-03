@@ -151,11 +151,12 @@ Lane: B-505
   Branch: autopilot-lane/B-505
   Base: 5bb9c5a6ff2f23cd6fe4b825caa5f2f211ab2a68
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T22:15:23Z
   Reverifies: 0
+  Tokens: 10.5M in (10.2M cache read), ≥33.6k out, 113 requests
   Reviewed-tip: cc38753b854cc9273011fe43a286ecb25374721d
   Call: Replace the hard-coded 1000 pt side-by-side threshold with 480+1+320 = 801 and keep chat covering below that; reverses d62879ff6's replace-below-1000 behaviour, as the report asks — AUTONOMY (bug-fix approach is an agent call)
   Call: Mac only; iOS has no side-by-side chat — Mac/iOS parity rule
@@ -171,3 +172,4 @@ Finished 7: B-500 blocked
 Finished 8: B-497 landed 2011513a7fa5d705f540ca1293b889d54e9514dd · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-497-1.png
 Note: B-497 verifier reports one --foreground click may have landed in Paint (studio.blackpaw.paint) while it was frontmost; unchecked.
 Note: Mac test theLiveAppMenuItemsSayLeo failed in B-494/B-497 verifier runs (extra "Quit and Keep Windows" menu item); passed on the re-verify full suite.
+Finished 9: B-505 landed 4cd1a0f53ec3285110f748bb66865f217173c3e9 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png

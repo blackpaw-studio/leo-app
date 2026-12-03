@@ -2963,3 +2963,15 @@ Chose: Platform = Mac only, because iOS has no setup/onboarding flow; logic live
 Why: AGENTS.md parity rule
 Commit: 5ce6f0d98
 Veto: [ ]
+
+## D-1127 · 2026-12-03 · B-505: Replace the hard-coded 1000 pt side-by-side threshold with…
+Chose: Replace the hard-coded 1000 pt side-by-side threshold with 480+1+320 = 801 and keep chat covering below that; reverses d62879ff6's replace-below-1000 behaviour, as the report asks
+Why: AUTONOMY (bug-fix approach is an agent call)
+Commit: 015522c41
+Veto: [ ]
+
+## D-1128 · 2026-12-03 · B-505: Mac only; iOS has no side-by-side chat
+Chose: Mac only; iOS has no side-by-side chat
+Why: Mac/iOS parity rule
+Commit: 015522c41
+Veto: [ ]

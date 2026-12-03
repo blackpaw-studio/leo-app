@@ -3968,13 +3968,15 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T232833828365Z-77744656#1
 
-## B-505 · on macos sometimes the chat covers up the terminal instead of…   [ready]
+## B-505 · on macos sometimes the chat covers up the terminal instead of…   [done]
 Issue: #462
 Type: bug
 Report: on macos sometimes the chat covers up the terminal instead of shrinking the width so it wraps
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233034464646Z-9a0d859d#1
+Done: 015522c41 (landed 4cd1a0f53). Mac chat now sits beside the terminal (terminal narrows and wraps) whenever both minimums fit (801 pt), instead of covering it below a hard-coded 1000 pt. D-1127..D-1128.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png (stopped-agent placeholder; live reflow not seen; width arithmetic unit-tested; Mac 5533 pass)
 
 ## B-506 · agents havent really been using the leo app task function well…   [ready]
 Issue: #463
