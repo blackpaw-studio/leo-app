@@ -50,11 +50,13 @@ public enum LeoPluginUsageSnapshot {
         return fields
     }
 
-    /// The contract's `session` has both a token count and a cost, so a missing or implausible cost drops the whole object.
+    /// `session.tokens` is kept for every harness; `costUsd` only when the harness reported a plausible cost, never a made-up zero.
     private static func session(_ usage: LeoAgentUsage) -> LeoJSONValue? {
         let totals = usage.session
-        guard usage.isSessionCostReported, totals.tokens >= 0, LeoUsageTotals.isPlausibleCost(totals.costUSD) else { return nil }
-        return .object(["tokens": .int(Int(totals.tokens)), "costUsd": .double(totals.costUSD)])
+        guard totals.tokens >= 0 else { return nil }
+        var fields: [String: LeoJSONValue] = ["tokens": .int(Int(totals.tokens))]
+        if usage.isSessionCostReported, LeoUsageTotals.isPlausibleCost(totals.costUSD) { fields["costUsd"] = .double(totals.costUSD) }
+        return .object(fields)
     }
 
     private static func context(_ context: LeoContextUsage) -> LeoJSONValue? {

@@ -115,7 +115,8 @@ function limitParts(limit: RateLimit, nowMs: number): TextRun[] {
 /** Every limit and the cost on one line; gone when there is none. */
 function limitsRow(usage: UsageSnapshot, nowMs: number): Text[] {
   const limits = [...(usage.rateLimits ?? [])].sort((a, b) => limitRank(a.kind) - limitRank(b.kind));
-  const cost = usage.session === undefined ? [] : [[{ text: formatMoney(usage.session.costUsd), mono: true } satisfies TextRun]];
+  const costUsd = usage.session?.costUsd;
+  const cost = costUsd === undefined ? [] : [[{ text: formatMoney(costUsd), mono: true } satisfies TextRun]];
   return row("limits", [...limits.map((l) => limitParts(l, nowMs)), ...cost]);
 }
 
