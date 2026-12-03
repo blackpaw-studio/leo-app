@@ -7,6 +7,7 @@ Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 Note: previous run (2026-12-03T00:39Z) died; recovered B-485 (Wip: none) and B-486 (Wip: 473e8db84) as first picks, Tier full.
 Note: preflight inbox empty; no ready (next run) items.
+Note: runners B-485 d-0696c69e71c0, B-486 d-3113fa356d01 (leo implement role).
 
 Lane: B-058
   Branch: autopilot-lane/B-058
@@ -25,7 +26,7 @@ Lane: B-485
   State: building
   Fixes: 0
   Wip: none
-  Dispatched: 2026-12-03T00:43:40Z
+  Dispatched: 2026-12-03T18:14:15Z
   Reverifies: 0
   Reviewed-tip: none
 
@@ -36,6 +37,6 @@ Lane: B-486
   State: building
   Fixes: 0
   Wip: 473e8db848c739487eaff9e03455a3ab396b9631
-  Dispatched: 2026-12-03T00:43:40Z
+  Dispatched: 2026-12-03T18:14:15Z
   Reverifies: 0
   Reviewed-tip: none
