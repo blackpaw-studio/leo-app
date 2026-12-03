@@ -35,6 +35,21 @@ struct LeoChatLayoutTests {
         #expect(layout.showsChat && !layout.isTerminalVisible)
     }
 
+    /// B-505: chat covered the terminal in windows wide enough for both. The
+    /// threshold is exactly the room both panes need, not a rounder number.
+    @Test func sideBySideStartsWhereBothPanesFitAtTheirMinimums() {
+        let needed = LeoChatLayout.terminalMinimumWidth + LeoChatLayout.dividerWidth + LeoChatLayout.chatMinimumWidth
+        #expect(Self.threshold == needed)
+    }
+
+    @Test(arguments: [CGFloat(900), 950, 999])
+    func chatBeside900To999ShrinksTheTerminalInsteadOfCoveringIt(width: CGFloat) {
+        let layout = LeoChatLayout(contentWidth: width, choice: .chat)
+        #expect(layout == .sideBySide)
+        #expect(layout.terminalWidth(in: width) < width)
+        #expect(layout.terminalWidth(in: width) >= LeoChatLayout.terminalMinimumWidth)
+    }
+
     @Test func chatAtTheThresholdShowsBothSideBySide() {
         let layout = LeoChatLayout(contentWidth: Self.threshold, choice: .chat)
         guard case .sideBySide = layout else {

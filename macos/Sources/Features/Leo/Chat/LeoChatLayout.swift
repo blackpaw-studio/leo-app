@@ -8,22 +8,25 @@ enum LeoAgentViewChoice: Equatable, Sendable {
 }
 
 /// How the content area right of the sidebar is shared between the
-/// terminal column and the chat pane. Too narrow for both, chat replaces the
-/// terminal; the terminal stays laid out at full width underneath, so its
-/// surface and tmux size never change while it's hidden.
+/// terminal column and the chat pane. Chat always narrows the terminal (which
+/// reflows) when both fit at their minimum widths; only too narrow for both
+/// does chat replace the terminal, which stays laid out at full width
+/// underneath, so its surface and tmux size never change while it's hidden.
 enum LeoChatLayout: Equatable {
     case terminal
     case chatReplacingTerminal
     case sideBySide
 
-    /// The narrowest content area that shows chat beside the terminal.
-    static let sideBySideMinimumWidth: CGFloat = 1000
     static let terminalMinimumWidth: CGFloat = 480
     static let chatMinimumWidth: CGFloat = 320
     static let chatMaximumWidth: CGFloat = 560
     /// Side by side, the chat's share of the content area before clamping.
     static let chatWidthFraction: CGFloat = 0.38
     static let dividerWidth: CGFloat = 1
+    /// The narrowest content area that shows chat beside the terminal: just
+    /// room for both panes at their minimums (B-505: a rounder 1000 made chat
+    /// cover the terminal in windows with room for both).
+    static let sideBySideMinimumWidth: CGFloat = terminalMinimumWidth + dividerWidth + chatMinimumWidth
 
     init(contentWidth: CGFloat, choice: LeoAgentViewChoice) {
         switch choice {
