@@ -47,7 +47,7 @@ struct LeoSidebarTests {
         _ = scheduler.reduce(.sseEvent(.connected))
 
         #expect(scheduler.reduce(.sseEvent(.agentStopped(seq: 1, at: nil, agent: "a", wakeOnMessage: nil))) == [.scheduleSSERefresh(after: 0.1)])
-        #expect(scheduler.reduce(.sseRefreshDue) == [.refreshNow])
+        #expect(scheduler.reduce(.sseRefreshDue) == [.refreshNow, .scheduleSSECooldown(after: 1)])
     }
 
     @Test func schedulerCoalescesSSEStateEventsWithinOneHundredMilliseconds() {
@@ -57,7 +57,7 @@ struct LeoSidebarTests {
 
         #expect(scheduler.reduce(.sseEvent(.agentSpawned(seq: 1, at: nil, agent: .init(name: "a", template: nil, repo: nil, workspace: nil, branch: nil, canonicalPath: nil, status: nil, startedAt: nil, restarts: nil, stoppedReason: nil, wakeOnMessage: nil)))) == [.scheduleSSERefresh(after: 0.1)])
         #expect(scheduler.reduce(.sseEvent(.agentStateChanged(seq: 2, at: nil, agent: "a", status: .running, restarts: nil, wakeOnMessage: nil))).isEmpty)
-        #expect(scheduler.reduce(.sseRefreshDue) == [.refreshNow])
+        #expect(scheduler.reduce(.sseRefreshDue) == [.refreshNow, .scheduleSSECooldown(after: 1)])
     }
 
     @Test func schedulerRefreshesImmediatelyWhenSSEReconnects() {

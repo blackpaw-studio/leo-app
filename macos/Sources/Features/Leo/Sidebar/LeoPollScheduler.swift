@@ -3,7 +3,8 @@ import LeoKit
 
 /// Drives sidebar list refreshes. While the SSE `/events` stream is
 /// connected, list refreshes are pushed by SSE state events (coalesced
-/// within `sseCoalesceInterval`); no periodic poll runs. While SSE is
+/// within `sseCoalesceInterval`, then at most one per `sseCooldownInterval`,
+/// B-485); no periodic poll runs. While SSE is
 /// disconnected or reconnecting, this falls back to periodic polling at
 /// `disconnectedPollInterval`, plus an immediate refresh the moment SSE
 /// reconnects. The same poll also runs while an attention baseline is
@@ -18,6 +19,7 @@ struct LeoPollScheduler {
         case refreshRequested
         case tick
         case sseRefreshDue
+        case sseCooldownElapsed
         case refreshStarted
         case refreshFinished
         case refreshCancelled
@@ -29,6 +31,7 @@ struct LeoPollScheduler {
         case refreshNow
         case scheduleTick(after: TimeInterval)
         case scheduleSSERefresh(after: TimeInterval)
+        case scheduleSSECooldown(after: TimeInterval)
         case pause
         case resume
     }
@@ -37,6 +40,18 @@ struct LeoPollScheduler {
     private static let disconnectedPollInterval: TimeInterval = 30
     /// Coalescing window for bursts of SSE state events (spawn/state/stop).
     private static let sseCoalesceInterval: TimeInterval = 0.1
+    /// Least time between two event-driven list refreshes (B-485): events
+    /// arriving meanwhile wait for the cooldown's end, and share one refresh.
+    private static let sseCooldownInterval: TimeInterval = 1
+
+    /// Where the event-driven refresh timer stands.
+    private enum SSERefreshPhase {
+        case idle
+        /// Waiting out the coalescing window.
+        case coalescing
+        /// A refresh just ran; `deferred` is whether events arrived since.
+        case cooling(deferred: Bool)
+    }
 
     private let now: @Sendable () -> Date
     private var visibleCount = 0
@@ -46,7 +61,7 @@ struct LeoPollScheduler {
     private var refreshPending = false
     private var polling = false
     private var sseConnected = false
-    private var pendingSSERefresh = false
+    private var sseRefreshPhase = SSERefreshPhase.idle
     private var baselinePending = false
 
     init(now: @escaping @Sendable () -> Date = Date.init) { self.now = now }
@@ -62,7 +77,7 @@ struct LeoPollScheduler {
     /// never start for it in the meantime.
     mutating func resetConnectionTracking() {
         sseConnected = false
-        pendingSSERefresh = false
+        sseRefreshPhase = .idle
     }
 
     mutating func reset() {
@@ -73,7 +88,7 @@ struct LeoPollScheduler {
         refreshPending = false
         polling = false
         sseConnected = false
-        pendingSSERefresh = false
+        sseRefreshPhase = .idle
         baselinePending = false
     }
 
@@ -109,8 +124,11 @@ struct LeoPollScheduler {
         case .sseEvent(let event):
             return handle(event)
         case .sseRefreshDue:
-            pendingSSERefresh = false
-            return requestRefresh()
+            return refreshForEvents()
+        case .sseCooldownElapsed:
+            guard case .cooling(let deferred) = sseRefreshPhase else { return [] }
+            guard deferred else { sseRefreshPhase = .idle; return [] }
+            return refreshForEvents()
         case .baselinePendingChanged(let value):
             baselinePending = value
             return applyPollingTransition(refreshOnResume: false)
@@ -134,21 +152,29 @@ struct LeoPollScheduler {
         switch event {
         case .connected:
             sseConnected = true
-            pendingSSERefresh = false
+            sseRefreshPhase = .idle
             return applyPollingTransition(refreshOnResume: false) + requestRefresh()
         case .disconnected:
             sseConnected = false
-            pendingSSERefresh = false
+            sseRefreshPhase = .idle
             return applyPollingTransition(refreshOnResume: false)
         case .hello, .gap, .snapshot:
             // Recovery signals: refresh immediately rather than coalescing,
-            // since these are already rare and time-sensitive.
-            pendingSSERefresh = false
+            // since these are already rare and time-sensitive. A coalescing
+            // window is subsumed by this refresh; a running cooldown stays.
+            if case .coalescing = sseRefreshPhase { sseRefreshPhase = .idle }
             return requestRefresh()
         case .agentSpawned, .agentStateChanged, .agentStopped:
-            guard !pendingSSERefresh else { return [] }
-            pendingSSERefresh = true
-            return [.scheduleSSERefresh(after: Self.sseCoalesceInterval)]
+            switch sseRefreshPhase {
+            case .idle:
+                sseRefreshPhase = .coalescing
+                return [.scheduleSSERefresh(after: Self.sseCoalesceInterval)]
+            case .coalescing:
+                return []
+            case .cooling:
+                sseRefreshPhase = .cooling(deferred: true)
+                return []
+            }
         case .agentActivity, .dispatchChanged, .dispatchRemoved, .agentTurnCompleted, .agentUsage, .agentCompaction,
              .agentAppearanceChanged, .agentTaskChanged, .chat, .agentSeen, .agentBrief, .briefConfigChanged, .sidebarLayoutChanged, .other:
             return []
@@ -167,6 +193,12 @@ struct LeoPollScheduler {
         guard polling else { return [.pause] }
         let refresh = refreshOnResume ? requestRefresh() : []
         return [.resume] + refresh + [.scheduleTick(after: Self.disconnectedPollInterval)]
+    }
+
+    /// Refreshes for the events gathered so far and starts the cooldown.
+    private mutating func refreshForEvents() -> [Output] {
+        sseRefreshPhase = .cooling(deferred: false)
+        return requestRefresh() + [.scheduleSSECooldown(after: Self.sseCooldownInterval)]
     }
 
     private mutating func requestRefresh() -> [Output] {
