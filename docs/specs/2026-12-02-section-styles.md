@@ -76,7 +76,7 @@ Sort By (docs/specs/2026-12-02-section-sort.md) applies to every style unchanged
 | | Mac | iOS |
 |---|---|---|
 | Compact | `LeoAgentRowView` with detail line hidden (new presentation flag), 24 pt. Dispatch child rows stay. | List cell without subtitle, 44 pt, unread/time as trailing accessory. Gains less height; still worth it. |
-| Chips | `LeoTileFlowLayout` grid of a new chip view built from `LeoAgentTileView`'s glyph, dot and badge parts. 2 columns from 200 pt, 3 from about 300 pt. | Compositional grid, 2 columns on iPhone, 44 pt chips. |
+| Chips | `LeoTileFlowLayout` grid of a new chip view built from `LeoAgentTileView`'s glyph, dot and badge parts. 84 pt minimum chip width so names stay readable: 1 column at 220 pt, 2 at 300 pt (Evan, 2026-12-03). | Compositional grid, 2 columns on iPhone, 44 pt chips. |
 | Focus | Card plus `LeoAgentTileView` tiles in one list row, like tiles today. | Full-width hero cell, then helpers in a horizontally scrolling tile row (orthogonal section) to save height. |
 
 - **iOS:** no hover, so the detail line and full name come from the existing long-press preview
