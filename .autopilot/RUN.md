@@ -121,12 +121,13 @@ Lane: B-500
   Branch: autopilot-lane/B-500
   Base: e0d2210a44d4102115f72101d6c15c67110658fd
   Tier: light
-  State: building
+  State: shelved
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T21:41:29Z
   Reverifies: 0
   Reviewed-tip: none
+  Tokens: 1.13M in (1.03M cache read), ≥6.89k out, 15 requests
 
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
@@ -135,3 +136,4 @@ Finished 4: B-493 landed f632dfedf0479d00700e16763de872dcb4766e66 · not visuall
 Note: B-486 runner d-3113fa356d01 cancelled at 3h (21:14Z) while integrated and in review/verify; its nested subagents may still be running in the shelved branch's former lane.
 Finished 5: B-486 blocked
 Finished 6: B-494 landed 389c767d66d437cfa7c21ecb9fd3911d222ef768 · not visually verified
+Finished 7: B-500 blocked
