@@ -6,6 +6,7 @@ enum LeoFocusCardMetrics {
     static let glyphCornerRadius: CGFloat = 10
     static let cornerRadius: CGFloat = 11
     static let padding: CGFloat = 10
+    /// The detail's lines, always reserved so a state change never resizes the card.
     static let detailLines = 3
     static let barHeight: CGFloat = 3
     /// Room between the card and the helper tiles under it.
@@ -37,15 +38,17 @@ struct LeoFocusCardView: View {
                     )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.displayName).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-                    stateLine(presentation)
+                    HStack(spacing: 4) {
+                        stateLine(presentation)
+                        Spacer(minLength: 0)
+                        LeoUnreadCountBadge(count: unreadCount)
+                    }
                 }
-                Spacer(minLength: 4)
-                LeoUnreadCountBadge(count: unreadCount)
             }
             Text(presentation.detail.text)
                 .font(.system(size: 12))
                 .foregroundStyle(presentation.detailInk.style(isSelected: false))
-                .lineLimit(LeoFocusCardMetrics.detailLines)
+                .lineLimit(LeoFocusCardMetrics.detailLines, reservesSpace: true)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             taskBar(presentation)

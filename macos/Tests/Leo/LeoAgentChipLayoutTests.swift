@@ -10,13 +10,25 @@ struct LeoAgentChipLayoutTests {
         LeoChipFlowLayout.columns(width: width, minChip: LeoAgentChipMetrics.minWidth, spacing: LeoAgentChipMetrics.spacing)
     }
 
-    @Test func twoColumnsAtTheNarrowSidebarWidths() {
-        #expect(columns(LeoAgentChipMetrics.rowWidth(forSidebar: 200)) == 2)
-        #expect(columns(LeoAgentChipMetrics.rowWidth(forSidebar: 220)) == 2)
+    @Test func oneColumnKeepsNamesReadableAtTheNarrowSidebarWidths() {
+        #expect(columns(LeoAgentChipMetrics.rowWidth(forSidebar: LeoSidebarSplitMetrics.minimumWidth)) == 1)
+        #expect(columns(LeoAgentChipMetrics.rowWidth(forSidebar: 220)) == 1)
     }
 
-    @Test func threeColumnsAtThreeHundred() {
-        #expect(columns(LeoAgentChipMetrics.rowWidth(forSidebar: 300)) == 3)
+    @Test func twoColumnsAtThreeHundred() {
+        #expect(columns(LeoAgentChipMetrics.rowWidth(forSidebar: 300)) == 2)
+    }
+
+    @Test func threeColumnsInAWideSidebar() {
+        #expect(columns(LeoAgentChipMetrics.rowWidth(forSidebar: 360)) == 3)
+    }
+
+    @Test func aChipIsNeverNarrowerThanTheMinimumWhileThereIsRoom() {
+        for sidebar in stride(from: CGFloat(200), through: 420, by: 10) {
+            let width = LeoAgentChipMetrics.rowWidth(forSidebar: sidebar)
+            let each = LeoChipFlowLayout.columnWidths(width: width, count: 9, minChip: LeoAgentChipMetrics.minWidth, spacing: LeoAgentChipMetrics.spacing)[0]
+            #expect(each >= min(LeoAgentChipMetrics.minWidth, width))
+        }
     }
 
     @Test func belowTheTwoColumnMinimumItDropsToOne() {

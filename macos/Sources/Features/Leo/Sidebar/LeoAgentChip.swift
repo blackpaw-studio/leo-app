@@ -4,19 +4,24 @@ import LeoKit
 enum LeoAgentChipMetrics {
     static let height: CGFloat = 26
     static let spacing: CGFloat = 5
-    /// The narrowest a chip gets before the grid drops a column (about nine
-    /// characters of name at the sidebar's narrowest).
-    static let minWidth: CGFloat = 80
+    /// The narrowest a chip gets before the grid drops a column: wide enough
+    /// to keep about eight characters of name beside the glyph and dot (the
+    /// point of a chip over a tile). Measured against the real sidebar: a list
+    /// row is 151 pt wide in a 220 pt sidebar and 232 pt in a 300 pt one, so
+    /// this is one column at 220 pt, two from about 245 pt and three from
+    /// about 330 pt. (The spec's "2 at 200, 3 at 300" counts the pane width,
+    /// not the row; at 73 pt a chip shows three letters.)
+    static let minWidth: CGFloat = 84
     static let cornerRadius: CGFloat = 8
     static let glyphSize: CGFloat = 19
     static let glyphCornerRadius: CGFloat = 6
     static let dotSize: CGFloat = 7
     /// Room around the grid inside its list row.
     static let verticalInset: CGFloat = 3
-    /// What the sidebar spends on its own chrome either side of a list row's
-    /// content (the window padding and the list's cell padding), for a test
-    /// that speaks in sidebar widths.
-    static let sidebarChrome: CGFloat = 30
+    /// What the sidebar spends on its own chrome around a list row's content
+    /// (window padding, the list's cell padding and its scroller), measured in
+    /// the running app, for a test that speaks in sidebar widths.
+    static let sidebarChrome: CGFloat = 69
 
     static func rowWidth(forSidebar width: CGFloat) -> CGFloat { width - sidebarChrome }
 }
