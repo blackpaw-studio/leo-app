@@ -206,9 +206,8 @@ extension AgentCell {
         accessibilityIdentifier = "agent.\(agent.name)"
         let spoken = [style.bar?.displayName, progress?.spokenValue].compactMap { $0 }
         accessibilityValue = spoken.isEmpty ? nil : spoken.joined(separator: ", ")
-        if mode == .focusCard {
-            accessibilityLabel = String(localized: "\(agent.displayName), focus agent")
-        }
+        // Cells are reused across modes, so set the label every time (nil falls back to the content's text).
+        accessibilityLabel = mode == .focusCard ? String(localized: "\(agent.displayName), focus agent") : nil
         configurationUpdateHandler = { cell, state in
             var background = (mode == .focusCard ? UIBackgroundConfiguration.listGroupedCell() : .listCell()).updated(for: state)
             if mode == .focusCard { background.cornerRadius = 16 }

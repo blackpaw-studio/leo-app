@@ -64,6 +64,14 @@ struct AgentCellTests {
         #expect(!hasTimeLabel(rows))
     }
 
+    @Test func reusedCellDropsTheFocusLabelWhenReconfiguredAsARow() {
+        let cell = AgentCell()
+        cell.configure(agent: Agent(name: "a", status: .running), mode: .focusCard, showsRowTiles: false, now: Date())
+        #expect(cell.accessibilityLabel?.contains("focus agent") == true)
+        cell.configure(agent: Agent(name: "b", status: .running), mode: .row, showsRowTiles: false, now: Date())
+        #expect(cell.accessibilityLabel?.contains("focus agent") != true)
+    }
+
     /// A cell in a window, where trait overrides resolve.
     private func hosted() -> (AgentCell, UIWindow) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))
