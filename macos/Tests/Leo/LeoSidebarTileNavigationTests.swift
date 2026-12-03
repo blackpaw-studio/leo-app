@@ -73,10 +73,40 @@ import Testing
             snapshot: LeoSidebarSnapshot(rows: ["a", "b", "c", "d"].map(row), connectivity: .connected, generation: 1), preferencesStore: store
         )
         model.receiveSectionLayout(layout, for: .local)
-        #expect(model.tileAgentIDs == [id("b"), id("c")])
+        #expect(model.gridAgentIDs == [id("b"), id("c")])
+    }
+
+    @Test func chipsAndFocusMembersAreGridAgentsAndCompactMembersAreNot() {
+        let layout = LeoSectionLayout(rev: 1, sections: [
+            LeoAgentSection(id: "s1", name: "C", density: .tiles, styleRaw: "chips", agents: ["a"]),
+            LeoAgentSection(id: "s2", name: "F", density: .tiles, styleRaw: "focus", agents: ["b", "c"]),
+            LeoAgentSection(id: "s3", name: "K", density: .rows, styleRaw: "compact", agents: ["d"]),
+            LeoAgentSection(id: "s4", name: "Folded", density: .tiles, styleRaw: "chips", agents: ["e"]),
+        ])
+        let store = LeoInMemorySidebarPreferencesStore(.init(collapsed: [.local: ["section:s4"]], sectionsMigratedHosts: [.local]))
+        let model = LeoSidebarModel(
+            snapshot: LeoSidebarSnapshot(rows: ["a", "b", "c", "d", "e"].map(row), connectivity: .connected, generation: 1), preferencesStore: store
+        )
+        model.receiveSectionLayout(layout, for: .local)
+        #expect(model.gridAgentIDs == [id("a"), id("b"), id("c")])
     }
 
     // MARK: Scroll targets
+
+    @Test func aChipsOrFocusAgentScrollsToItsSectionsRow() {
+        for style in ["chips", "focus"] {
+            let section = LeoSidebarSection(
+                id: "section:s1", title: "G", rows: [row("b")],
+                user: LeoAgentSection(id: "s1", name: "G", density: .tiles, styleRaw: style, agents: ["b"])
+            )
+            #expect(LeoSidebarScrollTarget.id(for: row("b"), in: section) == AnyHashable(LeoTilesRowID(host: .local, sectionID: "section:s1")))
+        }
+        let compact = LeoSidebarSection(
+            id: "section:s2", title: "K", rows: [row("a")],
+            user: LeoAgentSection(id: "s2", name: "K", density: .rows, styleRaw: "compact", agents: ["a"])
+        )
+        #expect(LeoSidebarScrollTarget.id(for: row("a"), in: compact) == AnyHashable(item("a")))
+    }
 
     @Test func aTileScrollsToItsSectionsRowAndAPlainRowToItself() {
         let tilesSection = LeoSidebarSection(
@@ -95,5 +125,49 @@ import Testing
         #expect(LeoTerminalsSectionExit.landing(selectedAgent: id("b"), in: [rowsSection, tilesSection])
                 == .tilesRow(LeoTilesRowID(host: .local, sectionID: "section:s1")))
         #expect(LeoTerminalsSectionExit.landing(selectedAgent: id("a"), in: [rowsSection, tilesSection]) == .row(item("a")))
+    }
+
+    // MARK: Focus order and keyboard
+
+    /// A model with one Focus section, stored c, a, b and sorted by name, so the
+    /// card (c) is last in the order the section sorts its members.
+    private func focusModel(extra: [String] = []) -> LeoSidebarModel {
+        let layout = LeoSectionLayout(rev: 1, sections: [
+            LeoAgentSection(id: "f", name: "F", density: .tiles, styleRaw: "focus", sort: .name, agents: ["c", "a", "b"] + extra),
+        ])
+        let store = LeoInMemorySidebarPreferencesStore(.init(sectionsMigratedHosts: [.local]))
+        let model = LeoSidebarModel(
+            snapshot: LeoSidebarSnapshot(rows: (["a", "b", "c"] + extra).map(row), connectivity: .connected, generation: 1), preferencesStore: store
+        )
+        model.receiveSectionLayout(layout, for: .local)
+        return model
+    }
+
+    @Test func aFocusSectionDrawsTheCardFirstAndTheHelpersInSortOrder() {
+        let section = focusModel().machineSections.flatMap(\.sections).first { $0.user?.id == "f" }
+        #expect(section?.focusRow?.name == "c")
+        #expect(section?.helperRows.map(\.name) == ["a", "b"])
+        #expect(section?.displayRows.map(\.name) == ["c", "a", "b"])
+    }
+
+    @Test func otherStylesDrawRowsInTheOrderTheyHave() {
+        let section = LeoSidebarSection(
+            id: "section:t", title: "T", rows: [row("b"), row("a")], user: LeoAgentSection(id: "t", name: "T", density: .tiles, agents: ["a", "b"])
+        )
+        #expect(section.displayRows.map(\.name) == ["b", "a"])
+        #expect(section.focusRow == nil)
+    }
+
+    @Test func theArrowKeysReachTheCardAndThenEveryHelper() {
+        let model = focusModel()
+        let items = model.navigableItems(terminalIDs: [])
+        #expect(items == [item("c"), item("a"), item("b")])
+        var visited = [items[0]]
+        var current: LeoSidebarItemID? = items[0]
+        while case .select(let next) = LeoSidebarKeyStep.outcome(from: current, direction: .down, items: items, tileAgents: model.gridAgentIDs) {
+            visited.append(next)
+            current = next
+        }
+        #expect(visited == items)
     }
 }

@@ -23,7 +23,7 @@ extension LeoSidebarModel {
     func navigableItems(terminalIDs: [UUID]) -> [LeoSidebarItemID] {
         let agents = machineSections.flatMap { machine -> [LeoSidebarItemID] in
             guard machine.connectivity != .loading, !machine.connectivity.isOffline, !isMachineFolded(machine) else { return [] }
-            return machine.sections.filter { !$0.isCollapsed }.flatMap(\.rows).flatMap { row in
+            return machine.sections.filter { !$0.isCollapsed }.flatMap(\.displayRows).flatMap { row in
                 [LeoSidebarItemID.agent(row.id)] + selectableDispatches(under: row)
             }
         }

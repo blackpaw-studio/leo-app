@@ -86,6 +86,11 @@ enum LeoMenuCommands {
         ItemState(isHidden: !hostHasSections, isEnabled: hostHasSections && canMove)
     }
 
+    /// Agents ▸ Make Focus Agent: only where the selected agent is in a Focus section and isn't its focus.
+    static func makeFocusItemState(canMakeFocus: Bool) -> ItemState {
+        ItemState(isHidden: !canMakeFocus, isEnabled: canMakeFocus)
+    }
+
     /// The Agents menu's and the row menu's section submenu, on a host with sections.
     static let moveToSectionTitle = "Move to Section"
 

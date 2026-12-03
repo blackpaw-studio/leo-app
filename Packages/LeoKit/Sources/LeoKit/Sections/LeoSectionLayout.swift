@@ -4,38 +4,91 @@ import Foundation
 public enum LeoSectionDensity: String, Codable, Equatable, Sendable, CaseIterable {
     case rows
     case tiles
+
+    public var style: LeoSectionStyle {
+        switch self {
+        case .rows: .rows
+        case .tiles: .tiles
+        }
+    }
 }
 
 /// One named, user-defined group of agents (`sidebar_layout`). `agents`
 /// holds agent names in display order.
+///
+/// Two fields exist so the app never clobbers what another client stored:
+/// `densityRaw` keeps a density this build doesn't know, and `styleRaw` is
+/// nil when the daemon sent no `style` (an older daemon, which would answer a
+/// PUT carrying one with 400). Both encode back exactly as read.
 public struct LeoAgentSection: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let name: String
-    public let density: LeoSectionDensity
+    /// The density as the daemon stored it, known or not.
+    let densityRaw: String
+    /// The `style` field as the daemon sent it; nil when it sent none.
+    let styleRaw: String?
     /// How the section orders its members; `agents` stays the manual order.
     public let sort: LeoSectionSort
     public let agents: [String]
 
-    public init(id: String, name: String, density: LeoSectionDensity, sort: LeoSectionSort = .manual, agents: [String] = []) {
+    public init(id: String, name: String, density: LeoSectionDensity, styleRaw: String? = nil, sort: LeoSectionSort = .manual, agents: [String] = []) {
+        self.init(id: id, name: name, densityRaw: density.rawValue, styleRaw: styleRaw, sort: sort, agents: agents)
+    }
+
+    init(id: String, name: String, densityRaw: String, styleRaw: String?, sort: LeoSectionSort, agents: [String]) {
         self.id = id
         self.name = name
-        self.density = density
+        self.densityRaw = densityRaw
+        self.styleRaw = styleRaw
         self.sort = sort
         self.agents = agents
     }
 
+    /// What older clients render; a density this build doesn't know reads as rows.
+    public var density: LeoSectionDensity {
+        LeoSectionDensity(rawValue: densityRaw) ?? .rows
+    }
+
+    /// True when the daemon stores `style`, so a PUT may carry it.
+    public var supportsStyle: Bool { styleRaw != nil }
+
+    /// What the section draws: a style this build knows wins; an empty or
+    /// unknown one follows `density`.
+    public var style: LeoSectionStyle {
+        guard let styleRaw, !styleRaw.isEmpty else { return density.style }
+        let stored = LeoSectionStyle(rawValue: styleRaw)
+        if case .unknown = stored { return density.style }
+        return stored
+    }
+
     enum CodingKeys: String, CodingKey {
-        case id, name, density, sort, agents
+        case id, name, density, style, sort, agents
     }
 
     /// A daemon older than the sort field sends none: that reads as Manual.
+    /// Never throws on a density or style it doesn't know.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        name = try c.decode(String.self, forKey: .name)
-        density = try c.decode(LeoSectionDensity.self, forKey: .density)
-        sort = try c.decodeIfPresent(LeoSectionSort.self, forKey: .sort) ?? .manual
-        agents = try c.decode([String].self, forKey: .agents)
+        try self.init(
+            id: c.decode(String.self, forKey: .id),
+            name: c.decode(String.self, forKey: .name),
+            densityRaw: c.decode(String.self, forKey: .density),
+            styleRaw: c.decodeIfPresent(String.self, forKey: .style),
+            sort: c.decodeIfPresent(LeoSectionSort.self, forKey: .sort) ?? .manual,
+            agents: c.decode([String].self, forKey: .agents)
+        )
+    }
+
+    /// `style` is written only when the daemon sent one: an older daemon
+    /// rejects the field.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(densityRaw, forKey: .density)
+        try c.encodeIfPresent(styleRaw, forKey: .style)
+        try c.encode(sort, forKey: .sort)
+        try c.encode(agents, forKey: .agents)
     }
 }
 

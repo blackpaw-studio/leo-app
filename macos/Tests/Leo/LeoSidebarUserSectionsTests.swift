@@ -26,7 +26,7 @@ import Testing
         #expect(sections.map(\.id) == [LeoSidebarLayout.needsYouSectionID, "section:s2", "section:s1", "running"])
         #expect(sections[1].rows.map(\.name) == ["b"])
         #expect(sections[2].rows.map(\.name) == ["a", "off"], "stored member order, not the sort order")
-        #expect(sections[2].density == .tiles)
+        #expect(sections[2].style == .tiles)
         #expect(sections[3].rows.map(\.name) == ["run"])
     }
 

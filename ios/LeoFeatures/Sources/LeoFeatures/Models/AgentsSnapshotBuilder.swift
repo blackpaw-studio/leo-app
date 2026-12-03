@@ -8,11 +8,18 @@ public struct AgentsListSection: Equatable, Identifiable, Sendable {
         public let daemonID: String
         /// `section:<uuid>` for a user section, `ungrouped` for the rest.
         public let key: String
+        /// True for the second collection section a Focus block uses: its
+        /// helpers, which scroll sideways under the full-width card.
+        public let isHelpers: Bool
 
-        public init(daemonID: String, key: String) {
+        public init(daemonID: String, key: String, isHelpers: Bool = false) {
             self.daemonID = daemonID
             self.key = key
+            self.isHelpers = isHelpers
         }
+
+        /// The helpers section that follows this block's own.
+        public var helpers: ID { ID(daemonID: daemonID, key: key, isHelpers: true) }
     }
 
     public enum Heading: Equatable, Sendable {
@@ -30,13 +37,34 @@ public struct AgentsListSection: Equatable, Identifiable, Sendable {
         public let showsDaemon: Bool
         public let heading: Heading?
 
+        public init(daemon: PairedDaemon, connection: ConnectionStatus, showsDaemon: Bool, heading: Heading?) {
+            self.daemon = daemon
+            self.connection = connection
+            self.showsDaemon = showsDaemon
+            self.heading = heading
+        }
+
         public var hasContent: Bool { showsDaemon || heading != nil }
     }
 
     public let id: ID
     public let header: Header
-    public let density: LeoSectionDensity
+    public let style: LeoSectionStyle
+    /// Every member, in the section's displayed order (the Focus agent is among them; `focus` names it).
     public let agents: [Agent]
+    /// A Focus section's card agent: the first manual member, whatever the sort.
+    public let focus: Agent?
+    /// A Focus section's other members, in displayed order.
+    public let helpers: [Agent]
+
+    public init(id: ID, header: Header, style: LeoSectionStyle, agents: [Agent], focus: Agent? = nil, helpers: [Agent] = []) {
+        self.id = id
+        self.header = header
+        self.style = style
+        self.agents = agents
+        self.focus = focus
+        self.helpers = helpers
+    }
 
     public var heading: Heading? { header.heading }
 }
@@ -61,7 +89,7 @@ public enum AgentsSnapshotBuilder {
                         daemon: daemon.daemon, connection: daemon.connection,
                         showsDaemon: showsDaemonHeaders && index == 0, heading: block.heading
                     ),
-                    density: block.density, agents: block.agents
+                    style: block.style, agents: block.agents, focus: block.focus, helpers: block.helpers
                 )
             }
         }
@@ -70,8 +98,10 @@ public enum AgentsSnapshotBuilder {
     private struct Block {
         let key: String
         let heading: AgentsListSection.Heading?
-        let density: LeoSectionDensity
+        let style: LeoSectionStyle
         let agents: [Agent]
+        var focus: Agent?
+        var helpers: [Agent] = []
     }
 
     private static func blocks(of daemon: AgentSection) -> [Block] {
@@ -79,21 +109,26 @@ public enum AgentsSnapshotBuilder {
         let byName = Dictionary(daemon.agents.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         let grouping = LeoSectionGrouping.groups(agentNames: daemon.agents.map(\.name), layout: layout, excluded: [])
         let sections = grouping.sections.filter { !$0.members.isEmpty }.map { group in
-            Block(
-                key: "section:\(group.section.id)", heading: .section(group.section.name),
-                density: group.section.density,
-                agents: LeoAgentOrdering.ordered(
-                    group.members.compactMap { byName[$0] }, key: \.sortKey, by: group.section.sort
-                )
-            )
+            block(of: group.section, members: group.members.compactMap { byName[$0] })
         }
         let rest = grouping.ungrouped.compactMap { byName[$0] }
         if sections.isEmpty { return [ungrouped(rest, heading: nil)] }
         return rest.isEmpty ? sections : sections + [ungrouped(rest, heading: .other)]
     }
 
+    private static func block(of section: LeoAgentSection, members: [Agent]) -> Block {
+        let shown = LeoAgentOrdering.ordered(members, key: \.sortKey, by: section.sort)
+        var block = Block(key: "section:\(section.id)", heading: .section(section.name), style: section.style, agents: shown)
+        guard section.style == .focus else { return block }
+        // The card follows the stored order, so a sort never hops it between agents.
+        let split = LeoSectionFocus.split(stored: section.agents, shown: shown.map(\.name))
+        block.focus = shown.first { $0.name == split.focus }
+        block.helpers = shown.filter { $0.name != split.focus }
+        return block
+    }
+
     private static func ungrouped(_ agents: [Agent], heading: AgentsListSection.Heading?) -> Block {
-        Block(key: ungroupedKey, heading: heading, density: .rows, agents: agents)
+        Block(key: ungroupedKey, heading: heading, style: .rows, agents: agents)
     }
 }
 

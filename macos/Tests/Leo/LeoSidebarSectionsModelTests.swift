@@ -66,7 +66,7 @@ import Testing
         let (model, client, _) = makeModel(prefs: .init(sectionsMigratedHosts: [.local]))
         model.receiveSectionLayout(layout(1, [makeSection(Self.s1, "A")]), for: .local)
         client.puts = [.success(layout(2, [makeSection(Self.s1, "A", .tiles)]))]
-        await model.applySectionOperation(.setDensity(id: Self.s1, .tiles), host: .local)
+        await model.applySectionOperation(.setStyle(id: Self.s1, .tiles), host: .local)
         #expect(model.layouts[.local] == layout(2, [makeSection(Self.s1, "A", .tiles)]))
         #expect(client.putBaseRevs == [1])
         #expect(model.panelError == nil)

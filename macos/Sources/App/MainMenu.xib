@@ -870,6 +870,12 @@ CA
                                     <action selector="moveSelectedLeoAgentToSection:" target="-1" id="Leo-Agents-MoveToSection-Action"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Make Focus Agent" id="Leo-Agents-MakeFocus" hidden="YES">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="makeSelectedLeoAgentFocus:" target="-1" id="Leo-Agents-MakeFocus-Action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Sort By" id="Leo-Agents-SortBy">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <menu key="submenu" title="Sort By" id="Leo-Agents-SortBy-Menu">

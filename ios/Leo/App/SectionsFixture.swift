@@ -24,6 +24,25 @@ enum SectionsFixture {
         }
     }
 
+    /// `-sectionsRestyle` (with `-sectionsAllStyles`): the Chips section becomes Focus while the
+    /// Agents tab is on screen, then Chips again, the way a Mac restyle arrives over SSE.
+    static var restylesOnLaunch: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsRestyle") }
+
+    @MainActor
+    static func restyleAfterLaunch(_ store: StoreOf<AppFeature>) {
+        Task { @MainActor in
+            for (rev, raw) in [(4, "focus"), (5, "chips"), (6, "focus"), (7, "chips")] {
+                try? await Task.sleep(for: .seconds(4))
+                let sections = styleSections.map { section in
+                    section.id.hasSuffix("004")
+                        ? LeoAgentSection(id: section.id, name: section.name, density: .tiles, styleRaw: raw, agents: section.agents)
+                        : section
+                }
+                store.send(.fleet(.layoutLoaded(dionysus.id, LeoSectionLayout(rev: rev, sections: sections))))
+            }
+        }
+    }
+
     private static func daemon(_ name: String) -> PairedDaemon {
         PairedDaemon(
             id: "fixture-\(name)", name: name, baseURL: URL(string: "https://\(name.lowercased()).lan")!, urls: [],
@@ -54,12 +73,17 @@ enum SectionsFixture {
         )
     }
 
+    private static let styleAgents = [
+        agent("athena"), agent("ajax", activity: .working), agent("notes2"), agent("scratch2"),
+        agent("alpha"), agent("beta", activity: .working), agent("gamma"), agent("delta", status: .stopped),
+    ]
+
     private static let states: [String: LeoObservedState] = [
         dionysus.id: LeoObservedState(agents: [
             agent("home", attention: LeoAttentionSignal(state: .needsInput, revision: 1)),
             agent("health"), agent("trader", activity: .working), agent("radio", status: .stopped),
             agent("leo-app", activity: .working), agent("scratch"), agent("notes"),
-        ]),
+        ] + (allStyles ? styleAgents : [])),
         hestia.id: LeoObservedState(agents: [agent("athena"), agent("ajax", activity: .working)]),
     ]
 
@@ -67,7 +91,29 @@ enum SectionsFixture {
     /// shape where nothing but the screen's own background sits under the grid.
     private static var tilesLast: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsTilesLast") }
 
-    private static let initial = tilesLast ? LeoSectionLayout(rev: 3, sections: [
+    /// `-sectionsAllStyles`: Dionysus alone, one section per style (Focus sorted by Activity), for the style screenshots.
+    private static var allStyles: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsAllStyles") }
+
+    /// `-sectionsFocusFirst`: the style sections in reverse, so Focus sits at the top of the screen.
+    private static var focusFirst: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsFocusFirst") }
+
+    private static let styled = LeoSectionLayout(rev: 3, sections: styleSections)
+
+    private static var styleSections: [LeoAgentSection] {
+        let sections = [
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000001", name: "Rows", density: .rows, styleRaw: "", agents: ["scratch", "notes"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000002", name: "Compact", density: .rows, styleRaw: "compact", agents: ["athena", "ajax"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000003", name: "Tiles", density: .tiles, styleRaw: "", agents: ["health", "radio"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000004", name: "Chips", density: .tiles, styleRaw: "chips", agents: ["trader", "notes2", "scratch2"]),
+            LeoAgentSection(
+                id: "A0000000-0000-4000-8000-000000000005", name: "Focus", density: .tiles, styleRaw: "focus", sort: .activity,
+                agents: ["home", "leo-app", "alpha", "beta", "gamma", "delta"]
+            ),
+        ]
+        return focusFirst ? sections.reversed() : sections
+    }
+
+    private static let initial = allStyles ? styled : tilesLast ? LeoSectionLayout(rev: 3, sections: [
         LeoAgentSection(id: pinned, name: "Pinned", density: .rows, agents: ["leo-app", "scratch", "notes"]),
         LeoAgentSection(id: assistants, name: "Assistants", density: .tiles, agents: ["home", "health", "trader", "radio"]),
     ]) : LeoSectionLayout(rev: 3, sections: [
@@ -77,7 +123,7 @@ enum SectionsFixture {
 
     static func prepare(_ values: inout DependencyValues) {
         let layout = LockIsolated(initial)
-        values.pairedDaemons.load = { [dionysus, hestia] in tilesLast ? [dionysus] : [dionysus, hestia] }
+        values.pairedDaemons.load = { [dionysus, hestia] in tilesLast || allStyles ? [dionysus] : [dionysus, hestia] }
         values.pairedDaemons.save = { _ in }
         values.secrets.load = { _ in DaemonSecrets(token: "fixture") }
         values.daemonClient.events = { connection in

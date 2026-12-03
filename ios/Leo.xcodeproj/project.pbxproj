@@ -121,6 +121,7 @@
 		B7BEBAF01DF97E7AAFE235DA /* ChatThreadViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F905B733C356A725C5FE60 /* ChatThreadViewController.swift */; };
 		B82ADE680F35CE217C65C86D /* SelectionSplitViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD870297E92A050DCBF5C6C /* SelectionSplitViewController.swift */; };
 		B960CCF835C7AFB147EF9C18 /* AppearanceFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35CC91E2C136D84061F083BB /* AppearanceFixture.swift */; };
+		BDF4B770EA2142260F67D55C /* AgentChipCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BA7D05F1C62736B6B4B3EF0 /* AgentChipCell.swift */; };
 		BDFED519168F9FB44E185FE1 /* MachinesListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE85C9DD0A3B8FC29B35A3E /* MachinesListTests.swift */; };
 		C2FA0FE7C2BA197CE4F8098D /* LeoChatMarkdownViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C857AD83FD8CECA32A4AB586 /* LeoChatMarkdownViewerTests.swift */; };
 		C37D6E2742E4D1036FEDE322 /* ChatImageViewerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD4B679A6C3432B785D589E5 /* ChatImageViewerController.swift */; };
@@ -302,6 +303,7 @@
 		866078F14A6A67D5765EDD0A /* TaskScreensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskScreensTests.swift; sourceTree = "<group>"; };
 		87880F7124F477F0FE7D9C94 /* SchemaFormCellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaFormCellTests.swift; sourceTree = "<group>"; };
 		87A7E943104F7E7540662AD2 /* ConfigSingletonViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigSingletonViewController.swift; sourceTree = "<group>"; };
+		8BA7D05F1C62736B6B4B3EF0 /* AgentChipCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChipCell.swift; sourceTree = "<group>"; };
 		91A27542FA12CEA4CBD545FA /* ChatMarkdownFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarkdownFixture.swift; sourceTree = "<group>"; };
 		93C6F25CCCD87641CD218A9C /* MachineCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachineCell.swift; sourceTree = "<group>"; };
 		93DE95F40C18C29D8CFBEE67 /* ChatImagesFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatImagesFixture.swift; sourceTree = "<group>"; };
@@ -558,6 +560,7 @@
 			children = (
 				BE45FDF5272832A5443C1236 /* AgentAppearanceViewController.swift */,
 				508ECCA73E1C97C7A6700F77 /* AgentCell.swift */,
+				8BA7D05F1C62736B6B4B3EF0 /* AgentChipCell.swift */,
 				4065490780CE08A678843AA3 /* AgentContextMenu.swift */,
 				6BFB67E77A5BA319D698F594 /* AgentRowTile.swift */,
 				0FE39999ECDA1982AB15718A /* AgentsViewController.swift */,
@@ -1087,6 +1090,7 @@
 				424322E5D9DCC9553EA53950 /* AgentBrowserBars.swift in Sources */,
 				54D13B82C8092F1649A6481F /* AgentBrowserViewController.swift in Sources */,
 				EF23AE9D457358AE773C13E6 /* AgentCell.swift in Sources */,
+				BDF4B770EA2142260F67D55C /* AgentChipCell.swift in Sources */,
 				CD932E86040DBCDED019BBEC /* AgentContextMenu.swift in Sources */,
 				6BBEF92458BB21F5A206EE07 /* AgentDetailViewController.swift in Sources */,
 				71E2F304ED78C5FD123524D3 /* AgentEntity.swift in Sources */,

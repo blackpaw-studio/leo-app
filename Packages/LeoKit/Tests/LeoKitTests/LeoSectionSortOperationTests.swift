@@ -40,7 +40,7 @@ struct LeoSectionSortOperationTests {
     @Test func otherEditsKeepTheSort() throws {
         let sorted = Self.layout(sortA: .activity)
         #expect(try sorted.applying(.rename(id: Self.idA, name: "Renamed")).sections[0].sort == .activity)
-        #expect(try sorted.applying(.setDensity(id: Self.idA, .tiles)).sections[0].sort == .activity)
+        #expect(try sorted.applying(.setStyle(id: Self.idA, .tiles)).sections[0].sort == .activity)
         #expect(try sorted.applying(.moveSection(id: Self.idA, toIndex: 2)).sections[1].sort == .activity)
     }
 

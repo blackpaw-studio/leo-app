@@ -21,6 +21,8 @@ public enum LeoSectionError: Error, Equatable, Sendable {
     case tooManyAgents
     case emptyAgentName
     case duplicateAgent(String)
+    /// The daemon stores no `style`, so a style beyond Rows and Tiles can't be saved.
+    case styleUnsupported
 }
 
 extension LeoSectionError: LocalizedError {
@@ -34,6 +36,7 @@ extension LeoSectionError: LocalizedError {
         case .tooManyAgents: "A machine can place at most \(LeoSectionLimits.maxAgents) agents in sections."
         case .emptyAgentName: "A section holds an agent with no name."
         case .duplicateAgent(let name): "\(name) is in more than one section."
+        case .styleUnsupported: "Update leo on this machine to use this style."
         }
     }
 }
