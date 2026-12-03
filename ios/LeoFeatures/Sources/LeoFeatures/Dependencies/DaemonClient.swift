@@ -4,6 +4,10 @@ import LeoKit
 
 /// A control operation on one agent.
 public enum AgentCommand: Equatable, Sendable {
+    /// Compacts the conversation (`agent_control`).
+    case compact
+    /// Drops the conversation and starts a fresh one (`agent_control`).
+    case clear
     case interrupt
     case restart
     case setEnvironments([String])
@@ -20,6 +24,9 @@ public struct DaemonClient: Sendable {
     /// One event-stream connection; it ends when the daemon closes it.
     public var events: @Sendable (_ connection: DaemonConnection) -> AsyncThrowingStream<LeoObserveEvent, any Error> = { _ in .finished() }
     public var perform: @Sendable (_ connection: DaemonConnection, _ agent: String, _ command: AgentCommand) async throws -> Void
+    /// `POST /api/v1/agents/{name}/message` (`agent_control`): hands the text to
+    /// the agent now, or queues it for when it can.
+    public var sendMessage: @Sendable (_ connection: DaemonConnection, _ agent: String, _ text: String) async throws -> LeoMessageDelivery
     public var environmentNames: @Sendable (_ connection: DaemonConnection) async throws -> [String]
     /// `GET /api/v1/appearance/rules` (`agent_appearance`): the rules, to
     /// name one in a source line.
@@ -86,6 +93,8 @@ extension DaemonClient: DependencyKey {
             perform: { connection, agent, command in
                 let client = client(connection)
                 switch command {
+                case .compact: try await client.compact(agent, instructions: nil)
+                case .clear: try await client.clear(agent)
                 case .interrupt: try await client.interrupt(agent)
                 case .restart: try await client.restart(agent)
                 case .setEnvironments(let names): try await client.setEnvironments(agent, names: names)
@@ -93,6 +102,7 @@ extension DaemonClient: DependencyKey {
                 case .stop: try await client.stop(agent)
                 }
             },
+            sendMessage: { connection, agent, text in try await client(connection).message(agent, text: text) },
             environmentNames: { try await client($0).environmentNames() },
             appearanceRules: { try await appearance($0).appearanceRules().rules },
             setAppearance: { connection, agent, emoji, color in

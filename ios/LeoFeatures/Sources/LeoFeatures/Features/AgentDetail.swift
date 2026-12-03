@@ -191,7 +191,8 @@ public struct AgentDetail {
         case .stop: ("Stop \(agent)?", "The agent stops and stays stopped until you start it again.")
         case .restart: ("Restart \(agent)?", "The agent restarts and resumes its conversation.")
         case .interrupt: ("Interrupt \(agent)?", "The agent's current turn is cancelled.")
-        case .start, .setEnvironments: ("\(command.verb) \(agent)?", "")
+        case .clear: (LeoControlCopy.clearTitle(agent: agent), LeoControlCopy.clearDetail)
+        case .compact, .start, .setEnvironments: ("\(command.verb) \(agent)?", "")
         }
         return ConfirmationDialogState(titleVisibility: .visible) {
             TextState(title)
@@ -242,6 +243,8 @@ struct MissingToken: LocalizedError {
 extension AgentCommand {
     var verb: String {
         switch self {
+        case .compact: "Compact"
+        case .clear: "Clear"
         case .interrupt: "Interrupt"
         case .restart: "Restart"
         case .setEnvironments: "Switch Environment for"
