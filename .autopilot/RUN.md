@@ -62,12 +62,14 @@ Lane: B-492
   Branch: autopilot-lane/B-492
   Base: 519b7e80da83bb16ae6d9b7adcf81953b1bed7a8
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T19:52:57Z
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 562c446027cfdc9c9b76c4fba52e9866bfdce8eb
+  Call: Mac only (iOS chat has its own composer/TCA reducers and already focuses its composer on Reply) — repo Mac/iOS rule
+  Call: Window-scoped `replyToChatMessage` environment action, not a model-level focus counter; only the clicked window gets the focus request — AUTONOMY (agent call), VISION 1
 
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
