@@ -22,7 +22,7 @@ extension Agent {
         LeoAgentBriefPresentation(brief: brief, lastActivity: lastActivityDate, now: now)
     }
 
-    private var lastActivityDate: Date? {
+    var lastActivityDate: Date? {
         guard let text = lastActivityAt else { return nil }
         return (try? Date(text, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
             ?? (try? Date(text, strategy: .iso8601))

@@ -10,6 +10,8 @@ final class AgentChipCell: UICollectionViewCell {
 
     private let symbolView = UIImageView()
     private let nameLabel = UILabel()
+    private let badgeContainer = UIView()
+    private var badgeView: BadgeView?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -18,7 +20,7 @@ final class AgentChipCell: UICollectionViewCell {
         nameLabel.font = .preferredFont(forTextStyle: .subheadline)
         nameLabel.adjustsFontForContentSizeCategory = true
         nameLabel.lineBreakMode = .byTruncatingTail
-        let stack = UIStackView(arrangedSubviews: [symbolView, nameLabel])
+        let stack = UIStackView(arrangedSubviews: [symbolView, nameLabel, badgeContainer])
         stack.spacing = 8
         stack.alignment = .center
         stack.isUserInteractionEnabled = false
@@ -40,7 +42,7 @@ final class AgentChipCell: UICollectionViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(agent: Agent) {
+    func configure(agent: Agent, now: Date = Date()) {
         let style = agent.rowStyle
         switch style.leading {
         case .status(let symbol, let tint):
@@ -53,12 +55,27 @@ final class AgentChipCell: UICollectionViewCell {
         symbolView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline)
         nameLabel.text = agent.displayName
         nameLabel.textColor = .label
+        badgeView?.removeFromSuperview()
+        badgeView = nil
+        badgeContainer.isHidden = !agent.priority.needsAttention
+        if agent.priority.needsAttention {
+            let view = BadgeView(text: agent.badge.label, tint: agent.badge.tint)
+            view.translatesAutoresizingMaskIntoConstraints = false
+            badgeContainer.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo: badgeContainer.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: badgeContainer.trailingAnchor),
+                view.topAnchor.constraint(equalTo: badgeContainer.topAnchor),
+                view.bottomAnchor.constraint(equalTo: badgeContainer.bottomAnchor),
+            ])
+            badgeView = view
+        }
         contentView.alpha = agent.isStopped ? Self.dimmedAlpha : 1
 
         isAccessibilityElement = true
         accessibilityIdentifier = "agent.\(agent.name)"
         accessibilityLabel = agent.displayName
-        accessibilityValue = [agent.badge.label, style.bar?.displayName].compactMap { $0 }.joined(separator: ", ")
+        accessibilityValue = [agent.badge.label, style.bar?.displayName, agent.progress(now: now)?.spokenValue].compactMap { $0 }.joined(separator: ", ")
         accessibilityTraits = .button
     }
 }

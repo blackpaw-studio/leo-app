@@ -50,6 +50,20 @@ struct AgentCellTests {
         #expect(findBadge(in: laidOut(cell)) === first)
     }
 
+    private func hasTimeLabel(_ cell: AgentCell) -> Bool { cell.accessories.count > 1 }  // the time label rides beside the chevron
+
+    @Test func compactRowShowsRelativeTimeUnlessABadgeTakesTheSlot() {
+        let now = Date()
+        let stamp = ISO8601DateFormatter().string(from: now.addingTimeInterval(-300))
+        let idle = Agent(name: "a", status: .running, lastActivityAt: stamp)
+        let cell = AgentCell()
+        cell.configure(agent: idle, mode: .compact, showsRowTiles: false, now: now)
+        #expect(hasTimeLabel(cell))
+        let rows = AgentCell()
+        rows.configure(agent: idle, mode: .row, showsRowTiles: false, now: now)
+        #expect(!hasTimeLabel(rows))
+    }
+
     /// A cell in a window, where trait overrides resolve.
     private func hosted() -> (AgentCell, UIWindow) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 200))

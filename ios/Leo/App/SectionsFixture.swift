@@ -24,6 +24,25 @@ enum SectionsFixture {
         }
     }
 
+    /// `-sectionsRestyle` (with `-sectionsAllStyles`): the Chips section becomes Focus while the
+    /// Agents tab is on screen, then Chips again, the way a Mac restyle arrives over SSE.
+    static var restylesOnLaunch: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsRestyle") }
+
+    @MainActor
+    static func restyleAfterLaunch(_ store: StoreOf<AppFeature>) {
+        Task { @MainActor in
+            for (rev, raw) in [(4, "focus"), (5, "chips"), (6, "focus"), (7, "chips")] {
+                try? await Task.sleep(for: .seconds(4))
+                let sections = styleSections.map { section in
+                    section.id.hasSuffix("004")
+                        ? LeoAgentSection(id: section.id, name: section.name, density: .tiles, styleRaw: raw, agents: section.agents)
+                        : section
+                }
+                store.send(.fleet(.layoutLoaded(dionysus.id, LeoSectionLayout(rev: rev, sections: sections))))
+            }
+        }
+    }
+
     private static func daemon(_ name: String) -> PairedDaemon {
         PairedDaemon(
             id: "fixture-\(name)", name: name, baseURL: URL(string: "https://\(name.lowercased()).lan")!, urls: [],
