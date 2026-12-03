@@ -29,7 +29,7 @@ struct LeoSetupHarnessStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Leo drives the coding agents already on this Mac. At least one must be ready.")
+            Text("Leo drives the coding agents already on this Mac. At least one must be installed; signing in can wait until you start your first agent.")
                 .foregroundStyle(.secondary)
             ScrollView {
                 VStack(spacing: 8) {
