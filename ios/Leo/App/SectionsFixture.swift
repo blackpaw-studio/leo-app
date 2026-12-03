@@ -75,16 +75,24 @@ enum SectionsFixture {
     /// `-sectionsAllStyles`: Dionysus alone, one section per style (Focus sorted by Activity), for the style screenshots.
     private static var allStyles: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsAllStyles") }
 
-    private static let styled = LeoSectionLayout(rev: 3, sections: [
-        LeoAgentSection(id: "A0000000-0000-4000-8000-000000000001", name: "Rows", density: .rows, styleRaw: "", agents: ["scratch", "notes"]),
-        LeoAgentSection(id: "A0000000-0000-4000-8000-000000000002", name: "Compact", density: .rows, styleRaw: "compact", agents: ["athena", "ajax"]),
-        LeoAgentSection(id: "A0000000-0000-4000-8000-000000000003", name: "Tiles", density: .tiles, styleRaw: "", agents: ["health", "radio"]),
-        LeoAgentSection(id: "A0000000-0000-4000-8000-000000000004", name: "Chips", density: .tiles, styleRaw: "chips", agents: ["trader", "notes2", "scratch2"]),
-        LeoAgentSection(
-            id: "A0000000-0000-4000-8000-000000000005", name: "Focus", density: .tiles, styleRaw: "focus", sort: .activity,
-            agents: ["home", "leo-app", "alpha", "beta", "gamma", "delta"]
-        ),
-    ])
+    /// `-sectionsFocusFirst`: the style sections in reverse, so Focus sits at the top of the screen.
+    private static var focusFirst: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsFocusFirst") }
+
+    private static let styled = LeoSectionLayout(rev: 3, sections: styleSections)
+
+    private static var styleSections: [LeoAgentSection] {
+        let sections = [
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000001", name: "Rows", density: .rows, styleRaw: "", agents: ["scratch", "notes"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000002", name: "Compact", density: .rows, styleRaw: "compact", agents: ["athena", "ajax"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000003", name: "Tiles", density: .tiles, styleRaw: "", agents: ["health", "radio"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000004", name: "Chips", density: .tiles, styleRaw: "chips", agents: ["trader", "notes2", "scratch2"]),
+            LeoAgentSection(
+                id: "A0000000-0000-4000-8000-000000000005", name: "Focus", density: .tiles, styleRaw: "focus", sort: .activity,
+                agents: ["home", "leo-app", "alpha", "beta", "gamma", "delta"]
+            ),
+        ]
+        return focusFirst ? sections.reversed() : sections
+    }
 
     private static let initial = allStyles ? styled : tilesLast ? LeoSectionLayout(rev: 3, sections: [
         LeoAgentSection(id: pinned, name: "Pinned", density: .rows, agents: ["leo-app", "scratch", "notes"]),
