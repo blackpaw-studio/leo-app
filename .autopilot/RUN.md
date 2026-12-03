@@ -46,4 +46,15 @@ Lane: B-486
   Dispatched: 2026-12-03T18:14:15Z
   Reverifies: 0
   Reviewed-tip: none
+Lane: B-490
+  Branch: autopilot-lane/B-490
+  Base: fa0b5a3a3f001df3be3d503696c0331d714b607c
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T19:26:31Z
+  Reverifies: 0
+  Reviewed-tip: none
+
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
