@@ -9,8 +9,7 @@ import Testing
 /// `/state` one), so a flapping fleet can't refetch the list continuously.
 @Suite(.timeLimit(.minutes(1)))
 struct LeoSidebarFeedSSEThrottleTests {
-    private static let window: UInt64 = 100_000_000
-    private static let cooldown: UInt64 = 1_000_000_000
+    private static let window = ThrottleHarness.window
 
     // MARK: scheduler
 
@@ -55,23 +54,36 @@ struct LeoSidebarFeedSSEThrottleTests {
         try await harness.start()
 
         // First burst: served after the short window.
-        await harness.send(stateChanged(2))
-        try await until { !harness.clock.pending(Self.window).isEmpty }
-        harness.clock.fire(Self.window)
-        try await harness.waitForLists(harness.baseline + 1)
+        try await harness.firstBurst()
 
-        // More flapping inside the cooldown: the short window passes, no refetch.
-        await harness.send(stateChanged(3))
-        await harness.send(stateChanged(4))
-        for _ in 0..<50 { await Task.yield() }
-        harness.clock.fire(Self.window)
-        for _ in 0..<50 { await Task.yield() }
+        // More flapping inside the cooldown: taken in, but no window and no refetch.
+        try await harness.flap(from: 3)
+        #expect(harness.clock.pending(Self.window).isEmpty, "an event inside the cooldown schedules no window")
         #expect(harness.daemon.listCount == harness.baseline + 1, "events inside the cooldown wait for it")
 
         // The cooldown ends: one refetch serves the whole burst.
-        try await until { !harness.clock.pending(Self.cooldown).isEmpty }
-        harness.clock.fire(Self.cooldown)
-        try await harness.waitForLists(harness.baseline + 2)
+        try await harness.endCooldowns()
+        #expect(harness.daemon.listCount == harness.baseline + 2, "one refetch for everything the cooldown held")
+        #expect(harness.clock.pending(Self.window).isEmpty)
+        await harness.feed.stop()
+    }
+
+    /// The `/state` baseline is a recovery fetch: flapping only ever reaches
+    /// `/state` through B-469's cooled metadata snapshot.
+    @Test func aFlappingFleetNeverRefetchesTheStateBaseline() async throws {
+        let harness = ThrottleHarness()
+        try await harness.start()
+        let statesBefore = harness.daemon.stateCount
+
+        try await harness.firstBurst()
+        #expect(await harness.feed.needsState == false)
+        try await harness.flap(from: 3)
+        #expect(await harness.feed.needsState == false, "a state event never asks for a baseline")
+        try await harness.endCooldowns()
+        #expect(await harness.feed.needsState == false)
+
+        // The first burst's immediate snapshot, then at most one per fired cooldown.
+        #expect(harness.daemon.stateCount - statesBefore <= 2)
         await harness.feed.stop()
     }
 
@@ -90,6 +102,10 @@ private func stateChanged(_ seq: Int) -> LeoObserveEvent {
 }
 
 private final class ThrottleHarness: @unchecked Sendable {
+    /// The coalescing window, and the cooldown the list and metadata fetches share.
+    static let window: UInt64 = 100_000_000
+    static let cooldown: UInt64 = 1_000_000_000
+
     let daemon = ThrottleDaemon()
     let clock = LeoFiringClock()
     let feed: LeoSidebarFeed
@@ -100,9 +116,10 @@ private final class ThrottleHarness: @unchecked Sendable {
         let (events, continuation) = AsyncStream<LeoObserveEvent>.makeStream()
         self.continuation = continuation
         let clock = clock
+        let daemon = daemon
         feed = LeoSidebarFeed(
             daemon: daemon,
-            activity: .init(events: { events }, fetchState: { [] }),
+            activity: .init(events: { events }, fetchState: { daemon.observedState() }),
             sleep: { try await clock.sleep($0) },
             now: { 0 },
             sink: { _ in }
@@ -129,13 +146,50 @@ private final class ThrottleHarness: @unchecked Sendable {
         try await until("the list to be fetched \(count) times") { daemon.listCount >= count }
         try await until { await feed.refreshTask == nil }
     }
+
+    /// One state event, served after the short window: starts both 1 s
+    /// cooldowns (the list's and B-469's metadata one).
+    func firstBurst() async throws {
+        await send(stateChanged(2))
+        try await until("the coalescing window") { !clock.pending(Self.window).isEmpty }
+        clock.fire(Self.window)
+        try await waitForLists(baseline + 1)
+    }
+
+    /// Sends state and stop events, and waits until the feed has taken them
+    /// all in: the stop, sent last, bumps its task-event count.
+    func flap(from seq: Int) async throws {
+        let mark = await feed.taskEventCount
+        await send(stateChanged(seq))
+        await send(stateChanged(seq + 1))
+        await send(.agentStopped(seq: seq + 2, at: nil, agent: "beta", wakeOnMessage: nil))
+        try await until("the feed to take in the burst") { await feed.taskEventCount > mark }
+    }
+
+    /// Ends the list and metadata cooldowns together (both sleep 1 s), then
+    /// waits until what they held has run and both are armed again.
+    func endCooldowns() async throws {
+        try await until("both cooldowns to be armed") { clock.pending(Self.cooldown).count == 2 }
+        clock.fire(Self.cooldown)
+        try await waitForLists(baseline + 2)
+        try await until("the trailing snapshot") { await feed.metadataInFlight == nil }
+        try await until("both cooldowns to be armed again") { clock.pending(Self.cooldown).count == 2 }
+    }
 }
 
 private final class ThrottleDaemon: LeoDaemonClient, @unchecked Sendable {
     private let lock = NSLock()
     private var lists = 0
+    private var states = 0
 
     var listCount: Int { lock.withLock { lists } }
+    /// `/state` fetches: recovery baselines and metadata snapshots alike.
+    var stateCount: Int { lock.withLock { states } }
+
+    func observedState() -> [LeoObservedAgent] {
+        lock.withLock { states += 1 }
+        return []
+    }
 
     func listAgents() async throws -> [LeoAgent] {
         lock.withLock { lists += 1 }
