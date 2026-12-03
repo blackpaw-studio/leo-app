@@ -110,11 +110,12 @@ Lane: B-497
   Branch: autopilot-lane/B-497
   Base: 1b97f2e9cda6016f587e5941f470f9293090c3ad
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T21:59:44Z
   Reverifies: 1
+  Tokens: 15.2M in (14.6M cache read), ≥55.6k out, 165 requests
   Reviewed-tip: f9752e3b9bcacfcda945f9a0919b42c97d7df77a
   Call: Installed but signed-out agent anchors the setup plan, ranked below signed-in; only "none installed" blocks Continue — VISION 2 (no invented state)
   Call: Copy-only UI change (step text says sign-in can wait); per-row "Sign in…" kept — stop list (no feature removed)
@@ -151,3 +152,6 @@ Note: B-486 runner d-3113fa356d01 cancelled at 3h (21:14Z) while integrated and 
 Finished 5: B-486 blocked
 Finished 6: B-494 landed 389c767d66d437cfa7c21ecb9fd3911d222ef768 · not visually verified
 Finished 7: B-500 blocked
+Finished 8: B-497 landed 2011513a7fa5d705f540ca1293b889d54e9514dd · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-497-1.png
+Note: B-497 verifier reports one --foreground click may have landed in Paint (studio.blackpaw.paint) while it was frontmost; unchecked.
+Note: Mac test theLiveAppMenuItemsSayLeo failed in B-494/B-497 verifier runs (extra "Quit and Keep Windows" menu item); passed on the re-verify full suite.

@@ -2945,3 +2945,21 @@ Chose: Left the sidebar row badge for stopped agents alone
 Why: out of scope
 Commit: 93a8bf52a
 Veto: [ ]
+
+## D-1124 · 2026-12-03 · B-497: Installed but signed-out agent anchors the setup plan,…
+Chose: Installed but signed-out agent anchors the setup plan, ranked below signed-in; only "none installed" blocks Continue
+Why: VISION 2 (no invented state)
+Commit: 5ce6f0d98
+Veto: [ ]
+
+## D-1125 · 2026-12-03 · B-497: Copy-only UI change (step text says sign-in can wait);…
+Chose: Copy-only UI change (step text says sign-in can wait); per-row "Sign in…" kept
+Why: stop list (no feature removed)
+Commit: 5ce6f0d98
+Veto: [ ]
+
+## D-1126 · 2026-12-03 · B-497: Platform = Mac only, because iOS has no setup/onboarding…
+Chose: Platform = Mac only, because iOS has no setup/onboarding flow; logic lives in LeoKit
+Why: AGENTS.md parity rule
+Commit: 5ce6f0d98
+Veto: [ ]

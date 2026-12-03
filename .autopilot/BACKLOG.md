@@ -3940,13 +3940,15 @@ Note: autocomplete for skills and actions like clear etc in leo chat on macos an
 Source: owner (/idea, 2026-12-02)
 Inbox: 20261202T005525438090Z-227fc125#1
 
-## B-497 · onboarding shouldnt block on signing into coding agents   [ready]
+## B-497 · onboarding shouldnt block on signing into coding agents   [done]
 Issue: #459
 Type: bug
 Report: onboarding shouldnt block on signing into coding agents
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T020229327523Z-f5289fc5#1
+Done: 5ce6f0d98 (landed 2011513a7). First-run setup no longer blocks on coding-agent sign-in: an installed but signed-out agent anchors the plan; only none-installed blocks Continue; Sign in… kept, copy says it can wait. D-1124..D-1126.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-497-1.png
 
 ## B-500 · increase chat file size limit   [blocked]
 Issue: #460
