@@ -3869,13 +3869,15 @@ Source: autopilot bug (B-469)
 Done: db79ef6d9 325b25944 7321ab117 (landed 601f8c901). Event-driven sidebar list refetches throttled with a 1 s cooldown (one in flight, starts ≥1 s apart); repro test shows 10→1 refetches for a flapping fleet. D-1109..D-1113.
 Verified: not visually verified — no UI change, only list-fetch cadence; Mac 5527 pass
 
-## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [ready]
+## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [blocked]
 Issue: #449
 Type: bug
 Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
 Update (2026-11-28): the Mac app hits the same Xcode 27.2 error at macos/Sources/Features/Leo/AgentBrowser/LeoAgentBrowser.swift:424 (WKUIDelegate geolocation) — found by B-477; fix both platforms.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-472)
+Question: runner timed out after 3h — last known step: integrated (merge ad07df200) and in review/verify; lane's last commit 5711b8431 fix(B-486): gate the agent-browser geolocation delegate on the Xcode 27 SDK (Mac + iOS). I'd pick: retry next run as a re-verify of that commit. Work kept on autopilot-shelved/B-486.
+Answer:
 
 ## B-487 · Mac test LeoUnixSocketTransportTests.secondReceiveChunk… can hang the suite 900 s   [idea]
 Note: Known NWConnection silent-hang mode; add a per-test timeout so a hang fails fast instead of eating the whole Mac suite run. Flaky CI/test runs, no user-visible effect.

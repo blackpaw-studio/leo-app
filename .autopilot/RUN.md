@@ -1,7 +1,7 @@
 Status: running
 Started: 2026-12-03T18:12:41Z
 Budget: 20 items, until 2026-12-04T06:12:41Z
-Digested-through: 0
+Digested-through: 5
 Filed: 0/3 bugs, 1/5 ideas
 Self-filed: B-493 → B-507 idea — External usage plugin shows "$NaN" when session cost is missing
 Untracked-left: default.profraw scratchpad/
@@ -41,7 +41,7 @@ Lane: B-486
   Branch: autopilot-lane/B-486
   Base: 6e155ccf1035151a28529891835ea5b11dd9b83e
   Tier: full
-  State: building
+  State: shelved
   Fixes: 0
   Wip: 473e8db848c739487eaff9e03455a3ab396b9631
   Dispatched: 2026-12-03T18:14:15Z
@@ -105,3 +105,5 @@ Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visuall
 Finished 2: B-490 blocked
 Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visually verified
 Finished 4: B-493 landed f632dfedf0479d00700e16763de872dcb4766e66 · not visually verified
+Note: B-486 runner d-3113fa356d01 cancelled at 3h (21:14Z) while integrated and in review/verify; its nested subagents may still be running in the shelved branch's former lane.
+Finished 5: B-486 blocked
