@@ -183,6 +183,8 @@ extension AppFeature.State {
         if detail?.supportsBrowser != supportsBrowser { detail?.supportsBrowser = supportsBrowser }
         // The setting went off or the daemon stopped relaying: the pane's browser is gone.
         if detail?.showsBrowser == false, detail?.destination?.browser != nil { detail?.destination = nil }
+        let supportsControl = session.features.contains(.agentControl)
+        if detail?.control.supportsControl != supportsControl { detail?.control.supportsControl = supportsControl }
         let clock = fleet.progressClock
         if detail?.progressClock != clock { detail?.progressClock = clock }
     }
