@@ -90,7 +90,7 @@ struct LeoPluginUsageSnapshotTests {
         let noCost = try JSONDecoder().decode(
             LeoAgentUsage.self, from: Data(#"{"session":{"tokens":5},"model":"m"}"#.utf8))
         let withoutCost = object(try value(noCost))
-        #expect(withoutCost["session"] == nil)
+        #expect(withoutCost["session"] == .object(["tokens": .int(5)]))
         #expect(withoutCost["model"] == .string("m"))
 
         let zero = try JSONDecoder().decode(LeoAgentUsage.self, from: Data(#"{"session":{"tokens":5,"cost_usd":0}}"#.utf8))
@@ -98,10 +98,10 @@ struct LeoPluginUsageSnapshotTests {
     }
 
     @Test(arguments: [Double.nan, .infinity, -1, 1e8])
-    func anImplausibleCostDropsTheSession(_ cost: Double) throws {
+    func anImplausibleCostIsDroppedButTheTokensStay(_ cost: Double) throws {
         let usage = LeoAgentUsage(session: LeoUsageTotals(tokens: 5, costUSD: cost), model: "m")
         let fields = object(try value(usage))
-        #expect(fields["session"] == nil)
+        #expect(fields["session"] == .object(["tokens": .int(5)]))
         #expect(fields["model"] == .string("m"))
     }
 
@@ -144,7 +144,7 @@ struct LeoPluginUsageSnapshotTests {
     }
 
     @Test func aUsageWithNothingMappableIsNullNotAnEmptyObject() throws {
-        let noCost = try JSONDecoder().decode(LeoAgentUsage.self, from: Data(#"{"session":{"tokens":5}}"#.utf8))
-        #expect(try value(noCost) == .null)
+        let nothing = LeoAgentUsage(session: LeoUsageTotals(tokens: -1, costUSD: 1))
+        #expect(try value(nothing) == .null)
     }
 }

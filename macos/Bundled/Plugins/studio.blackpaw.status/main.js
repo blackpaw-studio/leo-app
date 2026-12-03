@@ -148,7 +148,8 @@
   }
   function limitsRow(usage, nowMs) {
     const limits = [...usage.rateLimits ?? []].sort((a, b) => limitRank(a.kind) - limitRank(b.kind));
-    const cost = usage.session === void 0 ? [] : [[{ text: formatMoney(usage.session.costUsd), mono: true }]];
+    const costUsd = usage.session?.costUsd;
+    const cost = costUsd === void 0 ? [] : [[{ text: formatMoney(costUsd), mono: true }]];
     return row("limits", [...limits.map((l) => limitParts(l, nowMs)), ...cost]);
   }
   var emptyState = (title, message) => ({ type: "EmptyState", title, ...message === void 0 ? {} : { message } });

@@ -94,6 +94,12 @@ describe("buildBody", () => {
     expect(lines(body(rest, where)).some((l) => l.startsWith("model"))).toBe(false);
   });
 
+  it("shows the limits row without a cost when the harness reports tokens only", () => {
+    const usage: UsageSnapshot = { ...full, session: { tokens: 5 } };
+    expect(lines(body(usage, where))[4]).toBe("limits   session 3.4% resets 3h 50m · weekly 50.0% resets 4d 2h");
+    expect(lines(body({ session: { tokens: 5 } })).some((l) => l.includes("$"))).toBe(false);
+  });
+
   it("hides git stats, branch and workspace independently", () => {
     const { git: _g, ...rest } = full;
     expect(lines(body(rest, where))[1]).toBe("where    ~/.l/a/leoterm · main");

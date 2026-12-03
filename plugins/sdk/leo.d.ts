@@ -357,8 +357,8 @@ export interface UsageSnapshot {
   session?: {
     /** Tokens used this session. */
     tokens: number;
-    /** Estimated cost in US dollars. */
-    costUsd: number;
+    /** Estimated cost in US dollars; absent when the agent's harness reports no cost. */
+    costUsd?: number;
   };
   rateLimits?: RateLimit[];
   /** Lines changed in the agent's working tree. */
