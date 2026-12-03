@@ -173,6 +173,17 @@ Lane: B-506
   Reviewed-tip: none
   Tokens: 1.26M in (1.14M cache read), ≥8.15k out, 16 requests
 
+Lane: B-496
+  Branch: autopilot-lane/B-496
+  Base: a62c6652f88aa9d6f866a9906a803035116af13f
+  Tier: full
+  State: building
+  Fixes: 0
+  Wip: none
+  Dispatched: 2026-12-03T23:05:27Z
+  Reverifies: 0
+  Reviewed-tip: none
+
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
 Finished 3: B-492 landed 3d6e67e24ab62ee4a6c10a3e32a4ff9b7f07404e · not visually verified
