@@ -59,7 +59,7 @@ Lane: B-512
   Branch: autopilot-lane/B-512
   Base: 9eda67b573d881d458a426e046770c49b03fa7b6
   Tier: light→full
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 1
@@ -70,6 +70,8 @@ Lane: B-512
   Call: One LeoMenuNode description rendered by SwiftUI (list rows + 14.4+ hosted) or NSMenu (<14.4); the old SwiftUI builders are deleted — AUTONOMY (implementation approach)
   Call: Template items are now standard Toggles with a checkmark — P1
   Call: Delete… is not red on 13.0–14.3 (no AppKit item API there); 14.4+ keeps role .destructive — P1, accepted gap
+  Tokens: 23.4M in (22.6M cache read), ≥102k out, 226 requests
 
 Finished 1: B-509 landed 2fc33837a7cb1022c3cc59afb9c85ae279286b34 · not visually verified
 Finished 2: B-486 landed b667daa627e45a7bc8503cea3c6ea46a465c4fd6 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-486-1.png
+Finished 3: B-512 landed eb3973d4dd6ebbdcf36a85321b472daea6f9ea1f · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-512-0.png

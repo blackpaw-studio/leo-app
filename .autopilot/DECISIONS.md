@@ -3092,3 +3092,33 @@ Chose: Moved doc comments inside the #if branches to satisfy swiftlint --strict
 Why: AUTONOMY implementation approach
 Commit: 58eca3bfd 3664b5e85 3d2c6034e
 Veto: [ ]
+
+## D-1148 · 2026-12-04 · B-512: Mac only; iOS builds menus per collection-view item
+Chose: Mac only; iOS builds menus per collection-view item
+Why: D-1130
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]
+
+## D-1149 · 2026-12-04 · B-512: Tiles, chips and cards claim their own right clicks on…
+Chose: Tiles, chips and cards claim their own right clicks on every macOS; <14.4 pops up a hand-built NSMenu
+Why: D-1129, P1
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]
+
+## D-1150 · 2026-12-04 · B-512: One LeoMenuNode description rendered by SwiftUI (list rows…
+Chose: One LeoMenuNode description rendered by SwiftUI (list rows + 14.4+ hosted) or NSMenu (<14.4); the old SwiftUI builders are deleted
+Why: AUTONOMY (implementation approach)
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]
+
+## D-1151 · 2026-12-04 · B-512: Template items are now standard Toggles with a checkmark
+Chose: Template items are now standard Toggles with a checkmark
+Why: P1
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]
+
+## D-1152 · 2026-12-04 · B-512: Delete… is not red on 13.0–14.3 (no AppKit item API there);…
+Chose: Delete… is not red on 13.0–14.3 (no AppKit item API there); 14.4+ keeps role .destructive
+Why: P1, accepted gap
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]

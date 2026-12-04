@@ -4007,7 +4007,7 @@ Report: Chat layout briefly reports covering at launch (observedContentWidth sta
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-505)
 
-## B-512 · Tiles right-click opens the first agent's menu on macOS 13.0–14.3   [ready]
+## B-512 · Tiles right-click opens the first agent's menu on macOS 13.0–14.3   [done]
 Issue: #466
 Type: bug
 Report: Tiles right-click opens the first agent's menu on macOS 13.0–14.3 — B-504's LeoSecondaryClickMenu uses NSHostingMenu (macOS 14.4+); the deployment target is 13.0, so older systems keep the old shared .contextMenu and grid tiles, chips and cards still open the first agent's menu. A hand-built NSMenu fallback would fix it.
@@ -4072,3 +4072,5 @@ Done: 40e2c13b6 (lane merge 2fc33837a). Decisions D-1141..D-1143.
 Verified: not visually verified — the change only affects state before the first layout pass; full Mac suite 5525 pass, both new tests pass
 Done: 58eca3bfd 3664b5e85 3d2c6034e (lane merge b667daa62). Decisions D-1138, D-1144..D-1147.
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-486-1.png (launch smoke of the Xcode 27.2 build; geolocation prompt not driven; Mac 5526 pass on 26.3, iOS browser tests 27.2 + 26.5 pass)
+Done: 6c18cc2a2 7bee01005 ae72ef87d (lane merge eb3973d4d). Decisions D-1148..D-1152.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-512-0.png (14.4+ menus on screen; the 13.0–14.3 NSMenu fallback is covered only by the leoUsesHostedMenu seam test; Mac 5529 pass)
