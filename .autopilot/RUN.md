@@ -46,4 +46,15 @@ Lane: B-509
   Call: Mac only — D-1128
   Tokens: 7.23M in (6.94M cache read), ≥25.9k out, 80 requests
 
+
+Lane: B-512
+  Branch: autopilot-lane/B-512
+  Base: 9eda67b573d881d458a426e046770c49b03fa7b6
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-12-04T03:10:18Z
 Finished 1: B-509 landed 2fc33837a7cb1022c3cc59afb9c85ae279286b34 · not visually verified
