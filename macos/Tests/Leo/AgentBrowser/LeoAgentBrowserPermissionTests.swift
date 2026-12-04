@@ -88,6 +88,18 @@ struct LeoAgentBrowserPermissionTests {
         browser.tabs.tabs.map(\.waitingPermission)
     }
 
+    // MARK: - Location selectors
+
+    @Test func theTabsAnswerWebKitsLocationSelectorsOnEverySDK() {
+        // WebKit finds optional delegate methods with respondsToSelector:, so
+        // whichever `#if` branch compiled must still expose both entry points.
+        let publicSelector = NSSelectorFromString("webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:")
+        let privateSelector = NSSelectorFromString("_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:")
+
+        #expect(LeoAgentBrowserTabs.instancesRespond(to: publicSelector))
+        #expect(LeoAgentBrowserTabs.instancesRespond(to: privateSelector))
+    }
+
     // MARK: - Hidden or background: denied at once
 
     @available(macOS 14, *)
