@@ -2987,3 +2987,45 @@ Chose: Mac only: iOS builds its tile, chip and card menus per `UICollectionView`
 Why: Mac/iOS parity rule
 Commit: 9100c1875
 Veto: [ ]
+
+## D-1131 · 2026-12-03 · B-496: Both Mac and iOS; shared logic in LeoKit
+Chose: Both Mac and iOS: shared LeoControlWire, availability, copy and denial check in LeoKit; Mac only swaps to the shared types, iOS gets the new UI
+Why: AGENTS.md parity rule
+Commit: 8ce3fa330
+Veto: [ ]
+
+## D-1132 · 2026-12-03 · B-496: iOS inline feedback for the four control verbs
+Chose: iOS shows inline feedback for all four control verbs; start, stop and restart keep their alerts
+Why: AUTONOMY (implementation approach is an agent call)
+Commit: a6ffdedf1
+Veto: [ ]
+
+## D-1133 · 2026-12-03 · B-496: Compact unconfirmed, Clear confirmed, Interrupt keeps its confirmation
+Chose: Compact runs without a confirmation, as on Mac; Clear is behind a confirmation; iOS Interrupt keeps its existing confirmation
+Why: AUTONOMY (implementation approach); B-262 Mac parity
+Commit: d69360543
+Veto: [ ]
+
+## D-1134 · 2026-12-03 · B-496: Denied token held per agent screen until Retry
+Chose: A denied token is held per agent screen and cleared only by a manual Retry
+Why: VISION 2
+Commit: d69360543
+Veto: [ ]
+
+## D-1135 · 2026-12-03 · B-496: Prompt box is a one-line top section of agent detail
+Chose: The prompt box is its own section at the top of agent detail: one line, with Send and Return to send
+Why: VISION 4
+Commit: a6ffdedf1
+Veto: [ ]
+
+## D-1136 · 2026-12-03 · B-496: Prompt box shown for any agent, disabled unless running
+Chose: The prompt box shows for any agent on the daemon but is disabled unless the agent is running
+Why: VISION 2
+Commit: b9bc82854
+Veto: [ ]
+
+## D-1137 · 2026-12-03 · B-496: Interrupt not gated on agent_control
+Chose: Interrupt is not gated on `agent_control`, so it stays on iOS as before
+Why: nothing removed; B-262 parity
+Commit: 8ce3fa330
+Veto: [ ]

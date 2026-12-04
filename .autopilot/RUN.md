@@ -181,12 +181,13 @@ Lane: B-496
   Branch: autopilot-lane/B-496
   Base: a62c6652f88aa9d6f866a9906a803035116af13f
   Tier: full
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-04T00:30:00Z
   Reverifies: 1
   Reviewed-tip: 3ee0d1c5b3a27be9dd381002b6bf0c4b47a7a179
+  Tokens: 46.4M in (45M cache read), ≥191k out, 344 requests
   Call: Both Mac and iOS: shared LeoControlWire, availability, copy and denial check in LeoKit; Mac only swaps to the shared types, iOS gets the new UI — AGENTS.md parity rule
   Call: iOS shows inline feedback for all four control verbs; start, stop and restart keep their alerts — AUTONOMY: implementation approach
   Call: Compact runs without a confirmation, as on Mac; Clear is behind a confirmation; iOS Interrupt keeps its existing confirmation — AUTONOMY: implementation approach
@@ -209,3 +210,4 @@ Note: Mac test theLiveAppMenuItemsSayLeo failed in B-494/B-497 verifier runs (ex
 Finished 9: B-505 landed 4cd1a0f53ec3285110f748bb66865f217173c3e9 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png
 Finished 10: B-506 blocked
 Finished 11: B-504 landed 5091b6a4e · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-504-2.png
+Finished 12: B-496 landed 746f61e7c · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-496-1.png
