@@ -3915,6 +3915,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261130T153216416780Z-2f8a2b45#1
 Done: 3c4f011cf (landed 3d6e67e24). Reply on a Mac chat task card focuses that window's composer via a window-scoped replyToChatMessage action; repro test failed before the fix. D-1114..D-1115.
 Verified: not visually verified — Reply appears only on task-card messages in real agents' chats; no scratch agent with one. Mac 5528 pass
+Reviewed: accepted 2026-12-03 — 3d6e67e24ab6
 
 ## B-493 · usage plugin gets only model, no token counts, for harnesses that…   [done]
 Issue: #457
