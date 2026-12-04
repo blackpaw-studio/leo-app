@@ -4000,14 +4000,14 @@ Inbox: 20261202T233438144396Z-6c19d190#1
 Question: no app defect — determinate progress decodes and renders correctly; nothing in this repo injects leo_progress guidance. The cause is the leo daemon's ProgressGuidance (internal/leomcp/leomcp.go:118): "Long shell commands already appear automatically" tells agents they're covered (auto tasks are indeterminate), the "minute or two" threshold and "when you can say how far along you are" caveat let them skip it, and percent is the only determinate input. Send the leo agent a replacement ProgressGuidance: report known-size work (N files/tests/items/steps) with leo_progress from the start — title + percent (done/total×100), counts in status ("Item 12/40"), finish with succeeded|failed|cancelled; prefer determinate over indeterminate; the auto shell task is only an elapsed-time spinner and your report replaces it; don't wait to be asked, report anything over ~30 s. Optional: done/total args computed by the daemon. I'd pick: send it as written via leo_send_message to the leo agent. Work kept on autopilot-shelved/B-506.
 Answer: accept your recommendation (send it as written via leo_send_message to the leo agent)
 
-## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [ready (next run)]
+## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [ready]
 Issue: #467
 Type: bug
 Report: Chat layout briefly reports covering at launch (observedContentWidth starts at 0) — LeoWindowSession.observedContentWidth is 0 until onAppear, so currentChatLayout briefly reports the covering layout at launch; focus routing and the toolbar view-switch highlight can be briefly wrong (panes unaffected).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-505)
 
-## B-512 · Tiles right-click opens the first agent's menu on macOS 13.0–14.3   [ready (next run)]
+## B-512 · Tiles right-click opens the first agent's menu on macOS 13.0–14.3   [ready]
 Issue: #466
 Type: bug
 Report: Tiles right-click opens the first agent's menu on macOS 13.0–14.3 — B-504's LeoSecondaryClickMenu uses NSHostingMenu (macOS 14.4+); the deployment target is 13.0, so older systems keep the old shared .contextMenu and grid tiles, chips and cards still open the first agent's menu. A hand-built NSMenu fallback would fix it.
