@@ -35,9 +35,12 @@ Lane: B-509
   Branch: autopilot-lane/B-509
   Base: 7d7aeb13dd5a94d1748cddef25512d461718cf35
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: 375eb7a2548e695a6b13603f9c0f3e81637fc4af
   Dispatched: 2026-12-04T02:19:51Z
+  Call: Before the first width measurement, assume side-by-side (the default window is wider than 801 pt, D-1127; it flips on the first real width) — P2 Calm
+  Call: Fix approach is an agent call — AUTONOMY
+  Call: Mac only — D-1128
