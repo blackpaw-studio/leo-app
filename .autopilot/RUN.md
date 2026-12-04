@@ -25,12 +25,16 @@ Lane: B-486
   Branch: autopilot-lane/B-486
   Base: 7d7aeb13dd5a94d1748cddef25512d461718cf35
   Tier: full
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 0
-  Reviewed-tip: none
-  Dispatched: 2026-12-04T02:19:51Z
+  Reverifies: 1
+  Reviewed-tip: 9c67c89f9a9088652cb30cac8d8daa3399e7a7e2
+  Dispatched: 2026-12-04T03:49:37Z
+  Call: Gate on `#if compiler(>=6.4)` instead of an SDK check; the private `_webView:` twin stays on both paths — P1 (works across supported macOS versions), consistent with D-897
+  Call: Platform call: both Mac and iOS; nothing moves to LeoKit (WebKit glue in each app's own WKUIDelegate class) — Mac/iOS parity rule
+  Call: Port the shelved net diff, not a cherry-pick of 5711b8431 alone (the gate is in f19523c5b on top of wip 473e8db84) — owner answer D-1138, implementation approach
+  Call: Moved doc comments inside the #if branches to satisfy swiftlint --strict — AUTONOMY implementation approach
 
 Lane: B-509
   Branch: autopilot-lane/B-509
