@@ -1326,3 +1326,35 @@ Worktree: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree
 Board: GitHub project 5 (leoterm autopilot)
 Review: /autopilot-review leoterm
 Merge when happy (from your default branch): git -C /Users/evan/.leo/agents/leoterm merge autopilot
+
+## Run 2026-12-03T18:12:41Z
+🛠 leoterm autopilot — 7 fixed, 1 shipped, 4 blocked
+Fixed
+• B-485 Sidebar refetch storm — event-driven list refetches throttled to one per second (not visually verified) · light
+• B-492 Chat Reply focuses the composer on Mac (not visually verified) · light
+• B-493 Usage plugin keeps token counts when the harness reports no cost (not visually verified) · light
+• B-494 Dock badge skips stopped agents, whose attention could never clear (not visually verified) · light
+• B-497 First-run setup no longer blocks on coding-agent sign-in (verified: screenshot) · light
+• B-505 Mac chat sits beside the terminal whenever both fit (801 pt) (verified: screenshot) · light
+• B-504 Right-click on a tile, chip or card opens that agent's menu (verified: screen capture, not attached) · light
+Shipped
+• B-496 iOS prompt box + Compact/Clear with inline errors; control logic in LeoKit, shared with Mac (verified: screen capture, not attached) · full
+Calls I made — reply "veto D-0xx" to undo
+• D-1109–D-1128 (earlier updates) · D-1129–D-1130 B-504 NSHostingMenu per tile, Mac only · D-1131–D-1137 B-496 Clear confirmed, Compact not; denied token held until Retry; prompt box disabled unless running; Interrupt ungated
+Needs you — reply "B-0xx: <answer>", or "accept picks leoterm"
+• B-486 runner timed out; fix kept on autopilot-shelved/B-486. I'd pick: retry next run.
+• B-490 couldn't reproduce; close or add detail.
+• B-500 app cap already matches daemon's 50 MB; close or name a size.
+• B-506 daemon ProgressGuidance wording; I'd pick: send the drafted text to the leo agent.
+Ideas parked — "/feature B-0xx" to spec one
+• B-507 · B-508 · B-510 · B-511
+Self-filed
+• B-509 bug (from B-505) — chat layout reports covering at launch
+• B-512 bug (from B-504) — tiles fix needs macOS 14.4; 13.0–14.3 still wrong
+• B-507/B-508/B-510/B-511 ideas (from B-493/B-494/B-505)
+Next up: B-509, B-512 (next run)
+Spend (estimated, lower bound · prices 2026-10-09): ≈$53.62 est.
+Interim updates: 2 posted, through item 10
+Worktree: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree
+Board: https://github.com/orgs/blackpaw-studio/projects/5
+Review: /autopilot-review leoterm
