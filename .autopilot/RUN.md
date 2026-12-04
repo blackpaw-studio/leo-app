@@ -2,12 +2,13 @@ Status: running
 Started: 2026-12-03T18:12:41Z
 Budget: 20 items, until 2026-12-04T06:12:41Z
 Digested-through: 10
-Filed: 1/3 bugs, 4/5 ideas
+Filed: 2/3 bugs, 4/5 ideas
 Self-filed: B-493 → B-507 idea — External usage plugin shows "$NaN" when session cost is missing
 Self-filed: B-494 → B-508 idea — Sidebar row badge still shows leftover attention for stopped agents
 Self-filed: B-505 → B-509 bug — Chat layout briefly reports covering at launch (observedContentWidth starts at 0)
 Self-filed: B-505 → B-510 idea — Chat still covers the terminal when the terminal column is under 801 pt
 Self-filed: B-505 → B-511 idea — Chat image bubble and timestamp clipped at the 320 pt minimum chat width
+Self-filed: B-504 → B-512 bug — Tiles right-click opens the first agent's menu on macOS 13.0–14.3
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 Note: previous run (2026-12-03T00:39Z) died; recovered B-485 (Wip: none) and B-486 (Wip: 473e8db84) as first picks, Tier full.
@@ -140,12 +141,15 @@ Lane: B-504
   Branch: autopilot-lane/B-504
   Base: 16faf6f8d7b0f1a5a2342b439903486779e8dbc0
   Tier: light
-  State: building
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T21:43:20Z
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: d7fbf425bf1bf6ea641c0c441f253ac5a84bbb85
+  Tokens: 35M in (34.4M cache read), ≥95.4k out, 257 requests
+  Call: Grid tiles, chips and cards claim their own secondary clicks via a new `LeoSecondaryClickMenu` (`NSHostingMenu`, macOS 14.4+); list rows keep `.contextMenu` — bug-fix implementation approach, AUTONOMY
+  Call: Mac only: iOS builds its tile, chip and card menus per `UICollectionView` item, so it has no shared-list-row bug (confirmed from code, not on a device); nothing to put in LeoKit — Mac/iOS parity rule
 
 Lane: B-505
   Branch: autopilot-lane/B-505
@@ -177,12 +181,19 @@ Lane: B-496
   Branch: autopilot-lane/B-496
   Base: a62c6652f88aa9d6f866a9906a803035116af13f
   Tier: full
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
-  Dispatched: 2026-12-03T23:05:27Z
-  Reverifies: 0
-  Reviewed-tip: none
+  Dispatched: 2026-12-04T00:30:00Z
+  Reverifies: 1
+  Reviewed-tip: 4a199cd09422661a942fc993b5925e4dea0fb6ae
+  Call: Both Mac and iOS: shared LeoControlWire, availability, copy and denial check in LeoKit; Mac only swaps to the shared types, iOS gets the new UI — AGENTS.md parity rule
+  Call: iOS shows inline feedback for all four control verbs; start, stop and restart keep their alerts — AUTONOMY: implementation approach
+  Call: Compact runs without a confirmation, as on Mac; Clear is behind a confirmation; iOS Interrupt keeps its existing confirmation — AUTONOMY: implementation approach
+  Call: A denied token is held per agent screen and cleared only by a manual Retry — VISION 2
+  Call: The prompt box is its own section at the top of agent detail: one line, with Send and Return to send — VISION 4
+  Call: The prompt box shows for any agent on the daemon but is disabled unless the agent is running — VISION 2
+  Call: Interrupt is not gated on `agent_control`, so it stays on iOS as before — nothing removed
 
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
@@ -197,3 +208,4 @@ Note: B-497 verifier reports one --foreground click may have landed in Paint (st
 Note: Mac test theLiveAppMenuItemsSayLeo failed in B-494/B-497 verifier runs (extra "Quit and Keep Windows" menu item); passed on the re-verify full suite.
 Finished 9: B-505 landed 4cd1a0f53ec3285110f748bb66865f217173c3e9 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png
 Finished 10: B-506 blocked
+Finished 11: B-504 landed 5091b6a4e · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-504-2.png
