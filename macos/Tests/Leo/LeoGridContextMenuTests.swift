@@ -38,6 +38,25 @@ struct LeoGridContextMenuTests {
         }
     }
 
+    /// B-512 characterization: the commands of a tile's hosted menu, pinned
+    /// before the menu was rebuilt from one source of data, and still the same
+    /// after.
+    @Test func hostedMenuKeepsItsCommands() async throws {
+        guard #available(macOS 14.4, *) else { return }
+        let harness = try await GridMenuHarness(style: "tiles", names: ["a", "b"])
+        defer { harness.close() }
+
+        let (hosted, _) = try harness.menuOutlines(onTileOf: "a")
+        #expect(hosted == [
+            "Attach [on]", "Open in New Window [on]", "New Agent in Worktree… [off]", "Start [off]", "Stop [on]", "Restart [on]",
+            "Set Template [on]", "  t1 [on]", "  t2 [on]",
+            "Rename… [on]", "View Logs [on]", "Browse Files [on]", "Reveal Workspace in Finder [off]", "Copy Workspace Path [off]",
+            "Open Browser [on]",
+            "Move to Section [on]", "  Grid [off, checked]", "  ---", "  New Section… [on]", "  Remove from Section [on]",
+            "---", "Delete… [on]",
+        ])
+    }
+
     /// The hand-built menu offers what the hosted one does, in the same order,
     /// so a macOS 13.0–14.3 user loses no command.
     @Test func handBuiltMenuMatchesTheHostedMenu() async throws {
@@ -55,10 +74,13 @@ struct LeoGridContextMenuTests {
 @MainActor private final class GridMenuHarness {
     let model: LeoSidebarModel
     let window: NSWindow
+    let actions: LeoAgentActions
     private var attaches: [String] = []
 
-    init(style: String, names: [String], usesHostedMenu: Bool = true) async throws {
-        let rows = names.map { LeoAgentRow(host: .local, name: $0, template: nil, status: .running, activity: .idle, actionDetail: nil) }
+    init(style: String, names: [String], usesHostedMenu: Bool = true, currentTemplate: String? = nil) async throws {
+        let rows = names.map {
+            LeoAgentRow(host: .local, name: $0, template: $0 == "a" ? currentTemplate : nil, status: .running, activity: .idle, actionDetail: nil)
+        }
         let layout = LeoSectionLayout(rev: 1, sections: [
             LeoAgentSection(id: "s1", name: "Grid", density: .tiles, styleRaw: style, agents: names)
         ])
@@ -67,8 +89,10 @@ struct LeoGridContextMenuTests {
             snapshot: LeoSidebarSnapshot(rows: rows, connectivity: .connected, generation: 1), preferencesStore: store)
         model.receiveSectionLayout(layout, for: .local)
         let actions = LeoAgentActions(
-            clients: FakeMachineClients(daemon: GridMenuDaemon()), cli: .recordingForTests(), model: model,
+            clients: FakeMachineClients(daemon: GridMenuDaemon()), cli: .recordingForTests(templates: ["t1", "t2"]), model: model,
             processRunner: LeoRecordingTemplateRunner(), refresh: {})
+        actions.loadTemplates(for: .local)
+        self.actions = actions
         window = NSWindow(
             contentRect: NSRect(x: 120, y: 120, width: 320, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -77,7 +101,8 @@ struct LeoGridContextMenuTests {
                 .environment(\.leoUsesHostedMenu, usesHostedMenu))
         window.orderFront(nil)
         model.attachRequested = { [weak self] row, _, _ in self?.attaches.append(row.name) }
-        try await Self.settle { names.allSatisfy { self.handle(for: $0) != nil } }
+        try await Self.settle { names.allSatisfy { self.handle(for: $0) != nil } && actions.templateList(for: .local).isLoaded }
+        try #require(actions.templateList(for: .local).isLoaded, "the template list never loaded")
         try #require(names.allSatisfy { handle(for: $0) != nil }, "the \(style) section never laid out every agent")
     }
 
