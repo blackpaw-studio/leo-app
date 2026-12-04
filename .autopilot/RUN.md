@@ -186,7 +186,7 @@ Lane: B-496
   Wip: none
   Dispatched: 2026-12-04T00:30:00Z
   Reverifies: 1
-  Reviewed-tip: 4a199cd09422661a942fc993b5925e4dea0fb6ae
+  Reviewed-tip: 3ee0d1c5b3a27be9dd381002b6bf0c4b47a7a179
   Call: Both Mac and iOS: shared LeoControlWire, availability, copy and denial check in LeoKit; Mac only swaps to the shared types, iOS gets the new UI — AGENTS.md parity rule
   Call: iOS shows inline feedback for all four control verbs; start, stop and restart keep their alerts — AUTONOMY: implementation approach
   Call: Compact runs without a confirmation, as on Mac; Clear is behind a confirmation; iOS Interrupt keeps its existing confirmation — AUTONOMY: implementation approach
