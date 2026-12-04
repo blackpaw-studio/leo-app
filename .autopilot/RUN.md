@@ -8,6 +8,8 @@ Note: no open bump/leo-* PR at preflight.
 Note: preflight inbox applied 3 answers: B-486 retry as re-verify of 5711b8431; B-506 guidance sent to leo agent (done, no code change); B-500 closed as dropped by owner.
 Note: promoted B-509, B-512 from ready (next run).
 Note: runners B-486 d-68ed67f1b1a8, B-509 d-945ea75fe7d9 (leo implement role).
+Note: runner B-512 d-200fcf36c8ad (leo implement role); B-509 dispatches released.
+Note: B-486 build runner reported ready (tip 9c67c89f9) but autopilot moved (B-509); re-verify runner d-46ab2f56adca; lane Package.resolved originHash noise reverted.
 Note: B-506 follow-up — leo PR #366 (ProgressGuidance rewrite + optional done/total on leo_progress; client API unchanged) open, awaiting CI; not merged or released.
 
 Lane: B-058
@@ -24,12 +26,16 @@ Lane: B-486
   Branch: autopilot-lane/B-486
   Base: 7d7aeb13dd5a94d1748cddef25512d461718cf35
   Tier: full
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 0
-  Reviewed-tip: none
-  Dispatched: 2026-12-04T02:19:51Z
+  Reverifies: 1
+  Reviewed-tip: 9c67c89f9a9088652cb30cac8d8daa3399e7a7e2
+  Dispatched: 2026-12-04T03:49:37Z
+  Call: Gate on `#if compiler(>=6.4)` instead of an SDK check; the private `_webView:` twin stays on both paths — P1 (works across supported macOS versions), consistent with D-897
+  Call: Platform call: both Mac and iOS; nothing moves to LeoKit (WebKit glue in each app's own WKUIDelegate class) — Mac/iOS parity rule
+  Call: Port the shelved net diff, not a cherry-pick of 5711b8431 alone (the gate is in f19523c5b on top of wip 473e8db84) — owner answer D-1138, implementation approach
+  Call: Moved doc comments inside the #if branches to satisfy swiftlint --strict — AUTONOMY implementation approach
 
 Lane: B-509
   Branch: autopilot-lane/B-509
@@ -46,4 +52,15 @@ Lane: B-509
   Call: Mac only — D-1128
   Tokens: 7.23M in (6.94M cache read), ≥25.9k out, 80 requests
 
+
+Lane: B-512
+  Branch: autopilot-lane/B-512
+  Base: 9eda67b573d881d458a426e046770c49b03fa7b6
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-12-04T03:10:18Z
 Finished 1: B-509 landed 2fc33837a7cb1022c3cc59afb9c85ae279286b34 · not visually verified
