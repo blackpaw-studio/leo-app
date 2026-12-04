@@ -147,7 +147,7 @@ struct LeoAgentControlModelTests {
         await model.interrupt(Self.row)
         await gate.release(true)
         await clear.value
-        #expect(model.feedback[Self.row.id] == .error(LeoAgentControlAvailability.deniedMessage))
+        #expect(model.feedback[Self.row.id] == .error(LeoControlCopy.deniedMessage))
         #expect(await transport.paths == ["/agents/alpha/interrupt"])
     }
 

@@ -1,13 +1,13 @@
 /// The agent detail screen's sections, in display order.
 public enum AgentDetailSection: Int, CaseIterable, Hashable, Sendable {
-    case header, claude, brief, tasks, live, status, environment, move, actions
+    case header, claude, prompt, brief, tasks, live, status, environment, move, actions
 
     /// Whether the section is drawn under a title. The identity block and the
     /// Open in Claude card stand alone; the live rows (Chat, Terminal, Browser)
-    /// have no title either.
+    /// have no title either, nor does the prompt box (its placeholder names the agent).
     public var hasHeader: Bool {
         switch self {
-        case .header, .claude, .live: false
+        case .header, .claude, .prompt, .live: false
         case .brief, .tasks, .status, .environment, .move, .actions: true
         }
     }

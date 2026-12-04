@@ -1,4 +1,5 @@
 import SwiftUI
+import LeoKit
 
 /// Where control feedback shows: over the terminal column while a terminal
 /// is visible (an overlay, so the column's height never changes and tmux
@@ -20,7 +21,7 @@ struct LeoControlFeedbackBanner: View {
 
     var body: some View {
         let isDenied = control.deniedHosts.contains(row.host)
-        if let line = control.feedback[row.id] ?? (isDenied ? .error(LeoAgentControlAvailability.deniedMessage) : nil) {
+        if let line = control.feedback[row.id] ?? (isDenied ? .error(LeoControlCopy.deniedMessage) : nil) {
             HStack(spacing: 8) {
                 Image(systemName: Self.symbol(for: line)).foregroundStyle(.secondary)
                 Text(Self.message(of: line)).font(.callout).lineLimit(2).fixedSize(horizontal: false, vertical: true)

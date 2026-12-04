@@ -37,4 +37,11 @@ struct AgentDetailSectionPlanTests {
 
         #expect(plan.headedSections.isEmpty)
     }
+
+    @Test func thePromptSitsUnderTheIdentityBlockWithoutAHeader() {
+        let plan = plan([.header: 1, .claude: 1, .prompt: 2, .brief: 3, .live: 2, .actions: 4])
+
+        #expect(plan.sections == [.header, .claude, .prompt, .brief, .live, .actions])
+        #expect(!plan.headedSections.contains(.prompt))
+    }
 }

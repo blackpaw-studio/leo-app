@@ -23,6 +23,8 @@ public struct AgentDetail {
         public var agent: Agent?
         public var connection: ConnectionStatus
         public var inFlight: AgentCommand?
+        /// The prompt box and control verbs (B-496).
+        public var control = AgentControl()
         public var isLoadingEnvironments = false
         /// What the Move section offers; kept live by the parent from the daemon's features and hosts.
         public var moves = MoveAvailability.unsupported
@@ -64,6 +66,13 @@ public struct AgentDetail {
         /// Responses carry the agent they were for: the parent swaps the
         /// selection in place, and a late reply must not land on the next.
         case commandFinished(AgentRef, AgentCommand, Result<Void, any Error>)
+        case clearButtonTapped
+        case compactButtonTapped
+        case draftChanged(String)
+        /// The daemon's answer to a sent message, for the agent it was sent to.
+        case messageFinished(AgentRef, Result<LeoMessageDelivery, any Error>)
+        case retryButtonTapped
+        case sendTapped
         case confirmation(PresentationAction<Confirmation>)
         case destination(PresentationAction<Destination.Action>)
         case environmentsLoaded(AgentRef, Result<[String], any Error>)
@@ -97,7 +106,10 @@ public struct AgentDetail {
             case .alert, .chatButtonTapped, .dismissTaskRequested, .moveRequested:
                 return .none
 
-            case .commandFinished(let ref, _, _), .environmentsLoaded(let ref, _):
+            case .draftChanged, .sendTapped, .compactButtonTapped, .clearButtonTapped, .retryButtonTapped:
+                return reduceControl(action, state: &state)
+
+            case .commandFinished(let ref, _, _), .environmentsLoaded(let ref, _), .messageFinished(let ref, _):
                 guard ref == state.ref else { return .none }
                 return respond(to: action, state: &state)
 
@@ -117,6 +129,7 @@ public struct AgentDetail {
                 return .none
 
             case .interruptButtonTapped:
+                guard state.canInterrupt else { return .none }
                 state.confirmation = Self.confirmation(for: .interrupt, agent: state.displayName)
                 return .none
 
@@ -153,9 +166,13 @@ public struct AgentDetail {
 
     private func respond(to action: Action, state: inout State) -> Effect<Action> {
         switch action {
+        case .messageFinished:
+            return reduceControl(action, state: &state)
         case .commandFinished(_, let command, let result):
             if state.inFlight == command { state.inFlight = nil }
-            if case .failure(let error) = result {
+            if let verb = command.controlVerb {
+                finishControl(verb, result, state: &state)
+            } else if case .failure(let error) = result {
                 state.alert = Self.failureAlert("Couldn't \(command.verb) \(state.displayName)", error)
             }
         case .environmentsLoaded(_, .success(let names)):
@@ -170,8 +187,8 @@ public struct AgentDetail {
         return .none
     }
 
-    private func perform(_ command: AgentCommand, state: inout State) -> Effect<Action> {
-        guard state.inFlight == nil else { return .none }
+    func perform(_ command: AgentCommand, state: inout State) -> Effect<Action> {
+        guard state.inFlight == nil, admit(command, state: &state) else { return .none }
         state.inFlight = command
         let (ref, daemon, name, daemonClient, secrets) = (state.ref, state.daemon, state.agentName, daemonClient, secrets)
         return .run { send in
@@ -181,7 +198,7 @@ public struct AgentDetail {
         }
     }
 
-    private static func connection(_ daemon: PairedDaemon, secrets: SecretsClient) throws -> DaemonConnection {
+    static func connection(_ daemon: PairedDaemon, secrets: SecretsClient) throws -> DaemonConnection {
         guard let saved = try secrets.load(daemon.id) else { throw MissingToken(daemonName: daemon.name) }
         return DaemonConnection(daemon: daemon, secrets: saved)
     }
@@ -191,7 +208,8 @@ public struct AgentDetail {
         case .stop: ("Stop \(agent)?", "The agent stops and stays stopped until you start it again.")
         case .restart: ("Restart \(agent)?", "The agent restarts and resumes its conversation.")
         case .interrupt: ("Interrupt \(agent)?", "The agent's current turn is cancelled.")
-        case .start, .setEnvironments: ("\(command.verb) \(agent)?", "")
+        case .clear: (LeoControlCopy.clearTitle(agent: agent), LeoControlCopy.clearDetail)
+        case .compact, .start, .setEnvironments: ("\(command.verb) \(agent)?", "")
         }
         return ConfirmationDialogState(titleVisibility: .visible) {
             TextState(title)
@@ -242,6 +260,8 @@ struct MissingToken: LocalizedError {
 extension AgentCommand {
     var verb: String {
         switch self {
+        case .compact: "Compact"
+        case .clear: "Clear"
         case .interrupt: "Interrupt"
         case .restart: "Restart"
         case .setEnvironments: "Switch Environment for"

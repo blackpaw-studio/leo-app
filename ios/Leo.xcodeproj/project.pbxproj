@@ -24,6 +24,7 @@
 		22CFEEF91B2AC9283F168F37 /* ConfigGolden.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D066856306A48A2C49D8EB4 /* ConfigGolden.swift */; };
 		23BA2AE75A68A78E325DA39C /* SchemaFieldEditorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8489DDAE52EDC6E8AF2BF84B /* SchemaFieldEditorViewController.swift */; };
 		252D996710E28607977F4BCE /* MachineSettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF4F1B5D3288A09E6B56CAC /* MachineSettingsViewController.swift */; };
+		258426897D336B577F02F8A6 /* ControlFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44976A62FE5BBB37FFE4B38 /* ControlFixture.swift */; };
 		261BA65D9210E90DA1471EDC /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36770E26AC7E79990AFA6F96 /* ComposerView.swift */; };
 		26549DC683D6DEBDC7230A82 /* DelegationSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 428B4F3ACCE4F688C46B58BE /* DelegationSheets.swift */; };
 		26FA2A85749C017121FEA4A5 /* RootTabBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 517F37819D8EF92B650935BF /* RootTabBarController.swift */; };
@@ -86,6 +87,7 @@
 		71362955EA81D9B12FE9B8A7 /* ChatMarkdownViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42BAA5050CD1ADA7BFCE8BF /* ChatMarkdownViewController.swift */; };
 		71E2F304ED78C5FD123524D3 /* AgentEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53519A5973436AC023C802CA /* AgentEntity.swift */; };
 		7224AF18FDB286110FFD8309 /* LeoSettingsScreensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D3C9F892F834E02CE81A74 /* LeoSettingsScreensTests.swift */; };
+		7463AB5755E2AB0DB8BCB90A /* AgentPromptCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5AD6E0B893FC97A7BD8C281 /* AgentPromptCell.swift */; };
 		74BDDFC2D5A6209B64C10203 /* LeoControls.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B934C431892F97A52F1E8921 /* LeoControls.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		790C3B0A7CE9E13D2FA0B8F0 /* ChatMarkdownBlockViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F09BFB52133194442B3039B /* ChatMarkdownBlockViews.swift */; };
 		7BB11F057E27FF2F99C7B4D0 /* LeoE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249F5BD758358963B9AE6F8B /* LeoE2ETests.swift */; };
@@ -321,6 +323,7 @@
 		A367FE1B657DE5E681571E6F /* KeyValueRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyValueRowsTests.swift; sourceTree = "<group>"; };
 		A4081841A7C0C1970593F348 /* AppearanceCells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceCells.swift; sourceTree = "<group>"; };
 		A42BAA5050CD1ADA7BFCE8BF /* ChatMarkdownViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarkdownViewController.swift; sourceTree = "<group>"; };
+		A44976A62FE5BBB37FFE4B38 /* ControlFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlFixture.swift; sourceTree = "<group>"; };
 		A4590A54B9047670434E5737 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A7D3C9F892F834E02CE81A74 /* LeoSettingsScreensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoSettingsScreensTests.swift; sourceTree = "<group>"; };
 		A8CB022F0DC686D52A30AFFA /* ConfigBanners.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigBanners.swift; sourceTree = "<group>"; };
@@ -334,6 +337,7 @@
 		B456BB9CE2DFD38176C9881F /* DelegationCells.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelegationCells.swift; sourceTree = "<group>"; };
 		B495B6B5CD63A0F68223648E /* SendMessageToAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendMessageToAgent.swift; sourceTree = "<group>"; };
 		B4F905B733C356A725C5FE60 /* ChatThreadViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatThreadViewController.swift; sourceTree = "<group>"; };
+		B5AD6E0B893FC97A7BD8C281 /* AgentPromptCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPromptCell.swift; sourceTree = "<group>"; };
 		B934C431892F97A52F1E8921 /* LeoControls.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = LeoControls.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BACD0009A27F38FB8F821813 /* ChatClientsLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatClientsLive.swift; sourceTree = "<group>"; };
 		BB30022133A51871AA4727D2 /* ChatImageViewerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatImageViewerTests.swift; sourceTree = "<group>"; };
@@ -424,6 +428,7 @@
 			isa = PBXGroup;
 			children = (
 				C90AC43D9476285D3D1C5BF5 /* AgentDetailViewController.swift */,
+				B5AD6E0B893FC97A7BD8C281 /* AgentPromptCell.swift */,
 			);
 			path = AgentDetail;
 			sourceTree = "<group>";
@@ -484,6 +489,7 @@
 				91A27542FA12CEA4CBD545FA /* ChatMarkdownFixture.swift */,
 				9FCF11F1309372102F938BF8 /* ChatScrollFixture.swift */,
 				D9F7D132D3B67A3EEBB2210E /* ChatsSplitViewController.swift */,
+				A44976A62FE5BBB37FFE4B38 /* ControlFixture.swift */,
 				3FBCC6B1E8DD871E849B9A87 /* LaunchPolicy.swift */,
 				F1CBEB41B43F59128C3247B5 /* MoveFixture.swift */,
 				FDB8658BBFA2AA1DC3C7C96E /* NavFixture.swift */,
@@ -1095,6 +1101,7 @@
 				6BBEF92458BB21F5A206EE07 /* AgentDetailViewController.swift in Sources */,
 				71E2F304ED78C5FD123524D3 /* AgentEntity.swift in Sources */,
 				9D9F47A3C6410164E2BF82D4 /* AgentPresentation.swift in Sources */,
+				7463AB5755E2AB0DB8BCB90A /* AgentPromptCell.swift in Sources */,
 				A5FCC89BFBCD93DBE1D05662 /* AgentRowTile.swift in Sources */,
 				9E6D57D6BD37E1A2BC7B2502 /* AgentTileCell.swift in Sources */,
 				4F2A4BB3AA8CBE3BA1F79B5F /* AgentsSplitViewController.swift in Sources */,
@@ -1134,6 +1141,7 @@
 				C3CBC2AC2DB9E7C18DE162EF /* ConfigCollectionViewController.swift in Sources */,
 				4A17426C8214D9DDEFD25D26 /* ConfigItemViewController.swift in Sources */,
 				302D68B25DDC1EDE4E7B0D2D /* ConfigSingletonViewController.swift in Sources */,
+				258426897D336B577F02F8A6 /* ControlFixture.swift in Sources */,
 				2B48E8BAE104F4FBA4BA7F48 /* ControlSendMessageToAgent.swift in Sources */,
 				80559A0BD2BAE4877B6A5995 /* DaemonViewController.swift in Sources */,
 				853C84CD4D7A533FCB9755A1 /* DaemonsViewController.swift in Sources */,

@@ -61,17 +61,17 @@ struct AgentDetailTests {
                 throw LeoDaemonError.daemon(code: "not_found", message: #"no such agent "zeus""#, matches: [])
             }
         }
-        await store.send(.interruptButtonTapped) {
-            $0.confirmation = AgentDetail.confirmation(for: .interrupt, agent: "zeus")
+        await store.send(.restartButtonTapped) {
+            $0.confirmation = AgentDetail.confirmation(for: .restart, agent: "zeus")
         }
-        await store.send(\.confirmation.presented.perform, .interrupt) {
+        await store.send(\.confirmation.presented.perform, .restart) {
             $0.confirmation = nil
-            $0.inFlight = .interrupt
+            $0.inFlight = .restart
         }
         await store.receive(\.commandFinished) {
             $0.inFlight = nil
             $0.alert = AlertState {
-                TextState("Couldn't Interrupt zeus")
+                TextState("Couldn't Restart zeus")
             } actions: {
                 ButtonState(role: .cancel) { TextState("OK") }
             } message: {
