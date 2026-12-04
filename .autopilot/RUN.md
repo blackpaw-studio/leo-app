@@ -10,6 +10,7 @@ Note: promoted B-509, B-512 from ready (next run).
 Note: runners B-486 d-68ed67f1b1a8, B-509 d-945ea75fe7d9 (leo implement role).
 Note: runner B-512 d-200fcf36c8ad (leo implement role); B-509 dispatches released.
 Note: B-486 build runner reported ready (tip 9c67c89f9) but autopilot moved (B-509); re-verify runner d-46ab2f56adca; lane Package.resolved originHash noise reverted.
+Note: B-512 build runner reported ready (tip 9d2fa84c7, promoted light→full) but autopilot moved (B-486); re-verify runner d-2ce9c099c58d.
 Note: B-506 follow-up — leo PR #366 (ProgressGuidance rewrite + optional done/total on leo_progress; client API unchanged) open, awaiting CI; not merged or released.
 
 Lane: B-058
