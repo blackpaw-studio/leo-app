@@ -3937,6 +3937,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T004509132518Z-1834ec67#1
 Done: 93a8bf52a (landed 389c767d6). Mac Dock badge count skips stopped agents, whose leftover attention could never be cleared; root cause inferred from code; two new tests failed before the fix. D-1121..D-1123.
 Verified: not visually verified — fixture tests (debug app talks to the real daemon); Mac 5530 pass
+Reviewed: accepted 2026-12-03 — 389c767d66d4
 
 ## B-495 · autocomplete for skills and actions like clear etc in leo chat on…   [idea]
 Note: autocomplete for skills and actions like clear etc in leo chat on macos and ios
