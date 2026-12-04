@@ -3926,6 +3926,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261130T180042401433Z-c16d3a70#1
 Done: 54e895bcb (landed f632dfedf). Usage plugin session keeps token counts when the harness reports no cost; only costUsd is omitted (SDK costUsd optional; Status plugin hides a missing cost). D-1116..D-1120.
 Verified: not visually verified — plugin data contract only; LeoKit 2561, Mac 5528, Status vitest 80 pass
+Reviewed: accepted 2026-12-03 — f632dfedf047
 
 ## B-494 · badge count is impossible to clear. not sure where the counts even…   [done]
 Issue: #458
