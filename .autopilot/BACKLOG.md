@@ -3956,7 +3956,7 @@ Done: 5ce6f0d98 (landed 2011513a7). First-run setup no longer blocks on coding-a
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-497-1.png
 Reviewed: accepted 2026-12-03 — 2011513a7fa5
 
-## B-500 · increase chat file size limit   [ready]
+## B-500 · increase chat file size limit   [done]
 Issue: #460
 Type: bug
 Report: increase chat file size limit
@@ -3989,7 +3989,7 @@ Done: 015522c41 (landed 4cd1a0f53). Mac chat now sits beside the terminal (termi
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png (stopped-agent placeholder; live reflow not seen; width arithmetic unit-tested; Mac 5533 pass)
 Reviewed: accepted 2026-12-03 — 4cd1a0f53ec3
 
-## B-506 · agents havent really been using the leo app task function well…   [ready]
+## B-506 · agents havent really been using the leo app task function well…   [done]
 Issue: #463
 Type: bug
 Report: agents havent really been using the leo app task function well especially for determinate tasks. i almost never see them unless i explicitly ask and my agents run things that are determinate all the time
@@ -4065,3 +4065,6 @@ Source: autopilot polish (B-505)
 ## B-511 · Chat image bubble and timestamp clipped at the 320 pt minimum chat width   [idea]
 Note: at 320 pt the image bubble's right edge and timestamp clip ("9:3"); not checked whether it predates B-505.
 Source: autopilot polish (B-505)
+
+Done: no code change — ProgressGuidance replacement sent to the leo agent via leo_send_message (2026-12-04, owner-approved); the daemon change lands in leo.
+Done: closed — dropped by owner (2026-12-03); app cap already matches the daemon cap.
