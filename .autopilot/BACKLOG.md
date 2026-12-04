@@ -3996,6 +3996,12 @@ Report: Chat layout briefly reports covering at launch (observedContentWidth sta
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-505)
 
+## B-512 · Tiles right-click opens the first agent's menu on macOS 13.0–14.3   [ready (next run)]
+Type: bug
+Report: Tiles right-click opens the first agent's menu on macOS 13.0–14.3 — B-504's LeoSecondaryClickMenu uses NSHostingMenu (macOS 14.4+); the deployment target is 13.0, so older systems keep the old shared .contextMenu and grid tiles, chips and cards still open the first agent's menu. A hand-built NSMenu fallback would fix it.
+Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
+Source: autopilot bug (B-504)
+
 ## B-496 · iOS prompt box and interrupt, compact, and clear controls (B-262 parity)   [ready]
 Issue: #464
 Why: Drive an agent from the phone without opening the terminal; iOS half of B-262 (Mac done), reopens B-256 for iOS

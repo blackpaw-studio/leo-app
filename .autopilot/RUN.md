@@ -2,12 +2,13 @@ Status: running
 Started: 2026-12-03T18:12:41Z
 Budget: 20 items, until 2026-12-04T06:12:41Z
 Digested-through: 10
-Filed: 1/3 bugs, 4/5 ideas
+Filed: 2/3 bugs, 4/5 ideas
 Self-filed: B-493 → B-507 idea — External usage plugin shows "$NaN" when session cost is missing
 Self-filed: B-494 → B-508 idea — Sidebar row badge still shows leftover attention for stopped agents
 Self-filed: B-505 → B-509 bug — Chat layout briefly reports covering at launch (observedContentWidth starts at 0)
 Self-filed: B-505 → B-510 idea — Chat still covers the terminal when the terminal column is under 801 pt
 Self-filed: B-505 → B-511 idea — Chat image bubble and timestamp clipped at the 320 pt minimum chat width
+Self-filed: B-504 → B-512 bug — Tiles right-click opens the first agent's menu on macOS 13.0–14.3
 Untracked-left: default.profraw scratchpad/
 Note: no open bump/leo-* PR at preflight.
 Note: previous run (2026-12-03T00:39Z) died; recovered B-485 (Wip: none) and B-486 (Wip: 473e8db84) as first picks, Tier full.
