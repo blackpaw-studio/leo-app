@@ -10,23 +10,41 @@ import SwiftUI
 /// `menu` (the tile's own agent's) as an AppKit menu. Like
 /// `LeoRowClickCatcher` it reads the click from a local event monitor and
 /// takes no part in hit testing, so primary clicks, drags and the list's own
-/// handling are untouched. (`NSHostingMenu` needs macOS 14.4; older systems keep
-/// the list's menu.)
-@available(macOS 14.4, *)
+/// handling are untouched.
+///
+/// `NSHostingMenu` needs macOS 14.4 and the deployment target is 13.0, so
+/// older systems (B-512) pop up a hand-built `NSMenu` of the same agent
+/// instead (`nodes`). `usesHostedMenu` is the seam between the two.
 struct LeoSecondaryClickMenu: NSViewRepresentable {
-    let menu: AnyView
+    let nodes: () -> [LeoMenuNode]
 
     func makeNSView(context: Context) -> LeoSecondaryClickMenuView { LeoSecondaryClickMenuView() }
 
     func updateNSView(_ view: LeoSecondaryClickMenuView, context: Context) {
-        view.content = menu
+        view.nodes = nodes
+        view.usesHostedMenu = context.environment.leoUsesHostedMenu
         view.isEnabled = context.environment.isEnabled
     }
 }
 
-@available(macOS 14.4, *)
+private struct LeoUsesHostedMenuKey: EnvironmentKey {
+    static let defaultValue: Bool = {
+        if #available(macOS 14.4, *) { true } else { false }
+    }()
+}
+
+extension EnvironmentValues {
+    /// Whether a grid tile's menu is an `NSHostingMenu` (macOS 14.4+) rather
+    /// than a hand-built `NSMenu`. Tests set it to reach the older path.
+    var leoUsesHostedMenu: Bool {
+        get { self[LeoUsesHostedMenuKey.self] }
+        set { self[LeoUsesHostedMenuKey.self] = newValue }
+    }
+}
+
 final class LeoSecondaryClickMenuView: NSView {
-    var content = AnyView(EmptyView())
+    var nodes: () -> [LeoMenuNode] = { [] }
+    var usesHostedMenu = false
     var isEnabled = true
     private var monitor: Any?
 
@@ -62,7 +80,8 @@ final class LeoSecondaryClickMenuView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? {
         guard isEnabled, Self.isSecondaryClick(event), window?.attachedSheet == nil, NSApp.modalWindow == nil,
               leoRowContains(event, region: LeoRowClickRegion()) else { return nil }
-        return NSHostingMenu(rootView: content)
+        if usesHostedMenu, #available(macOS 14.4, *) { return NSHostingMenu(rootView: LeoMenuNodesView(nodes: nodes)) }
+        return LeoMenuNode.makeMenu(nodes())
     }
 
     private func removeMonitor() {
