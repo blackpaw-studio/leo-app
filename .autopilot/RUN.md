@@ -8,6 +8,7 @@ Note: no open bump/leo-* PR at preflight.
 Note: preflight inbox applied 3 answers: B-486 retry as re-verify of 5711b8431; B-506 guidance sent to leo agent (done, no code change); B-500 closed as dropped by owner.
 Note: promoted B-509, B-512 from ready (next run).
 Note: runners B-486 d-68ed67f1b1a8, B-509 d-945ea75fe7d9 (leo implement role).
+Note: B-506 follow-up — leo PR #366 (ProgressGuidance rewrite + optional done/total on leo_progress; client API unchanged) open, awaiting CI; not merged or released.
 
 Lane: B-058
   Branch: autopilot-lane/B-058
