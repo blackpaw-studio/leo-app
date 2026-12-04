@@ -3985,6 +3985,7 @@ Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233034464646Z-9a0d859d#1
 Done: 015522c41 (landed 4cd1a0f53). Mac chat now sits beside the terminal (terminal narrows and wraps) whenever both minimums fit (801 pt), instead of covering it below a hard-coded 1000 pt. D-1127..D-1128.
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png (stopped-agent placeholder; live reflow not seen; width arithmetic unit-tested; Mac 5533 pass)
+Reviewed: accepted 2026-12-03 — 4cd1a0f53ec3
 
 ## B-506 · agents havent really been using the leo app task function well…   [blocked]
 Issue: #463
