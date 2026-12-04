@@ -74,6 +74,22 @@ struct LeoDeleteSheetActionAvailability {
     }
 }
 
+/// An agent's context menu. A list row shows its own through the list; a grid
+/// member shares its list row with the others, so it claims its own secondary
+/// clicks (`LeoSecondaryClickMenu`, B-504).
+private struct LeoAgentMenuModifier: ViewModifier {
+    let isGridMember: Bool
+    let menu: AnyView
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isGridMember, #available(macOS 14.4, *) {
+            content.overlay { LeoSecondaryClickMenu(menu: menu).accessibilityHidden(true) }
+        } else {
+            content.contextMenu { menu }
+        }
+    }
+}
+
 struct LeoAgentRowView: View {
     /// Rows and compact rows are list rows; the others are views inside a
     /// grid section's one list row.
@@ -86,6 +102,9 @@ struct LeoAgentRowView: View {
         case chip
         /// A Focus section's card.
         case card
+
+        /// Whether the agent is one view among several in a grid section's list row.
+        var isGridMember: Bool { self != .row && self != .compact }
     }
 
     let row: LeoAgentRow
@@ -201,7 +220,7 @@ struct LeoAgentRowView: View {
         // hidden while it needs input) it closes, and stays closed when the
         // next task starts.
         .onChange(of: task == nil) { if $0 { showingTasks = false } }
-        .contextMenu { menu }
+        .modifier(LeoAgentMenuModifier(isGridMember: presentation.isGridMember, menu: AnyView(menu)))
         .sheet(isPresented: $showingRename) { LeoRenameAgentSheet(row: row, actions: actions) }
         .popover(isPresented: $showingAppearance, arrowEdge: .trailing) {
             LeoAgentAppearancePopover(row: row, client: actions.appearanceClient(for: row.host)) { editAppearanceRules() }
