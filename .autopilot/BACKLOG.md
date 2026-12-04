@@ -3868,6 +3868,7 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: autopilot bug (B-469)
 Done: db79ef6d9 325b25944 7321ab117 (landed 601f8c901). Event-driven sidebar list refetches throttled with a 1 s cooldown (one in flight, starts ≥1 s apart); repro test shows 10→1 refetches for a flapping fleet. D-1109..D-1113.
 Verified: not visually verified — no UI change, only list-fetch cadence; Mac 5527 pass
+Reviewed: accepted 2026-12-03 — 601f8c901865
 
 ## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [blocked]
 Issue: #449
