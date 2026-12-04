@@ -140,12 +140,13 @@ Lane: B-504
   Branch: autopilot-lane/B-504
   Base: 16faf6f8d7b0f1a5a2342b439903486779e8dbc0
   Tier: light
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T21:43:20Z
   Reverifies: 0
   Reviewed-tip: d7fbf425bf1bf6ea641c0c441f253ac5a84bbb85
+  Tokens: 35M in (34.4M cache read), ≥95.4k out, 257 requests
   Call: Grid tiles, chips and cards claim their own secondary clicks via a new `LeoSecondaryClickMenu` (`NSHostingMenu`, macOS 14.4+); list rows keep `.contextMenu` — bug-fix implementation approach, AUTONOMY
   Call: Mac only: iOS builds its tile, chip and card menus per `UICollectionView` item, so it has no shared-list-row bug (confirmed from code, not on a device); nothing to put in LeoKit — Mac/iOS parity rule
 
@@ -199,3 +200,4 @@ Note: B-497 verifier reports one --foreground click may have landed in Paint (st
 Note: Mac test theLiveAppMenuItemsSayLeo failed in B-494/B-497 verifier runs (extra "Quit and Keep Windows" menu item); passed on the re-verify full suite.
 Finished 9: B-505 landed 4cd1a0f53ec3285110f748bb66865f217173c3e9 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png
 Finished 10: B-506 blocked
+Finished 11: B-504 landed 5091b6a4e · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-504-2.png

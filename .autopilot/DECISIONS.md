@@ -2975,3 +2975,15 @@ Chose: Mac only; iOS has no side-by-side chat
 Why: Mac/iOS parity rule
 Commit: 015522c41
 Veto: [ ]
+
+## D-1129 · 2026-12-03 · B-504: Grid tiles, chips and cards claim their own secondary clicks…
+Chose: Grid tiles, chips and cards claim their own secondary clicks via a new `LeoSecondaryClickMenu` (`NSHostingMenu`, macOS 14.4+); list rows keep `.contextMenu`
+Why: AUTONOMY (bug-fix implementation approach is an agent call)
+Commit: 9100c1875
+Veto: [ ]
+
+## D-1130 · 2026-12-03 · B-504: Mac only; iOS builds menus per collection-view item
+Chose: Mac only: iOS builds its tile, chip and card menus per `UICollectionView` item, so it has no shared-list-row bug (confirmed from code, not on a device); nothing to put in LeoKit
+Why: Mac/iOS parity rule
+Commit: 9100c1875
+Veto: [ ]

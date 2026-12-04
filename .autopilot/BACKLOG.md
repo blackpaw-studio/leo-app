@@ -3960,13 +3960,15 @@ Inbox: 20261202T152332029167Z-3e1bb4b6#1
 Question: couldn't reproduce — the app cap already equals the daemon cap: LeoChatUpload.maximumBytes = 50 MB (LeoKit, both platforms) and leo's internal/chat/files.go MaxFileBytes = 50 << 20 (request body cap follows it). Raising only the app cap would just move the rejection to the server. To raise it, the leo daemon needs a new MaxFileBytes (e.g. 200 or 500 MB; also check the upload streams to disk and the remote/relay path allows large bodies), then the app is a one-line change. Reply "B-500: close" to close it, or "B-500: <more detail>" to retry (e.g. "B-500: leo raised MaxFileBytes to N MB, match it"). Work kept on autopilot-shelved/B-500.
 Answer:
 
-## B-504 · right click on the agents in a tiles section doesnt seem to show the…   [ready]
+## B-504 · right click on the agents in a tiles section doesnt seem to show the…   [done]
 Issue: #461
 Type: bug
 Report: right click on the agents in a tiles section doesnt seem to show the context menu for the correct agent
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T232833828365Z-77744656#1
+Done: 9100c1875 (landed 5091b6a4e). Right-click on a tile, chip or Focus card in a tiles section now opens that agent's menu, not the first agent's. D-1129..D-1130.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-504-2.png (Tiles/Chips/Focus right-click on non-first agents; Focus card body and Compact not exercised; Mac 5534 pass)
 
 ## B-505 · on macos sometimes the chat covers up the terminal instead of…   [done]
 Issue: #462
