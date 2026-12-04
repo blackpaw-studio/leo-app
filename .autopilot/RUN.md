@@ -26,7 +26,7 @@ Lane: B-486
   Branch: autopilot-lane/B-486
   Base: 7d7aeb13dd5a94d1748cddef25512d461718cf35
   Tier: full
-  State: verifying
+  State: landed
   Fixes: 0
   Wip: none
   Reverifies: 1
@@ -36,7 +36,7 @@ Lane: B-486
   Call: Platform call: both Mac and iOS; nothing moves to LeoKit (WebKit glue in each app's own WKUIDelegate class) — Mac/iOS parity rule
   Call: Port the shelved net diff, not a cherry-pick of 5711b8431 alone (the gate is in f19523c5b on top of wip 473e8db84) — owner answer D-1138, implementation approach
   Call: Moved doc comments inside the #if branches to satisfy swiftlint --strict — AUTONOMY implementation approach
-
+  Tokens: 23.2M in (22.5M cache read), ≥91.2k out, 225 requests
 Lane: B-509
   Branch: autopilot-lane/B-509
   Base: 7d7aeb13dd5a94d1748cddef25512d461718cf35
@@ -64,3 +64,4 @@ Lane: B-512
   Reviewed-tip: none
   Dispatched: 2026-12-04T03:10:18Z
 Finished 1: B-509 landed 2fc33837a7cb1022c3cc59afb9c85ae279286b34 · not visually verified
+Finished 2: B-486 landed b667daa627e45a7bc8503cea3c6ea46a465c4fd6 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-486-1.png

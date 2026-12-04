@@ -3034,7 +3034,7 @@ Veto: [ ]
 Context: B-486 (iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)) blocked question
 Chose: accept your recommendation (retry next run as a re-verify of that commit)
 Why: the owner's answer
-Commit:
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
 Veto: n/a (owner)
 
 ## D-1139 · 2026-12-03 · Answer to B-500: increase chat file size limit
@@ -3067,4 +3067,28 @@ Veto: [ ]
 Chose: Mac only
 Why: D-1128
 Commit: 40e2c13b6
+Veto: [ ]
+
+## D-1144 · 2026-12-03 · B-486: Gate on `#if compiler(>=6.4)` instead of an SDK check; the…
+Chose: Gate on `#if compiler(>=6.4)` instead of an SDK check; the private `_webView:` twin stays on both paths
+Why: P1 (works across supported macOS versions), consistent with D-897
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
+Veto: [ ]
+
+## D-1145 · 2026-12-03 · B-486: Platform call: both Mac and iOS; nothing moves to LeoKit…
+Chose: Platform call: both Mac and iOS; nothing moves to LeoKit (WebKit glue in each app's own WKUIDelegate class)
+Why: Mac/iOS parity rule
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
+Veto: [ ]
+
+## D-1146 · 2026-12-03 · B-486: Port the shelved net diff, not a cherry-pick of 5711b8431…
+Chose: Port the shelved net diff, not a cherry-pick of 5711b8431 alone (the gate is in f19523c5b on top of wip 473e8db84)
+Why: owner answer D-1138, implementation approach
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
+Veto: [ ]
+
+## D-1147 · 2026-12-03 · B-486: Moved doc comments inside the #if branches to satisfy…
+Chose: Moved doc comments inside the #if branches to satisfy swiftlint --strict
+Why: AUTONOMY implementation approach
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
 Veto: [ ]
