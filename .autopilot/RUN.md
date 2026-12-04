@@ -63,7 +63,7 @@ Lane: B-512
   Fixes: 0
   Wip: none
   Reverifies: 1
-  Reviewed-tip: 9d2fa84c76d343f8fe27b835026b25441ca0772a
+  Reviewed-tip: 81ea9f62561dc21e8ac223824d68b5aaab4f7ce6
   Dispatched: 2026-12-04T04:48:37Z
   Call: Mac only; iOS builds menus per collection-view item — D-1130
   Call: Tiles, chips and cards claim their own right clicks on every macOS; <14.4 pops up a hand-built NSMenu — D-1129, P1
