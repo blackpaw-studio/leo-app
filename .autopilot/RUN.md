@@ -30,7 +30,7 @@ Lane: B-486
   Fixes: 0
   Wip: none
   Reverifies: 1
-  Reviewed-tip: 9c67c89f9a9088652cb30cac8d8daa3399e7a7e2
+  Reviewed-tip: 6c81445398bce28e3e4c47cc75fa8c8a1f68bf73
   Dispatched: 2026-12-04T03:49:37Z
   Call: Gate on `#if compiler(>=6.4)` instead of an SDK check; the private `_webView:` twin stays on both paths — P1 (works across supported macOS versions), consistent with D-897
   Call: Platform call: both Mac and iOS; nothing moves to LeoKit (WebKit glue in each app's own WKUIDelegate class) — Mac/iOS parity rule
