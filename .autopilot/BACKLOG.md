@@ -4000,7 +4000,7 @@ Inbox: 20261202T233438144396Z-6c19d190#1
 Question: no app defect — determinate progress decodes and renders correctly; nothing in this repo injects leo_progress guidance. The cause is the leo daemon's ProgressGuidance (internal/leomcp/leomcp.go:118): "Long shell commands already appear automatically" tells agents they're covered (auto tasks are indeterminate), the "minute or two" threshold and "when you can say how far along you are" caveat let them skip it, and percent is the only determinate input. Send the leo agent a replacement ProgressGuidance: report known-size work (N files/tests/items/steps) with leo_progress from the start — title + percent (done/total×100), counts in status ("Item 12/40"), finish with succeeded|failed|cancelled; prefer determinate over indeterminate; the auto shell task is only an elapsed-time spinner and your report replaces it; don't wait to be asked, report anything over ~30 s. Optional: done/total args computed by the daemon. I'd pick: send it as written via leo_send_message to the leo agent. Work kept on autopilot-shelved/B-506.
 Answer: accept your recommendation (send it as written via leo_send_message to the leo agent)
 
-## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [ready]
+## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [done]
 Issue: #467
 Type: bug
 Report: Chat layout briefly reports covering at launch (observedContentWidth starts at 0) — LeoWindowSession.observedContentWidth is 0 until onAppear, so currentChatLayout briefly reports the covering layout at launch; focus routing and the toolbar view-switch highlight can be briefly wrong (panes unaffected).
@@ -4068,3 +4068,5 @@ Source: autopilot polish (B-505)
 
 Done: no code change — ProgressGuidance replacement sent to the leo agent via leo_send_message (2026-12-04, owner-approved); the daemon change lands in leo.
 Done: closed — dropped by owner (2026-12-03); app cap already matches the daemon cap.
+Done: 40e2c13b6 (lane merge 2fc33837a). Decisions D-1141..D-1143.
+Verified: not visually verified — the change only affects state before the first layout pass; full Mac suite 5525 pass, both new tests pass
