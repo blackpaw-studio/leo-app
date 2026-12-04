@@ -3029,3 +3029,24 @@ Chose: Interrupt is not gated on `agent_control`, so it stays on iOS as before
 Why: nothing removed; B-262 parity
 Commit: 8ce3fa330
 Veto: [ ]
+
+## D-1138 · 2026-12-03 · Answer to B-486: iOS app target fails to build on Xcode 27.2 (WebKit…
+Context: B-486 (iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)) blocked question
+Chose: accept your recommendation (retry next run as a re-verify of that commit)
+Why: the owner's answer
+Commit:
+Veto: n/a (owner)
+
+## D-1139 · 2026-12-03 · Answer to B-500: increase chat file size limit
+Context: B-500 (increase chat file size limit) blocked question
+Chose: drop
+Why: the owner's answer
+Commit:
+Veto: n/a (owner)
+
+## D-1140 · 2026-12-03 · Answer to B-506: agents havent really been using the leo app task…
+Context: B-506 (agents havent really been using the leo app task function well…) blocked question
+Chose: accept your recommendation (send it as written via leo_send_message to the leo agent)
+Why: the owner's answer
+Commit:
+Veto: n/a (owner)
