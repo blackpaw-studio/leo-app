@@ -57,12 +57,18 @@ Lane: B-509
 Lane: B-512
   Branch: autopilot-lane/B-512
   Base: 9eda67b573d881d458a426e046770c49b03fa7b6
-  Tier: light
-  State: building
+  Tier: light→full
+  State: verifying
   Fixes: 0
   Wip: none
-  Reverifies: 0
-  Reviewed-tip: none
-  Dispatched: 2026-12-04T03:10:18Z
+  Reverifies: 1
+  Reviewed-tip: 9d2fa84c76d343f8fe27b835026b25441ca0772a
+  Dispatched: 2026-12-04T04:48:37Z
+  Call: Mac only; iOS builds menus per collection-view item — D-1130
+  Call: Tiles, chips and cards claim their own right clicks on every macOS; <14.4 pops up a hand-built NSMenu — D-1129, P1
+  Call: One LeoMenuNode description rendered by SwiftUI (list rows + 14.4+ hosted) or NSMenu (<14.4); the old SwiftUI builders are deleted — AUTONOMY (implementation approach)
+  Call: Template items are now standard Toggles with a checkmark — P1
+  Call: Delete… is not red on 13.0–14.3 (no AppKit item API there); 14.4+ keeps role .destructive — P1, accepted gap
+
 Finished 1: B-509 landed 2fc33837a7cb1022c3cc59afb9c85ae279286b34 · not visually verified
 Finished 2: B-486 landed b667daa627e45a7bc8503cea3c6ea46a465c4fd6 · shot /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-486-1.png
