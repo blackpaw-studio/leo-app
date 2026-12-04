@@ -3870,7 +3870,7 @@ Done: db79ef6d9 325b25944 7321ab117 (landed 601f8c901). Event-driven sidebar lis
 Verified: not visually verified — no UI change, only list-fetch cadence; Mac 5527 pass
 Reviewed: accepted 2026-12-03 — 601f8c901865
 
-## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [ready]
+## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [done]
 Issue: #449
 Type: bug
 Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
@@ -4070,3 +4070,5 @@ Done: no code change — ProgressGuidance replacement sent to the leo agent via 
 Done: closed — dropped by owner (2026-12-03); app cap already matches the daemon cap.
 Done: 40e2c13b6 (lane merge 2fc33837a). Decisions D-1141..D-1143.
 Verified: not visually verified — the change only affects state before the first layout pass; full Mac suite 5525 pass, both new tests pass
+Done: 58eca3bfd 3664b5e85 3d2c6034e (lane merge b667daa62). Decisions D-1138, D-1144..D-1147.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-486-1.png (launch smoke of the Xcode 27.2 build; geolocation prompt not driven; Mac 5526 pass on 26.3, iOS browser tests 27.2 + 26.5 pass)
