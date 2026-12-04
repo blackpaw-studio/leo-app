@@ -3050,3 +3050,21 @@ Chose: accept your recommendation (send it as written via leo_send_message to th
 Why: the owner's answer
 Commit:
 Veto: n/a (owner)
+
+## D-1141 · 2026-12-03 · B-509: Before the first width measurement, assume side-by-side
+Chose: Before the first width measurement, assume side-by-side (the default window is wider than 801 pt, D-1127; it flips on the first real width)
+Why: P2 Calm
+Commit: 40e2c13b6
+Veto: [ ]
+
+## D-1142 · 2026-12-03 · B-509: Fix approach is an agent call
+Chose: Fix approach is an agent call
+Why: AUTONOMY
+Commit: 40e2c13b6
+Veto: [ ]
+
+## D-1143 · 2026-12-03 · B-509: Mac only
+Chose: Mac only
+Why: D-1128
+Commit: 40e2c13b6
+Veto: [ ]
