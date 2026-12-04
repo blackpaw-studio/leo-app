@@ -17,3 +17,25 @@ Lane: B-058
   Wip: none
   Reverifies: 0
   Reviewed-tip: none
+
+Lane: B-486
+  Branch: autopilot-lane/B-486
+  Base: 7d7aeb13dd5a94d1748cddef25512d461718cf35
+  Tier: full
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-12-04T02:19:51Z
+
+Lane: B-509
+  Branch: autopilot-lane/B-509
+  Base: 7d7aeb13dd5a94d1748cddef25512d461718cf35
+  Tier: light
+  State: building
+  Fixes: 0
+  Wip: none
+  Reverifies: 0
+  Reviewed-tip: none
+  Dispatched: 2026-12-04T02:19:51Z
