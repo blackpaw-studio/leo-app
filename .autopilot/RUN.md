@@ -1,4 +1,4 @@
-Status: running
+Status: finished
 Started: 2026-12-04T02:17:48Z
 Budget: 20 items, until 2026-12-04T14:17:48Z
 Digested-through: 0
