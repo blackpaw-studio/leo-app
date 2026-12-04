@@ -181,12 +181,19 @@ Lane: B-496
   Branch: autopilot-lane/B-496
   Base: a62c6652f88aa9d6f866a9906a803035116af13f
   Tier: full
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
-  Dispatched: 2026-12-03T23:05:27Z
-  Reverifies: 0
-  Reviewed-tip: none
+  Dispatched: 2026-12-04T00:30:00Z
+  Reverifies: 1
+  Reviewed-tip: 4a199cd09422661a942fc993b5925e4dea0fb6ae
+  Call: Both Mac and iOS: shared LeoControlWire, availability, copy and denial check in LeoKit; Mac only swaps to the shared types, iOS gets the new UI — AGENTS.md parity rule
+  Call: iOS shows inline feedback for all four control verbs; start, stop and restart keep their alerts — AUTONOMY: implementation approach
+  Call: Compact runs without a confirmation, as on Mac; Clear is behind a confirmation; iOS Interrupt keeps its existing confirmation — AUTONOMY: implementation approach
+  Call: A denied token is held per agent screen and cleared only by a manual Retry — VISION 2
+  Call: The prompt box is its own section at the top of agent detail: one line, with Send and Return to send — VISION 4
+  Call: The prompt box shows for any agent on the daemon but is disabled unless the agent is running — VISION 2
+  Call: Interrupt is not gated on `agent_control`, so it stays on iOS as before — nothing removed
 
 Finished 1: B-485 landed 601f8c9018650f83bc23cf303bffb6181841eb03 · not visually verified
 Finished 2: B-490 blocked
