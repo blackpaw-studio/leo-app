@@ -16,13 +16,11 @@ import SwiftUI
 /// older systems (B-512) pop up a hand-built `NSMenu` of the same agent
 /// instead (`nodes`). `usesHostedMenu` is the seam between the two.
 struct LeoSecondaryClickMenu: NSViewRepresentable {
-    let menu: AnyView
     let nodes: () -> [LeoMenuNode]
 
     func makeNSView(context: Context) -> LeoSecondaryClickMenuView { LeoSecondaryClickMenuView() }
 
     func updateNSView(_ view: LeoSecondaryClickMenuView, context: Context) {
-        view.content = menu
         view.nodes = nodes
         view.usesHostedMenu = context.environment.leoUsesHostedMenu
         view.isEnabled = context.environment.isEnabled
@@ -45,7 +43,6 @@ extension EnvironmentValues {
 }
 
 final class LeoSecondaryClickMenuView: NSView {
-    var content = AnyView(EmptyView())
     var nodes: () -> [LeoMenuNode] = { [] }
     var usesHostedMenu = false
     var isEnabled = true
@@ -83,7 +80,7 @@ final class LeoSecondaryClickMenuView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? {
         guard isEnabled, Self.isSecondaryClick(event), window?.attachedSheet == nil, NSApp.modalWindow == nil,
               leoRowContains(event, region: LeoRowClickRegion()) else { return nil }
-        if usesHostedMenu, #available(macOS 14.4, *) { return NSHostingMenu(rootView: content) }
+        if usesHostedMenu, #available(macOS 14.4, *) { return NSHostingMenu(rootView: LeoMenuNodesView(nodes: nodes)) }
         return LeoMenuNode.makeMenu(nodes())
     }
 

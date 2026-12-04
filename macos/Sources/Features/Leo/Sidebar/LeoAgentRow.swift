@@ -79,14 +79,13 @@ struct LeoDeleteSheetActionAvailability {
 /// clicks (`LeoSecondaryClickMenu`, B-504).
 private struct LeoAgentMenuModifier: ViewModifier {
     let isGridMember: Bool
-    let menu: AnyView
     let nodes: () -> [LeoMenuNode]
 
     @ViewBuilder func body(content: Content) -> some View {
         if isGridMember {
-            content.overlay { LeoSecondaryClickMenu(menu: menu, nodes: nodes).accessibilityHidden(true) }
+            content.overlay { LeoSecondaryClickMenu(nodes: nodes).accessibilityHidden(true) }
         } else {
-            content.contextMenu { menu }
+            content.contextMenu { LeoMenuNodesView(nodes: nodes) }
         }
     }
 }
@@ -221,7 +220,7 @@ struct LeoAgentRowView: View {
         // hidden while it needs input) it closes, and stays closed when the
         // next task starts.
         .onChange(of: task == nil) { if $0 { showingTasks = false } }
-        .modifier(LeoAgentMenuModifier(isGridMember: presentation.isGridMember, menu: AnyView(menu), nodes: { menuNodes }))
+        .modifier(LeoAgentMenuModifier(isGridMember: presentation.isGridMember, nodes: { menuNodes }))
         .sheet(isPresented: $showingRename) { LeoRenameAgentSheet(row: row, actions: actions) }
         .popover(isPresented: $showingAppearance, arrowEdge: .trailing) {
             LeoAgentAppearancePopover(row: row, client: actions.appearanceClient(for: row.host)) { editAppearanceRules() }
@@ -231,67 +230,19 @@ struct LeoAgentRowView: View {
         }
     }
 
-    @ViewBuilder private var menu: some View {
-        Button("Attach") {
-            LeoAttachActivation.activate(row: row, modifierFlags: NSEvent.modifierFlags, attach: attach)
-        }.disabled(!availability.attach)
-        // D-104: ⌘-click's new window, for the mouse user who doesn't know it.
-        Button("Open in New Window") { attach(row, .newWindow) }.disabled(!availability.attach)
-        // B-382: the mouse route to the Tasks popover for every task set,
-        // including a row whose line 2 an error or warning has taken.
-        if availability.showTasks {
-            Button(TaskAccessibility.actionName) { showingTasks = true }
-        }
-        Button("New Agent in Worktree…", action: newWorktreeAgent).disabled(!availability.newWorktree)
-        Button("Start") { actions.start(row) }.disabled(!availability.start)
-        Button("Stop") { actions.stop(row) }.disabled(!availability.stop)
-        Button("Restart") { actions.restart(row) }.disabled(!availability.restart)
-        // B-054: reads the list `actions` prefetched on host selection. A
-        // per-row fetch started from inside the context menu could only
-        // land after the menu was already built, so the first open was empty.
-        Menu("Set Template") { templateItems }
-            .disabled(!availability.setTemplate)
-        if environmentsSupported {
-            Menu(LeoEnvironmentMenu.title) { environmentItems }
-                .disabled(!availability.setTemplate)
-            Menu(LeoEnvironmentSwitchMenu.title) { switchItems }
-                .disabled(!availability.setTemplate)
-        }
-        if movesSupported {
-            Menu(LeoMoveMenu.moveTitle) { destinationItems { host in LeoMoveFlow.move(row, to: host, actions: actions, in: NSApp.keyWindow) } }
-                .disabled(!availability.move)
-            Menu(LeoMoveMenu.copyTitle) { destinationItems { host in LeoMoveFlow.copy(row, to: host, actions: actions, in: NSApp.keyWindow) } }
-                .disabled(!availability.copy)
-            Button(LeoMoveMenu.duplicateTitle) { LeoMoveFlow.copy(row, to: nil, actions: actions, in: NSApp.keyWindow) }
-                .disabled(!availability.duplicate)
-        }
-        if appearanceSupported {
-            Button("Appearance…") { showingAppearance = true }
-        }
-        Button("Rename…") { showingRename = true }.disabled(!availability.rename)
-        Button("View Logs") { viewLogs() }.disabled(!availability.logs)
-        Button("Browse Files") { browseFiles() }
-        Button("Reveal Workspace in Finder") { LeoWorkspaceActions.live.reveal(host: row.host, workspace: row.workspace) }
-            .disabled(!LeoAgentTitleMenuItems.canRevealWorkspace(
-                host: row.host, workspace: row.workspace, fileExists: LeoWorkspaceActions.live.fileExists))
-        Button("Copy Workspace Path") { LeoWorkspaceActions.live.copyPath(workspace: row.workspace) }
-            .disabled(row.workspace?.isEmpty ?? true)
-        Button("Open Browser") { openBrowser() }
-        pluginViewItems
-        sectionMenu
-        Divider()
-        Button("Delete…", role: .destructive) { showingDelete = true }.disabled(!availability.delete)
-    }
-
-    /// `menu` as data, for the hand-built `NSMenu` on macOS < 14.4 (B-512). It
-    /// mirrors `menu` item for item; `LeoGridContextMenuTests` compares the two.
+    /// The agent's context menu, as data: the one source `LeoMenuNodesView`
+    /// draws for list rows and 14.4+ tiles, and `LeoMenuNode.makeMenu` for
+    /// tiles on macOS 13.0–14.3 (B-512).
     private var menuNodes: [LeoMenuNode] {
         var nodes: [LeoMenuNode] = [
             .action(title: "Attach", isEnabled: availability.attach) {
                 LeoAttachActivation.activate(row: row, modifierFlags: NSEvent.modifierFlags, attach: attach)
             },
+            // D-104: ⌘-click's new window, for the mouse user who doesn't know it.
             .action(title: "Open in New Window", isEnabled: availability.attach) { attach(row, .newWindow) },
         ]
+        // B-382: the mouse route to the Tasks popover for every task set,
+        // including a row whose line 2 an error or warning has taken.
         if availability.showTasks {
             nodes.append(.action(title: TaskAccessibility.actionName) { showingTasks = true })
         }
@@ -300,6 +251,9 @@ struct LeoAgentRowView: View {
             .action(title: "Start", isEnabled: availability.start) { actions.start(row) },
             .action(title: "Stop", isEnabled: availability.stop) { actions.stop(row) },
             .action(title: "Restart", isEnabled: availability.restart) { actions.restart(row) },
+            // B-054: reads the list `actions` prefetched on host selection. A
+            // per-row fetch started from inside the context menu could only
+            // land after the menu was already built, so the first open was empty.
             .submenu(title: "Set Template", isEnabled: availability.setTemplate, items: templateNodes),
         ]
         if environmentsSupported {
@@ -340,17 +294,19 @@ struct LeoAgentRowView: View {
         ]
         nodes += pluginViewNodes
         nodes += sectionNodes
-        nodes += [.separator, .action(title: "Delete…", isEnabled: availability.delete) { showingDelete = true }]
+        nodes += [.separator, .action(title: "Delete…", isEnabled: availability.delete, isDestructive: true) { showingDelete = true }]
         return nodes
     }
 
+    /// Plugin views, next to Browse Files and Open Browser: one per view of every plugin that is on.
     private var pluginViewNodes: [LeoMenuNode] {
         guard row.movedTo == nil, let surfaces = pluginSurfaces else { return [] }
         return surfaces.viewEntries().map { entry in
-            .action(title: entry.title, symbol: entry.sfSymbol) { openPluginView(entry) }
+            .action(title: entry.title, symbol: entry.sfSymbol, help: entry.pluginName) { openPluginView(entry) }
         }
     }
 
+    /// Move to Section ▸ (the host has sections), else Pin/Unpin.
     private var sectionNodes: [LeoMenuNode] {
         let items = LeoSectionMenu.items(layout: sectionLayout, agent: row.name, isPinned: isPinned)
         guard sectionLayout != nil else {
@@ -365,7 +321,7 @@ struct LeoAgentRowView: View {
     private func sectionItemNodes(_ item: LeoSectionMenu.Item) -> [LeoMenuNode] {
         switch item {
         case .section(let id, let name, let isCurrent):
-            [.action(title: name, isEnabled: item.isEnabled, isChecked: isCurrent) { sectionActions.move(id) }]
+            [.action(title: name, isEnabled: item.isEnabled, checked: isCurrent) { sectionActions.move(id) }]
         case .newSection:
             [.separator, .action(title: "New Section…", perform: sectionActions.create)]
         case .removeFromSection:
@@ -375,6 +331,8 @@ struct LeoAgentRowView: View {
         }
     }
 
+    /// B-324: the host's move destinations, read from the list `actions`
+    /// prefetched on connect, like the templates.
     private func destinationNodes(_ choose: @escaping (String) -> Void) -> [LeoMenuNode] {
         LeoMoveMenu.entries(actions.moveDestinations(for: row.host)).map { entry in
             switch entry {
@@ -394,19 +352,20 @@ struct LeoAgentRowView: View {
             [.label("No Templates")]
         case .loaded(let templates):
             templates.map { template in
-                .action(title: template.name, isChecked: template.name == row.template) {
+                .action(title: template.name, checked: template.name == row.template) {
                     actions.setTemplate(row, template: template.name)
                 }
             }
         }
     }
 
+    /// B-283: built from the same entries as the Agent menu's submenu.
     private var environmentNodes: [LeoMenuNode] {
         LeoEnvironmentMenu.entries(catalog: actions.environmentCatalog(for: row.host), current: row.environments).compactMap { entry in
             let perform = { LeoEnvironmentChange.perform(entry, row: row, actions: actions) }
             switch entry {
             case .placeholder(let title): return .label(title)
-            case .toggle(let name, let isOn): return .action(title: name, isChecked: isOn, perform: perform)
+            case .toggle(let name, let isOn): return .action(title: name, checked: isOn, perform: perform)
             case .switchTo: return nil
             case .separator: return .separator
             case .editOrder(let isEnabled): return .action(title: LeoEnvironmentMenu.editOrderTitle, isEnabled: isEnabled, perform: perform)
@@ -415,57 +374,20 @@ struct LeoAgentRowView: View {
         }
     }
 
+    /// Switch to ▸: replaces the whole list with one environment, through
+    /// the same confirm as the toggles. The agent's sole environment is
+    /// checked and can't be picked again.
     private var switchNodes: [LeoMenuNode] {
         LeoEnvironmentSwitchMenu.entries(catalog: actions.environmentCatalog(for: row.host), current: row.environments).compactMap { entry in
             switch entry {
             case .placeholder(let title):
                 return .label(title)
             case .switchTo(let name, let isCurrent):
-                return .action(title: name, isEnabled: !isCurrent, isChecked: isCurrent) {
+                return .action(title: name, isEnabled: !isCurrent, checked: isCurrent) {
                     LeoEnvironmentChange.perform(entry, row: row, actions: actions)
                 }
             case .toggle, .separator, .editOrder, .reset:
                 return nil
-            }
-        }
-    }
-
-    /// Move to Section ▸ (the host has sections), else Pin/Unpin.
-    @ViewBuilder private var sectionMenu: some View {
-        let items = LeoSectionMenu.items(layout: sectionLayout, agent: row.name, isPinned: isPinned)
-        if sectionLayout == nil {
-            Button(LeoMenuCommands.pinToggleTitle(isPinned: isPinned), action: togglePin)
-        } else {
-            if items.contains(.makeFocus) {
-                Button("Make Focus Agent", action: sectionActions.makeFocus)
-            }
-            Menu(LeoMenuCommands.moveToSectionTitle) {
-                ForEach(Array(items.filter { $0 != .makeFocus }.enumerated()), id: \.offset) { _, item in sectionItem(item) }
-            }
-        }
-    }
-
-    @ViewBuilder private func sectionItem(_ item: LeoSectionMenu.Item) -> some View {
-        switch item {
-        case .section(let id, let name, let isCurrent):
-            Toggle(name, isOn: Binding(get: { isCurrent }, set: { _ in sectionActions.move(id) }))
-                .disabled(!item.isEnabled)
-        case .newSection:
-            Divider()
-            Button("New Section…", action: sectionActions.create)
-        case .removeFromSection:
-            Button("Remove from Section", action: sectionActions.remove)
-        case .pin, .makeFocus:
-            EmptyView()
-        }
-    }
-
-    /// Plugin views, next to Browse Files and Open Browser: one per view of every plugin that is on.
-    @ViewBuilder private var pluginViewItems: some View {
-        if row.movedTo == nil, let surfaces = pluginSurfaces {
-            ForEach(surfaces.viewEntries()) { entry in
-                Button { openPluginView(entry) } label: { Label(entry.title, systemImage: entry.sfSymbol) }
-                    .help(entry.pluginName)
             }
         }
     }
@@ -476,79 +398,6 @@ struct LeoAgentRowView: View {
             return
         }
         controller.openLeoPluginView(entry, forRow: row)
-    }
-
-    /// B-324: the host's move destinations, read from the list `actions`
-    /// prefetched on connect, like the templates.
-    @ViewBuilder private func destinationItems(_ choose: @escaping (String) -> Void) -> some View {
-        let entries = LeoMoveMenu.entries(actions.moveDestinations(for: row.host))
-        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-            switch entry {
-            case .placeholder(let title): Text(title)
-            case .host(let host): Button(host) { choose(host) }
-            }
-        }
-    }
-
-    @ViewBuilder private var templateItems: some View {
-        switch actions.templateList(for: row.host) {
-        case .loading:
-            Text("Loading Templates…")
-        case .failed(let message):
-            Text("Templates unavailable: \(message)")
-        case .loaded(let templates) where templates.isEmpty:
-            Text("No Templates")
-        case .loaded(let templates):
-            ForEach(templates) { template in
-                Button { actions.setTemplate(row, template: template.name) } label: {
-                    HStack {
-                        Text(template.name)
-                        if template.name == row.template { Image(systemName: "checkmark") }
-                    }
-                }
-            }
-        }
-    }
-
-    /// B-283: built from the same entries as the Agent menu's submenu.
-    @ViewBuilder private var environmentItems: some View {
-        let entries = LeoEnvironmentMenu.entries(catalog: actions.environmentCatalog(for: row.host), current: row.environments)
-        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-            switch entry {
-            case .placeholder(let title):
-                Text(title)
-            case .toggle(let name, let isOn):
-                Toggle(name, isOn: Binding(get: { isOn }, set: { _ in LeoEnvironmentChange.perform(entry, row: row, actions: actions) }))
-            case .switchTo:
-                EmptyView()
-            case .separator:
-                Divider()
-            case .editOrder(let isEnabled):
-                Button(LeoEnvironmentMenu.editOrderTitle) { LeoEnvironmentChange.perform(entry, row: row, actions: actions) }
-                    .disabled(!isEnabled)
-            case .reset(let isEnabled):
-                Button(LeoEnvironmentMenu.resetTitle) { LeoEnvironmentChange.perform(entry, row: row, actions: actions) }
-                    .disabled(!isEnabled)
-            }
-        }
-    }
-
-    /// Switch to ▸: replaces the whole list with one environment, through
-    /// the same confirm as the toggles. The agent's sole environment is
-    /// checked and can't be picked again.
-    @ViewBuilder private var switchItems: some View {
-        let entries = LeoEnvironmentSwitchMenu.entries(catalog: actions.environmentCatalog(for: row.host), current: row.environments)
-        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-            switch entry {
-            case .placeholder(let title):
-                Text(title)
-            case .switchTo(let name, let isCurrent):
-                Toggle(name, isOn: Binding(get: { isCurrent }, set: { _ in LeoEnvironmentChange.perform(entry, row: row, actions: actions) }))
-                    .disabled(isCurrent)
-            case .toggle, .separator, .editOrder, .reset:
-                EmptyView()
-            }
-        }
     }
 
     /// Leo Settings' Appearance tab on this agent's machine.

@@ -1,15 +1,20 @@
 import AppKit
 
-/// A context menu as plain data, for systems without `NSHostingMenu`
-/// (macOS 13.0–14.3, B-512). The agent's SwiftUI menu is the source of truth
-/// where it exists; this mirrors it item for item.
+/// A context menu as plain data (B-512): the one source of an agent's menu.
+/// `LeoMenuNodesView` draws it in SwiftUI (list rows, and tiles through
+/// `NSHostingMenu` on macOS 14.4+); `makeMenu` draws it as an `NSMenu` where
+/// `NSHostingMenu` doesn't exist (13.0–14.3).
 indirect enum LeoMenuNode {
-    case action(title: String, isEnabled: Bool = true, isChecked: Bool = false, symbol: String? = nil, perform: () -> Void = {})
+    /// A command. `checked` nil is a plain button; non-nil is a toggle that is
+    /// checked when true. `isDestructive` draws red where the system can (the
+    /// SwiftUI renderer; AppKit menu items have no such style before 14.4).
+    case action(
+        title: String, isEnabled: Bool = true, checked: Bool? = nil, symbol: String? = nil, help: String? = nil,
+        isDestructive: Bool = false, perform: () -> Void = {})
     case submenu(title: String, isEnabled: Bool = true, items: [LeoMenuNode])
-    case separator
-
     /// A greyed-out line of text, like a SwiftUI `Text` in a menu.
-    static func label(_ title: String) -> LeoMenuNode { .action(title: title, isEnabled: false) }
+    case label(String)
+    case separator
 
     /// The AppKit menu for `nodes`. Items hold their action through a retained
     /// target, so the menu owns everything it needs.
@@ -24,13 +29,18 @@ indirect enum LeoMenuNode {
         switch self {
         case .separator:
             return .separator()
-        case .action(let title, let isEnabled, let isChecked, let symbol, let perform):
+        case .label(let title):
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            return item
+        case .action(let title, let isEnabled, let checked, let symbol, let help, _, let perform):
             let item = NSMenuItem(title: title, action: #selector(LeoMenuActionTarget.run), keyEquivalent: "")
             let target = LeoMenuActionTarget(perform)
             item.target = target
             item.representedObject = target
             item.isEnabled = isEnabled
-            item.state = isChecked ? .on : .off
+            item.state = checked == true ? .on : .off
+            item.toolTip = help
             item.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
             return item
         case .submenu(let title, let isEnabled, let items):

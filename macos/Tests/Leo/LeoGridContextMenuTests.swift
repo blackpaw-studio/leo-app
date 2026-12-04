@@ -61,11 +61,13 @@ struct LeoGridContextMenuTests {
     /// so a macOS 13.0–14.3 user loses no command.
     @Test func handBuiltMenuMatchesTheHostedMenu() async throws {
         guard #available(macOS 14.4, *) else { return }
-        let harness = try await GridMenuHarness(style: "tiles", names: ["a", "b"])
+        let harness = try await GridMenuHarness(style: "tiles", names: ["a", "b"], currentTemplate: "t1")
         defer { harness.close() }
 
         let (hosted, native) = try harness.menuOutlines(onTileOf: "a")
         #expect(native == hosted)
+        #expect(hosted.contains("  t1 [on, checked]"), "the current template isn't checked: \(hosted)")
+        #expect(hosted.contains("  Grid [off, checked]"), "the current section isn't checked: \(hosted)")
     }
 }
 
