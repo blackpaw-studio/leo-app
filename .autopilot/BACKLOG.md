@@ -4015,6 +4015,7 @@ Source: owner (/feature, 2026-12-02)
 Inbox: 20261202T010541222221Z-9a59aa1d#1
 Done: 44d24b9d6..e0237e1fe (landed 746f61e7c). iOS agent detail gets a one-line prompt box plus Compact and Clear (Clear confirmed) with inline feedback; a 401/403 token shows an inline error and disables controls until Retry. Control wire, availability, copy and denial check moved to LeoKit and reused by Mac. D-1131..D-1137.
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-496-1.png (simulator against isolated daemon; Compact/Clear rows under denial, Interrupt flow and live end-to-end not seen on screen; LeoKit 2580, LeoFeatures 689, Mac 5523 pass)
+Reviewed: accepted 2026-12-03 — 746f61e7cc3c
 
 ## B-498 · Sidebar Sections follow-up (Mac): if a hand test shows agent…   [idea]
 Note: Sidebar Sections follow-up (Mac): if a hand test shows agent drag-and-drop still works only once per launch, replace the SwiftUI List .onDrag row source with an AppKit NSDraggingSource overlay and keep the existing drop delegate. A vanilla SwiftUI List reproduces the problem under Peekaboo; see docs/specs/2026-12-01-sidebar-sections.md.
