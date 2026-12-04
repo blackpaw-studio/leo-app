@@ -140,12 +140,14 @@ Lane: B-504
   Branch: autopilot-lane/B-504
   Base: 16faf6f8d7b0f1a5a2342b439903486779e8dbc0
   Tier: light
-  State: building
+  State: verifying
   Fixes: 0
   Wip: none
   Dispatched: 2026-12-03T21:43:20Z
   Reverifies: 0
-  Reviewed-tip: none
+  Reviewed-tip: d7fbf425bf1bf6ea641c0c441f253ac5a84bbb85
+  Call: Grid tiles, chips and cards claim their own secondary clicks via a new `LeoSecondaryClickMenu` (`NSHostingMenu`, macOS 14.4+); list rows keep `.contextMenu` — bug-fix implementation approach, AUTONOMY
+  Call: Mac only: iOS builds its tile, chip and card menus per `UICollectionView` item, so it has no shared-list-row bug (confirmed from code, not on a device); nothing to put in LeoKit — Mac/iOS parity rule
 
 Lane: B-505
   Branch: autopilot-lane/B-505
