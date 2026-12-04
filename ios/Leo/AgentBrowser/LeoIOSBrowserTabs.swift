@@ -203,6 +203,18 @@ import WebKit
 
     /// Location, on iOS 27's public method and its private twin before it:
     /// denied, with a console line saying so.
+    // The gate keys on the compiler version as a proxy for the SDK version.
+    #if compiler(>=6.4)
+    // The iOS 27 SDK declares the method on WKUIDelegate, as an async
+    // requirement; an @objc twin of the same selector no longer compiles.
+    func webView(
+        _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo
+    ) async -> WKPermissionDecision {
+        denyLocation(for: webView, origin: origin)
+        return .deny
+    }
+    #else
+    // Older SDKs predate the method, so it is declared by selector.
     @objc(webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
     func webView(
         _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo,
@@ -211,6 +223,7 @@ import WebKit
         denyLocation(for: webView, origin: origin)
         decisionHandler(.deny)
     }
+    #endif
 
     @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
     func legacyWebView(
