@@ -1361,3 +1361,30 @@ Review: /autopilot-review leoterm
 
 ## Run 2026-12-04T02:17:48Z
 
+🛠 leoterm autopilot — 3 fixed, 0 shipped, 0 blocked
+Fixed
+• B-486 Xcode 27.2 build break (WebKit geolocation delegate) — both apps build on 27.2 and 26.x; compiler(>=6.4) gate (verified: screenshot, launch only) · full
+• B-509 Chat layout at launch — assumes side-by-side until the first width measurement (not visually verified) · light
+• B-512 Tile/chip/card right-click on macOS 13.0–14.3 — hand-built NSMenu fallback; one LeoMenuNode source for all agent menus (verified: screenshot; <14.4 path tests only) · light→full
+Nothing shipped: the queue held only bugs.
+Closed from your answers: B-500 dropped; B-506 done with no code change (leo PR #366, ProgressGuidance + done/total, open and awaiting CI).
+Calls I made — reply "veto D-0xx" to undo
+• D-1141 B-509 assume side-by-side before the first width measurement — P2
+• D-1144 B-486 gate on `#if compiler(>=6.4)`, keep the private `_webView:` twin — D-897
+• D-1150 B-512 one LeoMenuNode source; old SwiftUI menu builders deleted
+• D-1151 B-512 template items become checkmark Toggles (14.4+ list rows too)
+• D-1152 B-512 Delete… not red on 13.0–14.3 (no AppKit API there)
+(also D-1142–43, D-1145–49: approach and Mac-only calls)
+Needs you
+• Look at the B-512 tile/chip menus: Delete… shows white, not red, on 14.4+ in the verifier's shots (not compared against main)
+• Lanes left in place: B-058 (held), B-233, B-332, B-439 (unlanded, no block); B-368 landed but its worktree is dirty, so it was not removed
+• Untracked in the main worktree: default.profraw, scratchpad/
+Ideas parked — "/feature B-0xx" to spec one
+• B-507, B-508, B-510, B-511, B-503 (+64 more)
+Next up: nothing ready
+Spend (estimated, lower bound · prices 2026-10-09): ≈$16.64 est. — B-509 ≈$2.35, B-486 ≈$7.09, B-512 ≈$7.20
+Tokens (runner + its subagents): B-509 7.23M in (6.94M cache read), ≥25.9k out, 80 requests · B-486 23.2M in (22.5M cache read), ≥91.2k out, 225 requests · B-512 23.4M in (22.6M cache read), ≥102k out, 226 requests
+Worktree: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree
+Board: https://github.com/orgs/blackpaw-studio/projects/5
+Review: /autopilot-review leoterm
+Merge when happy (from your default branch): git -C /Users/evan/.leo/agents/leoterm merge autopilot
