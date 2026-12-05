@@ -28,4 +28,37 @@ struct ChatSectionsTests {
         #expect(!ChatList.isOrderedBefore(assistant, zeus, pinsAssistant: false))
         #expect(ChatList.isOrderedBefore(zeus, assistant, pinsAssistant: false))
     }
+
+    // MARK: build
+
+    private static func section(_ id: String, _ name: String, _ agents: [String] = [], sort: LeoSectionSort = .manual) -> LeoAgentSection {
+        LeoAgentSection(id: id, name: name, density: .rows, sort: sort, agents: agents)
+    }
+
+    private static func daemon(
+        _ daemon: PairedDaemon = .dionysus, agents: [String], sections: [LeoAgentSection]? = nil
+    ) -> AgentSection {
+        AgentSection(
+            daemon: daemon, connection: .connected, agents: agents.map { agent($0) },
+            layout: sections.map { LeoSectionLayout(rev: 1, sections: $0) }
+        )
+    }
+
+    private static func build(
+        _ rows: [ChatRow], _ daemons: [AgentSection], filter: ChatFilter? = nil, search: String = ""
+    ) -> [ChatSection] {
+        ChatSections.build(rows, daemons: daemons, filter: filter, search: search)
+    }
+
+    private static func names(_ section: ChatSection) -> [String] { section.rows.map(\.ref.name) }
+
+    @Test func groupsRowsBySectionInLayoutOrder() {
+        let rows = [Self.row("a"), Self.row("b"), Self.row("c")]
+        let layout = [Self.section("B", "Second", ["c"]), Self.section("A", "First", ["a", "b"])]
+        let result = Self.build(rows, [Self.daemon(agents: ["a", "b", "c"], sections: layout)])
+        let dionysus = PairedDaemon.dionysus.id
+        #expect(result.map(\.id) == [.section(daemonID: dionysus, sectionID: "B"), .section(daemonID: dionysus, sectionID: "A")])
+        #expect(result.map(\.heading?.title) == [.section("Second"), .section("First")])
+        #expect(result.flatMap(Self.names).sorted() == ["a", "b", "c"])
+    }
 }
