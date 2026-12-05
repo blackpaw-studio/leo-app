@@ -50,6 +50,15 @@ import OSLog
     private var backoffs: [LeoHostID: LeoReconnectBackoff] = [:]
     /// Consecutive `/health` misses on each machine's current connection.
     private var healthFailures: [LeoHostID: Int] = [:]
+    /// The connections with a `/health` probe outstanding: at most one each,
+    /// so reports that arrive together (a Wi-Fi drop fires wake, path and
+    /// activation) share one answer and one miss.
+    private var probesInFlight: Set<ProbeKey> = []
+
+    private struct ProbeKey: Hashable {
+        let host: LeoHostID
+        let generation: Int
+    }
     private var pendingRetries: [LeoHostID: Task<Void, Never>] = [:]
     /// Teardowns of retired connections by configuration id, which names
     /// the machine's sockets: its next connection (after an edit, a rename,
@@ -402,9 +411,21 @@ import OSLog
     private func probeHealth(of host: LeoHostID, generation: Int, socketPath: String) {
         let probe = environment.makeHealthProbe()
         Task { [weak self] in
-            let isHealthy = (try? await probe(socketPath)) ?? false
-            self?.recordHealth(host, generation: generation, ok: isHealthy)
+            let answer = await self?.exclusiveHealthProbe(of: host, generation: generation) { (try? await probe(socketPath)) ?? false }
+            guard let answer else { return }
+            self?.recordHealth(host, generation: generation, ok: answer)
         }
+    }
+
+    /// Runs `probe` as `host`'s one outstanding `/health` check for its
+    /// connection `generation`, and returns its answer. Returns nil, without
+    /// running it, when another probe of that connection is already out: that
+    /// one reports the answer.
+    func exclusiveHealthProbe(of host: LeoHostID, generation: Int, _ probe: @Sendable () async -> Bool) async -> Bool? {
+        let key = ProbeKey(host: host, generation: generation)
+        guard probesInFlight.insert(key).inserted else { return nil }
+        defer { probesInFlight.remove(key) }
+        return await probe()
     }
 
     private static func isConnected(_ state: LeoHostConnectionState) -> Bool {

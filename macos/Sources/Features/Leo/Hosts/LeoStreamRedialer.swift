@@ -22,7 +22,8 @@ struct LeoStreamRedialer: Sendable {
 
     let host: LeoHostID
     let subscribe: @Sendable () async -> AsyncStream<LeoObserveEvent>
-    let probeHealth: @Sendable () async -> Bool
+    /// The answer, or nil when another probe of this connection is outstanding and reports it.
+    let probeHealth: @Sendable () async -> Bool?
     let sleep: Sleep
     /// A monotonic clock in nanoseconds.
     let now: @Sendable () -> UInt64
@@ -63,7 +64,7 @@ struct LeoStreamRedialer: Sendable {
                 }
                 Self.logger.log("redial host=\(host.displayName, privacy: .public) attempt=\(redials) delay_ms=\(delay / 1_000_000)")
                 do { try await sleep(.nanoseconds(Int64(delay))) } catch { return }
-                let isHealthy = await probeHealth()
+                guard let isHealthy = await probeHealth() else { continue }
                 onHealth(isHealthy)
                 if isHealthy { break }
             }

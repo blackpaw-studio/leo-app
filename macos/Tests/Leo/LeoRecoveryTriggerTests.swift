@@ -68,6 +68,42 @@ import Testing
         registry.shutdown()
     }
 
+    /// A Wi-Fi drop fires wake, path and activation reports together; their
+    /// probes share one answer, so the drop counts as one miss, not three.
+    @Test func triggersArrivingTogetherShareOneHealthProbeAndCountOneMiss() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("a")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        let triggers = LeoManualRecoveryTriggers()
+        let transport = LeoHealthRecordingTransport(answers: [false, false])
+        let registry = LeoMachineRegistry.isolatedForTesting(
+            defaults: defaults, tunnels: tunnels, recoveryTriggers: triggers, transport: transport
+        )
+        registry.start(flavor: .socketEvents)
+        try await until { @MainActor in registry.status(for: .remote("a")) == .connected }
+        let probesBefore = transport.healthPaths.count
+        transport.hold()
+
+        triggers.fire(.wake)
+        triggers.fire(.pathChange)
+        triggers.fire(.activation)
+        try await until("the first trigger never probed") { transport.healthPaths.count >= probesBefore + 1 }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(transport.healthPaths.count == probesBefore + 1, "a trigger started a second probe while one was outstanding")
+        transport.release(healthy: false)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(tunnels.tunnels("evan@a").first?.terminationCount == 0, "one drop counted as three misses")
+
+        triggers.fire(.wake)
+        try await until("the second miss never probed") { transport.healthPaths.count == probesBefore + 2 }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(tunnels.tunnels("evan@a").first?.terminationCount == 0, "two misses rebuilt the tunnel")
+
+        triggers.fire(.wake)
+        try await until("the third miss in a row never rebuilt the tunnel") { tunnels.tunnels("evan@a").first?.terminationCount == 1 }
+        registry.shutdown()
+    }
+
     @Test func thisMacIsNotProbedByTheRegistry() async throws {
         let triggers = LeoManualRecoveryTriggers()
         let transport = LeoHealthRecordingTransport()
@@ -164,20 +200,43 @@ final class LeoFakePathMonitor: LeoNetworkPathMonitoring, @unchecked Sendable {
 }
 
 /// Answers `/health` from a script (healthy once it runs out) and records
-/// the socket of every probe.
+/// the socket of every probe. `hold()` parks every probe until `release`,
+/// so a test can have several in flight at once.
 final class LeoHealthRecordingTransport: LeoDaemonTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var answers: [Bool]
     private var paths: [String] = []
+    private var isHolding = false
+    private var held: [CheckedContinuation<Bool, Never>] = []
 
     init(answers: [Bool] = []) { self.answers = answers }
 
     var healthPaths: [String] { lock.withLock { paths } }
 
+    func hold() { lock.withLock { isHolding = true } }
+
+    /// Answers every parked probe, and stops parking new ones.
+    func release(healthy: Bool) {
+        let parked = lock.withLock { () -> [CheckedContinuation<Bool, Never>] in
+            isHolding = false
+            defer { held = [] }
+            return held
+        }
+        parked.forEach { $0.resume(returning: healthy) }
+    }
+
     func send(_ request: LeoHTTPRequest, socketPath: String, timeout _: TimeInterval) async throws -> LeoHTTPResponse {
-        let healthy = lock.withLock { () -> Bool in
+        let scripted: Bool? = lock.withLock {
             paths.append(socketPath)
-            return answers.isEmpty ? true : answers.removeFirst()
+            return isHolding ? nil : (answers.isEmpty ? true : answers.removeFirst())
+        }
+        let healthy: Bool
+        if let scripted {
+            healthy = scripted
+        } else {
+            healthy = await withCheckedContinuation { continuation in
+                lock.withLock { held.append(continuation) }
+            }
         }
         return LeoHTTPResponse(status: healthy ? 200 : 503, body: Data())
     }

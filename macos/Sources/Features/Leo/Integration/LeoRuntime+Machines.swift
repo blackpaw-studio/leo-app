@@ -155,7 +155,10 @@ extension LeoRuntime {
         let redialer = LeoStreamRedialer(
             host: host,
             subscribe: machine.activitySource.events,
-            probeHealth: probeHealth,
+            probeHealth: { [weak self] in
+                guard let machines = await self?.machines else { return nil }
+                return await machines.exclusiveHealthProbe(of: host, generation: generation, probeHealth)
+            },
             sleep: streamRedialSleep,
             now: { DispatchTime.now().uptimeNanoseconds },
             onHealth: { [weak self] isHealthy in

@@ -65,6 +65,29 @@ struct LeoStreamRedialerTests {
         #expect(rig.health.values == [false, false, false, true])
     }
 
+    /// A probe skipped because a recovery trigger's is outstanding reports
+    /// nothing (that one does), and the redial tries again on its backoff.
+    @Test func aSkippedProbeCountsNothingAndTheRedialTriesAgain() async throws {
+        let rig = Rig(probes: [nil, true])
+        let stream = rig.redialer.events()
+        let consumer = Task { for await _ in stream { rig.signalReceived() } }
+        defer { consumer.cancel() }
+        try await until { rig.streams.subscribeCount == 1 }
+
+        rig.streams.yield(0, Self.hello)
+        rig.streams.finish(0)
+        try await until { rig.sleeper.requested.count == 1 && rig.sleeper.pendingCount == 1 }
+        rig.sleeper.fireAll()
+        try await until { rig.sleeper.requested.count == 2 && rig.sleeper.pendingCount == 1 }
+        #expect(rig.health.values.isEmpty, "a skipped probe was recorded as an answer")
+        #expect(rig.streams.subscribeCount == 1, "the redial resubscribed without a healthy answer")
+        rig.sleeper.fireAll()
+        try await until { rig.streams.subscribeCount == 2 }
+
+        #expect(rig.sleeper.requested == [.milliseconds(500), .seconds(1)])
+        #expect(rig.health.values == [true])
+    }
+
     @Test func stoppingTheConsumerStopsTheRedials() async throws {
         let rig = Rig(probes: [true])
         let stream = rig.redialer.events()
@@ -109,12 +132,13 @@ private final class Rig: @unchecked Sendable {
     let clock = LeoManualUptime()
     let health = LeoLockedLog<Bool>()
     let redialing = LeoLockedLog<Bool>()
-    private let probes: LeoLockedLog<Bool>
+    private let probes: LeoLockedLog<Bool?>
     private let probeIndex = ManualCounter()
     private let received = ManualCounter()
 
-    init(probes script: [Bool]) {
-        probes = LeoLockedLog<Bool>()
+    /// `nil` is a probe skipped because another one of the connection was outstanding.
+    init(probes script: [Bool?]) {
+        probes = LeoLockedLog<Bool?>()
         script.forEach(probes.append)
     }
 
@@ -127,7 +151,7 @@ private final class Rig: @unchecked Sendable {
             subscribe: { [streams] in streams.next() },
             probeHealth: { [probes, probeIndex] in
                 let index = probeIndex.increment() - 1
-                return probes.values.indices.contains(index) ? probes.values[index] : true
+                return probes.values.indices.contains(index) ? probes.values[index] : .some(true)
             },
             sleep: { [sleeper] in try await sleeper.sleep($0) },
             now: { [clock] in clock.now },
