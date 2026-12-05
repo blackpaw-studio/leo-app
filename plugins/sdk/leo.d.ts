@@ -148,6 +148,8 @@ export interface Group {
   children?: (ValueMeter | Accessory)[];
   actions?: Action[];
   meterLayout?: MeterLayout;
+  /** `"button"` (default) draws a meterless Group's first action as a capsule; `"none"` keeps all actions in the context menu. Unknown values act as `"button"`. */
+  leadAction?: "button" | "none";
 }
 
 export interface ListItem {

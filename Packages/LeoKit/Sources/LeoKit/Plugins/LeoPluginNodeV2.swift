@@ -120,6 +120,12 @@ extension LeoPluginNode {
             case stacked, inline
         }
 
+        /// Whether a meterless Group draws its first action as a capsule button.
+        /// `none` keeps every action in the context menu only.
+        public enum LeadAction: String, Codable, Equatable, Sendable {
+            case button, none
+        }
+
         public var title: String
         public var subtitle: String?
         public var sfSymbol: String?
@@ -127,13 +133,21 @@ extension LeoPluginNode {
         public var children: [Child]
         public var actions: [LeoPluginLabeledAction]
         public var meterLayout: MeterLayout
+        public var leadAction: LeadAction
+
+        /// True when the row should draw its first action as a visible capsule.
+        public var drawsLeadButton: Bool {
+            leadAction == .button && !actions.isEmpty && !children.contains { if case .meter = $0 { true } else { false } }
+        }
 
         public init(
             title: String, subtitle: String? = nil, sfSymbol: String? = nil, accessory: Accessory? = nil,
-            children: [Child] = [], actions: [LeoPluginLabeledAction] = [], meterLayout: MeterLayout = .stacked
+            children: [Child] = [], actions: [LeoPluginLabeledAction] = [], meterLayout: MeterLayout = .stacked,
+            leadAction: LeadAction = .button
         ) {
             self.title = title; self.subtitle = subtitle; self.sfSymbol = sfSymbol; self.accessory = accessory
             self.children = children; self.actions = actions; self.meterLayout = meterLayout
+            self.leadAction = leadAction
         }
 
         public init(from decoder: Decoder) throws {
@@ -147,6 +161,8 @@ extension LeoPluginNode {
             actions = try c.decodeIfPresent([LeoPluginLabeledAction].self, forKey: .actions) ?? []
             // A layout this host doesn't know (a newer plugin) draws stacked rather than refusing the tree.
             meterLayout = (try? c.decodeIfPresent(MeterLayout.self, forKey: .meterLayout)).flatMap { $0 } ?? .stacked
+            // Same rule for a lead action this host doesn't know: keep today's capsule button.
+            leadAction = (try? c.decodeIfPresent(LeadAction.self, forKey: .leadAction)).flatMap { $0 } ?? .button
             try checkLength(title, LeoPluginNodeLimits.maxGroupTitle, key: .title, in: c)
             try checkLength(subtitle, LeoPluginNodeLimits.maxGroupSubtitle, key: .subtitle, in: c)
             guard children.count <= LeoPluginNodeLimits.maxGroupChildren else {
@@ -155,7 +171,7 @@ extension LeoPluginNode {
             }
         }
 
-        private enum Keys: String, CodingKey { case title, subtitle, sfSymbol, accessory, children, actions, meterLayout }
+        private enum Keys: String, CodingKey { case title, subtitle, sfSymbol, accessory, children, actions, meterLayout, leadAction }
     }
 }
 
