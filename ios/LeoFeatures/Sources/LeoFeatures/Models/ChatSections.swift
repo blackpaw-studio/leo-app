@@ -32,9 +32,13 @@ public struct ChatSection: Equatable, Identifiable, Sendable {
 public enum ChatSections {
     public static func build(_ visible: [ChatRow], daemons: [AgentSection], filter: ChatFilter?, search: String) -> [ChatSection] {
         guard groups(filter: filter, search: search) else { return flat(visible) }
-        let blocks = daemons.map { daemon in blocks(of: daemon, rows: visible.filter { $0.ref.daemonID == daemon.id }) }
+        let showsDaemon = daemons.count > 1
+        let blocks = daemons.map { daemon in blocks(of: daemon, showsDaemon: showsDaemon, rows: visible.filter { $0.ref.daemonID == daemon.id }) }
         guard blocks.contains(where: \.isHeaded) else { return flat(visible) }
-        return blocks.flatMap(\.sections)
+        // A row of a daemon the fleet no longer lists is still shown, after the rest.
+        let known = Set(daemons.map(\.id))
+        let orphans = visible.filter { !known.contains($0.ref.daemonID) }
+        return blocks.flatMap(\.sections) + (orphans.isEmpty ? [] : [ChatSection(id: .flat, heading: nil, rows: orphans)])
     }
 
     /// Needs you, Done and search results answer "what is this?", not "where does it live?".
@@ -54,10 +58,11 @@ public enum ChatSections {
         let sections: [ChatSection]
     }
 
-    private static func blocks(of daemon: AgentSection, rows: [ChatRow]) -> DaemonBlocks {
+    private static func blocks(of daemon: AgentSection, showsDaemon: Bool, rows: [ChatRow]) -> DaemonBlocks {
         let headless = DaemonBlocks(isHeaded: false, sections: [ChatSection(id: .other(daemonID: daemon.id), heading: nil, rows: rows)])
         guard let layout = daemon.layout else { return headless }
         let grouping = LeoSectionGrouping.groups(agentNames: daemon.agents.map(\.name), layout: layout, excluded: [])
+        let daemonName = showsDaemon ? daemon.daemon.name : nil
         let sectioned = Set(grouping.sections.flatMap(\.members))
         let shown = grouping.sections.compactMap { group -> ChatSection? in
             let members = Set(group.members)
@@ -65,12 +70,12 @@ public enum ChatSections {
             guard !inSection.isEmpty else { return nil }
             return ChatSection(
                 id: .section(daemonID: daemon.id, sectionID: group.section.id),
-                heading: ChatSection.Heading(daemonName: nil, title: .section(group.section.name)), rows: inSection
+                heading: ChatSection.Heading(daemonName: daemonName, title: .section(group.section.name)), rows: inSection
             )
         }
         guard !shown.isEmpty else { return headless }
         let rest = sorted(rows.filter { !sectioned.contains($0.ref.name) })
-        let other = ChatSection(id: .other(daemonID: daemon.id), heading: ChatSection.Heading(daemonName: nil, title: .other), rows: rest)
+        let other = ChatSection(id: .other(daemonID: daemon.id), heading: ChatSection.Heading(daemonName: daemonName, title: .other), rows: rest)
         return DaemonBlocks(isHeaded: true, sections: rest.isEmpty ? shown : shown + [other])
     }
 }

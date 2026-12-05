@@ -107,7 +107,7 @@ struct ChatSectionsTests {
     @Test func rowsInASectionKeepChatOrder() {
         // Handed over in the wrong order, with a stored order and sort that disagree with chat order.
         let rows = [
-            Self.row("old", second: 1), Self.row("busy", second: 0, working: true), Self.row("new", second: 9), Self.row("quiet-b"), Self.row("quiet-a"),
+            Self.row("old", second: 1), Self.row("busy", second: 0, working: true), Self.row("new", second: 9), Self.row("quiet-b"), Self.row("quiet-a")
         ]
         let section = Self.section("A", "First", ["quiet-b", "new", "old", "busy", "quiet-a"], sort: .name)
         let result = Self.build(rows, [Self.daemon(agents: ["old", "busy", "new", "quiet-a", "quiet-b"], sections: [section])])
@@ -120,5 +120,56 @@ struct ChatSectionsTests {
         let result = Self.build(rows, [Self.daemon(agents: ["assistant", "zeus", "hera"], sections: layout)])
         #expect(Self.names(result[0]) == ["zeus", "assistant"])
         #expect(Self.names(result[1]) == ["hera"])
+    }
+
+    @Test func deletedAgentGoesToOtherStoppedStays() {
+        let rows = [Self.row("live"), Self.row("stopped", stopped: true), Self.row("deleted", inFleet: false)]
+        let layout = [Self.section("A", "First", ["live", "stopped", "deleted"])]
+        let result = Self.build(rows, [Self.daemon(agents: ["live", "stopped"], sections: layout)])
+        #expect(result.map(\.heading?.title) == [.section("First"), .other])
+        #expect(Self.names(result[0]) == ["live", "stopped"])
+        #expect(Self.names(result[1]) == ["deleted"])
+    }
+
+    @Test func headinglessDaemonIsUnheadedBlockWithAssistantPinned() {
+        let hestia = PairedDaemon.hestia
+        let rows = [Self.row("assistant", daemon: hestia, second: 1), Self.row("zeus", daemon: hestia, second: 9), Self.row("a")]
+        let daemons = [
+            Self.daemon(agents: ["a"], sections: [Self.section("A", "First", ["a"])]),
+            Self.daemon(hestia, agents: ["assistant", "zeus"])
+        ]
+        let result = Self.build(rows, daemons)
+        #expect(result.map(\.id) == [.section(daemonID: PairedDaemon.dionysus.id, sectionID: "A"), .other(daemonID: hestia.id)])
+        #expect(result[1].heading == nil)
+        #expect(Self.names(result[1]) == ["assistant", "zeus"])
+
+        // No daemon headed: exactly the merged list handed in.
+        let bare = Self.build(rows, [Self.daemon(agents: ["a"]), Self.daemon(hestia, agents: ["assistant", "zeus"])])
+        #expect(bare == [ChatSection(id: .flat, heading: nil, rows: rows)])
+    }
+
+    @Test func headingsNameTheDaemonOnlyWithSeveralDaemons() {
+        let hestia = PairedDaemon.hestia
+        let layout = [Self.section("A", "Assistants", ["a"])]
+        let one = Self.build([Self.row("a"), Self.row("z")], [Self.daemon(agents: ["a", "z"], sections: layout)])
+        #expect(one.map(\.heading?.daemonName) == [nil, nil])
+
+        let rows = [Self.row("a"), Self.row("z"), Self.row("a", daemon: hestia)]
+        let two = Self.build(rows, [
+            Self.daemon(agents: ["a", "z"], sections: layout), Self.daemon(hestia, agents: ["a"], sections: layout)
+        ])
+        #expect(two.map(\.heading?.daemonName) == [PairedDaemon.dionysus.name, PairedDaemon.dionysus.name, hestia.name])
+        #expect(two.map(\.heading?.title) == [.section("Assistants"), .other, .section("Assistants")])
+    }
+
+    @Test func aLayoutChangeMovesTheRowAndKeepsSectionIDs() {
+        let rows = [Self.row("a"), Self.row("b")]
+        let agents = ["a", "b"]
+        let before = Self.build(rows, [Self.daemon(agents: agents, sections: [Self.section("X", "One", ["a"]), Self.section("Y", "Two", ["b"])])])
+        let after = Self.build(rows, [Self.daemon(agents: agents, sections: [Self.section("X", "One", ["a", "b"]), Self.section("Y", "Two")])])
+        #expect(before.map(\.id) == [.section(daemonID: PairedDaemon.dionysus.id, sectionID: "X"), .section(daemonID: PairedDaemon.dionysus.id, sectionID: "Y")])
+        #expect(after.map(\.id) == [.section(daemonID: PairedDaemon.dionysus.id, sectionID: "X")])
+        #expect(Self.names(after[0]) == ["a", "b"])
+        #expect(Set(after.map(\.id)).count == after.count)
     }
 }
