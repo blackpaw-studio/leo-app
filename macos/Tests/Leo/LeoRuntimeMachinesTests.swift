@@ -352,7 +352,9 @@ import Testing
         let directory = LeoMachineTunnelTestSupport.localSocketDirectory
         let sleeper = LeoManualSleeper()
         return LeoRuntime(
-            daemon: RuntimeTestDaemon(), cli: .recordingForTests(), activitySource: Self.quiet,
+            // This Mac's stream says hello on connect, as the real one does,
+            // and that hello seeds its chat.
+            daemon: RuntimeTestDaemon(), cli: .recordingForTests(), activitySource: LeoChatEventStub().activity,
             defaults: defaults, templateFetchRunner: templates,
             machineRunner: LeoFakeHomeRunner(stdout: "/home/evan"),
             machineLegacySocketDirectory: directory,

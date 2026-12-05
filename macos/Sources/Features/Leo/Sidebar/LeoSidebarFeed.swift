@@ -37,6 +37,8 @@ actor LeoSidebarFeed {
 
     var daemon: any LeoDaemonClient
     var activitySource: LeoSidebarActivitySource
+    /// Which stream signals reload Leo Chat; starts over with each connection.
+    var chatGate = LeoChatResyncGate()
     private let sink: Sink
     /// Fired only when a refresh that satisfies a `refresh()` (manual,
     /// `.refreshRequested`) call -- never a `.tick` (periodic poll) or
@@ -320,7 +322,7 @@ actor LeoSidebarFeed {
 
     func receive(_ event: LeoObserveEvent) {
         guard running else { return }
-        if let signal = LeoChatFeedSignal(event) { onChat(selectedHost, signal) }
+        if let signal = chatGate.signal(for: event) { onChat(selectedHost, signal) }
         // Sequence-only and dispatch events never touch the activity
         // coalescer or the attention reducer: a turn event or a dispatch
         // tick must not flush the window early.

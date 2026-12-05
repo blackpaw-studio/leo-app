@@ -135,7 +135,7 @@ extension LeoRuntime {
               generation == machines.generation(for: host) else { return }
         clients.bind(connected.daemon, host: host, generation: generation)
         actions.hostConnected(host)
-        chatMachineConnected(host, connected.chat)
+        chatMachineConnected(host, connected.chat, hasEventStream: connected.hasEventStream)
         agentBrowsers.machineConnected(host, socketPath: socketPath)
         feeds.updateConnection(
             host: host, generation: generation,
@@ -168,15 +168,17 @@ extension LeoRuntime {
         return LeoSidebarActivitySource(events: { redialer.events() }, observedState: machine.activitySource.fetchState)
     }
 
-    /// `host`'s daemon is up: its chat and unread counts bind to its client,
-    /// and a synthetic resync through the chat relay (in order with the
-    /// machine's live events) seeds its counts and reloads the shown thread
-    /// if that thread lives there. The feed's own hello sends another; the
-    /// seed and page tokens drop the stale answer.
-    private func chatMachineConnected(_ host: LeoHostID, _ client: any LeoChatClient) {
+    /// `host`'s daemon is up: its chat and unread counts bind to its client.
+    /// A machine with an event stream is reseeded by that stream's first
+    /// hello (a new connection has no history, so the feed's chat gate lets
+    /// it through). One without a stream has no hello, so a synthetic resync
+    /// through the chat relay (in order with the machine's live events)
+    /// seeds its counts and reloads the shown thread if it lives there.
+    private func chatMachineConnected(_ host: LeoHostID, _ client: any LeoChatClient, hasEventStream: Bool) {
         unread.bind(client, host: host)
         chat.bind(client, host: host)
         inbox.bind(client, host: host)
+        guard !hasEventStream else { return }
         chatRelay.send(LeoChatFeedDelivery(host: host, signal: .resync))
     }
 

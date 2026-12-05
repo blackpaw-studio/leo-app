@@ -9,7 +9,11 @@ import Testing
 @Suite(.serialized, .timeLimit(.minutes(1)))
 @MainActor struct LeoStreamRedialRuntimeTests {
     private typealias Support = LeoMachineRegistryTestSupport
-    private static let hello = LeoObserveEvent.hello(seq: 1, at: nil, version: "1", serverTime: nil, bootID: "boot", features: [])
+    private static let hello = hello(seq: 1)
+
+    private static func hello(seq: Int = 1, boot: String = "boot") -> LeoObserveEvent {
+        .hello(seq: seq, at: nil, version: "1", serverTime: nil, bootID: boot, features: [])
+    }
 
     @Test func streamEndWithSSHAliveRedialsWithoutRebuild() async throws {
         let rig = try Rig()
@@ -63,6 +67,90 @@ import Testing
         #expect(rig.tunnels.tunnels("evan@a").first?.terminationCount == 1)
     }
 
+    // MARK: - Chat resync
+
+    /// A quiet redial (same boot, nothing missed) leaves Leo Chat alone; a
+    /// redial that missed events, or a rebuilt tunnel, reloads it once.
+    /// Every negative check ends with a hello that must resync: the stream
+    /// is ordered, so by the time that one has landed the quiet one before
+    /// it has either reloaded chat or never will.
+    @Test func sameBootNoGapRedialSkipsChatResync() async throws {
+        let chat = FakeChatClient()
+        let rig = try Rig(chat: chat)
+        defer { rig.runtime.shutdown() }
+        try await rig.started()
+        let seeded = try await rig.seed(chat)
+
+        rig.streams.finish(0)
+        try await rig.redial(into: 1)
+        rig.streams.yield(1, Self.hello)
+        rig.streams.finish(1)
+        try await rig.redial(into: 2)
+        rig.streams.yield(2, Self.hello(seq: 9))
+        try await rig.expectOneResync(on: chat, after: seeded, "the quiet redial reloaded every thread for nothing")
+    }
+
+    @Test func gapRedialResyncsChatOnce() async throws {
+        let chat = FakeChatClient()
+        let rig = try Rig(chat: chat)
+        defer { rig.runtime.shutdown() }
+        try await rig.started()
+        let seeded = try await rig.seed(chat)
+
+        rig.streams.finish(0)
+        try await rig.redial(into: 1)
+        rig.streams.yield(1, Self.hello(seq: 9))
+        try await rig.expectOneResync(on: chat, after: seeded)
+    }
+
+    @Test func bootChangeRedialResyncsChatOnce() async throws {
+        let chat = FakeChatClient()
+        let rig = try Rig(chat: chat)
+        defer { rig.runtime.shutdown() }
+        try await rig.started()
+        let seeded = try await rig.seed(chat)
+
+        rig.streams.finish(0)
+        try await rig.redial(into: 1)
+        rig.streams.yield(1, Self.hello(boot: "restarted"))
+        try await rig.expectOneResync(on: chat, after: seeded)
+    }
+
+    @Test func tunnelRebuildResyncsChatOnce() async throws {
+        let chat = FakeChatClient()
+        let rig = try Rig(chat: chat)
+        defer { rig.runtime.shutdown() }
+        try await rig.started()
+        let seeded = try await rig.seed(chat)
+
+        rig.tunnels.tunnels("evan@a").first?.exit(stderr: "Connection closed")
+        try await until { rig.reconnectSleeper.pendingCount == 1 }
+        rig.reconnectSleeper.fireAll()
+        try await until { rig.streams.subscribeCount == 2 }
+        rig.streams.yield(1, Self.hello)
+        try await rig.expectOneResync(on: chat, after: seeded, "the new connection has no history, so its hello reseeds chat, and the connect adds nothing")
+    }
+
+    /// Without an event stream there is no hello to reseed Leo Chat, so the
+    /// connect itself does; with one, the hello does.
+    @Test func connectResyncsChatOnlyForAMachineWithoutAnEventStream() async throws {
+        let withStream = FakeChatClient()
+        let rigWithStream = try Rig(chat: withStream)
+        defer { rigWithStream.runtime.shutdown() }
+        try await rigWithStream.started()
+        _ = try await rigWithStream.seed(withStream)
+        await rigWithStream.settleChat()
+        #expect(await withStream.threadRequestCount == Rig.requestsPerResync, "the hello seeds it once; the connect added nothing")
+
+        let without = FakeChatClient()
+        let rigWithout = try Rig(chat: without, hasEventStream: false)
+        defer { rigWithout.runtime.shutdown() }
+        try await rigWithout.started(expectingStream: false)
+        try await until { await without.threadRequestCount >= Rig.requestsPerResync }
+        await rigWithout.settleChat()
+        #expect(await without.threadRequestCount == Rig.requestsPerResync, "the connect itself seeds it once")
+    }
+
     /// Everything the runtime tests share: one remote machine "a" whose
     /// event stream and `/health` answers the test scripts.
     @MainActor private struct Rig {
@@ -72,7 +160,7 @@ import Testing
         let redialSleeper = LeoManualSleeper()
         let reconnectSleeper = LeoManualSleeper()
 
-        init(probes: [Bool] = []) throws {
+        init(probes: [Bool] = [], chat: FakeChatClient = FakeChatClient(), hasEventStream: Bool = true) throws {
             let defaults = LeoInMemoryDefaults()
             try Support.save([Support.host("a")], to: defaults)
             let directory = LeoMachineTunnelTestSupport.localSocketDirectory
@@ -89,9 +177,9 @@ import Testing
                     LeoMachineDaemon(
                         daemon: LeoListingDaemon(names: ["a-agent"]),
                         activitySource: .init(events: { streams.next() }, fetchState: { [] }),
-                        chat: FakeChatClient(),
-                        streamHealthProbe: { answers.next() },
-                        hasEventStream: true
+                        chat: chat,
+                        streamHealthProbe: hasEventStream ? { answers.next() } : nil,
+                        hasEventStream: hasEventStream
                     )
                 },
                 machineRetrySleep: { try await reconnectSleeper.sleep($0) },
@@ -100,12 +188,44 @@ import Testing
             )
         }
 
-        func started() async throws {
+        func started(expectingStream: Bool = true) async throws {
             runtime.feeds.start(pollable: false)
             runtime.machines.start(flavor: .socketEvents)
             try await until { @MainActor in
-                runtime.model.snapshot(for: .remote("a"))?.connectivity == .connected && streams.subscribeCount == 1
+                runtime.model.snapshot(for: .remote("a"))?.connectivity == .connected && (!expectingStream || streams.subscribeCount == 1)
             }
+        }
+
+        /// Says hello on the first stream, waits for Leo Chat to be seeded, and returns its thread requests so far.
+        func seed(_ chat: FakeChatClient) async throws -> Int {
+            streams.yield(0, LeoObserveEvent.hello(seq: 1, at: nil, version: "1", serverTime: nil, bootID: "boot", features: []))
+            try await until { await chat.threadRequestCount >= Self.requestsPerResync }
+            await settleChat()
+            return await chat.threadRequestCount
+        }
+
+        /// One seed asks the daemon for its threads once for the unread counts
+        /// and once for the thread list; one resync is exactly that pair.
+        static let requestsPerResync = 2
+
+        /// Waits for one more resync after `seeded` requests, lets it land, and checks nothing else asked.
+        func expectOneResync(on chat: FakeChatClient, after seeded: Int, _ why: Comment? = nil) async throws {
+            try await until { await chat.threadRequestCount >= seeded + Self.requestsPerResync }
+            await settleChat()
+            #expect(await chat.threadRequestCount == seeded + Self.requestsPerResync, why)
+        }
+
+        /// Lets every chat signal sent so far reach the chat models.
+        func settleChat() async {
+            await runtime.chatRelay.settled()
+            await runtime.unread.settled()
+        }
+
+        /// Fires the next redial wait and waits for the stream's `index`th subscription.
+        func redial(into index: Int) async throws {
+            try await until { redialSleeper.pendingCount == 1 }
+            redialSleeper.fireAll()
+            try await until { streams.subscribeCount == index + 1 }
         }
     }
 }
