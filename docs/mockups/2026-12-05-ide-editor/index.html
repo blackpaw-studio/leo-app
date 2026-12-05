@@ -30,14 +30,14 @@
 <body>
 <main>
   <h1>Leo as an editor and change-review surface</h1>
-  <p class="lede">Mac-only mockups for the IDE upgrade: STTextView + tree-sitter editor, a review surface that renders diffs with the same engine (edit inside the diff), light git, and remote-machine states. The agent is <code>leo-app</code> running on Dionysus, so files come over SFTP and git over ssh.</p>
+  <p class="lede">Mac-only mockups for the IDE upgrade: a TextKit 2 editor with tree-sitter highlighting, a review surface that renders diffs with the same engine (edit inside the diff), light git, and remote-machine states. The agent is <code>leo-app</code> running on Dionysus, so files come over SFTP and git over ssh.</p>
   <p class="meta">2026-12-05 · dark mode except screen 7 · PNGs at 2× in <code>png/</code> · open any card for the live HTML</p>
 
   <h2>Workspace</h2>
   <div class="grid">
     <a class="card" href="01a-layout-dock.html"><img src="png/01a-layout-dock.png" alt=""><div class="cap"><b>1a · Editor with the agent in the bottom dock</b><span>Editor owns the row's main area; file tree with M/A/D/? badges; agent terminal in the dock.</span></div></a>
     <a class="card" href="01b-layout-split.html"><img src="png/01b-layout-split.png" alt=""><div class="cap"><b>1b · Editor beside the agent</b><span>Editor and agent terminal side by side; agents sidebar collapsed to make room.</span></div></a>
-    <a class="card" href="02-editor-detail.html"><img src="png/02-editor-detail.png" alt=""><div class="cap"><b>2 · Editor detail</b><span>Folding, three cursors, regex find/replace, and the tree-sitter outline popover from the jump bar.</span></div></a>
+    <a class="card" href="02-editor-detail.html"><img src="png/02-editor-detail.png" alt=""><div class="cap"><b>2 · Editor detail</b><span>Folding, three cursors, regex find/replace, and the tree-sitter outline popover opened from the jump bar.</span></div></a>
     <a class="card" href="03a-quick-open.html"><img src="png/03a-quick-open.png" alt=""><div class="cap"><b>3a · Quick Open (⌘P)</b><span>Fuzzy file finder over the remote workspace, with git status and open-to-the-side.</span></div></a>
     <a class="card" href="03b-go-to-symbol.html"><img src="png/03b-go-to-symbol.png" alt=""><div class="cap"><b>3b · Go to Symbol (⇧⌘O)</b><span>Symbols of the current file grouped by kind; arrowing previews the line in the editor.</span></div></a>
     <a class="card" href="04-project-search.html"><img src="png/04-project-search.png" alt=""><div class="cap"><b>4 · Project search (⇧⌘F)</b><span>Results grouped by file with an inline replace preview in both the list and the editor.</span></div></a>
