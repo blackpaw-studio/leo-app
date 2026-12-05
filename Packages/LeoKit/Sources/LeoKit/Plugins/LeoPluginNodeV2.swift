@@ -121,7 +121,7 @@ extension LeoPluginNode {
         }
 
         /// Whether a meterless Group draws its first action as a capsule button.
-        /// `none` keeps every action in the context menu only.
+        /// `none`: no visible button; a click still runs the first action, and every action stays in the context menu.
         public enum LeadAction: String, Codable, Equatable, Sendable {
             case button, none
         }
