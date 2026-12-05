@@ -30,6 +30,8 @@ import OSLog
     @Published private(set) var machines: [LeoHostID] = [.local]
     @Published private(set) var flavor: LeoAPIFlavor = .legacy
     @Published private var states: [LeoHostID: LeoHostConnectionState] = [:]
+    /// Machines whose stream is being redialed past the quiet attempts.
+    @Published private var redialing: Set<LeoHostID> = []
 
     let environment: LeoMachineConnectionEnvironment
     private let store: LeoHostStore
@@ -97,17 +99,18 @@ import OSLog
 
     /// Nil for a machine that isn't configured.
     func status(for host: LeoHostID) -> LeoMachineStatus? {
-        Self.status(for: host, machines: machines, states: states, configurations: configurations)
+        Self.status(for: host, machines: machines, states: states, redialing: redialing, configurations: configurations)
     }
 
     /// Every machine's status, emitted whenever a machine is added or
     /// removed, enabled or disabled, or its connection changes.
     var machineStatuses: AnyPublisher<[LeoHostID: LeoMachineStatus], Never> {
-        Publishers.CombineLatest($machines, $states)
-            .map { [weak self] machines, states in
+        Publishers.CombineLatest3($machines, $states, $redialing)
+            .map { [weak self] machines, states, redialing in
                 guard let self else { return [:] }
                 return Dictionary(machines.compactMap { host in
-                    Self.status(for: host, machines: machines, states: states, configurations: self.configurations).map { (host, $0) }
+                    Self.status(for: host, machines: machines, states: states, redialing: redialing, configurations: self.configurations)
+                        .map { (host, $0) }
                 }, uniquingKeysWith: { first, _ in first })
             }
             .eraseToAnyPublisher()
@@ -115,13 +118,13 @@ import OSLog
 
     private static func status(
         for host: LeoHostID, machines: [LeoHostID], states: [LeoHostID: LeoHostConnectionState],
-        configurations: [LeoHostConfiguration]
+        redialing: Set<LeoHostID>, configurations: [LeoHostConfiguration]
     ) -> LeoMachineStatus? {
         guard machines.contains(host) else { return nil }
         if case .remote(let name) = host, configurations.first(where: { $0.name == name })?.isEnabled == false { return .disabled }
         switch states[host] ?? .connecting {
         case .connecting: return .connecting
-        case .connected: return .connected
+        case .connected: return redialing.contains(host) ? .connecting : .connected
         case .failed(let message, _): return .failed(message)
         }
     }
@@ -247,6 +250,16 @@ import OSLog
         daemonStoppedAnswering(host, reason: "Daemon stopped answering (\(misses) health checks in a row failed)")
     }
 
+    /// `host`'s event stream is being redialed over its live tunnel and the
+    /// redial has failed more than twice: the header shows "connecting"
+    /// (through `machineStatuses` only) while the connection itself stays as
+    /// it is. A report about a replaced connection is ignored, and any new
+    /// connection state clears it.
+    func setRedialing(_ host: LeoHostID, generation: Int, isRedialing: Bool) {
+        guard !isShutDown, connections[host]?.generation == generation else { return }
+        if isRedialing { redialing.insert(host) } else { redialing.remove(host) }
+    }
+
     /// Reconnects every enabled machine that isn't connected, including one
     /// still trying (Agents ▸ Reconnect).
     func reconnectUnavailable() {
@@ -314,6 +327,7 @@ import OSLog
         cancelRetry(for: host)
         backoffs[host] = nil
         healthFailures[host] = nil
+        redialing.remove(host)
         states[host] = nil
         guard let connection = connections.removeValue(forKey: host) else { return }
         let teardown = connection.shutdown()
@@ -331,6 +345,7 @@ import OSLog
         states[host] = state
         generations[host] = generation
         healthFailures[host] = nil
+        redialing.remove(host)
         switch state {
         case .connected:
             backoffs[host, default: Self.makeBackoff()].connected(at: uptime())

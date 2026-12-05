@@ -476,6 +476,53 @@ import Testing
         registry.shutdown()
     }
 
+    // MARK: - Redialing
+
+    /// The header dot shows "connecting" while the stream is being redialed,
+    /// but the connection itself is untouched: no rebuild, no new generation.
+    @Test func redialingShowsConnectingInStatusOnly() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("b")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels)
+        registry.start(flavor: .socketEvents)
+        try await until { @MainActor in registry.status(for: .remote("b")) == .connected }
+        let generation = registry.generation(for: .remote("b"))
+        var shown: [LeoMachineStatus?] = []
+        let subscription = registry.machineStatuses.sink { shown.append($0[.remote("b")]) }
+        defer { subscription.cancel() }
+
+        registry.setRedialing(.remote("b"), generation: generation, isRedialing: true)
+
+        #expect(registry.status(for: .remote("b")) == .connecting)
+        #expect(shown.last == .connecting)
+        #expect(Support.isConnected(registry.connectionState(for: .remote("b"))))
+        #expect(registry.generation(for: .remote("b")) == generation)
+        #expect(tunnels.tunnels("evan@b").map(\.terminationCount) == [0])
+
+        registry.setRedialing(.remote("b"), generation: generation, isRedialing: false)
+
+        #expect(registry.status(for: .remote("b")) == .connected)
+        registry.shutdown()
+    }
+
+    @Test func aNewConnectionClearsTheRedialingDot() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("b")], to: defaults)
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: LeoFakeTunnels())
+        registry.start(flavor: .socketEvents)
+        try await until { @MainActor in registry.status(for: .remote("b")) == .connected }
+        let stale = registry.generation(for: .remote("b"))
+        registry.setRedialing(.remote("b"), generation: stale, isRedialing: true)
+
+        registry.reconnect(.remote("b"))
+        try await until { @MainActor in registry.generation(for: .remote("b")) > stale && registry.status(for: .remote("b")) == .connected }
+        registry.setRedialing(.remote("b"), generation: stale, isRedialing: true)
+
+        #expect(registry.status(for: .remote("b")) == .connected, "the old connection's redial says nothing about the new one")
+        registry.shutdown()
+    }
+
     // MARK: - Daemon loss
 
     /// The tunnel is still up but the daemon behind it is gone: the machine

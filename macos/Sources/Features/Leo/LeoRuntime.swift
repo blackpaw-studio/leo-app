@@ -100,6 +100,8 @@ import LeoKit
     let localActivitySource: LeoSidebarActivitySource
     /// Builds a remote machine's client once its tunnel is up.
     let remoteDaemon: LeoRemoteDaemonFactory
+    /// How a remote machine's stream redials wait between attempts.
+    let streamRedialSleep: @Sendable (Duration) async throws -> Void
     /// Test boundary for direct file-drop routing tests. Production resolves
     /// attachment context and host access from the runtime itself.
     let terminalFileDropDependencies: LeoTerminalFileDropDependencies?
@@ -191,6 +193,7 @@ import LeoKit
         makeTunnel: @escaping LeoTunnelFactory = LeoMachineConnectionEnvironment.realTunnel,
         remoteDaemon: LeoRemoteDaemonFactory? = nil,
         machineRetrySleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        streamRedialSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         feedsRemoteMachines: Bool = LeoRuntime.feedsRemoteMachinesByDefault,
         notificationCenter: any LeoNotificationPosting = LeoUserNotificationCenter(),
         focusedAgentSink: (@Sendable (LeoAgentRow.ID?) async -> Void)? = nil,
@@ -207,6 +210,7 @@ import LeoKit
         localDaemon = daemon
         localActivitySource = activitySource
         self.remoteDaemon = remoteDaemon ?? LeoRuntime.tunnelledDaemon(probe: hostConnectionTransport)
+        self.streamRedialSleep = streamRedialSleep
         self.feedsRemoteMachines = feedsRemoteMachines
         self.terminalFileDropDependencies = terminalFileDropDependencies
         let orphanStore = LeoTunnelOrphanStore(defaults: defaults, legacySocketDirectory: machineLegacySocketDirectory)

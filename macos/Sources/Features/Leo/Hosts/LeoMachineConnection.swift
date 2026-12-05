@@ -213,6 +213,7 @@ import LeoKit
         guard isCurrent(myGeneration), currentTunnel === tunnel else { return }
         currentTunnel = nil
         let message = exit.stderrTail.isEmpty ? "ssh exited (\(exit.status))" : exit.stderrTail
+        Self.logger.log("rebuild host=\(self.host.displayName, privacy: .public) reason=ssh-exit status=\(exit.status)")
         publish(.failed(message: message, hint: Self.hint(forStderr: exit.stderrTail, target: configuration.sshTarget)), generation: myGeneration)
     }
 

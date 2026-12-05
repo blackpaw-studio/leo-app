@@ -8,6 +8,25 @@ struct LeoMachineDaemon: Sendable {
     let daemon: any LeoDaemonClient
     let activitySource: LeoSidebarActivitySource
     let chat: any LeoChatClient
+    /// Asks the machine's daemon, over the same tunnel its stream uses,
+    /// whether `/health` still answers. Set only for a tunnelled machine
+    /// with an event stream: its stream blips are redialed (see
+    /// `LeoStreamRedialer`) instead of failing the machine.
+    let streamHealthProbe: (@Sendable () async -> Bool)?
+    /// The activity source is an event stream, which says hello on every
+    /// subscribe and so reseeds Leo Chat itself.
+    let hasEventStream: Bool
+
+    init(
+        daemon: any LeoDaemonClient, activitySource: LeoSidebarActivitySource, chat: any LeoChatClient,
+        streamHealthProbe: (@Sendable () async -> Bool)? = nil, hasEventStream: Bool = false
+    ) {
+        self.daemon = daemon
+        self.activitySource = activitySource
+        self.chat = chat
+        self.streamHealthProbe = streamHealthProbe
+        self.hasEventStream = hasEventStream
+    }
 }
 
 /// Builds a remote machine's `LeoMachineDaemon` for its forwarded socket.
@@ -110,7 +129,7 @@ extension LeoRuntime {
     /// change) has since been seen, this stale result is dropped.
     private func applyConnected(host: LeoHostID, generation: Int, socketPath: String, sequence: Int) async {
         let connected = host == .local
-            ? LeoMachineDaemon(daemon: localDaemon, activitySource: localActivitySource, chat: localChatClient)
+            ? LeoMachineDaemon(daemon: localDaemon, activitySource: localActivitySource, chat: localChatClient, hasEventStream: true)
             : await remoteDaemon(host, socketPath)
         guard !isShutDown, connectionSequences[host] == sequence,
               generation == machines.generation(for: host) else { return }
@@ -119,9 +138,34 @@ extension LeoRuntime {
         chatMachineConnected(host, connected.chat)
         agentBrowsers.machineConnected(host, socketPath: socketPath)
         feeds.updateConnection(
-            host: host, generation: generation, phase: .connected(daemon: connected.daemon, activitySource: connected.activitySource)
+            host: host, generation: generation,
+            phase: .connected(daemon: connected.daemon, activitySource: redialingSource(for: connected, host: host, generation: generation))
         )
         statsPoller.reconcile()
+    }
+
+    /// A remote machine's activity source, wrapped so its stream blips are
+    /// redialed over the tunnel that is still up: the feed never sees the
+    /// drop, and the registry hears every `/health` answer (three misses in
+    /// a row rebuild the tunnel) and when the redial is taking long enough
+    /// to show. Tagged with this connection's `generation`, so a late answer
+    /// for a replaced connection counts for nothing.
+    private func redialingSource(for machine: LeoMachineDaemon, host: LeoHostID, generation: Int) -> LeoSidebarActivitySource {
+        guard let probeHealth = machine.streamHealthProbe else { return machine.activitySource }
+        let redialer = LeoStreamRedialer(
+            host: host,
+            subscribe: machine.activitySource.events,
+            probeHealth: probeHealth,
+            sleep: streamRedialSleep,
+            now: { DispatchTime.now().uptimeNanoseconds },
+            onHealth: { [weak self] isHealthy in
+                Task { @MainActor in self?.machines.recordHealth(host, generation: generation, ok: isHealthy) }
+            },
+            onRedialing: { [weak self] isRedialing in
+                Task { @MainActor in self?.machines.setRedialing(host, generation: generation, isRedialing: isRedialing) }
+            }
+        )
+        return LeoSidebarActivitySource(events: { redialer.events() }, observedState: machine.activitySource.fetchState)
     }
 
     /// `host`'s daemon is up: its chat and unread counts bind to its client,
@@ -152,6 +196,7 @@ extension LeoRuntime {
             let tunnelTransport = LeoTunnelSocketTransport(base: LeoUnixSocketTransport())
             let daemon = LeoSocketDaemonClient(socketPath: socketPath, transport: tunnelTransport)
             let flavor = await LeoSocketDaemonClient.detectFlavor(socketPath: socketPath, transport: probe)
+            let hasEventStream = flavor == .socketEvents
             let activity = flavor == .socketEvents
                 ? LeoSidebarActivitySource(
                     events: { await LeoSocketActivityClient(socketPath: socketPath, transport: tunnelTransport).events() },
@@ -159,7 +204,15 @@ extension LeoRuntime {
                   )
                 : LeoSidebarActivitySource(events: { AsyncStream { $0.finish() } }, fetchState: { [] })
             let chat = LeoChatPaneModel.makeClient(socketPath: socketPath, transport: tunnelTransport)
-            return LeoMachineDaemon(daemon: daemon, activitySource: activity, chat: chat)
+            let health: @Sendable () async -> Bool = {
+                let request = LeoHTTPRequest(method: "GET", path: "/health")
+                let response = try? await tunnelTransport.send(request, socketPath: socketPath, timeout: LeoConnectionTimeouts.health)
+                return response?.status == 200
+            }
+            return LeoMachineDaemon(
+                daemon: daemon, activitySource: activity, chat: chat,
+                streamHealthProbe: hasEventStream ? health : nil, hasEventStream: hasEventStream
+            )
         }
     }
 }
