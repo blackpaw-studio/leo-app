@@ -31,24 +31,33 @@ public struct ChatSection: Equatable, Identifiable, Sendable {
 /// Splits the Chats rows by each daemon's sidebar sections, the layout the Agents tab shows.
 public enum ChatSections {
     public static func build(_ visible: [ChatRow], daemons: [AgentSection], filter: ChatFilter?, search: String) -> [ChatSection] {
-        daemons.flatMap { daemon -> [ChatSection] in
-            guard let layout = daemon.layout else { return [] }
-            let mine = visible.filter { $0.ref.daemonID == daemon.id }
-            let grouping = LeoSectionGrouping.groups(agentNames: daemon.agents.map(\.name), layout: layout, excluded: [])
-            let sectioned = Set(grouping.sections.flatMap(\.members))
-            let blocks = grouping.sections.map { group in
-                let members = Set(group.members)
-                return ChatSection(
-                    id: .section(daemonID: daemon.id, sectionID: group.section.id),
-                    heading: ChatSection.Heading(daemonName: nil, title: .section(group.section.name)),
-                    rows: mine.filter { members.contains($0.ref.name) }
-                )
-            }
-            let shown = blocks.filter { !$0.rows.isEmpty }
-            let rest = mine.filter { !sectioned.contains($0.ref.name) }
-            guard !shown.isEmpty else { return [ChatSection(id: .other(daemonID: daemon.id), heading: nil, rows: mine)] }
-            guard !rest.isEmpty else { return shown }
-            return shown + [ChatSection(id: .other(daemonID: daemon.id), heading: ChatSection.Heading(daemonName: nil, title: .other), rows: rest)]
+        let blocks = daemons.map { daemon in blocks(of: daemon, rows: visible.filter { $0.ref.daemonID == daemon.id }) }
+        guard blocks.contains(where: \.isHeaded) else { return [ChatSection(id: .flat, heading: nil, rows: visible)] }
+        return blocks.flatMap(\.sections)
+    }
+
+    private struct DaemonBlocks {
+        let isHeaded: Bool
+        let sections: [ChatSection]
+    }
+
+    private static func blocks(of daemon: AgentSection, rows: [ChatRow]) -> DaemonBlocks {
+        let headless = DaemonBlocks(isHeaded: false, sections: [ChatSection(id: .other(daemonID: daemon.id), heading: nil, rows: rows)])
+        guard let layout = daemon.layout else { return headless }
+        let grouping = LeoSectionGrouping.groups(agentNames: daemon.agents.map(\.name), layout: layout, excluded: [])
+        let sectioned = Set(grouping.sections.flatMap(\.members))
+        let shown = grouping.sections.compactMap { group -> ChatSection? in
+            let members = Set(group.members)
+            let inSection = rows.filter { members.contains($0.ref.name) }
+            guard !inSection.isEmpty else { return nil }
+            return ChatSection(
+                id: .section(daemonID: daemon.id, sectionID: group.section.id),
+                heading: ChatSection.Heading(daemonName: nil, title: .section(group.section.name)), rows: inSection
+            )
         }
+        guard !shown.isEmpty else { return headless }
+        let rest = rows.filter { !sectioned.contains($0.ref.name) }
+        let other = ChatSection(id: .other(daemonID: daemon.id), heading: ChatSection.Heading(daemonName: nil, title: .other), rows: rest)
+        return DaemonBlocks(isHeaded: true, sections: rest.isEmpty ? shown : shown + [other])
     }
 }

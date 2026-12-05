@@ -81,4 +81,10 @@ struct ChatSectionsTests {
         #expect(bare.map(\.heading) == [nil])
         #expect(bare.flatMap(Self.names) == ["z"])
     }
+
+    @Test func noLayoutIsOneFlatListWithoutHeadings() {
+        let rows = [Self.row("b"), Self.row("a"), Self.row("assistant")]
+        let result = Self.build(rows, [Self.daemon(agents: ["a", "b", "assistant"])])
+        #expect(result == [ChatSection(id: .flat, heading: nil, rows: rows)])
+    }
 }
