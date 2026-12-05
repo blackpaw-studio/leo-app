@@ -418,7 +418,7 @@ public struct ChatList {
                 .map { ChatRow(ref: AgentRef(daemonID: session.id, name: $0.name), daemonName: daemonName, lastMessage: nil, unread: 0, isRunning: true, section: .running, agent: $0) }
             return threadRows + runningRows
         }
-        return rows.sorted(by: isOrderedBefore)
+        return rows.sorted { isOrderedBefore($0, $1, pinsAssistant: true) }
     }
 
     /// The needs-you inbox across every connected machine; a disconnected
@@ -463,10 +463,12 @@ public struct ChatList {
         }
     }
 
-    private static func isOrderedBefore(_ lhs: ChatRow, _ rhs: ChatRow) -> Bool {
+    /// `pinsAssistant` puts the assistant first in its rank; a list under section
+    /// headings sorts it like any other row (`ChatSections`).
+    static func isOrderedBefore(_ lhs: ChatRow, _ rhs: ChatRow, pinsAssistant: Bool) -> Bool {
         if rank(lhs) != rank(rhs) { return rank(lhs) < rank(rhs) }
         let (left, right) = (lhs.ref.name == assistant, rhs.ref.name == assistant)
-        if left != right { return left }
+        if pinsAssistant, left != right { return left }
         let (leftDate, rightDate) = (lhs.lastMessage?.ts ?? .distantPast, rhs.lastMessage?.ts ?? .distantPast)
         if leftDate != rightDate { return leftDate > rightDate }
         return (lhs.displayName, lhs.ref.name, lhs.daemonName ?? "") < (rhs.displayName, rhs.ref.name, rhs.daemonName ?? "")
