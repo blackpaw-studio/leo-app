@@ -131,6 +131,27 @@ import Testing
         try await rig.expectOneResync(on: chat, after: seeded, "the new connection has no history, so its hello reseeds chat, and the connect adds nothing")
     }
 
+    /// This Mac's chat seeding is unchanged: its connect resyncs chat itself,
+    /// whether or not its stream ever says hello.
+    @Test func thisMacResyncsChatOnConnectEvenWithoutAHello() async throws {
+        let chat = FakeChatClient()
+        let directory = LeoMachineTunnelTestSupport.localSocketDirectory
+        let runtime = LeoRuntime(
+            daemon: RuntimeTestDaemon(), cli: .recordingForTests(),
+            activitySource: .init(events: { AsyncStream { _ in } }, fetchState: { [] }),
+            defaults: LeoInMemoryDefaults(), templateFetchRunner: LeoRecordingTemplateRunner(),
+            machineRunner: LeoFakeHomeRunner(stdout: "/home/evan"),
+            machineLegacySocketDirectory: directory, machineControlSocketDirectory: directory,
+            chatClient: chat
+        )
+        defer { runtime.shutdown() }
+
+        runtime.feeds.start(pollable: false)
+        runtime.machines.start(flavor: .socketEvents)
+
+        try await until("This Mac's connect never resynced chat") { await chat.threadRequestCount >= 1 }
+    }
+
     /// Without an event stream there is no hello to reseed Leo Chat, so the
     /// connect itself does; with one, the hello does.
     @Test func connectResyncsChatOnlyForAMachineWithoutAnEventStream() async throws {

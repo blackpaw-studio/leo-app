@@ -129,7 +129,7 @@ extension LeoRuntime {
     /// change) has since been seen, this stale result is dropped.
     private func applyConnected(host: LeoHostID, generation: Int, socketPath: String, sequence: Int) async {
         let connected = host == .local
-            ? LeoMachineDaemon(daemon: localDaemon, activitySource: localActivitySource, chat: localChatClient, hasEventStream: true)
+            ? LeoMachineDaemon(daemon: localDaemon, activitySource: localActivitySource, chat: localChatClient)
             : await remoteDaemon(host, socketPath)
         guard !isShutDown, connectionSequences[host] == sequence,
               generation == machines.generation(for: host) else { return }
@@ -172,11 +172,12 @@ extension LeoRuntime {
     }
 
     /// `host`'s daemon is up: its chat and unread counts bind to its client.
-    /// A machine with an event stream is reseeded by that stream's first
-    /// hello (a new connection has no history, so the feed's chat gate lets
-    /// it through). One without a stream has no hello, so a synthetic resync
-    /// through the chat relay (in order with the machine's live events)
-    /// seeds its counts and reloads the shown thread if it lives there.
+    /// A remote machine with an event stream is reseeded by that stream's
+    /// first hello (a new connection has no history, so the feed's chat gate
+    /// lets it through). This Mac and a machine without a stream get a
+    /// synthetic resync through the chat relay (in order with the machine's
+    /// live events) that seeds their counts and reloads the shown thread if
+    /// it lives there.
     private func chatMachineConnected(_ host: LeoHostID, _ client: any LeoChatClient, hasEventStream: Bool) {
         unread.bind(client, host: host)
         chat.bind(client, host: host)
