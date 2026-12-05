@@ -67,7 +67,7 @@ struct ChatSectionsTests {
         let result = Self.build(rows, [Self.daemon(agents: ["a", "z", "y"], sections: [Self.section("A", "First", ["a"])])])
         #expect(result.map(\.id) == [.section(daemonID: PairedDaemon.dionysus.id, sectionID: "A"), .other(daemonID: PairedDaemon.dionysus.id)])
         #expect(result.last?.heading?.title == .other)
-        #expect(Self.names(result[1]) == ["z", "y"])
+        #expect(Self.names(result[1]) == ["y", "z"])
     }
 
     @Test func emptySectionsAreDropped() {
@@ -102,5 +102,23 @@ struct ChatSectionsTests {
         #expect(Self.build(rows, daemons, filter: .working, search: "a") == flat)
         // Blank search is no search.
         #expect(Self.build(rows, daemons, filter: .all, search: "  ").count == 2)
+    }
+
+    @Test func rowsInASectionKeepChatOrder() {
+        // Handed over in the wrong order, with a stored order and sort that disagree with chat order.
+        let rows = [
+            Self.row("old", second: 1), Self.row("busy", second: 0, working: true), Self.row("new", second: 9), Self.row("quiet-b"), Self.row("quiet-a"),
+        ]
+        let section = Self.section("A", "First", ["quiet-b", "new", "old", "busy", "quiet-a"], sort: .name)
+        let result = Self.build(rows, [Self.daemon(agents: ["old", "busy", "new", "quiet-a", "quiet-b"], sections: [section])])
+        #expect(result.flatMap(Self.names) == ["busy", "new", "old", "quiet-a", "quiet-b"])
+    }
+
+    @Test func assistantIsNotPinnedWhenGrouped() {
+        let rows = [Self.row("assistant", second: 1), Self.row("zeus", second: 9), Self.row("hera", second: 5)]
+        let layout = [Self.section("A", "Assistants", ["assistant", "zeus"])]
+        let result = Self.build(rows, [Self.daemon(agents: ["assistant", "zeus", "hera"], sections: layout)])
+        #expect(Self.names(result[0]) == ["zeus", "assistant"])
+        #expect(Self.names(result[1]) == ["hera"])
     }
 }

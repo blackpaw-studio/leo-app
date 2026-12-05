@@ -43,6 +43,10 @@ public enum ChatSections {
         return !isSearching && [.all, .working].contains(filter ?? .all)
     }
 
+    private static func sorted(_ rows: [ChatRow]) -> [ChatRow] {
+        rows.sorted { ChatList.isOrderedBefore($0, $1, pinsAssistant: false) }
+    }
+
     private static func flat(_ rows: [ChatRow]) -> [ChatSection] { [ChatSection(id: .flat, heading: nil, rows: rows)] }
 
     private struct DaemonBlocks {
@@ -57,7 +61,7 @@ public enum ChatSections {
         let sectioned = Set(grouping.sections.flatMap(\.members))
         let shown = grouping.sections.compactMap { group -> ChatSection? in
             let members = Set(group.members)
-            let inSection = rows.filter { members.contains($0.ref.name) }
+            let inSection = sorted(rows.filter { members.contains($0.ref.name) })
             guard !inSection.isEmpty else { return nil }
             return ChatSection(
                 id: .section(daemonID: daemon.id, sectionID: group.section.id),
@@ -65,7 +69,7 @@ public enum ChatSections {
             )
         }
         guard !shown.isEmpty else { return headless }
-        let rest = rows.filter { !sectioned.contains($0.ref.name) }
+        let rest = sorted(rows.filter { !sectioned.contains($0.ref.name) })
         let other = ChatSection(id: .other(daemonID: daemon.id), heading: ChatSection.Heading(daemonName: nil, title: .other), rows: rest)
         return DaemonBlocks(isHeaded: true, sections: rest.isEmpty ? shown : shown + [other])
     }
