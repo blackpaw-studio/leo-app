@@ -31,10 +31,19 @@ public struct ChatSection: Equatable, Identifiable, Sendable {
 /// Splits the Chats rows by each daemon's sidebar sections, the layout the Agents tab shows.
 public enum ChatSections {
     public static func build(_ visible: [ChatRow], daemons: [AgentSection], filter: ChatFilter?, search: String) -> [ChatSection] {
+        guard groups(filter: filter, search: search) else { return flat(visible) }
         let blocks = daemons.map { daemon in blocks(of: daemon, rows: visible.filter { $0.ref.daemonID == daemon.id }) }
-        guard blocks.contains(where: \.isHeaded) else { return [ChatSection(id: .flat, heading: nil, rows: visible)] }
+        guard blocks.contains(where: \.isHeaded) else { return flat(visible) }
         return blocks.flatMap(\.sections)
     }
+
+    /// Needs you, Done and search results answer "what is this?", not "where does it live?".
+    private static func groups(filter: ChatFilter?, search: String) -> Bool {
+        let isSearching = !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !isSearching && [.all, .working].contains(filter ?? .all)
+    }
+
+    private static func flat(_ rows: [ChatRow]) -> [ChatSection] { [ChatSection(id: .flat, heading: nil, rows: rows)] }
 
     private struct DaemonBlocks {
         let isHeaded: Bool

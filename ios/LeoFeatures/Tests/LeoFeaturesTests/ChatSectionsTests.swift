@@ -87,4 +87,20 @@ struct ChatSectionsTests {
         let result = Self.build(rows, [Self.daemon(agents: ["a", "b", "assistant"])])
         #expect(result == [ChatSection(id: .flat, heading: nil, rows: rows)])
     }
+
+    @Test func workingGroupsButNeedsYouDoneAndSearchAreFlat() {
+        let rows = [Self.row("a", working: true), Self.row("z", working: true)]
+        let daemons = [Self.daemon(agents: ["a", "z"], sections: [Self.section("A", "First", ["a"])])]
+        let flat = [ChatSection(id: .flat, heading: nil, rows: rows)]
+
+        #expect(Self.build(rows, daemons, filter: .all).count == 2)
+        #expect(Self.build(rows, daemons, filter: nil).count == 2)
+        #expect(Self.build(rows, daemons, filter: .working).count == 2)
+        #expect(Self.build(rows, daemons, filter: .needsYou) == flat)
+        #expect(Self.build(rows, daemons, filter: .done) == flat)
+        #expect(Self.build(rows, daemons, filter: .all, search: "  a ") == flat)
+        #expect(Self.build(rows, daemons, filter: .working, search: "a") == flat)
+        // Blank search is no search.
+        #expect(Self.build(rows, daemons, filter: .all, search: "  ").count == 2)
+    }
 }
