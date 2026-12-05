@@ -33,12 +33,12 @@ public enum ChatSections {
     public static func build(_ visible: [ChatRow], daemons: [AgentSection], filter: ChatFilter?, search: String) -> [ChatSection] {
         guard groups(filter: filter, search: search) else { return flat(visible) }
         let showsDaemon = daemons.count > 1
-        let blocks = daemons.map { daemon in blocks(of: daemon, showsDaemon: showsDaemon, rows: visible.filter { $0.ref.daemonID == daemon.id }) }
-        guard blocks.contains(where: \.isHeaded) else { return flat(visible) }
+        let perDaemon = daemons.map { daemon in blocks(of: daemon, showsDaemon: showsDaemon, rows: visible.filter { $0.ref.daemonID == daemon.id }) }
+        guard perDaemon.contains(where: \.isHeaded) else { return flat(visible) }
         // A row of a daemon the fleet no longer lists is still shown, after the rest.
         let known = Set(daemons.map(\.id))
         let orphans = visible.filter { !known.contains($0.ref.daemonID) }
-        return blocks.flatMap(\.sections) + (orphans.isEmpty ? [] : [ChatSection(id: .flat, heading: nil, rows: orphans)])
+        return perDaemon.flatMap(\.sections) + (orphans.isEmpty ? [] : [ChatSection(id: .flat, heading: nil, rows: orphans)])
     }
 
     /// Needs you, Done and search results answer "what is this?", not "where does it live?".

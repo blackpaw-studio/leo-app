@@ -14,7 +14,15 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         case card(LeoAgentID)
     }
 
+    /// A list section's identity: a block of thread rows (stable per daemon and sidebar
+    /// section, so a row changing section animates as a move), or one of the card lists.
+    private enum SectionKey: Hashable {
+        case rows(ChatSection.ID)
+        case cards(Int)
+    }
+
     private var rows: [ChatRow] = []
+    private var daemonSections: [AgentSection] = []
     private var cards: [LeoAgentID: LeoInboxItem] = [:]
     private var cardRows: [LeoAgentID: ChatRow] = [:]
     private var askErrors: [LeoAgentID: String] = [:]
@@ -23,8 +31,9 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
     private var inbox = LeoInbox.empty
     private var didScrollForScreenshot = false
     fileprivate var sectionTitles: [SectionTitleInfo?] = []
+    private var titlesByKey: [SectionKey: SectionTitleInfo?] = [:]
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
-    private var dataSource: UICollectionViewDiffableDataSource<Int, Item>!
+    private var dataSource: UICollectionViewDiffableDataSource<SectionKey, Item>!
     private weak var filterBar: ChatFilterBar?
     private var selectedFilter = ChatFilter.all
     private var counts = ChatCounts(needsYou: 0, working: 0)
@@ -65,7 +74,7 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         let refresh = UIRefreshControl()
         refresh.addAction(UIAction { [weak self] _ in
@@ -85,6 +94,8 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
             let all = ChatList.rows(threads: store.chats.threads, unread: store.chats.unreadCounts, sessions: store.fleet.sessions)
             let filter = store.chats.filter ?? .all
             let search = store.chats.searchText
+            // Read here so a layout change (an agent moved, a section renamed) re-renders.
+            daemonSections = store.fleet.sections
             inbox = store.inbox
             askErrors = store.chats.askErrors
             answering = store.chats.answering
@@ -165,6 +176,7 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         let previous = rows
         let previousCards = cards
         let previousAnswering = shownAnswering
+        let previousTitles = titlesByKey
         shownAnswering = answering
         selectedFilter = filter
         counts = ChatList.counts(all)
@@ -174,12 +186,15 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         cards = content.cards
         cardRows = Dictionary(all.map { (LeoAgentID(host: .remote($0.ref.daemonID), name: $0.ref.name), $0) }, uniquingKeysWith: { $1 })
         sectionTitles = content.titles
+        titlesByKey = Dictionary(zip(content.sections.map(\.key), content.titles), uniquingKeysWith: { $1 })
         filterBar?.update(selected: filter, counts: counts, title: content.titles.first.flatMap { $0 })
-        var snapshot = NSDiffableDataSourceSnapshot<Int, Item>()
-        for (index, items) in content.sections.enumerated() {
-            snapshot.appendSections([index])
-            snapshot.appendItems(items, toSection: index)
+        var snapshot = NSDiffableDataSourceSnapshot<SectionKey, Item>()
+        for section in content.sections {
+            snapshot.appendSections([section.key])
+            snapshot.appendItems(section.items, toSection: section.key)
         }
+        // A renamed section keeps its identity, so its header needs an explicit reload.
+        snapshot.reloadSections(snapshot.sectionIdentifiers.filter { key in previousTitles[key].map { $0 != titlesByKey[key] } ?? false })
         let changedRows = visible.filter { row in previous.first { $0.ref == row.ref } != row }.map { Item.row($0.ref) }
         let changedCards = cards.filter { previousCards[$0.key] != $0.value || askErrors[$0.key] != nil || answering.contains($0.key) || previousAnswering.contains($0.key) }.map { Item.card($0.key) }
         snapshot.reconfigureItems((changedRows + changedCards).filter { snapshot.itemIdentifiers.contains($0) })
@@ -187,7 +202,7 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         if let selection, splitViewController?.isCollapsed == false, let indexPath = dataSource.indexPath(for: .row(selection)) {
             collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
         }
-        let isEmpty = content.sections.allSatisfy(\.isEmpty)
+        let isEmpty = content.sections.allSatisfy(\.items.isEmpty)
         #if DEBUG
         // `-chatsScrolled`: scrolls the list to its end once, for screenshots.
         if ProcessInfo.processInfo.arguments.contains("-chatsScrolled"), !isEmpty, !didScrollForScreenshot {
@@ -208,7 +223,7 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
     }
 
     /// The list for the chip: inbox cards under Needs you and Done, thread rows elsewhere.
-    private func content(rows: [ChatRow], all: [ChatRow], filter: ChatFilter, search: String) -> (sections: [[Item]], titles: [SectionTitleInfo?], cards: [LeoAgentID: LeoInboxItem]) {
+    private func content(rows: [ChatRow], all: [ChatRow], filter: ChatFilter, search: String) -> (sections: [(key: SectionKey, items: [Item])], titles: [SectionTitleInfo?], cards: [LeoAgentID: LeoInboxItem]) {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         func matching(_ items: [LeoInboxItem]) -> [LeoInboxItem] {
             items.filter { query.isEmpty || $0.agent.localizedCaseInsensitiveContains(query) }
@@ -217,21 +232,24 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         switch filter {
         case .needsYou:
             let blocked = matching(inbox.blocked)
-            return ([blocked.map { .card($0.id) }], [nil], byID(blocked))
+            return ([(.cards(0), blocked.map { .card($0.id) })], [nil], byID(blocked))
         case .done:
             let finished = matching(inbox.finished)
             let unread = finished.filter(\.isUnread)
             let earlier = finished.filter { !$0.isUnread }
             if unread.isEmpty {
-                return ([earlier.map { .card($0.id) }], [SectionTitleInfo(text: String(localized: "Earlier"))], byID(finished))
+                return ([(.cards(0), earlier.map { .card($0.id) })], [SectionTitleInfo(text: String(localized: "Earlier"))], byID(finished))
             }
             return (
-                [unread.map { .card($0.id) }, earlier.map { .card($0.id) }].filter { !$0.isEmpty },
+                [unread.map { .card($0.id) }, earlier.map { .card($0.id) }].enumerated().filter { !$0.element.isEmpty }.map { (.cards($0.offset), $0.element) },
                 [SectionTitleInfo(text: String(localized: "Since you looked"), canClear: true), earlier.isEmpty ? nil : SectionTitleInfo(text: String(localized: "Earlier"))],
                 byID(finished)
             )
         case .all, .working:
-            return ([rows.map { .row($0.ref) }], [nil], [:])
+            let sections = ChatSections.build(rows, daemons: daemonSections, filter: filter, search: search)
+            return (
+                sections.map { (.rows($0.id), $0.rows.map { .row($0.ref) }) }, sections.map { $0.heading.map { SectionTitleInfo(text: $0.text) } }, [:]
+            )
         }
     }
 
@@ -394,7 +412,7 @@ final class ChatFilterBar: UICollectionReusableView {
             stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: 0),
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
-            stack.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
+            stack.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
         ])
     }
 
@@ -487,7 +505,7 @@ final class NewChatViewController: UIViewController, UICollectionViewDelegate {
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         let cell = UICollectionView.CellRegistration<UICollectionViewListCell, AgentRef> { [weak self] cell, _, ref in
             guard let agent = self?.sections.first(where: { $0.id == ref.daemonID })?.agents.first(where: { $0.name == ref.name }) else { return }
@@ -540,11 +558,22 @@ final class NewChatViewController: UIViewController, UICollectionViewDelegate {
 }
 
 /// The text above a section, and whether it offers Clear.
-fileprivate struct SectionTitleInfo: Equatable {
+private struct SectionTitleInfo: Equatable {
     let text: String
     var canClear = false
 }
 
 private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+private extension ChatSection.Heading {
+    /// "Assistants", or "Dionysus · Assistants" when several daemons are paired.
+    var text: String {
+        let name = switch title {
+        case .section(let name): name
+        case .other: String(localized: "Other")
+        }
+        return [daemonName, name].compactMap { $0 }.joined(separator: " · ")
+    }
 }
