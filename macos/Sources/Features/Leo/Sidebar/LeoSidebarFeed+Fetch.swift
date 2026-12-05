@@ -49,7 +49,7 @@ extension LeoSidebarFeed {
                 }
                 let deadlineTask = Task {
                     do {
-                        try await sleeper(5_000_000_000)
+                        try await sleeper(LeoSidebarFeed.requestDeadlineNanoseconds)
                         race.finish(.failure(LeoSidebarFeedError.listTimedOut), winner: .deadline)
                     } catch {
                         race.finish(.failure(error), winner: .deadline)
@@ -92,7 +92,7 @@ extension LeoSidebarFeed {
         try await withThrowingTaskGroup(of: LeoObservedState.self) { group in
             group.addTask { try await source.fetchState() }
             group.addTask {
-                try await Task.sleep(nanoseconds: 5_000_000_000)
+                try await Task.sleep(nanoseconds: LeoSidebarFeed.requestDeadlineNanoseconds)
                 throw LeoSidebarFeedError.activityStateTimedOut
             }
             defer { group.cancelAll() }

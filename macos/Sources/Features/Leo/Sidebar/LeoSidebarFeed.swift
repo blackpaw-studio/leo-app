@@ -32,6 +32,8 @@ struct LeoSidebarActivitySource: Sendable {
 actor LeoSidebarFeed {
     typealias Sink = @MainActor @Sendable (LeoSidebarSnapshot) -> Void
     static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "LeoSidebarFeed")
+    /// How long the agent-list and activity-state fetches wait before giving up.
+    static let requestDeadlineNanoseconds = UInt64(LeoConnectionTimeouts.listAndState * 1_000_000_000)
 
     var daemon: any LeoDaemonClient
     var activitySource: LeoSidebarActivitySource

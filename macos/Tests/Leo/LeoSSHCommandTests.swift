@@ -11,11 +11,20 @@ struct LeoSSHCommandTests {
             localSocketPath: "/tmp/build.sock", remoteSocketPath: "/home/evan/.leo/state/leo.sock", controlPath: "/tmp/cm-build"
         ) == [
             "-n", "-N", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ExitOnForwardFailure=yes",
-            "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+            "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
             "-o", "ControlMaster=yes", "-o", "ControlPath=/tmp/cm-build", "-o", "ControlPersist=no",
             "-o", "StreamLocalBindUnlink=yes", "-i", "/keys/build", "-p", "2222", "-L",
             "/tmp/build.sock:/home/evan/.leo/state/leo.sock", "evan@build.example"
         ])
+    }
+
+    @Test func tunnelArgumentsSetConnectTimeout() throws {
+        let command = LeoSSHCommand(configuration: .init(name: "Build", sshTarget: "build.example"))
+        let arguments = try command.tunnelArguments(localSocketPath: "/tmp/b.sock", remoteSocketPath: "/leo.sock", controlPath: nil)
+        let option = try #require(arguments.firstIndex(of: "ConnectTimeout=10"))
+        #expect(arguments[option - 1] == "-o")
+        #expect(arguments.contains("ServerAliveInterval=15"))
+        #expect(arguments.contains("ServerAliveCountMax=3"))
     }
 
     @Test func omitsIdentityAndPortWhenAbsent() throws {

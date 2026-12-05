@@ -113,7 +113,7 @@ public struct LeoSocketDaemonClient: LeoDaemonClient {
     let transport: any LeoDaemonTransport
 
     public init(socketPath: String,
-                defaultTimeout: TimeInterval = 5,
+                defaultTimeout: TimeInterval = LeoConnectionTimeouts.listAndState,
                 mutationTimeout: TimeInterval = 30,
                 transport: any LeoDaemonTransport) {
         self.socketPath = socketPath

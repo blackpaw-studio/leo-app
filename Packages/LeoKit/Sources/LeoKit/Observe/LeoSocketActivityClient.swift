@@ -33,7 +33,7 @@ public actor LeoSocketActivityClient {
     }
 
     public func fetchState() async throws -> LeoObservedState {
-        let response = try await transport.send(.init(method: "GET", path: "/state"), socketPath: socketPath, timeout: 5)
+        let response = try await transport.send(.init(method: "GET", path: "/state"), socketPath: socketPath, timeout: LeoConnectionTimeouts.listAndState)
         guard (200..<300).contains(response.status) else {
             throw LeoDaemonError.transport("State endpoint returned HTTP \(response.status)")
         }

@@ -115,7 +115,7 @@ public struct LeoChatHTTPClient: LeoChatClient {
     private let bodyFolder: URL
 
     public init(
-        transport: any LeoChatTransport, defaultTimeout: TimeInterval = 10, mutationTimeout: TimeInterval = 30,
+        transport: any LeoChatTransport, defaultTimeout: TimeInterval = LeoConnectionTimeouts.chat, mutationTimeout: TimeInterval = 30,
         transferTimeout: TimeInterval = 300, boundary: String = "leo-\(UUID().uuidString)",
         bodyFolder: URL = .temporaryDirectory
     ) {

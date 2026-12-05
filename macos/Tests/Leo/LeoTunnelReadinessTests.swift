@@ -107,7 +107,7 @@ struct LeoTunnelReadinessTests {
         let task = Task { try await tunnel.start() }
         defer { task.cancel() }
         await awaitCondition { tunnel.pid != nil }
-        clock.advance(by: .seconds(6))
+        clock.advance(by: LeoTunnel.defaultReadinessTimeout)
 
         await #expect(throws: LeoTunnelError.notReady(stderrTail: "")) { try await task.value }
         let pid = try #require(tunnel.pid)
@@ -128,7 +128,7 @@ struct LeoTunnelReadinessTests {
         let task = Task { try await tunnel.start() }
         defer { task.cancel() }
         await awaitCondition { tunnel.pid != nil }
-        clock.advance(by: .seconds(6))
+        clock.advance(by: LeoTunnel.defaultReadinessTimeout)
 
         await #expect(throws: LeoTunnelError.notReady(stderrTail: "")) { try await task.value }
         let pid = try #require(tunnel.pid)
@@ -335,6 +335,35 @@ actor ProbeGate {
 
 @Suite(.serialized)
 struct LeoTunnelReadinessTimeoutTests {
+    @Test func staysPendingPastSixSecondsUntilTwenty() async throws {
+        LeoTunnelTestSupport.setEnvironment("FAKE_SSH_UNHEALTHY", "1")
+        defer { LeoTunnelTestSupport.setEnvironment("FAKE_SSH_UNHEALTHY", nil) }
+        let clock = LeoTunnelManualClock()
+        let path = LeoTunnelTestSupport.socketPath()
+        let tunnel = LeoTunnel(
+            executable: URL(fileURLWithPath: "/usr/bin/python3"),
+            arguments: try LeoTunnelTestSupport.arguments(socketPath: path),
+            localSocketPath: path,
+            healthProbe: LeoTunnelTestSupport.healthProbe,
+            clock: clock
+        )
+        defer { tunnel.terminateAndWait() }
+        let outcome = ReadinessOutcome()
+        let task = Task {
+            do { try await tunnel.start(); outcome.set("ready") } catch { outcome.set("\(error)") }
+        }
+        defer { task.cancel() }
+        await awaitCondition { tunnel.pid != nil }
+
+        clock.advance(by: .seconds(6))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(outcome.value == nil, "a slow link still gets its readiness window at 6 s")
+
+        clock.advance(by: .seconds(14))
+        await task.value
+        #expect(outcome.value?.contains("notReady") == true, "\(outcome.value ?? "nil")")
+    }
+
     @Test func theInjectedReadinessTimeoutReplacesTheSixSecondDefault() async throws {
         LeoTunnelTestSupport.setEnvironment("FAKE_SSH_UNHEALTHY", "1")
         defer { LeoTunnelTestSupport.setEnvironment("FAKE_SSH_UNHEALTHY", nil) }
@@ -393,7 +422,7 @@ struct LeoTunnelTerminationThreadTests {
         // Keep advancing: an advance that lands before `start()` anchors its
         // readiness origin only moves the deadline, and the next one passes it.
         await awaitCondition {
-            clock.advance(by: .seconds(6))
+            clock.advance(by: LeoTunnel.defaultReadinessTimeout)
             return child.receivedTerm
         }
         let aliveWhenTheExecutorRanAgain = await Task(executorPreference: executor) { Darwin.kill(pid, 0) == 0 }.value

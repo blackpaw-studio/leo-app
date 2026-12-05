@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import LeoKit
 import OSLog
 
 /// The outcome of an `LeoTunnel`'s underlying process exiting.
@@ -22,7 +23,7 @@ final class LeoTunnel: @unchecked Sendable {
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
 
     /// How long `start()` waits for the forward to turn healthy.
-    static let defaultReadinessTimeout: Duration = .seconds(6)
+    static let defaultReadinessTimeout: Duration = LeoConnectionTimeouts.tunnelReadiness
 
     private let readinessTimeout: Duration
     private let executable: URL

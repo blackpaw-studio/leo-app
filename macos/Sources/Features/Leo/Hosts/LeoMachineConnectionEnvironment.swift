@@ -189,7 +189,7 @@ struct LeoMachineConnectionEnvironment {
     func makeHealthProbe() -> @Sendable (String) async throws -> Bool {
         let transport = transport
         return { path in
-            let response = try await transport.send(LeoHTTPRequest(method: "GET", path: "/health"), socketPath: path, timeout: 1)
+            let response = try await transport.send(LeoHTTPRequest(method: "GET", path: "/health"), socketPath: path, timeout: LeoConnectionTimeouts.health)
             return response.status == 200
         }
     }
