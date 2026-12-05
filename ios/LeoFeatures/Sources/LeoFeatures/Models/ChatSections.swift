@@ -35,7 +35,8 @@ public enum ChatSections {
             guard let layout = daemon.layout else { return [] }
             let mine = visible.filter { $0.ref.daemonID == daemon.id }
             let grouping = LeoSectionGrouping.groups(agentNames: daemon.agents.map(\.name), layout: layout, excluded: [])
-            return grouping.sections.map { group in
+            let sectioned = Set(grouping.sections.flatMap(\.members))
+            let blocks = grouping.sections.map { group in
                 let members = Set(group.members)
                 return ChatSection(
                     id: .section(daemonID: daemon.id, sectionID: group.section.id),
@@ -43,6 +44,11 @@ public enum ChatSections {
                     rows: mine.filter { members.contains($0.ref.name) }
                 )
             }
+            let shown = blocks.filter { !$0.rows.isEmpty }
+            let rest = mine.filter { !sectioned.contains($0.ref.name) }
+            guard !shown.isEmpty else { return [ChatSection(id: .other(daemonID: daemon.id), heading: nil, rows: mine)] }
+            guard !rest.isEmpty else { return shown }
+            return shown + [ChatSection(id: .other(daemonID: daemon.id), heading: ChatSection.Heading(daemonName: nil, title: .other), rows: rest)]
         }
     }
 }

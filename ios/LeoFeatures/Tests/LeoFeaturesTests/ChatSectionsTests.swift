@@ -61,4 +61,24 @@ struct ChatSectionsTests {
         #expect(result.map(\.heading?.title) == [.section("Second"), .section("First")])
         #expect(result.flatMap(Self.names).sorted() == ["a", "b", "c"])
     }
+
+    @Test func ungroupedRowsGoUnderOther() {
+        let rows = [Self.row("a"), Self.row("z"), Self.row("y")]
+        let result = Self.build(rows, [Self.daemon(agents: ["a", "z", "y"], sections: [Self.section("A", "First", ["a"])])])
+        #expect(result.map(\.id) == [.section(daemonID: PairedDaemon.dionysus.id, sectionID: "A"), .other(daemonID: PairedDaemon.dionysus.id)])
+        #expect(result.last?.heading?.title == .other)
+        #expect(Self.names(result[1]) == ["z", "y"])
+    }
+
+    @Test func emptySectionsAreDropped() {
+        let rows = [Self.row("a"), Self.row("z")]
+        let layout = [Self.section("E", "Empty"), Self.section("A", "First", ["a"]), Self.section("G", "Gone", ["deleted"])]
+        let result = Self.build(rows, [Self.daemon(agents: ["a", "z"], sections: layout)])
+        #expect(result.map(\.heading?.title) == [.section("First"), .other])
+
+        // With no section left to show, the daemon has no headings at all.
+        let bare = Self.build([Self.row("z")], [Self.daemon(agents: ["z"], sections: [Self.section("E", "Empty")])])
+        #expect(bare.map(\.heading) == [nil])
+        #expect(bare.flatMap(Self.names) == ["z"])
+    }
 }
