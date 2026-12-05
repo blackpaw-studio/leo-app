@@ -3870,15 +3870,17 @@ Done: db79ef6d9 325b25944 7321ab117 (landed 601f8c901). Event-driven sidebar lis
 Verified: not visually verified — no UI change, only list-fetch cadence; Mac 5527 pass
 Reviewed: accepted 2026-12-03 — 601f8c901865
 
-## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [blocked]
+## B-486 · iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)   [done]
 Issue: #449
 Type: bug
 Report: iOS app target fails to build on Xcode 27.2: ios/Leo/AgentBrowser/LeoIOSBrowserTabs.swift:207 — WebKit geolocation delegate signature vs the @objc selector. Blocks every iOS build and TestFlight on the current toolchain (found by B-472's verifier).
 Update (2026-11-28): the Mac app hits the same Xcode 27.2 error at macos/Sources/Features/Leo/AgentBrowser/LeoAgentBrowser.swift:424 (WKUIDelegate geolocation) — found by B-477; fix both platforms.
+Update (2026-12-03): accept your recommendation (retry next run as a re-verify of that commit)
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-472)
 Question: runner timed out after 3h — last known step: integrated (merge ad07df200) and in review/verify; lane's last commit 5711b8431 fix(B-486): gate the agent-browser geolocation delegate on the Xcode 27 SDK (Mac + iOS). I'd pick: retry next run as a re-verify of that commit. Work kept on autopilot-shelved/B-486.
-Answer:
+Answer: accept your recommendation (retry next run as a re-verify of that commit)
+Reviewed: accepted 2026-12-05 — b667daa627e4
 
 ## B-487 · Mac test LeoUnixSocketTransportTests.secondReceiveChunk… can hang the suite 900 s   [idea]
 Note: Known NWConnection silent-hang mode; add a per-test timeout so a hang fails fast instead of eating the whole Mac suite run. Flaky CI/test runs, no user-visible effect.
@@ -3955,15 +3957,16 @@ Done: 5ce6f0d98 (landed 2011513a7). First-run setup no longer blocks on coding-a
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-497-1.png
 Reviewed: accepted 2026-12-03 — 2011513a7fa5
 
-## B-500 · increase chat file size limit   [blocked]
+## B-500 · increase chat file size limit   [done]
 Issue: #460
 Type: bug
 Report: increase chat file size limit
+Update (2026-12-03): drop
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T152332029167Z-3e1bb4b6#1
 Question: couldn't reproduce — the app cap already equals the daemon cap: LeoChatUpload.maximumBytes = 50 MB (LeoKit, both platforms) and leo's internal/chat/files.go MaxFileBytes = 50 << 20 (request body cap follows it). Raising only the app cap would just move the rejection to the server. To raise it, the leo daemon needs a new MaxFileBytes (e.g. 200 or 500 MB; also check the upload streams to disk and the remote/relay path allows large bodies), then the app is a one-line change. Reply "B-500: close" to close it, or "B-500: <more detail>" to retry (e.g. "B-500: leo raised MaxFileBytes to N MB, match it"). Work kept on autopilot-shelved/B-500.
-Answer:
+Answer: drop
 
 ## B-504 · right click on the agents in a tiles section doesnt seem to show the…   [done]
 Issue: #461
@@ -3987,29 +3990,32 @@ Done: 015522c41 (landed 4cd1a0f53). Mac chat now sits beside the terminal (termi
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-505-2.png (stopped-agent placeholder; live reflow not seen; width arithmetic unit-tested; Mac 5533 pass)
 Reviewed: accepted 2026-12-03 — 4cd1a0f53ec3
 
-## B-506 · agents havent really been using the leo app task function well…   [blocked]
+## B-506 · agents havent really been using the leo app task function well…   [done]
 Issue: #463
 Type: bug
 Report: agents havent really been using the leo app task function well especially for determinate tasks. i almost never see them unless i explicitly ask and my agents run things that are determinate all the time
+Update (2026-12-03): accept your recommendation (send it as written via leo_send_message to the leo agent)
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: owner (/issue, 2026-12-02)
 Inbox: 20261202T233438144396Z-6c19d190#1
 Question: no app defect — determinate progress decodes and renders correctly; nothing in this repo injects leo_progress guidance. The cause is the leo daemon's ProgressGuidance (internal/leomcp/leomcp.go:118): "Long shell commands already appear automatically" tells agents they're covered (auto tasks are indeterminate), the "minute or two" threshold and "when you can say how far along you are" caveat let them skip it, and percent is the only determinate input. Send the leo agent a replacement ProgressGuidance: report known-size work (N files/tests/items/steps) with leo_progress from the start — title + percent (done/total×100), counts in status ("Item 12/40"), finish with succeeded|failed|cancelled; prefer determinate over indeterminate; the auto shell task is only an elapsed-time spinner and your report replaces it; don't wait to be asked, report anything over ~30 s. Optional: done/total args computed by the daemon. I'd pick: send it as written via leo_send_message to the leo agent. Work kept on autopilot-shelved/B-506.
-Answer:
+Answer: accept your recommendation (send it as written via leo_send_message to the leo agent)
 
-## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [ready (next run)]
+## B-509 · Chat layout briefly reports covering at launch (observedContentWidth starts at 0)   [done]
 Issue: #467
 Type: bug
 Report: Chat layout briefly reports covering at launch (observedContentWidth starts at 0) — LeoWindowSession.observedContentWidth is 0 until onAppear, so currentChatLayout briefly reports the covering layout at launch; focus routing and the toolbar view-switch highlight can be briefly wrong (panes unaffected).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-505)
+Reviewed: accepted 2026-12-05 — 2fc33837a7cb
 
-## B-512 · Tiles right-click opens the first agent's menu on macOS 13.0–14.3   [ready (next run)]
+## B-512 · Tiles right-click opens the first agent's menu on macOS 13.0–14.3   [done]
 Issue: #466
 Type: bug
 Report: Tiles right-click opens the first agent's menu on macOS 13.0–14.3 — B-504's LeoSecondaryClickMenu uses NSHostingMenu (macOS 14.4+); the deployment target is 13.0, so older systems keep the old shared .contextMenu and grid tiles, chips and cards still open the first agent's menu. A hand-built NSMenu fallback would fix it.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-504)
+Reviewed: accepted 2026-12-05 — eb3973d4dd6e
 
 ## B-496 · iOS prompt box and interrupt, compact, and clear controls (B-262 parity)   [done]
 Issue: #464
@@ -4062,3 +4068,12 @@ Source: autopilot polish (B-505)
 ## B-511 · Chat image bubble and timestamp clipped at the 320 pt minimum chat width   [idea]
 Note: at 320 pt the image bubble's right edge and timestamp clip ("9:3"); not checked whether it predates B-505.
 Source: autopilot polish (B-505)
+
+Done: no code change — ProgressGuidance replacement sent to the leo agent via leo_send_message (2026-12-04, owner-approved); the daemon change lands in leo.
+Done: closed — dropped by owner (2026-12-03); app cap already matches the daemon cap.
+Done: 40e2c13b6 (lane merge 2fc33837a). Decisions D-1141..D-1143.
+Verified: not visually verified — the change only affects state before the first layout pass; full Mac suite 5525 pass, both new tests pass
+Done: 58eca3bfd 3664b5e85 3d2c6034e (lane merge b667daa62). Decisions D-1138, D-1144..D-1147.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-486-1.png (launch smoke of the Xcode 27.2 build; geolocation prompt not driven; Mac 5526 pass on 26.3, iOS browser tests 27.2 + 26.5 pass)
+Done: 6c18cc2a2 7bee01005 ae72ef87d (lane merge eb3973d4d). Decisions D-1148..D-1152.
+Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-512-0.png (14.4+ menus on screen; the 13.0–14.3 NSMenu fallback is covered only by the leoUsesHostedMenu seam test; Mac 5529 pass)

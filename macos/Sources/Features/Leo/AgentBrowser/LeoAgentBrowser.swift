@@ -418,8 +418,22 @@ import WebKit
         requestPermission(for: webView, kind: kind, site: LeoBrowserSite(frame.securityOrigin)) { decisionHandler($0 ? .grant : .deny) }
     }
 
-    /// A page asked for location. WebKit's public method from macOS 27 (the
-    /// SDK we build with predates it, so it is declared by selector).
+    // A page asked for location: WebKit's public method from macOS 27. The
+    // gate keys on the compiler version as a proxy for the SDK version.
+    #if compiler(>=6.4)
+    /// The macOS 27 SDK declares it on WKUIDelegate, as an async requirement;
+    /// an @objc twin of the same selector no longer compiles there.
+    func webView(
+        _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo
+    ) async -> WKPermissionDecision {
+        await withCheckedContinuation { continuation in
+            requestPermission(for: webView, kind: .location, site: LeoBrowserSite(frame.securityOrigin)) {
+                continuation.resume(returning: $0 ? .grant : .deny)
+            }
+        }
+    }
+    #else
+    /// Older SDKs predate the method, so it is declared by selector.
     @objc(webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
     func webView(
         _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo,
@@ -427,6 +441,7 @@ import WebKit
     ) {
         requestPermission(for: webView, kind: .location, site: LeoBrowserSite(frame.securityOrigin)) { decisionHandler($0 ? .grant : .deny) }
     }
+    #endif
 
     /// The same request on macOS 26 and earlier, where WebKit only calls
     /// its private twin. Without it those systems deny location silently.

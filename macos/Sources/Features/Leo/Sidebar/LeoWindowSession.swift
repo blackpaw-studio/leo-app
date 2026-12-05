@@ -60,8 +60,9 @@ struct LeoWindowVisibilityState: Equatable {
     /// A selection's unread check hasn't been settled by a view choice yet.
     private var isAwaitingUnreadCheck = false
     /// The content area's width as last rendered; the chat layout host
-    /// keeps it current. Not published: it is read, never observed.
-    private(set) var observedContentWidth: CGFloat = 0
+    /// keeps it current. Not published: it is read, never observed. Nil until
+    /// the host first reports it (B-509): an unmeasured window is not a narrow one.
+    private(set) var observedContentWidth: CGFloat?
     /// The chat pane's width while it sits beside the terminal, else 0: the
     /// toolbar keeps its activity capsule over the terminal column. Follows
     /// the divider while it is dragged.
@@ -370,7 +371,9 @@ struct LeoWindowVisibilityState: Equatable {
     /// a request made while the selection is moving sees where it landed.
     var currentChatLayout: LeoChatLayout {
         guard let agent = shownAgent else { return .terminal }
-        return LeoChatLayout(contentWidth: observedContentWidth, choice: viewChoices[agent])
+        // Before the first measurement, assume room for both panes (the default
+        // window has it) rather than claim chat covers the terminal.
+        return LeoChatLayout(contentWidth: observedContentWidth ?? LeoChatLayout.sideBySideMinimumWidth, choice: viewChoices[agent])
     }
 
     /// The agent this window's content area shows: the selected one, unless

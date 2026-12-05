@@ -3029,3 +3029,96 @@ Chose: Interrupt is not gated on `agent_control`, so it stays on iOS as before
 Why: nothing removed; B-262 parity
 Commit: 8ce3fa330
 Veto: [ ]
+
+## D-1138 · 2026-12-03 · Answer to B-486: iOS app target fails to build on Xcode 27.2 (WebKit…
+Context: B-486 (iOS app target fails to build on Xcode 27.2 (WebKit geolocation delegate)) blocked question
+Chose: accept your recommendation (retry next run as a re-verify of that commit)
+Why: the owner's answer
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
+Veto: n/a (owner)
+
+## D-1139 · 2026-12-03 · Answer to B-500: increase chat file size limit
+Context: B-500 (increase chat file size limit) blocked question
+Chose: drop
+Why: the owner's answer
+Commit:
+Veto: n/a (owner)
+
+## D-1140 · 2026-12-03 · Answer to B-506: agents havent really been using the leo app task…
+Context: B-506 (agents havent really been using the leo app task function well…) blocked question
+Chose: accept your recommendation (send it as written via leo_send_message to the leo agent)
+Why: the owner's answer
+Commit:
+Veto: n/a (owner)
+
+## D-1141 · 2026-12-03 · B-509: Before the first width measurement, assume side-by-side
+Chose: Before the first width measurement, assume side-by-side (the default window is wider than 801 pt, D-1127; it flips on the first real width)
+Why: P2 Calm
+Commit: 40e2c13b6
+Veto: [ ]
+
+## D-1142 · 2026-12-03 · B-509: Fix approach is an agent call
+Chose: Fix approach is an agent call
+Why: AUTONOMY
+Commit: 40e2c13b6
+Veto: [ ]
+
+## D-1143 · 2026-12-03 · B-509: Mac only
+Chose: Mac only
+Why: D-1128
+Commit: 40e2c13b6
+Veto: [ ]
+
+## D-1144 · 2026-12-03 · B-486: Gate on `#if compiler(>=6.4)` instead of an SDK check; the…
+Chose: Gate on `#if compiler(>=6.4)` instead of an SDK check; the private `_webView:` twin stays on both paths
+Why: P1 (works across supported macOS versions), consistent with D-897
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
+Veto: [ ]
+
+## D-1145 · 2026-12-03 · B-486: Platform call: both Mac and iOS; nothing moves to LeoKit…
+Chose: Platform call: both Mac and iOS; nothing moves to LeoKit (WebKit glue in each app's own WKUIDelegate class)
+Why: Mac/iOS parity rule
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
+Veto: [ ]
+
+## D-1146 · 2026-12-03 · B-486: Port the shelved net diff, not a cherry-pick of 5711b8431…
+Chose: Port the shelved net diff, not a cherry-pick of 5711b8431 alone (the gate is in f19523c5b on top of wip 473e8db84)
+Why: owner answer D-1138, implementation approach
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
+Veto: [ ]
+
+## D-1147 · 2026-12-03 · B-486: Moved doc comments inside the #if branches to satisfy…
+Chose: Moved doc comments inside the #if branches to satisfy swiftlint --strict
+Why: AUTONOMY implementation approach
+Commit: 58eca3bfd 3664b5e85 3d2c6034e
+Veto: [ ]
+
+## D-1148 · 2026-12-04 · B-512: Mac only; iOS builds menus per collection-view item
+Chose: Mac only; iOS builds menus per collection-view item
+Why: D-1130
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]
+
+## D-1149 · 2026-12-04 · B-512: Tiles, chips and cards claim their own right clicks on…
+Chose: Tiles, chips and cards claim their own right clicks on every macOS; <14.4 pops up a hand-built NSMenu
+Why: D-1129, P1
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]
+
+## D-1150 · 2026-12-04 · B-512: One LeoMenuNode description rendered by SwiftUI (list rows…
+Chose: One LeoMenuNode description rendered by SwiftUI (list rows + 14.4+ hosted) or NSMenu (<14.4); the old SwiftUI builders are deleted
+Why: AUTONOMY (implementation approach)
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]
+
+## D-1151 · 2026-12-04 · B-512: Template items are now standard Toggles with a checkmark
+Chose: Template items are now standard Toggles with a checkmark
+Why: P1
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]
+
+## D-1152 · 2026-12-04 · B-512: Delete… is not red on 13.0–14.3 (no AppKit item API there);…
+Chose: Delete… is not red on 13.0–14.3 (no AppKit item API there); 14.4+ keeps role .destructive
+Why: P1, accepted gap
+Commit: 6c18cc2a2 7bee01005 ae72ef87d
+Veto: [ ]

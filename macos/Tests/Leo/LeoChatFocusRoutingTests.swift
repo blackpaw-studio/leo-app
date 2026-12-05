@@ -55,6 +55,22 @@ struct LeoChatFocusRoutingTests {
         #expect(session.chatFocusRequest == before + 1)
     }
 
+    /// B-509: before the layout host first reports a width the session does
+    /// not know how wide the window is, so it must not claim chat covers the
+    /// terminal (which hides it and routes focus to the composer).
+    @Test func beforeAnyWidthIsMeasuredChatIsNotReportedAsCoveringTheTerminal() {
+        let session = LeoWindowSession(defaults: LeoInMemoryDefaults())
+        session.selectedAgent = { Self.a }
+        session.choose(.chat, for: Self.a)
+        #expect(session.currentChatLayout != .chatReplacingTerminal)
+        #expect(gate(of: session)())
+    }
+
+    @Test func aMeasuredNarrowWidthStillCoversTheTerminal() {
+        let session = makeSession(selected: Self.a, chatAgents: [Self.a], contentWidth: 800)
+        #expect(session.currentChatLayout == .chatReplacingTerminal)
+    }
+
     @Test func aFocusQueuedForAnAgentWhoseRememberedModeIsChatNeverReachesTheTerminal() {
         // Agent A shows its terminal; B remembers Chat. Focus is queued while
         // A is selected (the render hasn't caught up), then the selection moves to B.

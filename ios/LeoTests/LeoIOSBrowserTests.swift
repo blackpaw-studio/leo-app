@@ -149,6 +149,16 @@ struct LeoIOSBrowserTests {
         #expect(configuration.websiteDataStore.identifier != LeoIOSAgentBrowser.configuration(daemonID: "d1", agent: "hera").websiteDataStore.identifier)
     }
 
+    @Test func theTabsAnswerWebKitsLocationSelectorsOnEverySDK() {
+        // WebKit finds optional delegate methods with respondsToSelector:, so
+        // whichever `#if` branch compiled must still expose both entry points.
+        let publicSelector = NSSelectorFromString("webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:")
+        let privateSelector = NSSelectorFromString("_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:")
+
+        #expect(LeoIOSBrowserTabs.instancesRespond(to: publicSelector))
+        #expect(LeoIOSBrowserTabs.instancesRespond(to: privateSelector))
+    }
+
     // MARK: - Helpers
 
     private func ref(_ snapshot: String, _ prefix: String) -> String? {
