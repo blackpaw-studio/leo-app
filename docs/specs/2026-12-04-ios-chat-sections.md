@@ -23,7 +23,7 @@ The iOS Agents tab groups agents by the daemon's sidebar sections (e.g. "Assista
 6. **Order inside a section** is today's chat order: Needs you, then Working, then the rest, then newest message, then name.
    - When headings are shown, the `assistant` agent is no longer forced to the top. It sorts like any other row, inside its own section.
    - When no headings are shown, today's order (including the assistant tie-break) is kept unchanged.
-7. **Which rows count.** The set of rows is unchanged: thread rows, plus running agents with no thread yet. A row whose agent is not in the daemon's fleet (stopped or deleted) goes under "Other".
+7. **Which rows count.** The set of rows is unchanged: thread rows, plus running agents with no thread yet. A stopped agent stays in its section, as on the Agents tab. A row whose agent is no longer in the daemon's fleet (deleted) goes under "Other". With several daemons where one has headed sections and another has none, the headingless daemon's rows form a block without a heading, in daemon order, and keep the assistant pin. If no daemon shows headings, the list is exactly today's merged flat list.
 8. **Live updates.** Layout changes (`sidebar_layout_changed`, a section created or renamed, an agent moved through the long-press "Move to Section") regroup the list without a relaunch. They must not lose the selection on iPad.
 9. **No new chrome.** There are no collapsible sections and no per-section unread counts. The global unread badge and the empty state behave as today.
 
@@ -43,7 +43,7 @@ Model-level unit tests in LeoFeatures, one per behavior:
 - Working filter grouped; Needs you, Done and search flat
 - chat order within a section
 - assistant not pinned when grouped and pinned when flat
-- an unknown or stopped agent goes to "Other"
+- a deleted agent goes to "Other" while a stopped one stays in its section
 - daemon-prefixed headings only with more than one daemon
 - a layout change regroups the list
 
