@@ -4014,6 +4014,7 @@ Type: bug
 Report: Tiles right-click opens the first agent's menu on macOS 13.0–14.3 — B-504's LeoSecondaryClickMenu uses NSHostingMenu (macOS 14.4+); the deployment target is 13.0, so older systems keep the old shared .contextMenu and grid tiles, chips and cards still open the first agent's menu. A hand-built NSMenu fallback would fix it.
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-504)
+Reviewed: accepted 2026-12-05 — eb3973d4dd6e
 
 ## B-496 · iOS prompt box and interrupt, compact, and clear controls (B-262 parity)   [done]
 Issue: #464
