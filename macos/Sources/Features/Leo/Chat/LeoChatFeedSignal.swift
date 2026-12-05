@@ -42,6 +42,9 @@ extension LeoChatPaneModel {
     }
 
     nonisolated static func makeClient(socketPath: String, transport: any LeoDaemonTransport) -> LeoChatHTTPClient {
-        LeoChatHTTPClient(transport: LeoSocketChatTransport(socketPath: socketPath, transport: transport))
+        LeoChatHTTPClient(
+            transport: LeoSocketChatTransport(socketPath: socketPath, transport: transport),
+            defaultTimeout: LeoConnectionTimeouts.chat
+        )
     }
 }

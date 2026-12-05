@@ -8,7 +8,8 @@ public enum LeoConnectionTimeouts {
     public static let health: TimeInterval = 5
     /// Agent list and `/state` fetches.
     public static let listAndState: TimeInterval = 15
-    /// Leo Chat requests that are not mutations or transfers.
+    /// Leo Chat requests that are not mutations or transfers, for the Mac's
+    /// tunnelled machines (the client's own default, shared with iOS, is 10 s).
     public static let chat: TimeInterval = 15
     /// How long a new tunnel gets to turn healthy.
     public static let tunnelReadiness: Duration = .seconds(20)

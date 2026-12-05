@@ -20,10 +20,18 @@ struct LeoConnectionTimeoutsTests {
         #expect(transport.timeouts == [Self.tolerantSeconds])
     }
 
-    @Test func chatRequestWaitsFifteenSeconds() async throws {
+    @Test func chatRequestGivenTheTunnelledDeadlineWaitsFifteenSeconds() async throws {
+        let transport = TimeoutRecordingTransport()
+        _ = try await LeoChatHTTPClient(transport: transport, defaultTimeout: LeoConnectionTimeouts.chat).threads()
+        #expect(transport.timeouts == [Self.tolerantSeconds])
+    }
+
+    /// iOS builds this client with its defaults, and the longer deadline is
+    /// for the Mac's tunnelled machines: the default stays where it was.
+    @Test func chatClientDefaultStaysTenSeconds() async throws {
         let transport = TimeoutRecordingTransport()
         _ = try await LeoChatHTTPClient(transport: transport).threads()
-        #expect(transport.timeouts == [Self.tolerantSeconds])
+        #expect(transport.timeouts == [10])
     }
 
     @Test func chatMutationAndTransferTimeoutsAreUnchanged() {
