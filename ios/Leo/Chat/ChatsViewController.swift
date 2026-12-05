@@ -18,6 +18,8 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
     /// section, so a row changing section animates as a move), or one of the card lists.
     private static let filterBarKind = "chats.filter-bar"
     private static let filterBarEstimatedHeight: CGFloat = 96
+    /// The side inset of an insetGrouped list section (16 pt on iPhone and in the iPad sidebar column).
+    private static let listSideInset: CGFloat = 16
 
     private enum SectionKey: Hashable {
         case rows(ChatSection.ID)
@@ -132,6 +134,8 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
             layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(Self.filterBarEstimatedHeight)),
             elementKind: Self.filterBarKind, alignment: .top
         )
+        // The list insets its sections; a layout-level header gets no such inset, so match it.
+        bar.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: Self.listSideInset, bottom: 0, trailing: Self.listSideInset)
         let layoutConfiguration = UICollectionViewCompositionalLayoutConfiguration()
         layoutConfiguration.boundarySupplementaryItems = [bar]
         return UICollectionViewCompositionalLayout(sectionProvider: { [weak self] index, environment in
