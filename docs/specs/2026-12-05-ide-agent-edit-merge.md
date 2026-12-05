@@ -1,6 +1,6 @@
 # Leo IDE — Agent Edits an Open File: Reload, Conflict, Merge, Offline
 
-Date: 2026-12-05 · Status: draft for Evan's approval · Platform call: **Mac only for UI.** The 3-way merge (`LeoThreeWayMerge`), line diff and line-annotation anchoring are in LeoKit. Part of [`2026-12-05-ide-overview.md`](2026-12-05-ide-overview.md); uses the engine's diff rendering ([`2026-12-05-ide-editor-engine.md`](2026-12-05-ide-editor-engine.md)).
+Date: 2026-12-05 · Status: approved by Evan 2026-12-05 · Platform call: **Mac only for UI.** The 3-way merge (`LeoThreeWayMerge`), line diff and line-annotation anchoring are in LeoKit. Part of [`2026-12-05-ide-overview.md`](2026-12-05-ide-overview.md); uses the engine's diff rendering ([`2026-12-05-ide-editor-engine.md`](2026-12-05-ide-editor-engine.md)).
 
 ## Goal
 

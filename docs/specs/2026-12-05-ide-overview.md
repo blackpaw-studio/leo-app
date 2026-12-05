@@ -1,6 +1,6 @@
 # Leo IDE — Overview
 
-Date: 2026-12-05 · Status: draft for Evan's approval · Platform call: **Mac only for UI.** Pure logic (diff and hunk parsing, git porcelain parsing, git/rg command builders, line diff, 3-way merge, review-message formatting, fuzzy matching) goes in LeoKit so iOS can reuse it later. iOS gets nothing in this project; an iOS review surface goes on the autopilot backlog as a parked idea.
+Date: 2026-12-05 · Status: approved by Evan 2026-12-05 · Platform call: **Mac only for UI.** Pure logic (diff and hunk parsing, git porcelain parsing, git/rg command builders, line diff, 3-way merge, review-message formatting, fuzzy matching) goes in LeoKit so iOS can reuse it later. iOS gets nothing in this project; an iOS review surface goes on the autopilot backlog as a parked idea.
 
 Mockups: `docs/mockups/2026-12-05-ide-editor/` (`index.html`, PNGs in `png/`). Library research: [`2026-12-05-ide-oss-eval.md`](2026-12-05-ide-oss-eval.md).
 

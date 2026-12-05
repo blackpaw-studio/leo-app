@@ -1,6 +1,6 @@
 # Leo IDE — Changes Review and Light Git
 
-Date: 2026-12-05 · Status: draft for Evan's approval · Platform call: **Mac only for UI.** The scope/diff model, hunk classification, patch building, review comments and message formatting are in LeoKit, so a later iOS review surface reuses them. Part of [`2026-12-05-ide-overview.md`](2026-12-05-ide-overview.md); renders with the engine in [`2026-12-05-ide-editor-engine.md`](2026-12-05-ide-editor-engine.md).
+Date: 2026-12-05 · Status: approved by Evan 2026-12-05 · Platform call: **Mac only for UI.** The scope/diff model, hunk classification, patch building, review comments and message formatting are in LeoKit, so a later iOS review surface reuses them. Part of [`2026-12-05-ide-overview.md`](2026-12-05-ide-overview.md); renders with the engine in [`2026-12-05-ide-editor-engine.md`](2026-12-05-ide-editor-engine.md).
 
 ## Goal
 
@@ -32,7 +32,7 @@ Last turn (later phase), push/pull/fetch, branches, amend, stash, line-level sta
 - **07-git-commit-light.** The Uncommitted scope, in light mode.
   - Rows have tri-state checkboxes (staged / partly staged / unstaged), with "2 of 3 hunks staged" under a partly staged file, and Stage All.
   - The selected row shows Open and Discard buttons. The commit form has a summary field, an optional description, a "Commits N files and M hunks to <branch>" line, and **Commit**.
-  - Hunk headers show **Staged** / **Unstaged** / **Partly staged** chips, with Revert and Stage (or Unstage). There are no Comment or Viewed controls in this scope.
+  - Hunk headers show **Staged** / **Unstaged** / **Partly staged** chips, with Revert, Stage (or Unstage) and Comment. Viewed and Comment work here as in every other scope (Evan, 2026-12-05): agents often leave work uncommitted, and that is what gets reviewed.
   - Discard asks "Discard changes to <file>?", explaining that the removed lines include the agent's edits since the last commit and that it can't be undone, with Cancel and a destructive **Discard**.
 - **08b-remote-changes-offline.** The scope card reads "All changes as of 4 min ago · cached". Hunk actions, Stage, Commit and editing are disabled. Comments still work and are kept as drafts. The bar reads "2 comments saved as drafts · Send Review to <agent> · Sends after <machine> reconnects".
 - **08c-remote-loading.** "Loading N files…": the file list fills in as each file's diff arrives, and the diff pane shows skeleton hunks with progress.
@@ -148,4 +148,4 @@ Agent writes a file → the status poll (or the agent going idle) → `LeoGitWor
 
 ## Open questions
 
-1. **Comments in the Uncommitted scope:** mockup 07 has none (the scope is for committing). Pick: (a) follow the mockup: no Comment or Viewed in Uncommitted *(spec default)*, or (b) allow Comment in every scope.
+1. ~~Comments in the Uncommitted scope~~ — **decided (Evan, 2026-12-05): Comment and Viewed are available in every scope**, Uncommitted included.

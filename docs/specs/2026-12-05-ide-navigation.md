@@ -1,6 +1,6 @@
 # Leo IDE — Navigation: Quick Open, Go to Symbol, Project Search
 
-Date: 2026-12-05 · Status: draft for Evan's approval · Platform call: **Mac only for UI.** The fuzzy matcher, file-list and search command builders, rg/git-grep parsers and the replace planner are in LeoKit. Part of [`2026-12-05-ide-overview.md`](2026-12-05-ide-overview.md).
+Date: 2026-12-05 · Status: approved by Evan 2026-12-05 · Platform call: **Mac only for UI.** The fuzzy matcher, file-list and search command builders, rg/git-grep parsers and the replace planner are in LeoKit. Part of [`2026-12-05-ide-overview.md`](2026-12-05-ide-overview.md).
 
 ## Goal
 

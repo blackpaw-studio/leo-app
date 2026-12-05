@@ -1,6 +1,6 @@
 # Leo IDE — Editor Engine
 
-Date: 2026-12-05 · Status: draft for Evan's approval · Platform call: **Mac only** (AppKit text system). `LeoTextProjection`, `LeoLineDiff` and the multi-cursor edit model are pure Swift in LeoKit; tree-sitter stays in the app for now. Part of [`2026-12-05-ide-overview.md`](2026-12-05-ide-overview.md).
+Date: 2026-12-05 · Status: approved by Evan 2026-12-05 · Platform call: **Mac only** (AppKit text system). `LeoTextProjection`, `LeoLineDiff` and the multi-cursor edit model are pure Swift in LeoKit; tree-sitter stays in the app for now. Part of [`2026-12-05-ide-overview.md`](2026-12-05-ide-overview.md).
 
 ## Goal
 
