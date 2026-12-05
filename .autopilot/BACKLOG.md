@@ -4007,6 +4007,7 @@ Type: bug
 Report: Chat layout briefly reports covering at launch (observedContentWidth starts at 0) — LeoWindowSession.observedContentWidth is 0 until onAppear, so currentChatLayout briefly reports the covering layout at launch; focus routing and the toolbar view-switch highlight can be briefly wrong (panes unaffected).
 Accept: A failing test reproduces the report; it passes after the fix; nothing else regresses.
 Source: autopilot bug (B-505)
+Reviewed: accepted 2026-12-05 — 2fc33837a7cb
 
 ## B-512 · Tiles right-click opens the first agent's menu on macOS 13.0–14.3   [done]
 Issue: #466
