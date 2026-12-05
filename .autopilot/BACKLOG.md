@@ -3880,6 +3880,7 @@ Accept: A failing test reproduces the report; it passes after the fix; nothing e
 Source: autopilot bug (B-472)
 Question: runner timed out after 3h — last known step: integrated (merge ad07df200) and in review/verify; lane's last commit 5711b8431 fix(B-486): gate the agent-browser geolocation delegate on the Xcode 27 SDK (Mac + iOS). I'd pick: retry next run as a re-verify of that commit. Work kept on autopilot-shelved/B-486.
 Answer: accept your recommendation (retry next run as a re-verify of that commit)
+Reviewed: accepted 2026-12-05 — b667daa627e4
 
 ## B-487 · Mac test LeoUnixSocketTransportTests.secondReceiveChunk… can hang the suite 900 s   [idea]
 Note: Known NWConnection silent-hang mode; add a per-test timeout so a hang fails fast instead of eating the whole Mac suite run. Flaky CI/test runs, no user-visible effect.
