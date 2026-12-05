@@ -16,7 +16,7 @@ public struct LeoReconnectBackoff: Sendable {
     private var upcoming: UInt64
     private var helloAt: UInt64?
 
-    init(initial: UInt64, maximum: UInt64, stableAfter: UInt64 = Self.defaultStableAfter) {
+    public init(initial: UInt64, maximum: UInt64, stableAfter: UInt64 = Self.defaultStableAfter) {
         self.initial = initial
         self.maximum = maximum
         self.stableAfter = stableAfter
@@ -24,12 +24,12 @@ public struct LeoReconnectBackoff: Sendable {
     }
 
     /// The open stream said hello at `now` (nanoseconds on a monotonic clock).
-    mutating func connected(at now: UInt64) {
+    public mutating func connected(at now: UInt64) {
         helloAt = helloAt ?? now
     }
 
     /// The stream dropped at `now`; returns how long to wait before redialing.
-    mutating func dropped(at now: UInt64) -> UInt64 {
+    public mutating func dropped(at now: UInt64) -> UInt64 {
         if let helloAt, now >= helloAt, now - helloAt >= stableAfter { upcoming = initial }
         helloAt = nil
         let delay = min(upcoming, maximum)

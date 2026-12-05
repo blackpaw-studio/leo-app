@@ -294,7 +294,7 @@ import Testing
 
     // MARK: - Retry
 
-    @Test func failedMachinesRetryWithBackoffCappedAtSixtySeconds() async throws {
+    @Test func backoffCapsAtThirtySeconds() async throws {
         let defaults = LeoInMemoryDefaults()
         try Support.save([Support.host("b")], to: defaults)
         let tunnels = LeoFakeTunnels()
@@ -310,19 +310,20 @@ import Testing
         }
         try await until { sleeper.pendingCount == 1 }
 
-        let seconds: [Int64] = [1, 2, 4, 8, 16, 32, 60, 60, 60]
+        let seconds: [Int64] = [1, 2, 4, 8, 16, 30, 30, 30, 30]
         #expect(sleeper.requested == seconds.map { .seconds($0) })
         #expect(registry.status(for: .remote("b")) == .failed("Connection refused"))
         registry.shutdown()
     }
 
-    @Test func connectingStartsTheBackoffOver() async throws {
+    @Test func aConnectionThatStaysUpThirtySecondsStartsTheBackoffOver() async throws {
         let defaults = LeoInMemoryDefaults()
         try Support.save([Support.host("b")], to: defaults)
         let tunnels = LeoFakeTunnels()
         tunnels.script("evan@b", .fails("refused"), .fails("refused"), .ready, .fails("refused"))
         let sleeper = LeoManualSleeper()
-        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels, sleeper: sleeper)
+        let uptime = LeoManualUptime()
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels, sleeper: sleeper, uptime: uptime)
         registry.start(flavor: .socketEvents)
 
         for _ in 1...2 {
@@ -330,6 +331,7 @@ import Testing
             sleeper.fireAll()
         }
         try await until("b never connected on its third attempt") { @MainActor in registry.status(for: .remote("b")) == .connected }
+        uptime.advance(seconds: 30)
         tunnels.tunnels("evan@b").last?.exit(stderr: "Connection closed")
         try await until { sleeper.requested.count == 3 }
 
@@ -433,11 +435,12 @@ import Testing
         registry.shutdown()
     }
 
-    /// This Mac reconnects at once on every retry, so only a daemon that
-    /// answers again starts its backoff over.
-    @Test func thisMacsLostDaemonBacksOffUntilItAnswersAgain() async throws {
+    /// This Mac reconnects at once on every retry, so only a connection
+    /// that stays up long enough earns a fresh backoff.
+    @Test func thisMacsLostDaemonBacksOffUntilItStaysUpThirtySeconds() async throws {
         let sleeper = LeoManualSleeper()
-        let registry = LeoMachineRegistry.isolatedForTesting(sleeper: sleeper)
+        let uptime = LeoManualUptime()
+        let registry = LeoMachineRegistry.isolatedForTesting(sleeper: sleeper, uptime: uptime)
         registry.start(flavor: .socketEvents)
 
         for attempt in 1...3 {
@@ -446,11 +449,38 @@ import Testing
             sleeper.fireAll()
             try await until { @MainActor in registry.status(for: .local) == .connected }
         }
-        registry.daemonAnswered(.local)
+        uptime.advance(seconds: 30)
         registry.daemonStoppedAnswering(.local, reason: "connection refused")
         try await until { sleeper.pendingCount == 1 }
 
         #expect(sleeper.requested == [.seconds(1), .seconds(2), .seconds(4), .seconds(1)])
+        registry.shutdown()
+    }
+
+    /// Reconnecting at once on every drop must not let a flapping link
+    /// reset its own backoff: only time spent up counts.
+    @Test func backoffResetsOnlyAfterThirtySecondsUp() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("b")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        tunnels.script("evan@b", .ready)
+        let sleeper = LeoManualSleeper()
+        let uptime = LeoManualUptime()
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels, sleeper: sleeper, uptime: uptime)
+        registry.start(flavor: .socketEvents)
+        func dropAfterUp(seconds: UInt64, nextTunnel: Int) async throws {
+            try await until { @MainActor in registry.status(for: .remote("b")) == .connected && tunnels.tunnels("evan@b").count == nextTunnel - 1 }
+            uptime.advance(seconds: seconds)
+            tunnels.tunnels("evan@b").last?.exit(stderr: "Connection closed")
+            try await until { sleeper.pendingCount == 1 }
+            sleeper.fireAll()
+        }
+
+        try await dropAfterUp(seconds: 29, nextTunnel: 2)
+        try await dropAfterUp(seconds: 29, nextTunnel: 3)
+        try await dropAfterUp(seconds: 30, nextTunnel: 4)
+
+        #expect(sleeper.requested == [.seconds(1), .seconds(2), .seconds(1)])
         registry.shutdown()
     }
 

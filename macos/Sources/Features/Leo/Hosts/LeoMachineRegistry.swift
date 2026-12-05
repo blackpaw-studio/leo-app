@@ -9,14 +9,18 @@ import LeoKit
 /// hangs, or is removed or disabled never blocks or tears down another.
 ///
 /// A failed machine retries on its own with backoff (1s, 2s, 4s … at most
-/// 60s apart), at once when the app becomes active, and on demand. So does
-/// one whose daemon stopped answering while its tunnel stayed up.
+/// 30s apart), at once when the app becomes active, and on demand. So does
+/// one whose daemon stopped answering while its tunnel stayed up. The
+/// backoff starts over only after a connection stayed up 30s, so a link
+/// that connects and drops again keeps climbing instead of redialing at
+/// the initial rate forever.
 @MainActor final class LeoMachineRegistry: ObservableObject {
     /// Blocks until `teardown` finishes or `bound` elapses; true if it finished.
     typealias TeardownWait = @Sendable (_ teardown: Task<Void, Never>, _ bound: Duration) -> Bool
 
     static let defaultTeardownBound: Duration = .seconds(3)
-    static let maximumRetryDelay: Duration = .seconds(60)
+    static let initialRetryDelay: UInt64 = 1_000_000_000
+    static let maximumRetryDelay: UInt64 = 30_000_000_000
 
     /// This Mac first, then every remote in Settings order, enabled or not.
     @Published private(set) var machines: [LeoHostID] = [.local]
@@ -30,15 +34,16 @@ import LeoKit
     private let teardownBound: Duration
     private let waitForTeardown: TeardownWait
     private let connectionTarget: (LeoHostID, Int, LeoHostConnectionState) -> Void
+    /// A monotonic clock in nanoseconds: how long a connection stayed up.
+    private let uptime: @Sendable () -> UInt64
 
     /// Every remote machine's saved configuration, in Settings order.
     private(set) var configurations: [LeoHostConfiguration] = []
     private var connections: [LeoHostID: LeoMachineConnection] = [:]
     private var generations: [LeoHostID: Int] = [:]
     private var latestGeneration = 0
-    private var failedAttempts: [LeoHostID: Int] = [:]
-    /// Machines whose daemon stopped answering and hasn't answered since.
-    private var awaitingDaemon: Set<LeoHostID> = []
+    /// Each machine's reconnect delays; see `LeoReconnectBackoff`.
+    private var backoffs: [LeoHostID: LeoReconnectBackoff] = [:]
     private var pendingRetries: [LeoHostID: Task<Void, Never>] = [:]
     /// Teardowns of retired connections by configuration id, which names
     /// the machine's sockets: its next connection (after an edit, a rename,
@@ -57,8 +62,10 @@ import LeoKit
         activationCenter: NotificationCenter = .default,
         teardownBound: Duration = LeoMachineRegistry.defaultTeardownBound,
         waitForTeardown: @escaping TeardownWait = LeoMachineRegistry.blockingWait,
+        uptime: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds },
         connectionTarget: @escaping (LeoHostID, Int, LeoHostConnectionState) -> Void = { _, _, _ in }
     ) {
+        self.uptime = uptime
         self.store = store
         self.environment = environment
         self.sleep = sleep
@@ -195,27 +202,19 @@ import LeoKit
     func reconnect(_ host: LeoHostID) {
         guard !isShutDown, let connection = connections[host] else { return }
         cancelRetry(for: host)
-        failedAttempts[host] = nil
+        backoffs[host] = nil
         connection.connect()
     }
 
     /// `host`'s daemon stopped answering while its connection stayed up
     /// (its event stream ended, or a wake check failed): the machine fails
-    /// like a dead tunnel and retries on the same backoff. Until the daemon
-    /// answers again, reconnecting doesn't start that backoff over, since
-    /// This Mac reconnects at once whether or not its daemon is there.
-    /// Ignored unless the machine is connected.
+    /// like a dead tunnel and retries on the same backoff, which only a
+    /// connection that stays up 30s starts over (This Mac reconnects at once
+    /// whether or not its daemon is there). Ignored unless the machine is
+    /// connected.
     func daemonStoppedAnswering(_ host: LeoHostID, reason: String) {
         guard !isShutDown, let connection = connections[host], Self.isConnected(connection.state) else { return }
-        awaitingDaemon.insert(host)
         connection.daemonStoppedAnswering(reason: reason)
-    }
-
-    /// `host`'s daemon answered (its agent list landed): its next failure
-    /// starts the backoff over.
-    func daemonAnswered(_ host: LeoHostID) {
-        guard awaitingDaemon.remove(host) != nil else { return }
-        failedAttempts[host] = nil
     }
 
     /// Reconnects every enabled machine that isn't connected, including one
@@ -260,11 +259,6 @@ import LeoKit
         return semaphore.wait(timeout: .now() + .nanoseconds(nanoseconds)) == .success
     }
 
-    /// The wait before retry number `failures + 1`: 1s, doubling, at most 60s.
-    nonisolated static func retryDelay(afterFailures failures: Int) -> Duration {
-        min(.seconds(1 << min(failures, 6)), maximumRetryDelay)
-    }
-
     // MARK: - Connections
 
     private func loadConfigurations() {
@@ -288,8 +282,7 @@ import LeoKit
     /// Tears down `host`'s connection only; its in-flight work reads as stale.
     private func retire(_ host: LeoHostID) {
         cancelRetry(for: host)
-        failedAttempts[host] = nil
-        awaitingDaemon.remove(host)
+        backoffs[host] = nil
         states[host] = nil
         guard let connection = connections.removeValue(forKey: host) else { return }
         let teardown = connection.shutdown()
@@ -308,7 +301,7 @@ import LeoKit
         generations[host] = generation
         switch state {
         case .connected:
-            if !awaitingDaemon.contains(host) { failedAttempts[host] = nil }
+            backoffs[host, default: Self.makeBackoff()].connected(at: uptime())
             cancelRetry(for: host)
         case .failed:
             scheduleRetry(for: host)
@@ -322,15 +315,17 @@ import LeoKit
 
     private func scheduleRetry(for host: LeoHostID) {
         cancelRetry(for: host)
-        let failures = failedAttempts[host, default: 0]
-        failedAttempts[host] = failures + 1
-        let delay = Self.retryDelay(afterFailures: failures)
+        let delay = Duration.nanoseconds(Int64(backoffs[host, default: Self.makeBackoff()].dropped(at: uptime())))
         let sleep = sleep
         pendingRetries[host] = Task { [weak self] in
             do { try await sleep(delay) } catch { return }
             guard !Task.isCancelled else { return }
             self?.retryNow(host)
         }
+    }
+
+    private static func makeBackoff() -> LeoReconnectBackoff {
+        LeoReconnectBackoff(initial: initialRetryDelay, maximum: maximumRetryDelay)
     }
 
     private func cancelRetry(for host: LeoHostID) {

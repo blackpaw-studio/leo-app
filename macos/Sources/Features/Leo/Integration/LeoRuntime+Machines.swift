@@ -61,9 +61,8 @@ extension LeoRuntime {
     }
 
     /// A machine's feed dropped while the registry still held its
-    /// connection up (the daemon died behind a live tunnel), or its list
-    /// landed again: the registry fails it into its retry backoff, or lets
-    /// that backoff start over.
+    /// connection up (the daemon died behind a live tunnel): the registry
+    /// fails it into its retry backoff.
     func feedSnapshotLanded(_ snapshot: LeoSidebarSnapshot, for host: LeoHostID) {
         guard !isShutDown else { return }
         #if DEBUG
@@ -71,8 +70,7 @@ extension LeoRuntime {
         #endif
         switch daemonLoss.observe(snapshot, for: host) {
         case .stoppedAnswering(let reason)?: machines.daemonStoppedAnswering(host, reason: reason)
-        case .answered?: machines.daemonAnswered(host)
-        case nil: break
+        case .answered?, nil: break
         }
     }
 

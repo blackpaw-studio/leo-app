@@ -177,6 +177,49 @@ import Testing
         runtime.shutdown()
     }
 
+    // MARK: Slow requests
+
+    /// One slow list on a connected remote is latency, not an outage: the
+    /// machine stays connected and its tunnel is left alone.
+    @Test func singleListTimeoutKeepsRemoteConnected() async throws {
+        typealias Support = LeoMachineRegistryTestSupport
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("a")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        let daemon = SlowOnceDaemon(timeoutOnCall: 2)
+        let sleeper = LeoManualSleeper()
+        let directory = LeoMachineTunnelTestSupport.localSocketDirectory
+        let runtime = LeoRuntime(
+            daemon: RuntimeTestDaemon(), cli: .recordingForTests(),
+            activitySource: .init(events: { AsyncStream { _ in } }, fetchState: { [] }),
+            defaults: defaults, templateFetchRunner: LeoRecordingTemplateRunner(),
+            machineRunner: LeoFakeHomeRunner(stdout: "/home/evan"),
+            machineLegacySocketDirectory: directory, machineControlSocketDirectory: directory,
+            makeTunnel: tunnels.factory,
+            remoteDaemon: { _, _ in
+                LeoMachineDaemon(
+                    daemon: daemon, activitySource: .init(events: { AsyncStream { _ in } }, fetchState: { [] }), chat: FakeChatClient()
+                )
+            },
+            machineRetrySleep: { try await sleeper.sleep($0) }, chatClient: FakeChatClient()
+        )
+        defer { runtime.shutdown() }
+        runtime.feeds.start(pollable: false)
+        runtime.machines.start(flavor: .socketEvents)
+        try await until { @MainActor in runtime.model.snapshot(for: .remote("a"))?.connectivity == .connected }
+
+        runtime.feeds.refresh()
+        try await until { await daemon.listCalls == 2 }
+        try await until("the timed-out list never reached the sidebar") { @MainActor in
+            runtime.model.snapshot(for: .remote("a"))?.connectivity != .connected
+        }
+
+        #expect(runtime.machines.status(for: .remote("a")) == .connected)
+        #expect(tunnels.tunnels("evan@a").count == 1)
+        #expect(tunnels.tunnels("evan@a").map(\.terminationCount) == [0])
+        #expect(sleeper.requested.isEmpty, "a slow list must not start the machine's reconnect backoff")
+    }
+
     // MARK: DEBUG fixture
 
     #if DEBUG
@@ -295,6 +338,32 @@ private actor WakeDaemon: LeoDaemonClient {
     func listAgents() async throws -> [LeoAgent] {
         listCallCount += 1
         guard listCallCount <= failAfter else { throw LeoDaemonError.timeout }
+        return [LeoAgent(name: "alpha", template: nil, repo: nil, workspace: nil, branch: nil, canonicalPath: nil, status: .running,
+                         startedAt: nil, restarts: nil, stoppedReason: nil, wakeOnMessage: nil)]
+    }
+
+    func spawn(_ request: LeoSpawnRequest) async throws -> LeoAgent { fatalError() }
+    func start(_ name: String) async throws { fatalError() }
+    func stop(_ name: String, wakeOnMessage: Bool?) async throws { fatalError() }
+    func restart(_ name: String) async throws -> LeoAgent { fatalError() }
+    func reset(_ name: String) async throws { fatalError() }
+    func setTemplate(_ name: String, template: String) async throws { fatalError() }
+    func rename(_ name: String, newName: String) async throws -> LeoAgent { fatalError() }
+    func delete(_ name: String, force: Bool?, deleteBranch: Bool?) async throws { fatalError() }
+    func deletePlan(_ name: String) async throws -> LeoDeletePlan { fatalError() }
+    func logs(_ name: String, lines: Int?) async throws -> String { fatalError() }
+}
+
+/// Lists `alpha` on every call but the `timeoutOnCall`th, which times out.
+private actor SlowOnceDaemon: LeoDaemonClient {
+    private let timeoutOnCall: Int
+    private(set) var listCalls = 0
+
+    init(timeoutOnCall: Int) { self.timeoutOnCall = timeoutOnCall }
+
+    func listAgents() async throws -> [LeoAgent] {
+        listCalls += 1
+        guard listCalls != timeoutOnCall else { throw LeoDaemonError.timeout }
         return [LeoAgent(name: "alpha", template: nil, repo: nil, workspace: nil, branch: nil, canonicalPath: nil, status: .running,
                          startedAt: nil, restarts: nil, stoppedReason: nil, wakeOnMessage: nil)]
     }

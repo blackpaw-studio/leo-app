@@ -230,6 +230,16 @@ actor LeoHangingHomeRunner: LeoProcessRunning {
     }
 }
 
+/// The registry's injected monotonic clock: stands still until the test advances it.
+final class LeoManualUptime: @unchecked Sendable {
+    private let lock = NSLock()
+    private var nanoseconds: UInt64 = 1_000_000_000
+
+    var now: UInt64 { lock.withLock { nanoseconds } }
+
+    func advance(seconds: UInt64) { lock.withLock { nanoseconds += seconds * 1_000_000_000 } }
+}
+
 /// A thread-safe list a fake's callbacks (run off the main actor) append to.
 final class LeoLockedLog<Element>: @unchecked Sendable {
     private let lock = NSLock()
@@ -307,6 +317,7 @@ extension LeoMachineRegistry {
         sleeper: LeoManualSleeper = LeoManualSleeper(),
         activationCenter: NotificationCenter = NotificationCenter(),
         waitForTeardown: @escaping TeardownWait = LeoMachineRegistry.blockingWait,
+        uptime: LeoManualUptime = LeoManualUptime(),
         connectionTarget: @escaping (LeoHostID, Int, LeoHostConnectionState) -> Void = { _, _, _ in }
     ) -> LeoMachineRegistry {
         let defaults = defaults ?? LeoInMemoryDefaults()
@@ -316,6 +327,7 @@ extension LeoMachineRegistry {
             sleep: { try await sleeper.sleep($0) },
             activationCenter: activationCenter,
             waitForTeardown: waitForTeardown,
+            uptime: { uptime.now },
             connectionTarget: connectionTarget
         )
     }
