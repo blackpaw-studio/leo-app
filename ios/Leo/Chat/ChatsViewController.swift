@@ -16,6 +16,9 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
 
     /// A list section's identity: a block of thread rows (stable per daemon and sidebar
     /// section, so a row changing section animates as a move), or one of the card lists.
+    private static let filterBarKind = "chats.filter-bar"
+    private static let filterBarEstimatedHeight: CGFloat = 96
+
     private enum SectionKey: Hashable {
         case rows(ChatSection.ID)
         case cards(Int)
@@ -30,8 +33,11 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
     private var shownAnswering: Set<LeoAgentID> = []
     private var inbox = LeoInbox.empty
     private var didScrollForScreenshot = false
-    fileprivate var sectionTitles: [SectionTitleInfo?] = []
-    private var titlesByKey: [SectionKey: SectionTitleInfo?] = [:]
+    /// What sits in the filter bar's title row: the card lists' first section title (Done's
+    /// "Since you looked" with its Clear). Thread-row sections never use it.
+    private var barTitle: SectionTitleInfo?
+    /// The text above each section that has a header; the bar's own section has none.
+    private var headerTitles: [SectionKey: SectionTitleInfo] = [:]
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
     private var dataSource: UICollectionViewDiffableDataSource<SectionKey, Item>!
     private weak var filterBar: ChatFilterBar?
@@ -119,14 +125,23 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         store.send(.chats(.binding(.set(\.searchText, text))))
     }
 
+    /// The filter bar is a layout-level header, so it never depends on which section is first:
+    /// sections come and go (a filter, a regroup, a daemon reorder) and the chips stay.
     private func makeLayout() -> UICollectionViewLayout {
-        UICollectionViewCompositionalLayout { _, environment in
+        let bar = NSCollectionLayoutBoundarySupplementaryItem(
+            layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(Self.filterBarEstimatedHeight)),
+            elementKind: Self.filterBarKind, alignment: .top
+        )
+        let layoutConfiguration = UICollectionViewCompositionalLayoutConfiguration()
+        layoutConfiguration.boundarySupplementaryItems = [bar]
+        return UICollectionViewCompositionalLayout(sectionProvider: { [weak self] index, environment in
             var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
-            configuration.headerMode = .supplementary
+            let key = self?.dataSource?.sectionIdentifier(for: index)
+            configuration.headerMode = key.flatMap { self?.headerTitles[$0] } == nil ? .none : .supplementary
             // A full trailing swipe dismisses a blocked card (the visible button covers VoiceOver).
             configuration.trailingSwipeActionsConfigurationProvider = { [weak self] indexPath in self?.swipeActions(at: indexPath) }
             return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
-        }
+        }, configuration: layoutConfiguration)
     }
 
     private func configureDataSource() {
@@ -147,16 +162,17 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
             cell.accessibilityIdentifier = "inbox.\(item.id.name)"
             cell.accessibilityLabel = configuration.accessibilityText
         }
-        let header = UICollectionView.SupplementaryRegistration<ChatFilterBar>(elementKind: UICollectionView.elementKindSectionHeader) { [weak self] bar, _, _ in
+        let header = UICollectionView.SupplementaryRegistration<ChatFilterBar>(elementKind: Self.filterBarKind) { [weak self] bar, _, _ in
             guard let self else { return }
             filterBar = bar
             bar.onPick = { [weak self] filter in self?.store.send(.chats(.filterPicked(filter))) }
             bar.onClear = { [weak self] in self?.clearFinished() }
-            bar.update(selected: selectedFilter, counts: counts, title: sectionTitles.first.flatMap { $0 })
+            bar.update(selected: selectedFilter, counts: counts, title: barTitle)
         }
         let sectionHeader = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionHeader) { [weak self] view, _, indexPath in
             var content = UIListContentConfiguration.header()
-            content.text = self?.sectionTitles[safe: indexPath.section]??.text.localizedUppercase
+            let key = self?.dataSource.sectionIdentifier(for: indexPath.section)
+            content.text = key.flatMap { self?.headerTitles[$0] }?.text.localizedUppercase
             view.contentConfiguration = content
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { collectionView, indexPath, item in
@@ -165,8 +181,8 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
             case .card(let id): collectionView.dequeueConfiguredReusableCell(using: card, for: indexPath, item: id)
             }
         }
-        dataSource.supplementaryViewProvider = { collectionView, _, indexPath in
-            indexPath.section == 0
+        dataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
+            kind == Self.filterBarKind
                 ? collectionView.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
                 : collectionView.dequeueConfiguredReusableSupplementary(using: sectionHeader, for: indexPath)
         }
@@ -176,7 +192,7 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         let previous = rows
         let previousCards = cards
         let previousAnswering = shownAnswering
-        let previousTitles = titlesByKey
+        let previousTitles = headerTitles
         shownAnswering = answering
         selectedFilter = filter
         counts = ChatList.counts(all)
@@ -185,16 +201,23 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         rows = visible
         cards = content.cards
         cardRows = Dictionary(all.map { (LeoAgentID(host: .remote($0.ref.daemonID), name: $0.ref.name), $0) }, uniquingKeysWith: { $1 })
-        sectionTitles = content.titles
-        titlesByKey = Dictionary(zip(content.sections.map(\.key), content.titles), uniquingKeysWith: { $1 })
-        filterBar?.update(selected: filter, counts: counts, title: content.titles.first.flatMap { $0 })
+        // Only a card list's first section lends its title to the bar; every heading elsewhere is a section header.
+        let barSection = content.sections.first.flatMap { section -> SectionKey? in
+            if case .cards = section.key { section.key } else { nil }
+        }
+        barTitle = barSection == nil ? nil : content.sections.first?.title
+        headerTitles = Dictionary(
+            content.sections.compactMap { section in section.key == barSection ? nil : section.title.map { (section.key, $0) } },
+            uniquingKeysWith: { $1 }
+        )
+        filterBar?.update(selected: filter, counts: counts, title: barTitle)
         var snapshot = NSDiffableDataSourceSnapshot<SectionKey, Item>()
         for section in content.sections {
             snapshot.appendSections([section.key])
             snapshot.appendItems(section.items, toSection: section.key)
         }
         // A renamed section keeps its identity, so its header needs an explicit reload.
-        snapshot.reloadSections(snapshot.sectionIdentifiers.filter { key in previousTitles[key].map { $0 != titlesByKey[key] } ?? false })
+        snapshot.reloadSections(snapshot.sectionIdentifiers.filter { key in previousTitles[key] != nil && previousTitles[key] != headerTitles[key] })
         let changedRows = visible.filter { row in previous.first { $0.ref == row.ref } != row }.map { Item.row($0.ref) }
         let changedCards = cards.filter { previousCards[$0.key] != $0.value || askErrors[$0.key] != nil || answering.contains($0.key) || previousAnswering.contains($0.key) }.map { Item.card($0.key) }
         snapshot.reconfigureItems((changedRows + changedCards).filter { snapshot.itemIdentifiers.contains($0) })
@@ -223,7 +246,7 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
     }
 
     /// The list for the chip: inbox cards under Needs you and Done, thread rows elsewhere.
-    private func content(rows: [ChatRow], all: [ChatRow], filter: ChatFilter, search: String) -> (sections: [(key: SectionKey, items: [Item])], titles: [SectionTitleInfo?], cards: [LeoAgentID: LeoInboxItem]) {
+    private func content(rows: [ChatRow], all: [ChatRow], filter: ChatFilter, search: String) -> (sections: [(key: SectionKey, items: [Item], title: SectionTitleInfo?)], cards: [LeoAgentID: LeoInboxItem]) {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         func matching(_ items: [LeoInboxItem]) -> [LeoInboxItem] {
             items.filter { query.isEmpty || $0.agent.localizedCaseInsensitiveContains(query) }
@@ -232,24 +255,20 @@ final class ChatsViewController: UIViewController, UICollectionViewDelegate, UIS
         switch filter {
         case .needsYou:
             let blocked = matching(inbox.blocked)
-            return ([(.cards(0), blocked.map { .card($0.id) })], [nil], byID(blocked))
+            return ([(.cards(0), blocked.map { .card($0.id) }, nil)], byID(blocked))
         case .done:
             let finished = matching(inbox.finished)
             let unread = finished.filter(\.isUnread)
             let earlier = finished.filter { !$0.isUnread }
             if unread.isEmpty {
-                return ([(.cards(0), earlier.map { .card($0.id) })], [SectionTitleInfo(text: String(localized: "Earlier"))], byID(finished))
+                return ([(.cards(0), earlier.map { .card($0.id) }, SectionTitleInfo(text: String(localized: "Earlier")))], byID(finished))
             }
-            return (
-                [unread.map { .card($0.id) }, earlier.map { .card($0.id) }].enumerated().filter { !$0.element.isEmpty }.map { (.cards($0.offset), $0.element) },
-                [SectionTitleInfo(text: String(localized: "Since you looked"), canClear: true), earlier.isEmpty ? nil : SectionTitleInfo(text: String(localized: "Earlier"))],
-                byID(finished)
-            )
+            let titles = [SectionTitleInfo(text: String(localized: "Since you looked"), canClear: true), SectionTitleInfo(text: String(localized: "Earlier"))]
+            let groups = [unread, earlier].enumerated().filter { !$0.element.isEmpty }
+            return (groups.map { (SectionKey.cards($0.offset), $0.element.map { Item.card($0.id) }, titles[$0.offset]) }, byID(finished))
         case .all, .working:
             let sections = ChatSections.build(rows, daemons: daemonSections, filter: filter, search: search)
-            return (
-                sections.map { (.rows($0.id), $0.rows.map { .row($0.ref) }) }, sections.map { $0.heading.map { SectionTitleInfo(text: $0.text) } }, [:]
-            )
+            return (sections.map { (.rows($0.id), $0.rows.map { .row($0.ref) }, $0.heading.map { SectionTitleInfo(text: $0.text) }) }, [:])
         }
     }
 
