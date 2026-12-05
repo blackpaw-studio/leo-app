@@ -405,6 +405,77 @@ import Testing
         registry.shutdown()
     }
 
+    // MARK: - Health probes
+
+    /// Three `/health` probes in a row that fail mean the daemon (or the
+    /// tunnel to it) is gone: only then is the live tunnel rebuilt.
+    @Test func threeFailedHealthProbesRebuildTunnel() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("b")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        let sleeper = LeoManualSleeper()
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels, sleeper: sleeper)
+        registry.start(flavor: .socketEvents)
+        try await until { @MainActor in registry.status(for: .remote("b")) == .connected }
+        let generation = registry.generation(for: .remote("b"))
+
+        registry.recordHealth(.remote("b"), generation: generation, ok: false)
+        registry.recordHealth(.remote("b"), generation: generation, ok: false)
+        #expect(registry.status(for: .remote("b")) == .connected, "two misses are a slow link")
+        #expect(tunnels.tunnels("evan@b").map(\.terminationCount) == [0])
+
+        registry.recordHealth(.remote("b"), generation: generation, ok: false)
+
+        guard case .failed? = registry.connectionState(for: .remote("b")) else {
+            Issue.record("the third consecutive miss left the machine connected")
+            return
+        }
+        try await until("the dead daemon's tunnel was never torn down") { tunnels.tunnels("evan@b").first?.terminationCount == 1 }
+        try await until { sleeper.pendingCount == 1 }
+        sleeper.fireAll()
+        try await until("b never rebuilt its tunnel") { @MainActor in
+            tunnels.tunnels("evan@b").count == 2 && registry.status(for: .remote("b")) == .connected
+        }
+        registry.shutdown()
+    }
+
+    @Test func nonConsecutiveFailuresKeepTunnel() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("b")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels)
+        registry.start(flavor: .socketEvents)
+        try await until { @MainActor in registry.status(for: .remote("b")) == .connected }
+        let generation = registry.generation(for: .remote("b"))
+
+        for ok in [false, false, true, false, false, true, false] {
+            registry.recordHealth(.remote("b"), generation: generation, ok: ok)
+        }
+
+        #expect(registry.status(for: .remote("b")) == .connected)
+        #expect(tunnels.tunnels("evan@b").map(\.terminationCount) == [0])
+        registry.shutdown()
+    }
+
+    /// A probe result that belongs to a connection already replaced says
+    /// nothing about the new one.
+    @Test func aStaleGenerationsMissesDoNotCountAgainstTheNewConnection() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("b")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels)
+        registry.start(flavor: .socketEvents)
+        try await until { @MainActor in registry.status(for: .remote("b")) == .connected }
+        let stale = registry.generation(for: .remote("b"))
+        registry.reconnect(.remote("b"))
+        try await until { @MainActor in registry.generation(for: .remote("b")) > stale && registry.status(for: .remote("b")) == .connected }
+
+        for _ in 1...3 { registry.recordHealth(.remote("b"), generation: stale, ok: false) }
+
+        #expect(registry.status(for: .remote("b")) == .connected)
+        registry.shutdown()
+    }
+
     // MARK: - Daemon loss
 
     /// The tunnel is still up but the daemon behind it is gone: the machine

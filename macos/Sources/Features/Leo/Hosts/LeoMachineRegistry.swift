@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import LeoKit
+import OSLog
 
 /// Every configured machine, connected at once: This Mac's local socket
 /// plus one SSH tunnel per enabled remote. Each machine has its own
@@ -19,6 +20,9 @@ import LeoKit
     typealias TeardownWait = @Sendable (_ teardown: Task<Void, Never>, _ bound: Duration) -> Bool
 
     static let defaultTeardownBound: Duration = .seconds(3)
+    /// Consecutive `/health` misses that rebuild a connected machine's tunnel.
+    static let healthFailureLimit = 3
+    private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
     static let initialRetryDelay: UInt64 = 1_000_000_000
     static let maximumRetryDelay: UInt64 = 30_000_000_000
 
@@ -44,6 +48,8 @@ import LeoKit
     private var latestGeneration = 0
     /// Each machine's reconnect delays; see `LeoReconnectBackoff`.
     private var backoffs: [LeoHostID: LeoReconnectBackoff] = [:]
+    /// Consecutive `/health` misses on each machine's current connection.
+    private var healthFailures: [LeoHostID: Int] = [:]
     private var pendingRetries: [LeoHostID: Task<Void, Never>] = [:]
     /// Teardowns of retired connections by configuration id, which names
     /// the machine's sockets: its next connection (after an edit, a rename,
@@ -214,7 +220,31 @@ import LeoKit
     /// connected.
     func daemonStoppedAnswering(_ host: LeoHostID, reason: String) {
         guard !isShutDown, let connection = connections[host], Self.isConnected(connection.state) else { return }
+        Self.logger.log("rebuild host=\(host.displayName, privacy: .public) reason=daemon-stopped-answering detail=\(reason, privacy: .public)")
         connection.daemonStoppedAnswering(reason: reason)
+    }
+
+    /// One `/health` answer for `host`'s connection `generation`, from a
+    /// stream redial or a wake, network or activation probe. A miss is a slow
+    /// link; the third in a row means the daemon (or the tunnel to it) is
+    /// gone, so the machine fails like a dead tunnel and rebuilds on its
+    /// backoff. A hit, or a new connection, starts the count over. An answer
+    /// for a connection already replaced, or for a machine that isn't
+    /// connected, says nothing.
+    func recordHealth(_ host: LeoHostID, generation: Int, ok: Bool) {
+        guard !isShutDown, let connection = connections[host], connection.generation == generation,
+              Self.isConnected(connection.state) else { return }
+        guard !ok else {
+            healthFailures[host] = nil
+            return
+        }
+        let misses = healthFailures[host, default: 0] + 1
+        guard misses >= Self.healthFailureLimit else {
+            healthFailures[host] = misses
+            return
+        }
+        healthFailures[host] = nil
+        daemonStoppedAnswering(host, reason: "Daemon stopped answering (\(misses) health checks in a row failed)")
     }
 
     /// Reconnects every enabled machine that isn't connected, including one
@@ -283,6 +313,7 @@ import LeoKit
     private func retire(_ host: LeoHostID) {
         cancelRetry(for: host)
         backoffs[host] = nil
+        healthFailures[host] = nil
         states[host] = nil
         guard let connection = connections.removeValue(forKey: host) else { return }
         let teardown = connection.shutdown()
@@ -299,6 +330,7 @@ import LeoKit
         guard !isShutDown, connections[host]?.generation == generation else { return }
         states[host] = state
         generations[host] = generation
+        healthFailures[host] = nil
         switch state {
         case .connected:
             backoffs[host, default: Self.makeBackoff()].connected(at: uptime())
