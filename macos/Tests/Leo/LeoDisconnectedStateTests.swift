@@ -220,6 +220,44 @@ import Testing
         #expect(sleeper.requested.isEmpty, "a slow list must not start the machine's reconnect backoff")
     }
 
+    /// A wake probes a remote with one `/health`, never a list that a slow
+    /// link could time out: the machine stays connected.
+    @Test func wakeProbesARemoteWithoutListingItsAgents() async throws {
+        typealias Support = LeoMachineRegistryTestSupport
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("a")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        let daemon = SlowOnceDaemon(timeoutOnCall: 2)
+        let health = LeoHealthRecordingTransport()
+        let wake = NotificationCenter()
+        let directory = LeoMachineTunnelTestSupport.localSocketDirectory
+        let runtime = LeoRuntime(
+            daemon: RuntimeTestDaemon(), cli: .recordingForTests(),
+            activitySource: .init(events: { AsyncStream { _ in } }, fetchState: { [] }),
+            defaults: defaults, templateFetchRunner: LeoRecordingTemplateRunner(),
+            hostConnectionTransport: health, machineRunner: LeoFakeHomeRunner(stdout: "/home/evan"),
+            machineLegacySocketDirectory: directory, machineControlSocketDirectory: directory,
+            makeTunnel: tunnels.factory,
+            remoteDaemon: { _, _ in
+                LeoMachineDaemon(
+                    daemon: daemon, activitySource: .init(events: { AsyncStream { _ in } }, fetchState: { [] }), chat: FakeChatClient()
+                )
+            },
+            wakeNotifications: wake, chatClient: FakeChatClient()
+        )
+        defer { runtime.shutdown() }
+        runtime.feeds.start(pollable: false)
+        runtime.machines.start(flavor: .socketEvents)
+        try await until { @MainActor in runtime.model.snapshot(for: .remote("a"))?.connectivity == .connected }
+
+        wake.post(name: NSWorkspace.didWakeNotification, object: nil)
+
+        try await until("the wake never probed the remote") { !health.healthPaths.isEmpty }
+        #expect(await daemon.listCalls == 1, "a wake must not list a remote's agents")
+        #expect(runtime.machines.status(for: .remote("a")) == .connected)
+        #expect(runtime.model.snapshot(for: .remote("a"))?.connectivity == .connected)
+    }
+
     // MARK: DEBUG fixture
 
     #if DEBUG

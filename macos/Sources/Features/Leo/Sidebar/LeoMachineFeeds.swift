@@ -99,9 +99,9 @@ import LeoKit
         entries.values.forEach { $0.send { await $0.setPolling(pollable) } }
     }
 
-    /// One liveness check per machine (a wake from sleep, D-061).
-    func checkLiveness() {
-        entries.values.forEach { $0.send { _ = await $0.checkLiveness() } }
+    /// One liveness check per listed machine (a wake from sleep, D-061).
+    func checkLiveness(on hosts: [LeoHostID]) {
+        hosts.compactMap { entries[$0] }.forEach { $0.send { _ = await $0.checkLiveness() } }
     }
 
     /// Every feed's attention reducer learns the focused agent; each acts

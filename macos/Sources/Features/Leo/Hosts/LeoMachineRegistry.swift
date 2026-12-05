@@ -1,4 +1,3 @@
-import AppKit
 import Combine
 import Foundation
 import LeoKit
@@ -10,7 +9,7 @@ import OSLog
 /// hangs, or is removed or disabled never blocks or tears down another.
 ///
 /// A failed machine retries on its own with backoff (1s, 2s, 4s … at most
-/// 30s apart), at once when the app becomes active, and on demand. So does
+/// 30s apart), at once on wake, a network change or app activation, and on demand. So does
 /// one whose daemon stopped answering while its tunnel stayed up. The
 /// backoff starts over only after a connection stayed up 30s, so a link
 /// that connects and drops again keeps climbing instead of redialing at
@@ -36,7 +35,6 @@ import OSLog
     let environment: LeoMachineConnectionEnvironment
     private let store: LeoHostStore
     private let sleep: @Sendable (Duration) async throws -> Void
-    private let activationCenter: NotificationCenter
     private let teardownBound: Duration
     private let waitForTeardown: TeardownWait
     private let connectionTarget: (LeoHostID, Int, LeoHostConnectionState) -> Void
@@ -57,7 +55,8 @@ import OSLog
     /// the machine's sockets: its next connection (after an edit, a rename,
     /// or a remove and re-add) launches only once the old tunnel is gone.
     private var retiredTeardowns: [UUID: Task<Void, Never>] = [:]
-    private var activationObserver: NSObjectProtocol?
+    /// Keeps the wake, network and activation reports coming.
+    private var recoveryObservation: AnyObject?
     private var isStarted = false
     private var isShutDown = false
 
@@ -67,7 +66,7 @@ import OSLog
         store: LeoHostStore,
         environment: LeoMachineConnectionEnvironment,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        activationCenter: NotificationCenter = .default,
+        recoveryTriggers: any LeoRecoveryTriggerSource = LeoSystemRecoveryTriggers(),
         teardownBound: Duration = LeoMachineRegistry.defaultTeardownBound,
         waitForTeardown: @escaping TeardownWait = LeoMachineRegistry.blockingWait,
         uptime: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds },
@@ -77,22 +76,15 @@ import OSLog
         self.store = store
         self.environment = environment
         self.sleep = sleep
-        self.activationCenter = activationCenter
         self.teardownBound = teardownBound
         self.waitForTeardown = waitForTeardown
         self.connectionTarget = connectionTarget
         loadConfigurations()
-        // `queue: nil`, then hop: a `queue: .main` observer would make the
-        // poster wait on the main thread (see the quit-deadlock notes).
-        activationObserver = activationCenter.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil
-        ) { [weak self] _ in
-            Task { @MainActor in self?.retryFailedMachines() }
+        // Sources report off the main actor without waiting on it (see the
+        // quit-deadlock notes); hop here.
+        recoveryObservation = recoveryTriggers.start { [weak self] trigger in
+            Task { @MainActor in self?.recover(because: trigger) }
         }
-    }
-
-    deinit {
-        activationObserver.map(activationCenter.removeObserver)
     }
 
     // MARK: - Reading
@@ -385,13 +377,33 @@ import OSLog
         connection.connect()
     }
 
-    /// App activation: every failed machine tries again now. Its backoff
-    /// keeps counting, so a machine that is still down waits longer next time.
-    private func retryFailedMachines() {
+    /// Wake, a network change or app activation: the link may have changed
+    /// under every machine. Each connected remote gets one `/health` probe
+    /// (counted with the redials' probes), and every failed machine tries
+    /// again now instead of waiting out its backoff, which keeps counting so
+    /// a machine that is still down waits longer next time. This Mac keeps
+    /// its own wake liveness check.
+    func recover(because trigger: LeoRecoveryTrigger) {
         guard !isShutDown else { return }
-        connections.filter { Self.isFailed($0.value.state) }.keys.forEach { host in
-            cancelRetry(for: host)
-            connections[host]?.connect()
+        Self.logger.log("recover trigger=\(String(describing: trigger), privacy: .public)")
+        for (host, connection) in connections {
+            switch connection.state {
+            case .connected(let socketPath) where host != .local:
+                probeHealth(of: host, generation: connection.generation, socketPath: socketPath)
+            case .failed:
+                cancelRetry(for: host)
+                connection.connect()
+            case .connected, .connecting:
+                break
+            }
+        }
+    }
+
+    private func probeHealth(of host: LeoHostID, generation: Int, socketPath: String) {
+        let probe = environment.makeHealthProbe()
+        Task { [weak self] in
+            let isHealthy = (try? await probe(socketPath)) ?? false
+            self?.recordHealth(host, generation: generation, ok: isHealthy)
         }
     }
 

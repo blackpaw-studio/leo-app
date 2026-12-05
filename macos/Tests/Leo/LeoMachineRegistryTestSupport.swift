@@ -316,6 +316,8 @@ extension LeoMachineRegistry {
         orphanStore: LeoTunnelOrphanStore? = nil,
         sleeper: LeoManualSleeper = LeoManualSleeper(),
         activationCenter: NotificationCenter = NotificationCenter(),
+        recoveryTriggers: (any LeoRecoveryTriggerSource)? = nil,
+        transport: any LeoDaemonTransport = LeoAlwaysHealthyTransport(),
         waitForTeardown: @escaping TeardownWait = LeoMachineRegistry.blockingWait,
         uptime: LeoManualUptime = LeoManualUptime(),
         connectionTarget: @escaping (LeoHostID, Int, LeoHostConnectionState) -> Void = { _, _, _ in }
@@ -323,9 +325,11 @@ extension LeoMachineRegistry {
         let defaults = defaults ?? LeoInMemoryDefaults()
         return LeoMachineRegistry(
             store: LeoHostStore(defaults: defaults),
-            environment: LeoMachineRegistryTestSupport.environment(defaults: defaults, tunnels: tunnels, runner: runner, orphanStore: orphanStore),
+            environment: LeoMachineRegistryTestSupport.environment(
+                defaults: defaults, tunnels: tunnels, runner: runner, orphanStore: orphanStore, transport: transport
+            ),
             sleep: { try await sleeper.sleep($0) },
-            activationCenter: activationCenter,
+            recoveryTriggers: recoveryTriggers ?? LeoSystemRecoveryTriggers(wakeCenter: NotificationCenter(), activationCenter: activationCenter),
             waitForTeardown: waitForTeardown,
             uptime: { uptime.now },
             connectionTarget: connectionTarget

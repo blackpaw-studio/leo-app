@@ -162,7 +162,8 @@ import LeoKit
         let daemon = LeoRuntime.makeClient(socketPath: socketPath, transport: transport)
         self.init(
             daemon: daemon, cli: LeoCLI(runner: LeoProcessRunner()), activitySource: activity, defaults: defaults,
-            templateFetchRunner: LeoProcessRunner(), machineRunner: LeoProcessRunner(), pluginLinks: pluginLinks
+            templateFetchRunner: LeoProcessRunner(), machineRunner: LeoProcessRunner(),
+            recoveryPathMonitor: LeoNWPathMonitoring(), pluginLinks: pluginLinks
         )
     }
 
@@ -199,6 +200,7 @@ import LeoKit
         focusedAgentSink: (@Sendable (LeoAgentRow.ID?) async -> Void)? = nil,
         wakeNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter,
         appActivationNotifications: NotificationCenter = .default,
+        recoveryPathMonitor: (any LeoNetworkPathMonitoring)? = nil,
         terminalFileDropDependencies: LeoTerminalFileDropDependencies? = nil,
         chatClient: (any LeoChatClient)? = nil,
         pluginLinks makePluginLinks: (@MainActor (LeoRuntime) -> LeoPluginInstallLinkRouter)? = nil
@@ -266,6 +268,9 @@ import LeoKit
                 makeTunnel: makeTunnel
             ),
             sleep: machineRetrySleep,
+            recoveryTriggers: LeoSystemRecoveryTriggers(
+                wakeCenter: wakeNotifications, activationCenter: appActivationNotifications, pathMonitor: recoveryPathMonitor
+            ),
             connectionTarget: { host, generation, state in
                 weakSelf?.applyConnection(host: host, generation: generation, state: state)
             }
@@ -595,10 +600,12 @@ import LeoKit
             }
             return true
         }
-        // One immediate liveness check per wake, never repeated: a tunnel
-        // or socket that died in sleep shows as disconnected (D-061).
+        // One immediate liveness check per wake, never repeated: a socket
+        // that died in sleep shows This Mac as disconnected (D-061). A remote
+        // machine is probed by the registry instead (`recover`), where a
+        // single slow answer cannot disconnect it.
         wakeObservation = LeoNotificationObservation(center: wakeNotifications, name: NSWorkspace.didWakeNotification) { [weak feeds] in
-            Task { @MainActor in feeds?.checkLiveness() }
+            Task { @MainActor in feeds?.checkLiveness(on: [.local]) }
         }
         statsObservations = Self.observeStatsInputs(poller: statsPoller, defaults: defaults, activation: appActivationNotifications)
         #if DEBUG
