@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>6c · Agent's version vs yours</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script>
+<style>.mcol .codev, .mres .codev { flex: 1; } .mres { display: flex; flex-direction: column; height: 285px; flex: none; }</style>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const agent = IDE.code([
+    { n: 37, t: '        if selectedID == id {' },
+    '            selectedID = tabs[safe: min(index, tabs.count - 1)]?.id',
+    '        }', '    }', '',
+    { t: '    /// Reopens the most recently closed tab whose file still exists.', cls: 'cfA', bar: 'x' },
+    '    func reopenClosedTab() -> Bool {',
+    { t: '        while let (tab, index) = closed.pop() {', cls: 'cfA', bar: 'x' },
+    { t: '            guard documents.exists(tab.file) else { continue }', cls: 'cfA', bar: 'x' },
+    { t: '            tabs.insert(tab, at: min(index, tabs.count))', cls: 'cfA', bar: 'x' },
+    { t: '            select(tab.id)', cls: 'cfA', bar: 'x' },
+    { t: '            return true', cls: 'cfA', bar: 'x' },
+    { t: '        }', cls: 'cfA', bar: 'x' },
+    { t: '        return false', cls: 'cfA', bar: 'x' },
+    '    }',
+  ]);
+  const mine = IDE.code([
+    { n: 37, t: '        if selectedID == id {' },
+    { t: '            selectedID = tabs[safe: max(0, min(index, tabs.count - 1))]?.id', cls: 'cfB', bar: 'x' },
+    '        }', '    }', '',
+    '    /// Reopens the most recently closed tab at its old index.',
+    '    func reopenClosedTab() -> Bool {',
+    { t: '        guard let (tab, index) = closed.pop(),', cls: 'cfB', bar: 'x' },
+    { t: '              documents.exists(tab.file) else { return false }', cls: 'cfB', bar: 'x' },
+    { t: '        tabs.insert(tab, at: min(index, tabs.count))', cls: 'cfB', bar: 'x' },
+    '        select(tab.id)',
+    '        return true',
+    '    }',
+  ]);
+  const result = IDE.code([
+    { n: 37, t: '        if selectedID == id {' },
+    { t: '            selectedID = tabs[safe: max(0, min(index, tabs.count - 1))]?.id', cls: 'cfB', bar: 'x', ann: 'yours · merged automatically' },
+    '        }', '    }', '',
+    { t: '    /// Reopens the most recently closed tab whose file still exists.', cls: 'cfA', bar: 'x', ann: 'agent\'s comment · merged automatically' },
+    '    func reopenClosedTab() -> Bool {',
+    { t: '        while let (tab, index) = closed.pop() {«c»', cls: 'cfA cur', bar: 'x', ann: 'conflict 1 · agent\'s side chosen' },
+    { t: '            guard documents.exists(tab.file) else { continue }', cls: 'cfA', bar: 'x' },
+    { t: '            tabs.insert(tab, at: min(index, tabs.count))', cls: 'cfA', bar: 'x' },
+    { t: '            select(tab.id)', cls: 'cfA', bar: 'x' },
+    { t: '            return true', cls: 'cfA', bar: 'x' },
+    { t: '        }', cls: 'cfA', bar: 'x' },
+    { t: '        return false', cls: 'cfA', bar: 'x' },
+    '    }',
+  ]);
+
+  const ed = IDE.tabs([{ t: 'LeoEditorTabs.swift', on: true, warn: true, dirty: true }, { t: 'LeoClosedTabStack.swift' }]) +
+    `<div class="banner warn">${ic('compare')}<span class="tx"><b>Resolve LeoEditorTabs.swift</b> <span>· 2 changes merged automatically · 1 conflict left</span></span><span class="btn plain">Cancel</span></div>
+    <div class="mcols">
+      <div class="mcol"><div class="mhead agent">${ic('sparkle')}Agent's version <small>on Dionysus · saved 40 s ago</small></div>${agent}</div>
+      <div class="mgut"><div style="height:30px;border-bottom:0.5px solid var(--sep)"></div>
+        <span class="pick l" style="top:${30 + 4 + 19 * 7 + 50}px" title="Use agent's">${ic('arrowL')}</span>
+        <span class="pick both" style="top:${30 + 4 + 19 * 1 - 1}px" title="Yours (no conflict)">${ic('arrowR')}</span>
+        <span class="pick both" style="top:${30 + 4 + 19 * 5 - 1}px" title="Agent's (no conflict)">${ic('arrowL')}</span></div>
+      <div class="mcol"><div class="mhead mine">${ic('person')}Your version <small>unsaved edits</small></div>${mine}</div>
+    </div>
+    <div class="mres"><div class="mres-h">${ic('merge')}Result <small>· editable · what Merge saves</small><span class="grow"></span><span class="fctl"><span class="count">Conflict 1 of 1</span><span class="navb"><span>${ic('chevU')}</span><span>${ic('chevD')}</span></span></span></div>${result}</div>
+    <div class="mbar">For each conflict, pick a side with the arrows or edit the result.<span class="grow"></span>
+      <span class="btn">Keep Mine</span><span class="btn">Take Agent's</span><span class="btn pri">${ic('merge')}Save Merge</span></div>`;
+
+  IDE.page({
+    dock: 'collapsed',
+    ed,
+    tb: { changes: [149, 38], status: { b: 'Working', t: 'Addressing your review · 1 of 2' }, pane: false },
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>5b · Changes, inline + scope switcher</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script><script src="kit/changes.js"></script>
+<style>.nav { width: 300px; } .cthread.inl { margin-left: 110px; }</style>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const scopeMenu = `<div class="menu" style="left:10px; top:84px; width:340px">
+    <div class="mhdr">Compare</div>
+    <div class="mi two"><span class="mck">✓</span><span class="tt">All changes<small>Branch vs main, plus uncommitted · 6 files</small></span></div>
+    <div class="mi two"><span class="mck"></span><span class="tt">Uncommitted<small>Staged and unstaged · 3 files</small></span></div>
+    <div class="mi on"><span class="mck"></span>Commit<span class="sub">${ic('chevR')}</span></div>
+    <div class="msep"></div>
+    <div class="mi two dis"><span class="mck"></span><span class="tt">Last turn<small>What leo-app changed since your last prompt</small></span><span class="later">Later phase</span></div>
+    <div class="msep"></div>
+    <div class="mi"><span class="mck"></span>Hide Whitespace Changes</div>
+    <div class="mi"><span class="mck">✓</span>Collapse Unchanged Lines</div>
+  </div>
+  <div class="menu" style="left:346px; top:166px; width:360px">
+    <div class="mhdr">feat/reopen-tab · 4 commits ahead of main</div>
+    ${[['3f2a91c', 'Replace legacy tab cache with LeoClosedTabStack', 'leo-app · 26 min ago', true],
+       ['9b1e044', 'Add LeoClosedTabStack with a 20-entry cap', 'leo-app · 41 min ago'],
+       ['c07d2aa', 'Test closed-tab stack ordering and cap', 'leo-app · 1 hr ago'],
+       ['e5f1b38', 'Add File ▸ Reopen Closed Tab (⇧⌘T)', 'leo-app · 1 hr ago']]
+      .map(([h, m, w, on]) => `<div class="mi two ${on ? 'on' : ''}">${ic('commit')}<span class="tt">${m}<small><span style="font-family:var(--mono)">${h}</span> · ${w}</small></span></div>`).join('')}
+  </div>`;
+
+  const T = (s) => s;
+  const diff = IDE.diffHead({ name: 'LeoEditorTabsTests.swift', path: 'macos/Tests/LeoTests/', a: 33, d: 2, mode: 'inline' }) + `<div class="dgrid">` + IDE.inline([
+    IDE.hunk({ range: '@@ −14,6 +14,24 @@', ctx: 'final class LeoEditorTabsTests', chip: `<span class="chip unc">Uncommitted</span>` }),
+    ['ctx', 14, 14, '    func testClosingSelectsNeighbor() {'],
+    ['ctx', 15, 15, '        let sut = makeTabs(["a", "b", "c"])'],
+    ['ctx', 16, 16, '        sut.close(sut.tabs[1].id)'],
+    ['del', 17, null, '        XCTAssertEqual(sut.selectedFile, «d»nil«/d»)'],
+    ['add', null, 17, '        XCTAssertEqual(sut.selectedFile, «a»"c"«/a»)'],
+    ['ctx', 18, 18, '    }'],
+    ['ctx', 19, 19, ''],
+    ['add', null, 20, '    func testReopenRestoresTabAtOldIndex() {'],
+    ['add', null, 21, '        let sut = makeTabs(["a", "b", "c"])'],
+    ['add', null, 22, '        sut.close(sut.tabs[1].id)'],
+    ['add', null, 23, ''],
+    ['add', null, 24, '        XCTAssertTrue(sut.reopenClosedTab())'],
+    ['add', null, 25, '        XCTAssertEqual(sut.tabs.map(\\.file), ["a", "b", "c"])'],
+    ['add', null, 26, '        XCTAssertEqual(sut.selectedFile, "b")'],
+    ['add', null, 27, '    }'],
+    `<div class="cthread inl">
+      <div class="ch"><span class="av">EC</span><b>You</b><span class="pending">Pending</span><span class="grow"></span>Edit · Delete</div>
+      <div class="cb">Add a case for a file deleted after it was closed, to go with my note on <code>LeoEditorTabs.swift:45</code>.</div></div>`,
+    ['add', null, 28, ''],
+    ['add', null, 29, '    func testReopenWithNothingClosedReturnsFalse() {'],
+    ['add', null, 30, '        XCTAssertFalse(makeTabs(["a"]).reopenClosedTab())'],
+    ['add', null, 31, '    }'],
+    ['add', null, 32, ''],
+    ['add', null, 33, '    func testStackKeepsOnlyTheLastTwenty() {'],
+    ['add', null, 34, '        let sut = makeTabs((0..<25).map { "f\\($0)" })'],
+    ['add', null, 35, '        sut.tabs.forEach { sut.close($0.id) }'],
+    ['add', null, 36, '        XCTAssertEqual(sut.closedCount, 20)'],
+    ['add', null, 37, '    }'],
+    ['ctx', 20, 38, ''],
+    `<div class="fold-row">${ic('updown')}Show 22 unchanged lines</div>`,
+    IDE.hunk({ range: '@@ −43,4 +61,4 @@', ctx: 'func makeTabs(_:)', chip: `<span class="chip unc">Uncommitted</span>` }),
+    ['ctx', 43, 61, '    private func makeTabs(_ files: [String]) -> LeoEditorTabs {'],
+    ['del', 44, null, '        let sut = LeoEditorTabs(documents: «d».stub«/d»)'],
+    ['add', null, 62, '        let sut = LeoEditorTabs(documents: «a»LeoEditorDocumentStore.inMemory()«/a»)'],
+    ['ctx', 45, 63, '        files.forEach { sut.open(LeoFileID(path: $0)) }'],
+  ]) + `</div>`;
+
+  IDE.page({
+    w: 1600, h: 1000,
+    tb: { changesOn: true, pane: false },
+    nav: IDE.changesNav({ sel: 3, scope: { open: true } }),
+    dock: 'collapsed',
+    ed: IDE.tabs([{ pin: 'plusminus', t: 'Changes', n: '6', on: true }, { t: 'LeoEditorTabs.swift' }]) +
+      `<div class="diff">${diff}</div>`,
+    overlay: scopeMenu,
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

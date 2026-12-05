@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>2 · Editor detail</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script>
+</head>
+<body>
+<div class="stage">
+  <div class="window ide">
+    <aside class="side" id="side"></aside>
+    <div class="main">
+      <header class="tb" id="tb"></header>
+      <div class="body">
+        <nav class="nav" id="nav"></nav>
+        <div class="stack">
+          <div class="edcol" id="ed"></div>
+          <div class="dock collapsed" id="dock"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const { ic } = IDE;
+  $('side').innerHTML = IDE.sidebar();
+  $('tb').innerHTML = IDE.toolbar({ pane: false });
+  $('nav').innerHTML = IDE.navbar('files') +
+    `<div class="nav-root">${ic('server')}leo-app<span class="r">${ic('branch')}feat/reopen-tab</span></div>` +
+    `<div class="nav-scroll">${IDE.FILE_TREE()}</div>` +
+    `<div class="nav-foot"><span class="search">${ic('filter')}Filter</span>${ic('plusminus', 'on')}</div>`;
+
+  const findbar = `<div class="findbar">
+    <span class="ff focus">${ic('search')}<span class="v">tabs\\.(insert|remove)</span><span class="tgl on" title="Regular Expression">.*</span><span class="tgl on" title="Match Case">Aa</span><span class="tgl" title="Whole Word">W</span></span>
+    <span class="fctl"><span class="count">2 of 3</span><span class="navb"><span>${ic('chevU')}</span><span>${ic('chevD')}</span></span><span class="btn">Done</span></span>
+    <span class="ff">${ic('replace')}<span class="v">tabStore.$1</span></span>
+    <span class="fctl"><span class="count"></span><span class="btn">Replace</span><span class="btn">Replace All</span><span class="btn plain">${ic('chevD')}</span></span>
+  </div>`;
+
+  const lines = [
+    { n: 9, t: '    private var closed = LeoClosedTabStack(limit: 20)', bar: 'mod' },
+    '    private let documents: LeoEditorDocumentStore',
+    '',
+    { t: '    init(documents: LeoEditorDocumentStore) {«fold:1»}', fold: 'closed', skip: 2 },
+    '',
+    '    /// Opens `file`, or selects its tab when it is already open.',
+    { t: '    func open(_ file: LeoFileID, at position: LeoTextPosition? = nil) {', fold: 'open' },
+    '        if let existing = tabs.first(where: { $0.file == file }) {',
+    '            select(existing.id)',
+    '            return',
+    '        }',
+    '        let tab = LeoEditorTab(file: file, position: position)',
+    '        «m»tabs.insert«/m»(tab, at: insertionIndex)',
+    '        select(tab.id)',
+    '    }',
+    '',
+    { t: '    func select(_ id: LeoEditorTab.ID) {«fold:2»}', fold: 'closed', skip: 3 },
+    '',
+    { t: '    /// Closes a tab and remembers it for Reopen Closed Tab.', bar: 'mod' },
+    { t: '    func close(_ «s»id«/s»«c»: LeoEditorTab.ID) {', fold: 'open', cls: 'cur' },
+    { t: '        guard let index = tabs.firstIndex(where: { $0.id == «s»id«/s»«c» }) else { return }', cls: 'cur' },
+    { t: '        let tab = «M»tabs.remove«/M»(at: index)', bar: 'add' },
+    { t: '        closed.push(tab, index: index)', bar: 'add' },
+    { t: '        if selectedID == «s»id«/s»«c» {', cls: 'cur' },
+    '            selectedID = tabs[safe: min(index, tabs.count - 1)]?.id',
+    '        }',
+    '    }',
+    '',
+    { t: '    /// Reopens the most recently closed tab at its old index.', bar: 'add' },
+    { t: '    func reopenClosedTab() -> Bool {', bar: 'add', fold: 'open' },
+    { t: '        guard let (tab, index) = closed.pop() else { return false }', bar: 'add' },
+    { t: '        «m»tabs.insert«/m»(tab, at: min(index, tabs.count))', bar: 'add' },
+    { t: '        select(tab.id)', bar: 'add' },
+    { t: '        return true', bar: 'add' },
+    { t: '    }', bar: 'add' },
+    '',
+    { t: '    private var insertionIndex: Int {', fold: 'open' },
+  ];
+
+  const sym = (kind, name, sub, cls = '') => `<div class="prow ${cls}"><span class="kind ${kind}">${kind}</span><span class="nm">${name}</span><span class="ln2">${sub}</span></div>`;
+  const outline = `<div class="pop" style="left:320px; top:54px; width:300px">
+    <span class="arrow" style="left:166px"></span>
+    <div class="pop-h">${ic('outline')}LeoEditorTabs.swift<span style="margin-left:auto;font-weight:500;color:var(--label-3)">10 symbols</span></div>
+    <div class="search">${ic('search')}Filter symbols</div>
+    ${sym('C', 'LeoEditorTabs', '6')}
+    ${sym('P', 'tabs', '7', 'ind1')}
+    ${sym('P', 'selectedID', '8', 'ind1')}
+    ${sym('P', 'closed', '9', 'ind1')}
+    ${sym('P', 'documents', '10', 'ind1')}
+    ${sym('M', 'init(documents:)', '12', 'ind1')}
+    ${sym('M', 'open(_:at:)', '17', 'ind1')}
+    ${sym('M', 'select(_:)', '27', 'ind1')}
+    ${sym('M', 'close(_:)', '33', 'ind1 on')}
+    ${sym('M', 'reopenClosedTab()', '43', 'ind1')}
+    ${sym('P', 'insertionIndex', '50', 'ind1')}
+    <div class="pop-foot"><span><kbd>↩</kbd>Jump</span><span><kbd>⇧⌘O</kbd>Go to Symbol</span><span style="margin-left:auto">tree-sitter</span></div>
+  </div>`;
+
+  $('ed').innerHTML =
+    IDE.tabs([{ t: 'LeoEditorTabs.swift', on: true }, { t: 'LeoClosedTabStack.swift' }, { t: 'LeoEditorTabsTests.swift', dirty: true }]) +
+    IDE.crumbs([{ t: 'leo-app', ic: 'folder' }, '…', 'Editor', { t: 'LeoEditorTabs.swift', ic: 'swiftf', cls: 'sw' }, { t: 'LeoEditorTabs', kind: 'C' }, { t: 'close(_:)', kind: 'M', on: true }]) + findbar + IDE.code(lines) +
+    IDE.status([`${ic('branch')}feat/reopen-tab`, `${ic('server')}Dionysus · SFTP`, '|', '<span class="acc">3 cursors</span>', 'Ln 33, Col 22', 'Spaces: 4', 'UTF-8', 'LF', 'Swift']) + outline;
+  $('dock').innerHTML = IDE.dockTabs('agent', true);
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

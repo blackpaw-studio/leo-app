@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>1a · Workspace, terminal in dock</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script>
+</head>
+<body>
+<div class="stage">
+  <div class="window ide">
+    <aside class="side" id="side"></aside>
+    <div class="main">
+      <header class="tb" id="tb"></header>
+      <div class="body">
+        <nav class="nav" id="nav"></nav>
+        <div class="stack">
+          <div class="edcol" id="ed"></div>
+          <div class="dock" id="dock" style="--dock-h:262px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const { ic } = IDE;
+  $('side').innerHTML = IDE.sidebar();
+  $('tb').innerHTML = IDE.toolbar();
+  $('nav').innerHTML = IDE.navbar('files') +
+    `<div class="nav-root">${ic('server')}leo-app<span class="r">${ic('branch')}feat/reopen-tab</span></div>` +
+    `<div class="nav-scroll">${IDE.FILE_TREE()}</div>` +
+    `<div class="nav-foot"><span class="search">${ic('filter')}Filter</span>${ic('plusminus', 'on')}</div>`;
+  $('ed').innerHTML =
+    IDE.tabs([{ t: 'LeoEditorTabs.swift', on: true }, { t: 'LeoClosedTabStack.swift' }, { t: 'LeoEditorTabsTests.swift', dirty: true }, { t: 'README.md', ic: 'filedoc', prev: true }]) +
+    IDE.EDITOR_CRUMBS() +
+    IDE.code(IDE.slice(22, 47, {
+      27: { fold: 'open' }, 32: { bar: 'mod' }, 33: { fold: 'open' },
+      35: { bar: 'add', ann: `${ic('sparkle')}leo-app · 2m ago`, annCls: 'agent' }, 36: { bar: 'add' },
+      42: { bar: 'add' }, 43: { bar: 'add', fold: 'open' },
+      44: { bar: 'add', cls: 'cur', t: '        guard let (tab, index) = closed.pop() else { return false }«c»' },
+      45: { bar: 'add' }, 46: { bar: 'add' }, 47: { bar: 'add' },
+    })) +
+    IDE.STATUS();
+  $('dock').innerHTML = IDE.dockTabs('agent') + IDE.TERM();
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

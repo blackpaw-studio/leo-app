@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>4 · Project search (⇧⌘F)</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script>
+<style>.nav { width: 372px; } .srh .ch.r { transform: rotate(-90deg); } .srh .ic { width: 13px; height: 13px; } .sr { font-size: 11px; } .sr .t2 { overflow: hidden; text-overflow: ellipsis; }</style>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic, esc } = IDE;
+  const OLD = 'LeoEditorLegacyTabCache', NEW = 'LeoClosedTabStack';
+  const rp = `<span class="mk-r">${OLD}</span><span class="mk-p">${NEW}</span>`;
+  const sr = (n, pre, post, sel) => `<div class="sr ${sel ? 'sel' : ''}"><span class="lnum">${n}</span><span class="t2">${esc(pre)}${rp}${esc(post)}</span></div>`;
+  const grp = (name, path, count, rows, closed) => `<div class="srh">${ic('chevD', `ch${closed ? ' r' : ''}`)}${name.endsWith('.md') ? ic('filedoc') : ic('swiftf', 'sw')}${name} <small>${path}</small><span class="badge sm gray">${count}</span></div>${closed ? '' : rows.join('')}`;
+
+  const nav = IDE.navbar('search') + `
+    <div class="sfield">
+      <span class="ff focus">${ic('search')}<span class="v">${OLD}</span><span class="tgl">.*</span><span class="tgl on">Aa</span><span class="tgl on">W</span></span>
+      <span class="ff">${ic('replace')}<span class="v">${NEW}</span><span class="tgl" title="Preserve Case">AB</span></span>
+      <div class="row2"><span class="ff" style="height:22px;font-size:11px">${ic('folder')}<span class="v" style="font-family:var(--sys)">macos/**, docs/**</span></span><span class="ff" style="height:22px;font-size:11px"><span class="ph">Exclude</span></span></div>
+    </div>
+    <div class="sumline" style="padding-top:10px">9 results in 5 files<span class="r">Collapse All</span></div>
+    <div class="nav-scroll" style="padding-top:0">
+      ${grp('LeoRowPanes.swift', 'macos/…/Leo/Editor', 3, [
+        sr(86, 'restore: ', '', true),
+        sr(91, 'restore = ', '(limit: 20)'),
+        sr(99, 'as [', '.Entry]'),
+      ])}
+      ${grp('LeoEditorTabsViewController.swift', '…/Editor/UI', 2, [
+        sr(41, 'cache: ', '?'),
+        sr(212, '(into: ', '.shared)'),
+      ])}
+      ${grp('LeoEditorTabsTests.swift', 'macos/Tests', 2, [
+        sr(18, 'sut = ', '(limit: 3)'),
+        sr(64, 'sut is ', ')'),
+      ])}
+      ${grp('LeoRowPanesTests.swift', 'macos/Tests', 1, [], true)}
+      ${grp('2026-10-02-editor-tabs.md', 'docs/plans', 1, [sr(57, 'in `', '`, keyed by file.')])}
+    </div>
+    <div class="commit" style="gap:6px">
+      <span class="btn pri lg" style="justify-content:center">${ic('replace')}Replace All 9 in 5 Files</span>
+      <span class="hint" style="text-align:center">Searched 1,284 files on Dionysus with ripgrep · 0.3 s</span>
+    </div>`;
+
+  const lines = [
+    { n: 82, t: '    let key: LeoRowKey' },
+    '',
+    '    /// The row\'s editor tabs and how to bring closed ones back.',
+    '    let editor: LeoEditorTabs',
+    { t: '    private var restore: «M»«r»' + OLD + '«/r»«/M»«p»' + NEW + '«/p»', cls: 'cur' },
+    '',
+    { t: '    init(key: LeoRowKey, documents: LeoEditorDocumentStore) {', fold: 'open' },
+    '        self.key = key',
+    '        self.editor = LeoEditorTabs(documents: documents)',
+    '        self.restore = «r»' + OLD + '«/r»«p»' + NEW + '«/p»(limit: 20)',
+    '    }',
+    '',
+    '    /// What the row needs to come back the way it was.',
+    { t: '    func snapshot() -> LeoRowSnapshot {', fold: 'open' },
+    '        LeoRowSnapshot(',
+    '            tabs: editor.tabs.map(\\.file),',
+    '            selected: editor.selectedID,',
+    '            closed: restore.entries as [«r»' + OLD + '«/r»«p»' + NEW + '«/p».Entry]',
+    '        )',
+    '    }',
+    '',
+    { t: '    func restore(from snapshot: LeoRowSnapshot) {', fold: 'open' },
+    '        for file in snapshot.tabs {',
+    '            editor.open(file)',
+    '        }',
+    '        if let selected = snapshot.selected {',
+    '            editor.select(selected)',
+    '        }',
+    '    }',
+    '',
+    '    /// Drops tabs whose files are gone, e.g. after a branch switch.',
+    { t: '    func prune(missing: Set<LeoFileID>) {', fold: 'open' },
+    '        for tab in editor.tabs where missing.contains(tab.file) {',
+    '            editor.close(tab.id)',
+    '        }',
+    '    }',
+  ];
+  const banner = `<div class="banner off">${ic('replace')}<span class="tx">Previewing 3 replacements in this file <span>· nothing is written until you replace</span></span><span class="btn">Replace in This File</span></div>`;
+  IDE.page({
+    dock: 'collapsed',
+    nav,
+    ed: IDE.tabs([{ t: 'LeoRowPanes.swift', on: true, prev: true }, { t: 'LeoEditorTabs.swift' }, { t: 'LeoEditorTabsTests.swift', dirty: true }]) +
+      IDE.crumbs([{ t: 'leo-app', ic: 'folder' }, '…', 'Editor', { t: 'LeoRowPanes.swift', ic: 'swiftf', cls: 'sw' }, { t: 'LeoRowPane', kind: 'C' }, { t: 'restore', kind: 'P' }]) +
+      banner + IDE.code(lines) + IDE.STATUS(),
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

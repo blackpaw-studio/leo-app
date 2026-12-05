@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>8c · Loading over SFTP/ssh</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script><script src="kit/changes.js"></script>
+<style>
+  .nav { width: 300px; }
+  .skd { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0; }
+  .skcol { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .skcol + .skcol { border-left: 0.5px solid var(--sep); }
+  .skline { display: flex; gap: 14px; align-items: center; height: 9px; }
+  .skline .sk:first-child { width: 18px; flex: none; opacity: .6; }
+  .loadnote { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 12px; color: var(--label-2); border-bottom: 0.5px solid var(--sep); }
+  .loadnote .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--accent-soft); border-top-color: var(--accent); }
+  .prog { flex: none; width: 160px; height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 34%; background: var(--accent); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const widths = [62, 80, 45, 0, 70, 88, 52, 66, 0, 40, 74, 58, 83, 36, 0, 69, 77, 48, 60, 0, 72, 55, 81, 44, 64, 0, 50, 70, 38, 76, 58, 0, 66, 47];
+  const col = (shift) => `<div class="skcol">${widths.map((w, i) => {
+    const ww = widths[(i + shift) % widths.length];
+    return `<div class="skline"><span class="sk"></span>${ww ? `<span class="sk" style="width:${ww}%;margin-left:${(i * 7) % 4 * 14}px"></span>` : ''}</div>`;
+  }).join('')}</div>`;
+  const ed = IDE.tabs([{ pin: 'plusminus', t: 'Changes', on: true }, { t: 'LeoEditorTabs.swift' }]) +
+    `<div class="dfile">${ic('swiftf', 'sw')}<span><span class="path">macos/Sources/Features/Leo/Editor/</span><b>LeoEditorTabs.swift</b></span><span class="sk" style="width:60px"></span><span class="r"><span class="seg glass" style="box-shadow:none;background:var(--fill);opacity:.5"><span class="on">${ic('splitv')}Side by Side</span><span>${ic('inline')}Inline</span></span></span></div>
+     <div class="loadnote"><span class="spin"></span>Fetching the diff from Dionysus over ssh…<span class="grow"></span><span class="prog"><i></i></span>2 of 6 files</div>
+     <div class="diff"><div class="skd">${col(0)}${col(3)}</div></div>`;
+  IDE.page({
+    tb: { changesOn: true, pane: false, changes: null, status: { b: 'Working', t: 'Editing LeoEditorTabs.swift' } },
+    nav: IDE.changesNav({ loading: 2, sel: 0, foot: null }),
+    dock: 'collapsed',
+    ed,
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

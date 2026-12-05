@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leo IDE Mockups</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #f5f5f7; --card: #fff; --label: rgba(0,0,0,.86); --label-2: rgba(0,0,0,.55); --sep: rgba(0,0,0,.09); --accent: #0088ff; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161618; --card: #232326; --label: rgba(255,255,255,.9); --label-2: rgba(255,255,255,.55); --sep: rgba(255,255,255,.08); --accent: #0091ff; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--label); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 1240px; margin: 0 auto; padding: 48px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -.3px; }
+  .lede { color: var(--label-2); margin: 0 0 8px; max-width: 760px; }
+  .meta { color: var(--label-2); font-size: 12.5px; margin: 0 0 32px; }
+  h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--label-2); margin: 36px 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 20px; }
+  a.card { display: block; background: var(--card); border-radius: 14px; overflow: hidden; text-decoration: none; color: inherit; box-shadow: 0 0 0 .5px var(--sep), 0 2px 10px rgba(0,0,0,.06); transition: transform .15s ease, box-shadow .15s ease; }
+  a.card:hover { transform: translateY(-2px); box-shadow: 0 0 0 .5px var(--sep), 0 10px 28px rgba(0,0,0,.14); }
+  a.card:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  a.card img { display: block; width: 100%; aspect-ratio: 1512 / 972; object-fit: cover; object-position: top left; border-bottom: .5px solid var(--sep); }
+  .cap { padding: 12px 14px 14px; }
+  .cap b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .cap span { color: var(--label-2); font-size: 13px; }
+  .hero { grid-column: 1 / -1; }
+  .hero img { aspect-ratio: 1672 / 1072; }
+  .tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; color: var(--accent); margin-left: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Leo as an editor and change-review surface</h1>
+  <p class="lede">Mac-only mockups for the IDE upgrade: STTextView + tree-sitter editor, a review surface that renders diffs with the same engine (edit inside the diff), light git, and remote-machine states. The agent is <code>leo-app</code> running on Dionysus, so files come over SFTP and git over ssh.</p>
+  <p class="meta">2026-12-05 · dark mode except screen 7 · PNGs at 2× in <code>png/</code> · open any card for the live HTML</p>
+
+  <h2>Workspace</h2>
+  <div class="grid">
+    <a class="card" href="01a-layout-dock.html"><img src="png/01a-layout-dock.png" alt=""><div class="cap"><b>1a · Editor with the agent in the bottom dock</b><span>Editor owns the row's main area; file tree with M/A/D/? badges; agent terminal in the dock.</span></div></a>
+    <a class="card" href="01b-layout-split.html"><img src="png/01b-layout-split.png" alt=""><div class="cap"><b>1b · Editor beside the agent</b><span>Editor and agent terminal side by side; agents sidebar collapsed to make room.</span></div></a>
+    <a class="card" href="02-editor-detail.html"><img src="png/02-editor-detail.png" alt=""><div class="cap"><b>2 · Editor detail</b><span>Folding, three cursors, regex find/replace, and the tree-sitter outline popover from the jump bar.</span></div></a>
+    <a class="card" href="03a-quick-open.html"><img src="png/03a-quick-open.png" alt=""><div class="cap"><b>3a · Quick Open (⌘P)</b><span>Fuzzy file finder over the remote workspace, with git status and open-to-the-side.</span></div></a>
+    <a class="card" href="03b-go-to-symbol.html"><img src="png/03b-go-to-symbol.png" alt=""><div class="cap"><b>3b · Go to Symbol (⇧⌘O)</b><span>Symbols of the current file grouped by kind; arrowing previews the line in the editor.</span></div></a>
+    <a class="card" href="04-project-search.html"><img src="png/04-project-search.png" alt=""><div class="cap"><b>4 · Project search (⇧⌘F)</b><span>Results grouped by file with an inline replace preview in both the list and the editor.</span></div></a>
+  </div>
+
+  <h2>Review</h2>
+  <div class="grid">
+    <a class="card hero" href="05a-changes-review.html"><img src="png/05a-changes-review.png" alt=""><div class="cap"><b>5a · Changes review<span class="tag">Hero</span></b><span>Side by side, per-hunk Revert / Stage / Comment, an edit made right in the diff, and one "Send Review" bar that batches comments.</span></div></a>
+    <a class="card" href="05b-changes-inline-scope.html"><img src="png/05b-changes-inline-scope.png" alt=""><div class="cap"><b>5b · Inline view + scope switcher</b><span>All changes · Uncommitted · a single commit · Last turn (later phase).</span></div></a>
+    <a class="card" href="06a-agent-edit-reload.html"><img src="png/06a-agent-edit-reload.png" alt=""><div class="cap"><b>6a · Agent edits an open, clean file</b><span>Live reload with a brief highlight and a Reloaded notice (Show Change / Undo Reload).</span></div></a>
+    <a class="card" href="06b-agent-edit-conflict.html"><img src="png/06b-agent-edit-conflict.png" alt=""><div class="cap"><b>6b · Agent edits a file you changed</b><span>Conflict banner; saving pauses until you Compare, Keep Mine or Take Agent's.</span></div></a>
+    <a class="card" href="06c-agent-edit-merge.html"><img src="png/06c-agent-edit-merge.png" alt=""><div class="cap"><b>6c · Agent's version vs yours</b><span>FileMerge-style compare with an editable result; non-conflicting edits merge on their own.</span></div></a>
+    <a class="card" href="07-git-commit-light.html"><img src="png/07-git-commit-light.png" alt=""><div class="cap"><b>7 · Stage, commit, discard (light)</b><span>Checkbox staging with partial hunks, commit message, and a destructive Discard confirmation.</span></div></a>
+  </div>
+
+  <h2>Remote states</h2>
+  <div class="grid">
+    <a class="card" href="08a-remote-editor-offline.html"><img src="png/08a-remote-editor-offline.png" alt=""><div class="cap"><b>8a · Machine offline, editor</b><span>Keep editing the cached copy; saves wait for the reconnect.</span></div></a>
+    <a class="card" href="08b-remote-changes-offline.html"><img src="png/08b-remote-changes-offline.png" alt=""><div class="cap"><b>8b · Machine offline, changes</b><span>Cached diff, hunk actions disabled, review comments kept as drafts.</span></div></a>
+    <a class="card" href="08c-remote-loading.html"><img src="png/08c-remote-loading.png" alt=""><div class="cap"><b>8c · Loading over ssh</b><span>File list fills in as it arrives; skeleton diff with progress.</span></div></a>
+  </div>
+</main>
+</body>
+</html>

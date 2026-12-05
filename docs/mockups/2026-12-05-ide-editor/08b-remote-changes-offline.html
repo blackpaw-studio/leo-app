@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>8b · Machine disconnected, changes view</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script><script src="kit/changes.js"></script>
+<style>.nav { width: 290px; } .hunk.dis .btn { opacity: .38; } .diff { padding-bottom: 70px; }</style>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const dis = (h) => h.replace('class="hunk"', 'class="hunk dis"');
+  const diff = IDE.diffHead({ mode: 'inline', viewed: false }) + `<div class="dgrid">` + IDE.inline([
+    dis(IDE.hunk({ range: '@@ −31,9 +32,9 @@', ctx: 'func close(_:)', chip: '<span class="chip unc">Uncommitted</span>' })),
+    ['del', 31, null, '    /// Closes a tab.'],
+    ['add', null, 32, '    /// Closes a tab«a» and remembers it for Reopen Closed Tab«/a».'],
+    ['ctx', 32, 33, '    func close(_ id: LeoEditorTab.ID) {'],
+    ['ctx', 33, 34, '        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }'],
+    ['del', 34, null, '        tabs.remove(at: index)'],
+    ['del', 35, null, '        «d»cache.forget(id)«/d»'],
+    ['add', null, 35, '        «a»let tab = «/a»tabs.remove(at: index)'],
+    ['add', null, 36, '        «a»closed.push(tab, index: index)«/a»'],
+    `<div class="cthread inl" style="margin-left:110px">
+      <div class="ch"><span class="av">EC</span><b>You</b><span class="pending">Draft</span><span class="grow"></span>Kept on this Mac</div>
+      <div class="cb">Name this <code>recentlyClosed</code>? On its own <code>closed</code> reads like a Bool.</div></div>`,
+    ['ctx', 36, 37, '        if selectedID == id {'],
+    ['ctx', 37, 38, '            selectedID = tabs[safe: min(index, tabs.count - 1)]?.id'],
+    ['ctx', 38, 39, '        }'],
+    dis(IDE.hunk({ range: '@@ −40,0 +42,8 @@', ctx: 'func reopenClosedTab()', chip: '<span class="chip unc">Uncommitted</span>' })),
+    ['add', null, 42, '    /// Reopens the most recently closed tab at its old index.'],
+    ['add', null, 43, '    func reopenClosedTab() -> Bool {'],
+    ['add', null, 44, '        guard let (tab, index) = closed.pop() else { return false }'],
+    ['add', null, 45, '        tabs.insert(tab, at: min(index, tabs.count))'],
+    ['add', null, 46, '        select(tab.id)'],
+    ['add', null, 47, '        return true'],
+    ['add', null, 48, '    }'],
+  ]) + `</div>`;
+  const banner = `<div class="banner off">${ic('offline')}<span class="tx"><b>Can't reach Dionysus.</b> <span>Showing changes as of 4 min ago. Stage, Revert and edits come back when it reconnects.</span></span><span class="btn">Retry Now</span></div>`;
+  const revbar = `<div class="revbar">${ic('comment')}<span class="cnt">2 comments</span><span class="hint">saved as drafts</span>
+    <span class="btn pri lg" style="opacity:.45">${ic('sendup')}Send Review to leo-app</span><span class="hint">Sends after Dionysus reconnects</span></div>`;
+  IDE.page({
+    side: { dionysusOff: true },
+    tb: { status: { b: 'Disconnected', t: 'Dionysus unreachable · last seen 4 min ago', off: true }, changesOn: true, changesDim: true, pane: false },
+    nav: IDE.changesNav({ sel: 0, scope: { s: 'as of 4 min ago · cached' } }).replace('<div class="nav-scroll"', '<div class="nav-scroll" style="opacity:.6"'),
+    dock: 'collapsed', dockNote: 'Disconnected',
+    ed: IDE.tabs([{ pin: 'plusminus', t: 'Changes', n: '6', on: true }, { t: 'LeoEditorTabs.swift' }]) + banner + `<div class="diff">${diff}${revbar}</div>`,
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

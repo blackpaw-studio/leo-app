@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>6a · Agent edits an open file (clean buffer)</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const ag = { ann: `${ic('sparkle')}leo-app · just now`, annCls: 'agent' };
+  const lines = IDE.slice(26, 41, { 27: { fold: 'open' }, 32: { bar: 'mod' }, 33: { fold: 'open' }, 35: { bar: 'add' }, 36: { bar: 'add' } }).concat([
+    { n: 42, t: '    /// Reopens the most recently closed tab whose file still exists.', bar: 'add', cls: 'flash' },
+    { t: '    func reopenClosedTab() -> Bool {', bar: 'add', fold: 'open' },
+    { t: '        while let (tab, index) = closed.pop() {', bar: 'add', cls: 'flash', ...ag },
+    { t: '            guard documents.exists(tab.file) else { continue }', bar: 'add', cls: 'flash' },
+    { t: '            tabs.insert(tab, at: min(index, tabs.count))', bar: 'add', cls: 'flash' },
+    { t: '            select(tab.id)', bar: 'add', cls: 'flash' },
+    { t: '            return true', bar: 'add', cls: 'flash' },
+    { t: '        }', bar: 'add', cls: 'flash' },
+    { t: '        return false', bar: 'add', cls: 'flash' },
+    { t: '    }', bar: 'add' },
+  ]);
+  const notice = `<div class="notice" style="right:16px; top:66px">${ic('reload')}<span><b>Reloaded</b> · leo-app changed 9 lines</span><span class="btn">Show Change</span><span class="btn">Undo Reload</span></div>`;
+  IDE.page({
+    dock: 'open', dockH: 250,
+    ed: IDE.tabs([{ t: 'LeoEditorTabs.swift', on: true }, { t: 'LeoClosedTabStack.swift' }, { t: 'LeoEditorTabsTests.swift' }]) +
+      IDE.EDITOR_CRUMBS() + IDE.code(lines) + IDE.STATUS() + notice,
+    tb: { changes: [149, 38], status: { b: 'Working', t: 'Addressing your review · 1 of 2' } },
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

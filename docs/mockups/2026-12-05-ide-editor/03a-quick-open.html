@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>3a · Quick Open (⌘P)</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const res = (name, path, st, on) => `<div class="prow ${on ? 'on' : ''}">${ic('swiftf', 'sw')}<span class="two"><span class="nm">${name}</span><span class="sub">${path}</span></span>${st ? `<span class="tag" style="${on ? 'background:rgba(255,255,255,.2);color:#fff' : 'color:var(--git-m)'}">${st}</span>` : ''}</div>`;
+  const overlay = `<div class="pop qo" style="top:58px">
+    <div class="qf">${ic('search')}<span class="v">edtabs<i class="caret" style="height:20px;vertical-align:-4px"></i></span><span class="scope">${ic('server')}leo-app on Dionysus · 1,284 files</span></div>
+    <div class="sec">Files</div>
+    ${res('Leo<em>Ed</em>itor<em>Tabs</em>.swift', 'macos/Sources/Features/Leo/Editor', 'Modified', true)}
+    ${res('Leo<em>Ed</em>itor<em>Tabs</em>Tests.swift', 'macos/Tests/LeoTests', 'Modified')}
+    ${res('Leo<em>Ed</em>itor<em>Tabs</em>ViewController.swift', 'macos/Sources/Features/Leo/Editor/UI', 'Modified')}
+    ${res('Leo<em>Ed</em>itor<em>Tabs</em>+Links.swift', 'macos/Sources/Features/Leo/Editor', '')}
+    ${res('Leo<em>Ed</em>itor<em>Ta</em>b<em>B</em>ar.swift', 'macos/Sources/Features/Leo/Editor/UI', '')}
+    <div class="prow"><i class="ic md" data-i="filedoc"></i><span class="two"><span class="nm">2026-10-02-<em>ed</em>itor-<em>tabs</em>.md</span><span class="sub">docs/plans</span></span></div>
+    <div class="pop-foot"><span><kbd>↩</kbd>Open</span><span><kbd>⌥↩</kbd>Open to the Side</span><span><kbd>⌘↩</kbd>Reveal in Files</span>
+      <span style="margin-left:auto"><kbd>:</kbd>line &nbsp; <kbd>@</kbd>symbol</span></div>
+  </div>`;
+  IDE.page({
+    dock: 'collapsed',
+    ed: IDE.tabs([{ t: 'LeoClosedTabStack.swift', on: true }, { t: 'LeoEditorTabsTests.swift', dirty: true }]) +
+      IDE.crumbs([{ t: 'leo-app', ic: 'folder' }, '…', 'Editor', { t: 'LeoClosedTabStack.swift', ic: 'swiftf', cls: 'sw' }, { t: 'LeoClosedTabStack', kind: 'S' }]) +
+      IDE.code([
+        'import Foundation', '',
+        '/// The tabs a row closed, newest last, capped at `limit`.',
+        { t: 'struct LeoClosedTabStack {', fold: 'open', bar: 'add' },
+        { t: '    struct Entry: Equatable {', bar: 'add' },
+        { t: '        let tab: LeoEditorTab', bar: 'add' },
+        { t: '        let index: Int', bar: 'add' },
+        { t: '    }', bar: 'add' }, { t: '', bar: 'add' },
+        { t: '    let limit: Int', bar: 'add' },
+        { t: '    private(set) var entries: [Entry] = []', bar: 'add' }, { t: '', bar: 'add' },
+        { t: '    init(limit: Int) {', bar: 'add', fold: 'open' },
+        { t: '        precondition(limit > 0, "limit must be positive")', bar: 'add' },
+        { t: '        self.limit = limit', bar: 'add' },
+        { t: '    }', bar: 'add' }, { t: '', bar: 'add' },
+        { t: '    mutating func push(_ tab: LeoEditorTab, index: Int) {', bar: 'add', fold: 'open' },
+        { t: '        entries.removeAll { $0.tab.file == tab.file }', bar: 'add' },
+        { t: '        entries.append(Entry(tab: tab, index: index))', bar: 'add' },
+        { t: '        if entries.count > limit {', bar: 'add' },
+        { t: '            entries.removeFirst(entries.count - limit)', bar: 'add' },
+        { t: '        }', bar: 'add' },
+        { t: '    }', bar: 'add' }, { t: '', bar: 'add' },
+        { t: '    mutating func pop() -> (LeoEditorTab, Int)? {', bar: 'add', fold: 'open' },
+        { t: '        guard let last = entries.popLast() else { return nil }', bar: 'add' },
+        { t: '        return (last.tab, last.index)', bar: 'add' },
+        { t: '    }', bar: 'add' },
+        { t: '', bar: 'add' },
+        { t: '    var isEmpty: Bool { entries.isEmpty }', bar: 'add' },
+        { t: '}', bar: 'add' },
+      ]) + IDE.STATUS(),
+    overlay,
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

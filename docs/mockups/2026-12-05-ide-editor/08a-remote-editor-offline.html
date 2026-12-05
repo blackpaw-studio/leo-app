@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>8a · Machine disconnected, editor</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script>
+<style>.nav .tree { opacity: .55; }</style>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const nav = IDE.navbar('files') +
+    `<div class="nav-root">${ic('offline')}leo-app<span class="r">Cached 4 min ago</span></div>` +
+    `<div class="nav-scroll">${IDE.FILE_TREE()}</div>` +
+    `<div class="nav-foot"><span class="search">${ic('filter')}Filter</span>${ic('plusminus', 'on')}</div>`;
+  const banner = `<div class="banner off">${ic('offline')}<span class="tx"><b>Dionysus is unreachable.</b> <span>You're editing the copy loaded 4 min ago. Edits stay here and save when it reconnects.</span></span>
+    <span class="hint">Retrying in 8 s</span><span class="btn">Retry Now</span></div>`;
+  const lines = IDE.slice(31, 55, {
+    32: { bar: 'mod' }, 33: { fold: 'open' }, 35: { bar: 'add' }, 36: { bar: 'add' },
+    38: { t: '            selectedID = tabs[safe: max(0, min(index, tabs.count - 1))]?.id', bar: 'mod' },
+    42: { bar: 'add' }, 43: { bar: 'add', fold: 'open' }, 44: { bar: 'add' }, 45: { bar: 'add' }, 46: { bar: 'add' }, 47: { bar: 'add' }, 48: { bar: 'add' },
+    50: { fold: 'open' },
+    51: { t: '        guard let selectedID, let i = tabs.firstIndex(where: { $0.id == selectedID }) else {«c»', cls: 'cur' },
+  });
+  IDE.page({
+    side: { dionysusOff: true },
+    tb: { status: { b: 'Disconnected', t: 'Dionysus unreachable · last seen 4 min ago', off: true }, changesDim: true },
+    nav,
+    dock: 'collapsed', dockNote: 'Disconnected',
+    ed: IDE.tabs([{ t: 'LeoEditorTabs.swift', on: true, dirty: true }, { t: 'LeoClosedTabStack.swift' }, { t: 'LeoEditorTabsTests.swift' }]) +
+      IDE.EDITOR_CRUMBS('insertionIndex') + banner + IDE.code(lines) +
+      IDE.status([`${ic('branch')}feat/reopen-tab`, `<span style="color:var(--orange)">${ic('offline')} Dionysus · offline</span>`, '<span>Unsaved · saves on reconnect</span>', '|', 'Ln 51, Col 93', 'Spaces: 4', 'UTF-8', 'LF', 'Swift']),
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

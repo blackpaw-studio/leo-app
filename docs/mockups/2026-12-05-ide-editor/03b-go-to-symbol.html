@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>3b · Go to Symbol (⇧⌘O)</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const sym = (kind, name, where, ln, on) => `<div class="prow ${on ? 'on' : ''}"><span class="kind ${kind}">${kind}</span><span class="two"><span class="nm">${name}</span><span class="sub">${where}</span></span><span class="ln2">${ln}</span></div>`;
+  const overlay = `<div class="pop qo" style="top:58px">
+    <div class="qf">${ic('outline')}<span class="v">@clo<i class="caret" style="height:20px;vertical-align:-4px"></i></span><span class="scope">${ic('swiftf')}LeoEditorTabs.swift · tree-sitter</span></div>
+    <div class="sec">Methods</div>
+    ${sym('M', '<em>clo</em>se(_ id: LeoEditorTab.ID)', 'LeoEditorTabs', 'line 33', true)}
+    ${sym('M', 'reopen<em>Clo</em>sedTab() -> Bool', 'LeoEditorTabs', 'line 43')}
+    <div class="sec">Properties</div>
+    ${sym('P', '<em>clo</em>sed: LeoClosedTabStack', 'LeoEditorTabs', 'line 9')}
+    <div class="pop-foot"><span><kbd>↩</kbd>Jump</span><span><kbd>↑↓</kbd>Preview in editor</span><span><kbd>⌫</kbd>back to files</span>
+      <span style="margin-left:auto">This file only</span></div>
+  </div>`;
+  IDE.page({
+    dock: 'collapsed',
+    ed: IDE.tabs([{ t: 'LeoEditorTabs.swift', on: true }, { t: 'LeoClosedTabStack.swift' }, { t: 'LeoEditorTabsTests.swift', dirty: true }]) +
+      IDE.EDITOR_CRUMBS('close(_:)') +
+      IDE.code(IDE.slice(14, 54, {
+        27: { fold: 'open' }, 32: { bar: 'mod' }, 33: { fold: 'open', cls: 'flash' },
+        35: { bar: 'add' }, 36: { bar: 'add' }, 42: { bar: 'add' }, 43: { bar: 'add', fold: 'open' },
+        44: { bar: 'add' }, 45: { bar: 'add' }, 46: { bar: 'add' }, 47: { bar: 'add' }, 48: { bar: 'add' },
+      })) + IDE.STATUS(),
+    overlay,
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>

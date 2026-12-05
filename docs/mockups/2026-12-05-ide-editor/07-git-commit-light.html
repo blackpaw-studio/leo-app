@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>7 · Stage, commit, discard (light)</title>
+<link rel="stylesheet" href="kit/mac.css"><link rel="stylesheet" href="kit/ide.css">
+<script src="kit/ide.js"></script><script src="kit/base.js"></script><script src="kit/changes.js"></script>
+<style>.nav { width: 296px; } .cf .hunks { font-size: 10.5px; color: var(--label-3); } .cf.sel .hunks { color: rgba(255,255,255,.8); }</style>
+</head>
+<body>
+<div class="stage"></div>
+<script>
+  const { ic } = IDE;
+  const row = ({ chk, st, name, path, a, d, sel, hov, hunks, md }) => `<div class="cf ${st} ${sel ? 'sel' : ''}">
+    <span class="chk ${chk}"></span>${md ? ic('filedoc') : ic('swiftf', 'sw')}
+    <span class="tt"><b>${name}</b><small>${path}${hunks ? ` · <span class="hunks">${hunks}</span>` : ''}</small></span>
+    ${hov ? `<span class="hov"><span title="Open in Editor">${ic('goto')}</span><span class="hl" title="Discard Changes…">${ic('revert')}</span></span>` : ''}
+    <span class="cnt"><span class="a">+${a}</span><br><span class="d">−${d}</span></span><span class="st">${st === 'U' ? '?' : st}</span></div>`;
+
+  const nav = IDE.navbar('changes') + `
+    <div class="scope">${ic('plusminus')}<span class="tt"><b>Uncommitted</b><small>feat/reopen-tab · 4 files</small></span>${ic('updown')}</div>
+    <div class="secth"><span class="chk mixed"></span>Changes<span class="r">Stage All</span></div>
+    <div class="nav-scroll" style="padding-top:2px">
+      ${row({ chk: 'mixed', st: 'M', name: 'LeoEditorTabs.swift', path: 'macos/…/Leo/Editor', a: 9, d: 2, hunks: '2 of 3 hunks staged' })}
+      ${row({ chk: 'on', st: 'M', name: 'LeoEditorTabsTests.swift', path: 'macos/Tests/LeoTests', a: 14, d: 0 })}
+      ${row({ chk: '', st: 'M', name: 'LeoEditorTabsViewController.swift', path: 'macos/…/Editor/UI', a: 21, d: 9, sel: true, hov: true })}
+      ${row({ chk: '', st: 'U', name: 'scratch-notes.md', path: 'repo root', a: 12, d: 0, md: true })}
+    </div>
+    <div class="commit">
+      <span class="field typed" style="min-height:26px">Skip missing files on reopen</span>
+      <span class="field" style="min-height:64px">Description (optional)</span>
+      <div class="row3"><span>Commits 2 files and 2 hunks to <b style="color:var(--label)">feat/reopen-tab</b></span></div>
+      <span class="btn pri">${ic('check')}Commit</span>
+    </div>`;
+
+  const diff = IDE.diffHead({ name: 'LeoEditorTabsViewController.swift', path: 'macos/…/Editor/UI/', a: 21, d: 9, mode: 'inline', viewed: false }) + `<div class="dgrid">` + IDE.inline([
+    IDE.hunk({ range: '@@ −38,7 +38,9 @@', ctx: 'final class LeoEditorTabsViewController', chip: '<span class="chip">Unstaged</span>', actions: ['revert', 'stage'] }),
+    ['ctx', 38, 38, '    private let tabs: LeoEditorTabs'],
+    ['ctx', 39, 39, '    private let tabBar = LeoEditorTabBar()'],
+    ['del', 40, null, '    weak var cache: «d»LeoEditorLegacyTabCache«/d»?'],
+    ['add', null, 40, '    private lazy var reopenItem = NSMenuItem('],
+    ['add', null, 41, '        title: "Reopen Closed Tab", action: #selector(reopenClosedTab), keyEquivalent: "T")'],
+    ['add', null, 42, '    private var cancellables: Set<AnyCancellable> = []'],
+    ['ctx', 41, 43, ''],
+    `<div class="fold-row">${ic('updown')}Show 64 unchanged lines</div>`,
+    IDE.hunk({ range: '@@ −106,9 +108,17 @@', ctx: 'func viewDidLoad()', chip: '<span class="chip">Unstaged</span>', actions: ['revert', 'stage'] }),
+    ['ctx', 106, 108, '        tabBar.onClose = { [weak self] index in'],
+    ['del', 107, null, '            self?.cache?.forget(index)'],
+    ['add', null, 109, '            guard let self else { return }'],
+    ['add', null, 110, '            tabs.close(tabs.tabs[index].id)'],
+    ['ctx', 108, 111, '        }'],
+    ['add', null, 112, '        tabs.$tabs'],
+    ['add', null, 113, '            .map(\\.isEmpty)'],
+    ['add', null, 114, '            .sink { [weak self] _ in self?.updateReopenItem() }'],
+    ['add', null, 115, '            .store(in: &cancellables)'],
+    ['ctx', 109, 116, '    }'],
+    ['ctx', 110, 117, ''],
+    ['add', null, 118, '    @objc private func reopenClosedTab() {'],
+    ['add', null, 119, '        if !tabs.reopenClosedTab() { NSSound.beep() }'],
+    ['add', null, 120, '    }'],
+  ]) + `</div>`;
+
+  const alert = `<div class="sheet-scrim"></div><div class="alert" style="left:50%; top:200px; transform:translateX(-50%)">
+    <div class="aicon">${ic('revert')}</div>
+    <h3>Discard changes to LeoEditorTabsViewController.swift?</h3>
+    <p>This removes 21 added and 9 removed lines from the working copy on Dionysus, including leo-app's edits since the last commit. You can't undo this.</p>
+    <div class="ab"><span class="btn">Cancel</span><span class="btn destr">Discard</span></div>
+  </div>`;
+
+  IDE.page({
+    tb: { changesOn: true, pane: false, status: { b: 'Idle', t: 'Waiting for your review', off: true } },
+    nav,
+    dock: 'collapsed', dockNote: 'Idle',
+    ed: IDE.tabs([{ pin: 'plusminus', t: 'Changes', n: '4', on: true }, { t: 'LeoEditorTabs.swift' }]) + `<div class="diff">${diff}</div>`,
+    windowOverlay: alert,
+  });
+</script>
+<script src="kit/icons.js"></script>
+</body>
+</html>
