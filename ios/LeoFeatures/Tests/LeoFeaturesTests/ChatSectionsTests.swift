@@ -59,7 +59,7 @@ struct ChatSectionsTests {
         let dionysus = PairedDaemon.dionysus.id
         #expect(result.map(\.id) == [.section(daemonID: dionysus, sectionID: "B"), .section(daemonID: dionysus, sectionID: "A")])
         #expect(result.map(\.heading?.title) == [.section("Second"), .section("First")])
-        #expect(result.flatMap(Self.names).sorted() == ["a", "b", "c"])
+        #expect(result.map(Self.names) == [["c"], ["a", "b"]])
     }
 
     @Test func ungroupedRowsGoUnderOther() {
@@ -171,5 +171,15 @@ struct ChatSectionsTests {
         #expect(after.map(\.id) == [.section(daemonID: PairedDaemon.dionysus.id, sectionID: "X")])
         #expect(Self.names(after[0]) == ["a", "b"])
         #expect(Set(after.map(\.id)).count == after.count)
+    }
+
+    @Test func rowsOfADaemonMissingFromTheFleetFollowAsATrailingFlatBlock() {
+        let layout = [Self.section("A", "Assistants", ["a"])]
+        let ghost = Self.row("ghost", daemon: .hestia)
+        let rows = [Self.row("a"), ghost]
+        let result = Self.build(rows, [Self.daemon(agents: ["a"], sections: layout)])
+        #expect(result.map(\.id) == [.section(daemonID: PairedDaemon.dionysus.id, sectionID: "A"), .flat])
+        #expect(result.last == ChatSection(id: .flat, heading: nil, rows: [ghost]))
+        #expect(result.flatMap(Self.names).sorted() == ["a", "ghost"])
     }
 }
