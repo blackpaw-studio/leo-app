@@ -85,6 +85,57 @@ struct LeoSidebarFeedDisconnectTests {
         await harness.stop()
     }
 
+    /// One slow or failed list on a machine that has already listed is
+    /// latency, not an outage: it stays connected with its rows (no red dot,
+    /// no collapsed section), and a retry is queued rather than leaving the
+    /// stale list for the next lifecycle event.
+    @Test func aListErrorOnAMachineThatAlreadyListedKeepsItConnected() async throws {
+        let harness = DisconnectHarness(results: [.success(["alpha"]), .failure(LeoDaemonError.timeout)], host: .remote("mars"))
+        await harness.connect()
+        try await harness.waitFor { $0.connectivity == .connected && $0.rows.map(\.name) == ["alpha"] }
+
+        await harness.feed.refresh()
+        try await until { await harness.daemon.listCallCount == 2 }
+        await harness.settle()
+
+        let values = await harness.recorder.values
+        #expect(!values.contains { if case .failed = $0.connectivity { true } else { false } }, "a list timeout turned a live machine red")
+        #expect(values.last?.connectivity == .connected)
+        #expect(values.last?.rows.map(\.name) == ["alpha"])
+        await harness.stop()
+    }
+
+    @Test func aMachineThatNeverListedStillFailsOnItsFirstListError() async throws {
+        let harness = DisconnectHarness(results: [.failure(LeoDaemonError.timeout)], host: .remote("mars"))
+        await harness.connect()
+
+        try await harness.waitFor { if case .failed = $0.connectivity { true } else { false } }
+        await harness.stop()
+    }
+
+    @Test func aListErrorOnALiveMachineRetriesAndTheRetryRefreshesTheRows() async throws {
+        // Plenty of plain answers for the connect and the stream's own
+        // refreshes; the script under test is swapped in once they settle.
+        let harness = DisconnectHarness(results: Array(repeating: .success(["alpha"]), count: 4), host: .remote("mars"))
+        await harness.connect()
+        try await harness.waitFor { $0.connectivity == .connected && $0.rows.map(\.name) == ["alpha"] }
+        // With the stream up the poll timer is off: only the retry can refresh.
+        await harness.activity.send(.connected)
+        await harness.activity.send(.hello(seq: 1, at: nil, version: "1", serverTime: nil, bootID: "boot", features: []))
+        await harness.settle()
+        await harness.daemon.replaceResults([.failure(LeoDaemonError.timeout), .success(["alpha", "beta"])])
+        let listsBefore = await harness.daemon.listCallCount
+
+        await harness.feed.refresh()
+        try await until { await harness.daemon.listCallCount == listsBefore + 1 }
+        try await until("the failed list queued no retry") { await harness.clock.waiterCount == 1 }
+        await harness.clock.fireAll()
+
+        try await harness.waitFor { $0.connectivity == .connected && $0.rows.map(\.name) == ["alpha", "beta"] }
+        #expect(await harness.daemon.listCallCount == listsBefore + 2)
+        await harness.stop()
+    }
+
     @Test func aFailedRetryKeepsTheBannerWithTheNewReason() async throws {
         let harness = DisconnectHarness(results: [.success(["alpha"])])
         await harness.connect()
@@ -400,6 +451,8 @@ private actor DisconnectDaemon: LeoDaemonClient {
         }
     }
 
+    func replaceResults(_ results: [Result<[String], Error>]) { self.results = results }
+
     func resolve(_ result: Result<[String], Error>) {
         guard !waiters.isEmpty else { return }
         waiters.removeFirst().resume(returning: result)
@@ -429,6 +482,13 @@ private actor DisconnectClock {
             operation: { try await withCheckedThrowingContinuation { waiters[id] = $0 } },
             onCancel: { Task { await self.cancel(id) } }
         )
+    }
+
+    /// Lets every parked sleep return, as if its time had come.
+    func fireAll() {
+        let parked = waiters
+        waiters = [:]
+        parked.values.forEach { $0.resume() }
     }
 
     private func cancel(_ id: UUID) {

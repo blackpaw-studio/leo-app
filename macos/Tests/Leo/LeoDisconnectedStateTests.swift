@@ -210,10 +210,13 @@ import Testing
 
         runtime.feeds.refresh()
         try await until { await daemon.listCalls == 2 }
-        try await until("the timed-out list never reached the sidebar") { @MainActor in
-            runtime.model.snapshot(for: .remote("a"))?.connectivity != .connected
-        }
+        // The sidebar's retry timer is the feed's own (real) one, so the
+        // retry itself is covered in LeoSidebarFeedDisconnectTests; here the
+        // failed list gets every hop to the model, then the state is checked.
+        for _ in 0..<200 { await Task.yield() }
 
+        #expect(runtime.model.snapshot(for: .remote("a"))?.connectivity == .connected, "the sidebar showed a live machine as failed")
+        #expect(runtime.model.snapshot(for: .remote("a"))?.rows.map(\.name) == ["alpha"])
         #expect(runtime.machines.status(for: .remote("a")) == .connected)
         #expect(tunnels.tunnels("evan@a").count == 1)
         #expect(tunnels.tunnels("evan@a").map(\.terminationCount) == [0])

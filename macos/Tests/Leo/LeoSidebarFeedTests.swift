@@ -23,7 +23,7 @@ struct LeoSidebarFeedTests {
         await feed.stop()
     }
 
-    @Test func failedListRetainsPreviousRows() async throws {
+    @Test func failedListOnALiveMachineKeepsItConnectedWithItsRows() async throws {
         let daemon = FakeDaemonClient(results: [.success([agent("alpha")]), .failure(TestError("unavailable"))])
         let recorder = SnapshotRecorder()
         let feed = makeFeed(daemon: daemon, recorder: recorder)
@@ -32,14 +32,13 @@ struct LeoSidebarFeedTests {
         try await until { await recorder.last?.connectivity == .connected }
         await feed.refresh()
         try await until("Second list request was not made") { await daemon.listCallCount == 2 }
-        try await until("Failed list snapshot was not published") {
-            await recorder.values.contains {
-                if case let .failed(message) = $0.connectivity { return message.contains("unavailable") }
-                return false
-            }
-        }
-        let snapshot = await recorder.last
-        #expect(snapshot?.rows.map(\.name) == ["alpha"])
+        // The machine has listed, so the failure is latency: it stays connected with its rows.
+        try await until("the failed list queued no retry") { await daemon.listCallCount == 2 }
+        for _ in 0..<50 { await Task.yield() }
+        let values = await recorder.values
+        #expect(!values.contains { if case .failed = $0.connectivity { true } else { false } })
+        #expect(values.last?.connectivity == .connected)
+        #expect(values.last?.rows.map(\.name) == ["alpha"])
         await feed.stop()
     }
 

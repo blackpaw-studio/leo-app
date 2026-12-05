@@ -1,16 +1,16 @@
 import Foundation
 
-/// Quick retries while the first agent list has never landed: a cold launch
-/// whose first fetch times out or is refused must not wait out the 30 s
-/// disconnected poll with an empty list. Stops on success, a host switch,
-/// a disconnect, hiding the sidebar, or `stop()`; once the list has loaded
-/// the ordinary poll owns refreshing.
+/// Quick retries after a failed agent list: a cold launch whose first fetch
+/// times out or is refused must not wait out the 30 s disconnected poll with
+/// an empty list, and a machine that has listed before must not keep a stale
+/// list while the stream being up holds the poll off. Stops on success, a
+/// host switch, a disconnect, hiding the sidebar, or `stop()`.
 extension LeoSidebarFeed {
     /// Delay before retry N (0-based); the last entry repeats.
     static let baselineRetryBackoff: [TimeInterval] = [1, 2, 4, 8]
 
     func scheduleBaselineRetry() {
-        guard running, selectedHostAvailable, pollingRequested, !wasLive, !isDisconnected else { return }
+        guard running, selectedHostAvailable, pollingRequested, !isDisconnected else { return }
         let delay = Self.baselineRetryBackoff[min(baselineRetryAttempts, Self.baselineRetryBackoff.count - 1)]
         baselineRetryAttempts += 1
         baselineRetryTask?.cancel()
@@ -33,7 +33,7 @@ extension LeoSidebarFeed {
 
     private func baselineRetryFired() {
         baselineRetryTask = nil
-        guard running, selectedHostAvailable, pollingRequested, !wasLive else { return }
+        guard running, selectedHostAvailable, pollingRequested else { return }
         process(scheduler.reduce(.refreshRequested))
     }
 }

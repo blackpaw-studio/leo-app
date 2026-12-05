@@ -71,11 +71,13 @@ struct LeoSidebarFeedFixTests {
         await feed.refresh()
         try await until { await daemon.listCallCount == 2 && !clock.pending(Self.listDeadline).isEmpty }
         clock.fire(Self.listDeadline)
-        try await wait {
-            if case .failed(let message) = await recorder.last?.connectivity { return message == "timed out" }
-            return false
-        }
-        #expect(await recorder.last?.rows.map(\.name) == ["alpha"])
+        // A machine that has listed stays connected through the timeout, and
+        // its retry is queued (the one-second baseline retry timer).
+        try await until("the timed-out list queued no retry") { !clock.pending(1_000_000_000).isEmpty }
+        let values = await recorder.values
+        #expect(!values.contains { if case .failed = $0.connectivity { true } else { false } }, "a list timeout turned a live machine red")
+        #expect(values.last?.connectivity == .connected)
+        #expect(values.last?.rows.map(\.name) == ["alpha"])
         await feed.tick()
         try await wait { await daemon.listCallCount == 3 }
         await daemon.resolvePending(at: 0, with: [agent("stale")])

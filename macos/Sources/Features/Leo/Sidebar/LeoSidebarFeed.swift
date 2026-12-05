@@ -497,6 +497,15 @@ actor LeoSidebarFeed {
                 disconnect(reason: error.localizedDescription)
                 return
             }
+            // A machine that has listed before is reachable: one slow or
+            // failed list is latency, so it keeps its rows and its connected
+            // state (no red dot, no collapsed section) and the next attempt
+            // is queued, since the stream being up stops the poll.
+            if wasLive {
+                Self.logger.error("list failed on a live machine; keeping its rows and retrying: \(error.localizedDescription, privacy: .public)")
+                scheduleBaselineRetry()
+                return
+            }
             snapshot = LeoSidebarSnapshot(rows: snapshot.rows, connectivity: .failed(message: error.localizedDescription), generation: generation)
             emit()
             scheduleBaselineRetry()
