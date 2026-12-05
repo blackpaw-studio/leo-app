@@ -33,12 +33,12 @@ On a slow or jittery link, the laptop's Mac app loses Dionysus and often needs a
 5. **Reconnect resyncs chat only when something was missed.**
    - The app keeps the last `hello` `boot_id` and the last event `seq` per machine.
    - On a stream redial, if `boot_id` is unchanged and the new `hello.seq` equals the last seen `seq`, it skips the chat-thread and inbox resync.
-   - Otherwise (a gap, a daemon restart, or a tunnel rebuild with unknown state) it does one resync. The inbox reuses that single `threads()` result instead of fetching again.
+   - Otherwise (a gap, a daemon restart, or a tunnel rebuild with unknown state) it does one resync. (The inbox only calls `threads()` on daemons without the open-asks route, so it needs no change.)
 6. **ssh dead-peer detection.**
    - Add `ConnectTimeout=10`.
    - Keep `ServerAliveInterval=15` and `ServerAliveCountMax=3` (about 45 s); rule 1(b) catches a dead daemon sooner.
 7. **UI.** It is unchanged in kind. Rows stay visible while reconnecting (as today), and the machine header dot shows connecting.
-   - A stream redial that succeeds within its first two attempts shows no state change at all.
+   - A stream redial that succeeds within its first two attempts changes neither the connection state nor the header dot. Activity indicators may refresh.
    - Manual Reconnect stays available.
 
 ## Testing
@@ -51,9 +51,8 @@ Unit tests with the existing fakes (`LeoManualSleeper`, `LeoFakeTunnel`, the inj
 - the backoff resets only after 30 s up, with a cap of 30 s
 - wake, path change and activation each probe connected machines and retry failed ones without waiting
 - the chat resync is skipped on a same-boot, no-gap redial and runs once on a gap or boot change
-- the inbox doesn't refetch threads
 
-Real-world check: from the laptop, add 300–1000 ms latency to Dionysus with `dnctl`/`pfctl` (or reproduce a saturated uplink). The app must stay connected without a manual Reconnect, and the logs must show redials rather than tunnel rebuilds.
+Real-world check: on Dionysus, put a scratch latency proxy (300–1000 ms jitter plus 30 s stalls) between a debug app and an isolated scratch daemon reached through an ssh Machine. The app must stay connected without a manual Reconnect, and the logs must show redials rather than tunnel rebuilds.
 
 ## Out of scope
 
