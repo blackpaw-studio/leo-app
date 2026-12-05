@@ -173,6 +173,26 @@ struct ChatSectionsTests {
         #expect(Set(after.map(\.id)).count == after.count)
     }
 
+    @Test func aDaemonWithNoVisibleRowsEmitsNoSection() {
+        let hestia = PairedDaemon.hestia
+        let layout = [Self.section("A", "Assistants", ["a"])]
+        let rows = [Self.row("a"), Self.row("z")]
+        let headed = Self.daemon(agents: ["a", "z"], sections: layout)
+        // Idle: a daemon with agents in sections but none of them visible, and one with no agents at all.
+        let idle = Self.daemon(hestia, agents: ["b"], sections: [Self.section("B", "Other work", ["b"])])
+        let result = Self.build(rows, [headed, idle])
+        #expect(result.allSatisfy { !$0.rows.isEmpty })
+        #expect(result.map(\.id) == [
+            .section(daemonID: PairedDaemon.dionysus.id, sectionID: "A"), .other(daemonID: PairedDaemon.dionysus.id),
+        ])
+
+        // A headless idle daemon beside a headed one leaves no blank block either.
+        let bare = Self.daemon(hestia, agents: [])
+        let withBare = Self.build(rows, [headed, bare])
+        #expect(withBare.allSatisfy { !$0.rows.isEmpty })
+        #expect(withBare.map(\.id).count == 2)
+    }
+
     @Test func rowsOfADaemonMissingFromTheFleetFollowAsATrailingFlatBlock() {
         let layout = [Self.section("A", "Assistants", ["a"])]
         let ghost = Self.row("ghost", daemon: .hestia)

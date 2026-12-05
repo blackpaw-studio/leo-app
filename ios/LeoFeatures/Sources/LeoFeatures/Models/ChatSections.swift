@@ -59,7 +59,10 @@ public enum ChatSections {
     }
 
     private static func blocks(of daemon: AgentSection, showsDaemon: Bool, rows: [ChatRow]) -> DaemonBlocks {
-        let headless = DaemonBlocks(isHeaded: false, sections: [ChatSection(id: .other(daemonID: daemon.id), heading: nil, rows: rows)])
+        // An idle daemon (no visible rows) adds nothing, not a blank header strip.
+        let headless = DaemonBlocks(
+            isHeaded: false, sections: rows.isEmpty ? [] : [ChatSection(id: .other(daemonID: daemon.id), heading: nil, rows: rows)]
+        )
         guard let layout = daemon.layout else { return headless }
         let grouping = LeoSectionGrouping.groups(agentNames: daemon.agents.map(\.name), layout: layout, excluded: [])
         let daemonName = showsDaemon ? daemon.daemon.name : nil
