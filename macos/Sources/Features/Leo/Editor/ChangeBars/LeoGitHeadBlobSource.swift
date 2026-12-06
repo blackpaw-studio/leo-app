@@ -38,6 +38,14 @@ final class LeoGitHeadBlobSource: LeoHeadBlobSource {
         }
     }
 
+    /// The checked-out branch of the row's workspace (nil when detached or not a repository).
+    func branch(for file: LeoEditorFileID) async -> String? {
+        guard let scope = scope(), scope.host == file.host, Self.contains(file.path, in: scope.directory),
+              let workspace = workspace(host: scope.host, directory: scope.directory),
+              let status = try? await workspace.status(), case .branch(let name) = status.branch.head else { return nil }
+        return name
+    }
+
     private func workspace(host: LeoHostID, directory: String) -> LeoGitWorkspace? {
         let key = Self.key(host: host, directory: directory)
         if let existing = workspaces[key] { return existing }

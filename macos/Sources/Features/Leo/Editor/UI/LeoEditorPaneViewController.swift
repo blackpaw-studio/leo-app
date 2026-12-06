@@ -34,6 +34,12 @@ final class LeoEditorPaneViewController: NSViewController {
     private var modelSubscriptions: Set<AnyCancellable> = []
     private var documentSubscriptions: Set<AnyCancellable> = []
     var changeBarsSubscription: AnyCancellable?
+    var shownDocumentID: LeoEditorFileID? { shownDocument?.fileID }
+    let jumpBar = LeoJumpBarView()
+    let statusBar = LeoEditorStatusBar()
+    var statusTask: Task<Void, Never>?
+    var statusDetails = LeoPaneStatusDetails()
+    var outlinePopover: NSPopover?
     var shownDirty = false
     private var keyWindowObserver: NSObjectProtocol?
     private weak var shownDocument: LeoEditorDocument?
@@ -67,6 +73,7 @@ final class LeoEditorPaneViewController: NSViewController {
         header.onToggleRaw = { [weak self] in self?.toggleRawPresentation() }
         header.onToggleZoom = { [weak self] in self?.toggleImageZoom() }
         contentHost.onZoomChange = { [weak self] in self?.refreshChrome() }
+        jumpBar.onOpenOutline = { [weak self] anchor in self?.openOutline(from: anchor) }
         contentHost.onUnavailableAction = { [weak self] action in self?.perform(action) }
         banner.onAction = { [weak self] action in self?.perform(action) }
         bindModel()
@@ -81,7 +88,7 @@ final class LeoEditorPaneViewController: NSViewController {
 
     override func loadView() {
         separator.boxType = .separator
-        let rows = [header, separator, banner, contentHost]
+        let rows = [header, separator, jumpBar, banner, contentHost, statusBar]
         let stack = NSStackView(views: rows)
         stack.orientation = .vertical
         stack.spacing = 0
@@ -167,6 +174,7 @@ final class LeoEditorPaneViewController: NSViewController {
             // Let go of the old buffer (its document is closing).
             textView.show(LeoEditorBuffer())
             unbindChangeBars()
+            refreshStatus(for: nil)
             observePreview(of: nil)
             // Its preview may delete its folder any moment now.
             contentHost.clear()
@@ -189,6 +197,7 @@ final class LeoEditorPaneViewController: NSViewController {
             appliedReveal = nil
             apply(model.reveal)
             refreshContent(rerender: true)
+            refreshStatus(for: document)
         }
         // Chrome follows every published change (the next run-loop turn,
         // after the value has landed).
@@ -214,6 +223,7 @@ final class LeoEditorPaneViewController: NSViewController {
             textView.isEditable = isEditable(document)
             textView.clampSelection()
             refreshContent(rerender: true)
+            refreshStatus(for: document)
         }
         refreshChrome()
     }
@@ -291,6 +301,7 @@ final class LeoEditorPaneViewController: NSViewController {
                 guard let self, self.isViewLoaded, let window = self.view.window, notification.object as? NSWindow === window,
                       let document = self.model.document else { return }
                 self.refreshChangeBarsHead(for: document)
+                self.refreshStatus(for: document)
                 Task { await document.checkDisk() }
             }
         }
@@ -371,5 +382,10 @@ extension LeoEditorPaneViewController: NSTextViewDelegate {
         }
         textView.highlightEdits()
         changeBarsTextDidChange()
+        scheduleStatusRescan()
+    }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        updateCaretStatus()
     }
 }

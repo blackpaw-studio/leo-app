@@ -473,6 +473,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         order.append(key)
         pane.pluginHost = pluginHost
         pane.tabs.store.changeBars = makeChangeBars?(pane)
+        pane.tabs.store.workspaceRoot = { [weak pane] in pane?.browser.root?.path }
         pane.requestCloseAgentBrowser = { [weak self, weak pane] in
             guard let self, let browserKey = self.key(holding: pane)?.agentBrowserKey else { return }
             presence?.closeBrowser(for: browserKey)

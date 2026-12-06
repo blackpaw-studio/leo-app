@@ -88,6 +88,23 @@ final class LeoEditorHighlighting {
         return NSRange(location: first.location, length: NSMaxRange(last) - first.location)
     }
 
+    // MARK: - Symbols (jump bar, outline)
+
+    /// Parsing for symbols reads the whole text, so past this a file lists none.
+    static let symbolsLimit = 1_000_000
+
+    /// The file's declarations; empty when tree-sitter isn't colouring it or it is big.
+    func symbols() -> [LeoTreeSitterDocument.Symbol] {
+        guard engine == .treeSitter, (buffer?.textStorage.length ?? 0) <= Self.symbolsLimit else { return [] }
+        return document?.symbols() ?? []
+    }
+
+    /// The declarations around `offset`, outermost first.
+    func enclosingSymbols(at offset: Int) -> [LeoTreeSitterDocument.Symbol] {
+        guard engine == .treeSitter, (buffer?.textStorage.length ?? 0) <= Self.symbolsLimit else { return [] }
+        return document?.enclosingSymbols(at: offset) ?? []
+    }
+
     // MARK: - Events from the buffer and its views
 
     /// A whole new text is in the view (opened, reloaded, or reverted).

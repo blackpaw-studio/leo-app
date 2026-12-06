@@ -25,6 +25,9 @@ import Foundation
     /// The row's change bars (nil for a store with no git workspace to ask).
     var changeBars: LeoChangeBarsModel?
 
+    /// The row's agent workspace folder, for the jump bar's relative path (nil: none).
+    var workspaceRoot: @MainActor () -> String? = { nil }
+
     init() {}
 
     /// Every open document.

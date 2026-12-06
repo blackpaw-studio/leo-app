@@ -19,6 +19,12 @@ enum LeoHeadBlob: Equatable, Sendable {
 @MainActor
 protocol LeoHeadBlobSource: AnyObject {
     func head(for file: LeoEditorFileID) async -> LeoHeadBlob
+    /// The branch checked out in `file`'s repository (nil: detached, no repository, or unknown).
+    func branch(for file: LeoEditorFileID) async -> String?
+}
+
+extension LeoHeadBlobSource {
+    func branch(for file: LeoEditorFileID) async -> String? { nil }
 }
 
 /// Change bars for the open files of a row: the diff of each buffer against its `HEAD` text
@@ -77,6 +83,11 @@ final class LeoChangeBarsModel {
     }
 
     func changes(for file: LeoEditorFileID) -> [LeoLineChange] { entries[file]?.changes ?? [] }
+
+    /// Whether `file`'s host is offline: the bars hold, and the status bar says so.
+    func isOffline(_ file: LeoEditorFileID) -> Bool { isFrozen(file) }
+
+    func branch(for file: LeoEditorFileID) async -> String? { await source.branch(for: file) }
 
     /// Starts tracking `file`: fetches its `HEAD` and diffs `text()` now. A file already tracked
     /// (shown again, or by a second group) keeps its bars and refetches `HEAD`, which may have

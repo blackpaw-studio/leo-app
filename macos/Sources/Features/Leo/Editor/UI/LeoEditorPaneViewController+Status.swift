@@ -1,0 +1,110 @@
+import AppKit
+import LeoKit
+
+/// What the status bar and jump bar show that isn't the caret: guessed from the text, or
+/// asked of git and the grammar.
+struct LeoPaneStatusDetails: Equatable {
+    var indentation = LeoIndentation.spaces(4)
+    var lineEndings = LeoLineEndings.Style.lf
+    var branch: String?
+    var enclosing: [String] = []
+    var outline: [LeoJumpBar.OutlineEntry] = []
+}
+
+/// The pane's status bar and jump bar follow the file on screen and its caret.
+extension LeoEditorPaneViewController {
+    /// Past this a file doesn't get its indentation, endings and symbols re-read on a pause.
+    static let statusRescanLimit = LeoEditorHighlighting.symbolsLimit
+    /// The pause after the last keystroke or caret move before the symbols are looked up again.
+    static let statusPause: Duration = .milliseconds(250)
+
+    /// A document came on screen (or was replaced, or the window became key): read everything.
+    func refreshStatus(for document: LeoEditorDocument?) {
+        statusTask?.cancel()
+        guard let document, !document.isPreview else {
+            statusBar.update(nil)
+            jumpBar.update(nil, hasOutline: false)
+            return
+        }
+        rescanStatusDetails(for: document)
+        updateStatus()
+        let fileID = document.fileID
+        let bars = model.store.changeBars
+        statusTask = Task { [weak self] in
+            let branch = await bars?.branch(for: fileID)
+            guard !Task.isCancelled, let self, self.shownDocumentID == fileID else { return }
+            self.statusDetails.branch = branch
+            self.updateStatus()
+        }
+    }
+
+    /// The caret moved: the cheap parts now, the symbols after a pause.
+    func updateCaretStatus() {
+        guard let document = model.document, !document.isPreview else { return }
+        updateStatus()
+        scheduleStatusRescan()
+    }
+
+    func scheduleStatusRescan() {
+        statusTask?.cancel()
+        statusTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.statusPause)
+            guard !Task.isCancelled, let self, let document = self.model.document, !document.isPreview else { return }
+            self.rescanStatusDetails(for: document)
+            self.updateStatus()
+        }
+    }
+
+    private func rescanStatusDetails(for document: LeoEditorDocument) {
+        let buffer = document.buffer
+        let caret = textView.selectedRange().location
+        if buffer.textStorage.length <= Self.statusRescanLimit {
+            let text = buffer.text
+            statusDetails.indentation = LeoIndentationGuess.guess(text)
+            statusDetails.lineEndings = LeoLineEndings.detect(text)
+        }
+        let symbols = buffer.highlighting.symbols()
+        statusDetails.outline = symbols.map { .init(name: $0.name, kind: $0.kind, line: $0.line) }
+        statusDetails.enclosing = buffer.highlighting.enclosingSymbols(at: caret).map(\.name)
+    }
+
+    private func updateStatus() {
+        guard let document = model.document, !document.isPreview else { return }
+        let position = LeoEditorStatus.position(of: textView.selectedRange().location, in: textView.lineIndex)
+        let isOffline = model.store.changeBars?.isOffline(document.fileID) ?? false
+        statusBar.update(LeoEditorStatus(
+            branch: statusDetails.branch,
+            machine: LeoEditorStatus.machineText(host: document.fileID.host, isOffline: isOffline),
+            line: position.line, column: position.column, indentation: statusDetails.indentation,
+            lineEndings: statusDetails.lineEndings, language: document.language.displayName, cursorCount: 1))
+        jumpBar.update(
+            LeoJumpBar.segments(
+                path: document.fileID.path, host: document.fileID.host, workspaceRoot: model.store.workspaceRoot(),
+                enclosing: statusDetails.enclosing, home: document.fileID.host == .local ? NSHomeDirectory() : nil),
+            hasOutline: !statusDetails.outline.isEmpty)
+    }
+
+    // MARK: - Outline popover
+
+    func openOutline(from anchor: NSView) {
+        let sections = LeoJumpBar.outline(statusDetails.outline)
+        guard !sections.isEmpty else { return }
+        outlinePopover?.close()
+        let controller = LeoSymbolOutlineViewController(sections: sections)
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = controller
+        controller.onSelect = { [weak self, weak popover] line in
+            popover?.close()
+            self?.textView.reveal(line: line + 1, column: nil)
+            self?.focusText()
+        }
+        outlinePopover = popover
+        // Below the find bar when it is showing, so the popover never covers it (mockup 02).
+        if let findBar = contentHost.findBar, findBar.isShown {
+            popover.show(relativeTo: findBar.bounds, of: findBar, preferredEdge: .minY)
+        } else {
+            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        }
+    }
+}
