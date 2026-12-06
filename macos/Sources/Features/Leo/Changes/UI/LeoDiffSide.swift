@@ -37,7 +37,9 @@ final class LeoDiffSide {
 
     /// - Parameter numberLanes: the number columns, when the view's lines aren't
     ///   the text's own (the inline diff numbers its lines per version).
-    init(side: LeoSideBySideLayout.Side, buffer: LeoEditorBuffer, isEditable: Bool, numberLanes: [any LeoGutterLane]? = nil) {
+    /// - Parameter syntaxDecorator: colours the view draws instead of the buffer's own.
+    init(side: LeoSideBySideLayout.Side, buffer: LeoEditorBuffer, isEditable: Bool, numberLanes: [any LeoGutterLane]? = nil,
+         syntaxDecorator: (any LeoParagraphDecorator)? = nil) {
         self.side = side
         self.buffer = buffer
         let font = buffer.theme.font
@@ -57,7 +59,7 @@ final class LeoDiffSide {
         let stack = stack
         decorator.lineIndex = { [weak buffer] in buffer?.lineIndex ?? LeoLineIndex("") }
         // The pin first: the projection keeps the style it finds and adds its gaps.
-        stack.decorations.setViewDecorators([decorator, stack.projectionDelegate])
+        stack.decorations.setViewDecorators([decorator] + (syntaxDecorator.map { [$0] } ?? []) + [stack.projectionDelegate])
         markers.styles = { [weak stack] in stack?.lineStyles ?? .none }
         band.styles = markers.styles
         configure(isEditable: isEditable)

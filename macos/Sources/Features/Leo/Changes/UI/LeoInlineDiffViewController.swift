@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import LeoKit
 
 /// One file's inline diff (05b): the removed and added lines in one read-only
@@ -44,6 +45,8 @@ final class LeoInlineDiffViewController: NSViewController {
     private var symbolsTask: Task<Void, Never>?
     private var hunks: [LeoHunk] = []
     private var longestLine = 0
+    private let syntax = LeoInlineSyntaxDecorator()
+    private var highlightSubscriptions: Set<AnyCancellable> = []
 
     init(host: Host, headerHeight: CGFloat) {
         self.host = host
@@ -75,11 +78,13 @@ final class LeoInlineDiffViewController: NSViewController {
     func show(_ input: Input) {
         _ = view
         let document = LeoInlineDiffDocument(hunks: input.hunks, oldText: input.oldText, newText: input.newText, options: input.options)
+        let linesChanged = document.lines != self.document?.lines
         let textChanged = side == nil || document.text != self.document?.text
         let scrollTop = side?.scrollView.contentView.bounds.minY
         self.document = document
         if textChanged { install(document, input: input) }
         guard let side else { return }
+        syncSyntax(document, input: input, linesChanged: linesChanged || textChanged)
         configureNumbers(document)
         let tokens = Self.tokens(for: document)
         side.show(document.projection, styles: document.styles, tokens: tokens)
@@ -100,9 +105,10 @@ final class LeoInlineDiffViewController: NSViewController {
 
     private func install(_ document: LeoInlineDiffDocument, input: Input) {
         tearDown()
-        let language = LeoEditorLanguage(path: input.path)
-        let buffer = LeoEditorBuffer(text: document.text, language: language, fileExtension: (input.path as NSString).pathExtension)
-        let side = LeoDiffSide(side: .new, buffer: buffer, isEditable: false, numberLanes: [oldNumbers, newNumbers])
+        // Plain text: the colours are the versions' own (`syntax`), never a parse of this text.
+        let buffer = LeoEditorBuffer(text: document.text)
+        syntax.lineIndex = { [weak buffer] in buffer?.lineIndex ?? LeoLineIndex("") }
+        let side = LeoDiffSide(side: .new, buffer: buffer, isEditable: false, numberLanes: [oldNumbers, newNumbers], syntaxDecorator: syntax)
         side.textView.setAccessibilityLabel("Inline diff")
         side.stack.exposesPills = false
         side.stack.onRevealHidden = { [weak self] hidden in self?.reveal(hidden) }
@@ -130,6 +136,7 @@ final class LeoInlineDiffViewController: NSViewController {
     private func tearDown() {
         symbolsTask?.cancel()
         symbolsTask = nil
+        highlightSubscriptions = []
         origins?.cancel()
         origins = nil
         headerViews.forEach { $0.removeFromSuperview() }
@@ -139,6 +146,34 @@ final class LeoInlineDiffViewController: NSViewController {
         side?.close()
         side = nil
         headerLayer.removeFromSuperview()
+    }
+
+    /// Colours from the two versions; a pass of theirs repaints the lines it covers.
+    private func syncSyntax(_ document: LeoInlineDiffDocument, input: Input, linesChanged: Bool) {
+        syntax.set(lines: document.lines, old: input.oldBuffer, new: input.newBuffer)
+        guard let side else { return }
+        if linesChanged { side.stack.refresh(NSRange(location: 0, length: side.buffer.textStorage.length)) }
+        highlightSubscriptions = []
+        for (version, buffer) in [(LeoSideBySideLayout.Side.old, input.oldBuffer), (.new, input.newBuffer)] {
+            buffer.highlightChanges.sink { [weak self] range in self?.sourceHighlightsChanged(range, in: buffer, version: version) }
+                .store(in: &highlightSubscriptions)
+        }
+    }
+
+    private func sourceHighlightsChanged(_ range: NSRange, in buffer: LeoEditorBuffer, version: LeoSideBySideLayout.Side) {
+        guard let side else { return }
+        let index = buffer.lineIndex
+        let first = index.line(at: range.location)
+        let last = index.line(at: max(range.upperBound - 1, range.location))
+        let shown = syntax.inlineLines(ofSourceLines: first...max(first, last), in: version)
+        guard let low = shown.min(), let high = shown.max(),
+              let start = side.buffer.lineIndex.range(ofLine: low), let end = side.buffer.lineIndex.range(ofLine: high) else { return }
+        side.stack.refresh(NSRange(location: start.lowerBound, length: end.upperBound - start.lowerBound))
+    }
+
+    /// The colour a character of the displayed text is drawn in (nil: the plain colour).
+    func foregroundColor(ofLine line: Int, column: Int) -> NSColor? {
+        syntax.color(ofLine: line, column: column)
     }
 
     private func configureNumbers(_ document: LeoInlineDiffDocument) {
