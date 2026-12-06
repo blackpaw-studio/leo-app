@@ -44,8 +44,11 @@ enum LeoEditorOpenMode: Sendable {
     /// selected. Until set, never discards.
     var confirmUnsaved: @MainActor (LeoEditorDocument) async -> LeoUnsavedChangesChoice = { _ in .cancel }
     /// Runs, after the last tab went, in the same turn: how an editor group
-    /// learns it is empty (`LeoRowPane`).
-    var onEmptied: (@MainActor () -> Void)?
+    /// learns it is empty (`LeoRowPane`). `byUser` is whether the user's own
+    /// close (`closeTab(_:byUser:)`) took that last tab.
+    var onEmptied: (@MainActor (_ byUser: Bool) -> Void)?
+    /// Tabs whose close the user asked for, while that close is under way.
+    private var userClosing: Set<ObjectIdentifier> = []
 
     private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let policy: LeoEditorContentPolicy
@@ -64,6 +67,10 @@ enum LeoEditorOpenMode: Sendable {
     private var subscriptions: [ObjectIdentifier: AnyCancellable] = [:]
     private var pendingShown: [@MainActor () -> Void] = []
     private var isReleased = false
+    /// Set once this group is retired (its tabs moved into the neighbour, or
+    /// the group dropped): an open that read its file while it was a live
+    /// group lands in the successor instead of here, where no view shows it.
+    private var successor: LeoEditorTabs?
 
     init(
         makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess, policy: LeoEditorContentPolicy = .default,
@@ -83,10 +90,21 @@ enum LeoEditorOpenMode: Sendable {
         return sibling
     }
 
+    /// This group is gone from its row: opens still reading for it land in
+    /// `successor` (a group's last neighbour, never one that is retiring too).
+    func retire(into successor: LeoEditorTabs) {
+        guard successor !== self else { return }
+        self.successor = successor
+    }
+
+    /// The live group an open asked of this one ends in: itself, or the
+    /// group that took its place.
+    private var destination: LeoEditorTabs { successor?.destination ?? self }
+
     /// Takes over `other`'s tabs, as they are -- the same models, so a close
     /// already asking about one carries on -- and its selection. Nothing is
     /// closed or released: this is a group's last neighbour taking its place.
-    func adopt(contentsOf other: LeoEditorTabs) {
+    func adopt(contentsOf other: LeoEditorTabs, focusing: Bool = true) {
         let moving = other.tabs
         let chosen = other.selected
         for tab in moving {
@@ -94,7 +112,7 @@ enum LeoEditorOpenMode: Sendable {
             insert(tab)
         }
         if let chosen { setSelected(chosen) }
-        focusRequest += 1
+        if focusing { focusRequest += 1 }
     }
 
     var isOpen: Bool { !tabs.isEmpty }
@@ -127,17 +145,20 @@ enum LeoEditorOpenMode: Sendable {
         let wanted: @MainActor () -> Bool = { [weak self] in self?.isReleased == false && isStillWanted() }
         if let existing = tab(for: fileID) {
             let outcome = try await existing.open(fileID, line: line, column: column, isStillWanted: wanted)
-            if contains(existing) {
+            // The group may have retired meanwhile, its tabs moved on with it.
+            let home = destination
+            if home.contains(existing) {
                 guard outcome == .alreadyOpen else { return outcome }
-                commitSelection(of: existing, for: request, fileID: fileID)
+                home.commitSelection(of: existing, for: home.request(for: request, from: self), fileID: fileID)
                 return .alreadyOpen
             }
             // Its tab closed while this waited behind the close: whatever it
             // opened there is untracked, so it goes, and the open starts over.
             if existing.document != nil { await existing.release() }
             guard outcome != .cancelled else { return .cancelled }
-            return try await open(
-                fileID, line: line, column: column, request: request, access: access, readDeadline: readDeadline, isStillWanted: isStillWanted
+            return try await home.open(
+                fileID, line: line, column: column, mode: request.mode, request: home === self ? request : nil, access: access,
+                readDeadline: readDeadline, isStillWanted: isStillWanted
             )
         }
         let tab = LeoEditorPaneModel(makeAccess: makeAccess, policy: policy, store: store)
@@ -146,6 +167,22 @@ enum LeoEditorOpenMode: Sendable {
         )
         guard outcome == .opened else { return outcome }
         guard wanted() else {
+            await tab.release()
+            return .cancelled
+        }
+        let home = destination
+        return await home.land(tab, fileID, request: home.request(for: request, from: self))
+    }
+
+    /// `request` as this group takes it: its own, or a fresh one of the same
+    /// mode for an open begun in the group `origin` that has since retired.
+    private func request(for request: LeoEditorOpenRequest, from origin: LeoEditorTabs) -> LeoEditorOpenRequest {
+        origin === self ? request : self.request(request.mode)
+    }
+
+    /// Adds `tab`, read and opened, to this group.
+    private func land(_ tab: LeoEditorPaneModel, _ fileID: LeoEditorFileID, request: LeoEditorOpenRequest) async -> LeoEditorOpenOutcome {
+        guard !isReleased else {
             await tab.release()
             return .cancelled
         }
@@ -199,10 +236,15 @@ enum LeoEditorOpenMode: Sendable {
     // MARK: - Closing
 
     /// Closes `tab`, asking first when it has unsaved edits. `false` when
-    /// the user cancelled (or Save failed): the tab stays.
+    /// the user cancelled (or Save failed): the tab stays. `byUser` marks the
+    /// user's own close (its button, ⌘W): only then may the group handing
+    /// its tabs over take focus with them.
     @discardableResult
-    func closeTab(_ tab: LeoEditorPaneModel) async -> Bool {
+    func closeTab(_ tab: LeoEditorPaneModel, byUser: Bool = false) async -> Bool {
         guard contains(tab) else { return true }
+        let id = ObjectIdentifier(tab)
+        if byUser { userClosing.insert(id) }
+        defer { userClosing.remove(id) }
         return await tab.close()
     }
 
@@ -314,7 +356,8 @@ enum LeoEditorOpenMode: Sendable {
         var remaining = tabs
         remaining.remove(at: index)
         tabs = remaining
-        defer { if remaining.isEmpty { onEmptied?() } }
+        let byUser = userClosing.contains(id)
+        defer { if remaining.isEmpty { onEmptied?(byUser) } }
         guard selected === tab else { return }
         let neighbour = remaining.indices.contains(index) ? remaining[index] : remaining.last
         if let neighbour { touch(neighbour) }

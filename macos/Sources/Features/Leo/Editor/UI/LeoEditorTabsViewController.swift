@@ -48,6 +48,10 @@ final class LeoEditorTabsViewController: NSViewController {
     private let primaryHost = NSView()
     private var minimumWidthConstraint: NSLayoutConstraint?
     private(set) var secondaryStrip: LeoEditorTabsViewController?
+    /// The second group's strip while the window doesn't show it (the agent
+    /// browser or a plugin view in front): kept, like a row's own views, so
+    /// its caret, scroll and undo are there when it comes back.
+    private var parkedSecondaryStrip: LeoEditorTabsViewController?
     /// The divider is centred once the groups are in a window (a split
     /// position set before then is lost).
     private var needsEvenDivider = false
@@ -132,9 +136,9 @@ final class LeoEditorTabsViewController: NSViewController {
     }
 
     /// The group that has focus: the second one's strip while the row's
-    /// pane says so, else this one.
+    /// pane says so (and the window shows it), else this one.
     var focusedGroupController: LeoEditorTabsViewController {
-        rowPane?.focusedGroup == .secondary ? secondaryStrip ?? self : self
+        rowPane?.effectiveFocusedGroup == .secondary ? secondaryStrip ?? self : self
     }
 
     /// Focuses the agent browser's page, while the strip shows it (B-439).
@@ -258,6 +262,11 @@ final class LeoEditorTabsViewController: NSViewController {
     /// Catches the second group's strip up with the row's.
     private func syncSecondary() {
         let wanted = secondaryTabs
+        if group == .primary, hostedPanes.contains(.files) {
+            rowPane?.setSecondaryHidden(wanted == nil && rowPane?.secondary?.isOpen == true)
+        }
+        // A parked strip of a group the row no longer has is let go.
+        if parkedSecondaryStrip?.tabs !== rowPane?.secondary { parkedSecondaryStrip = nil }
         guard secondaryStrip?.tabs !== wanted else { return }
         if let strip = secondaryStrip {
             groupSplit.removeArrangedSubview(strip.view)
@@ -265,20 +274,29 @@ final class LeoEditorTabsViewController: NSViewController {
             strip.removeFromParent()
             secondaryStrip = nil
             needsEvenDivider = false
+            parkedSecondaryStrip = strip.tabs === rowPane?.secondary ? strip : nil
         }
         if let wanted {
-            let strip = LeoEditorTabsViewController(tabs: wanted, headerTopInset: headerTopInset, group: .secondary)
-            strip.onFocus = { [weak rowPane] in rowPane?.focus(.secondary) }
-            strip.onLastTabClosed = { [weak self] in self?.focusOwnText() }
-            addChild(strip)
-            secondaryStrip = strip
-            if isViewLoaded {
-                arrange(strip)
-                // The new group's text isn't in the window's key view loop yet.
-                view.window?.leoRebuildKeyViewLoop()
+            let strip = parkedSecondaryStrip?.tabs === wanted ? parkedSecondaryStrip : makeSecondaryStrip(for: wanted)
+            parkedSecondaryStrip = nil
+            if let strip {
+                addChild(strip)
+                secondaryStrip = strip
+                if isViewLoaded {
+                    arrange(strip)
+                    // The new group's text isn't in the window's key view loop yet.
+                    view.window?.leoRebuildKeyViewLoop()
+                }
             }
         }
         minimumWidthConstraint?.constant = LeoEditorPaneViewController.minimumWidth * CGFloat(secondaryStrip == nil ? 1 : 2)
+    }
+
+    private func makeSecondaryStrip(for tabs: LeoEditorTabs) -> LeoEditorTabsViewController {
+        let strip = LeoEditorTabsViewController(tabs: tabs, headerTopInset: headerTopInset, group: .secondary)
+        strip.onFocus = { [weak rowPane] in rowPane?.focus(.secondary) }
+        strip.onLastTabClosed = { [weak self] in self?.focusOwnText() }
+        return strip
     }
 
     private func arrange(_ strip: LeoEditorTabsViewController) {
@@ -487,7 +505,7 @@ final class LeoEditorTabsViewController: NSViewController {
     private func close(_ tab: LeoEditorPaneModel) {
         let window = view.window
         Task { [weak self] in
-            guard let self, await tabs.closeTab(tab), !tabs.isOpen else { return }
+            guard let self, await tabs.closeTab(tab, byUser: true), !tabs.isOpen else { return }
             if let onLastTabClosed { onLastTabClosed() } else { focusTerminal(in: window) }
         }
     }

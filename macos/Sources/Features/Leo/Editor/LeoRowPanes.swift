@@ -48,6 +48,10 @@ enum LeoRowKey: Hashable, Sendable {
     /// The group tab commands and a plain open act on: the one the user last
     /// focused or opened to the side in.
     @Published private(set) var focusedGroup: LeoEditorGroup = .primary
+    /// The window hosts this row's editor but does not show the second group
+    /// (the agent browser or a plugin view is in front). Reported by the
+    /// strip that hosts the groups; shown until it says otherwise.
+    @Published private(set) var isSecondaryHidden = false
     /// The row's agent's browser while it has one.
     @Published private(set) var agentBrowser: (any LeoAgentBrowserPaneSource)?
     /// Asks whoever owns the browsers to close this row's (wired by `LeoRowPanes`).
@@ -60,6 +64,7 @@ enum LeoRowKey: Hashable, Sendable {
     /// What the plugin view reads its content from (wired by `LeoRowPanes`).
     var pluginHost: (any LeoPluginPaneHosting)?
     private var tabsSubscription: AnyCancellable?
+    private var secondarySubscription: AnyCancellable?
     /// While the pane closes or releases its groups, the second one is
     /// never moved into the first.
     private var isTearingDown = false
@@ -74,7 +79,7 @@ enum LeoRowKey: Hashable, Sendable {
             guard tabs.isEmpty, self?.secondary?.isOpen != true, self?.agentBrowser != nil else { return }
             self?.showsAgentBrowser = true
         }
-        tabs.onEmptied = { [weak self] in self?.primaryDidEmpty() }
+        tabs.onEmptied = { [weak self] byUser in self?.primaryDidEmpty(byUser: byUser) }
     }
 
     convenience init(makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess) {
@@ -172,8 +177,20 @@ enum LeoRowKey: Hashable, Sendable {
 
     /// Every editor group, the primary first.
     var groups: [LeoEditorTabs] { [tabs] + (secondary.map { [$0] } ?? []) }
+    /// The group that has focus, as far as the window shows it: the second
+    /// group's focus is the row's only while that group is on screen, so tab
+    /// commands and Files never act on a group nobody can see.
+    var effectiveFocusedGroup: LeoEditorGroup {
+        focusedGroup == .secondary && secondary != nil && !isSecondaryHidden ? .secondary : .primary
+    }
+
     /// The group tab commands act on.
-    var focused: LeoEditorTabs { focusedGroup == .secondary ? secondary ?? tabs : tabs }
+    var focused: LeoEditorTabs { effectiveFocusedGroup == .secondary ? secondary ?? tabs : tabs }
+
+    /// The strip hosting the groups tells whether it shows the second one.
+    func setSecondaryHidden(_ hidden: Bool) {
+        if isSecondaryHidden != hidden { isSecondaryHidden = hidden }
+    }
     /// Every tab of every group, for the gate.
     var editors: [LeoEditorPaneModel] { groups.flatMap(\.tabs) }
 
@@ -225,10 +242,13 @@ enum LeoRowKey: Hashable, Sendable {
 
     private func makeSecondary() -> LeoEditorTabs {
         let group = tabs.makeSibling()
-        group.onEmptied = { [weak self, weak group] in
+        group.onEmptied = { [weak self, weak group] _ in
             guard let self, let group, secondary === group else { return }
             removeSecondary()
         }
+        // The user asking for a file in the second group brings the editor
+        // in front, as the first group's does.
+        secondarySubscription = group.$focusRequest.dropFirst().sink { [weak self] _ in self?.showEditor() }
         secondary = group
         return group
     }
@@ -238,17 +258,23 @@ enum LeoRowKey: Hashable, Sendable {
     }
 
     private func removeSecondary() {
+        secondary?.retire(into: tabs)
+        secondarySubscription = nil
         secondary = nil
         focusedGroup = .primary
     }
 
     /// The first group lost its last tab: the second takes its place, so a
-    /// row with one group has it as the primary.
-    private func primaryDidEmpty() {
+    /// row with one group has it as the primary. Focus goes with the moved
+    /// tabs only when the user closed the last one: a tab dropping out on its
+    /// own never takes focus from wherever it is (the agent's terminal).
+    private func primaryDidEmpty(byUser: Bool) {
         guard !isTearingDown, let side = secondary, side.isOpen else { return }
+        side.retire(into: tabs)
+        secondarySubscription = nil
         secondary = nil
         focusedGroup = .primary
-        tabs.adopt(contentsOf: side)
+        tabs.adopt(contentsOf: side, focusing: byUser)
     }
 
     /// Drops every tab's document without asking and closes the browser,
