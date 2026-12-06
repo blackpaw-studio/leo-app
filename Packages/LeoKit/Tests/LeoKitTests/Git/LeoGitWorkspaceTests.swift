@@ -254,6 +254,49 @@ struct LeoGitWorkspaceTests {
         #expect(await fake.commands.filter { $0.kind == "hash-object" }.count == 1)
     }
 
+    // MARK: Worktree blob ids
+
+    @Test func eachPathGetsItsOwnOutputLine() async throws {
+        let fake = Self.host(["hash-object": .ok("aaa\nbbb\n")])
+        let oids = try await Self.workspace(fake).worktreeOIDs(of: ["a.txt", "dir/b.txt"])
+        #expect(oids == ["a.txt": "aaa", "dir/b.txt": "bbb"])
+    }
+
+    @Test func noPathsRunNoCommand() async throws {
+        let fake = Self.host()
+        #expect(try await Self.workspace(fake).worktreeOIDs(of: []).isEmpty)
+        #expect(await fake.commands.filter { $0.kind == "hash-object" }.isEmpty)
+    }
+
+    /// Thousands of changed files must not become one argv the OS (or ssh) refuses.
+    @Test func manyPathsAreHashedInBoundedChunksAndAllComeBack() async throws {
+        let paths = (0..<2000).map { "some/deeply/nested/directory/file-number-\($0).txt" }
+        let fake = Self.host(extra: { command in
+            guard command.kind == "hash-object" else { return nil }
+            let files = command.argv.drop { $0 != "--" }.dropFirst()
+            return .ok(files.map { "oid-of-\($0)\n" }.joined())
+        })
+        let oids = try await Self.workspace(fake).worktreeOIDs(of: paths)
+
+        let commands = await fake.commands.filter { $0.kind == "hash-object" }
+        #expect(oids.count == paths.count)
+        #expect(oids[paths[1999]] == "oid-of-\(paths[1999])")
+        #expect(commands.count > 1)
+        #expect(commands.allSatisfy { $0.argv.joined(separator: " ").utf8.count <= LeoGitWorkspace.hashArgvBudget })
+    }
+
+    /// One unreadable file fails the whole `hash-object`; the rest still get ids.
+    @Test func anUnreadableFileIsLeftOutAndTheOthersStillHash() async throws {
+        let fake = Self.host(extra: { command in
+            guard command.kind == "hash-object" else { return nil }
+            let files = Array(command.argv.drop { $0 != "--" }.dropFirst())
+            if files.contains("gone.txt") { return .ok(status: 128, stderr: "fatal: could not open 'gone.txt' for reading") }
+            return .ok(files.map { "oid-of-\($0)\n" }.joined())
+        })
+        let oids = try await Self.workspace(fake).worktreeOIDs(of: ["a.txt", "gone.txt", "b.txt"])
+        #expect(oids == ["a.txt": "oid-of-a.txt", "b.txt": "oid-of-b.txt"])
+    }
+
     private static let oid = String(repeating: "ab", count: 20)
 
     /// A host whose `ls-tree`, `ls-files` and `cat-file` answer as given; `rev-parse --verify` succeeds.

@@ -281,9 +281,9 @@ struct LeoChangesModelTests {
         source.clearCalls()
 
         rig.sleeper.fire()
-        await leoWaitUntil { rig.sleeper.pending == 1 && source.calls.contains(.probe) }
+        await leoWaitUntil { rig.sleeper.pending == 1 && source.calls.contains(.probe(skipping: [])) }
 
-        #expect(source.calls == [.probe])
+        #expect(source.calls == [.probe(skipping: [])])
     }
 
     @Test func pollRefetchesOnlyChangedFiles() async {
@@ -692,7 +692,7 @@ final class LeoGatedChangesSource: LeoChangesSource, @unchecked Sendable {
     }
 
     func repositoryRoot() async throws -> String? { try await base.repositoryRoot() }
-    func probe() async throws -> LeoChangesProbe { try await base.probe() }
+    func probe(skipping: Set<String>) async throws -> LeoChangesProbe { try await base.probe(skipping: skipping) }
     func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet {
         try await base.changeList(scope, hideWhitespace: hideWhitespace)
     }

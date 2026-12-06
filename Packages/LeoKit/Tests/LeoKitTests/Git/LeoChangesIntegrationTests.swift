@@ -31,6 +31,35 @@ struct LeoChangesIntegrationTests {
         return repo
     }
 
+    /// What the poll compares: git's own blob id of each file's bytes, so a second edit that keeps
+    /// the line counts (and so `git status`) the same still shows as a different id.
+    @Test func worktreeOIDsAreGitsBlobIdsAndSeeASameLengthSecondEdit() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "first edit"]))
+        try repo.write("-rf", "hostile\n")
+        try repo.write("with space.txt", "spaced\n")
+        let workspace = Self.workspace(repo)
+        let paths = ["b.txt", "-rf", "with space.txt"]
+
+        let before = try await workspace.worktreeOIDs(of: paths)
+        for path in paths {
+            let expected = try await repo.git("hash-object", "--no-filters", "--", path).trimmingCharacters(in: .newlines)
+            #expect(before[path] == expected, "\(path)")
+        }
+        try repo.write("b.txt", Self.lines(20, edits: [10: "other edit"]))  // same length as the first
+        let after = try await workspace.worktreeOIDs(of: paths)
+
+        #expect(after["b.txt"] != before["b.txt"])
+        #expect(after["-rf"] == before["-rf"])
+    }
+
+    @Test func worktreeOIDsLeaveOutAFileThatIsGone() async throws {
+        let repo = try await Self.featureRepo()
+        try FileManager.default.removeItem(at: repo.root.appendingPathComponent("c.txt"))
+        let oids = try await Self.workspace(repo).worktreeOIDs(of: ["a.txt", "c.txt"])
+        #expect(Set(oids.keys) == ["a.txt"])
+    }
+
     @Test func allChangesMatchesGitDiffMergeBase() async throws {
         let repo = try await Self.featureRepo()
         try repo.write("b.txt", Self.lines(20, edits: [10: "uncommitted edit"]))

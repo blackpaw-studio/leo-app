@@ -172,6 +172,12 @@ public struct LeoGitCommand: Sendable, Equatable {
         command(readOnly: true, ["hash-object", "-t", "tree", "--stdin"], stdin: Data())
     }
 
+    /// The blob id each file's current bytes would have, one line per path in order. `--no-filters`
+    /// keeps repository-configured clean filters (arbitrary commands) from running during a poll.
+    public func hashObject(paths: [String]) -> LeoCommand {
+        command(readOnly: true, ["hash-object", "--no-filters", "--"] + paths)
+    }
+
     // MARK: Mutations (not read-only: they may take index.lock)
 
     /// Applies a unified patch from stdin to the index (`cached`) or the working tree.

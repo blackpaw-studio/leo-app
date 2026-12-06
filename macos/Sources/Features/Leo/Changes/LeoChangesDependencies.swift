@@ -2,11 +2,20 @@ import Combine
 import Foundation
 import LeoKit
 
-/// What a cheap `git status` says: where HEAD is and one line per changed entry. Two equal probes
+/// What a cheap `git status` says: where HEAD is and one line per changed entry, plus the blob id
+/// of each file's current bytes (a second edit leaves the status line as it was). Two equal probes
 /// mean there is nothing new to list.
 struct LeoChangesProbe: Equatable, Sendable {
     var head: String?
     var entries: [String]
+    /// Repo-relative path to the id of what is on disk now; only files the probe hashed.
+    var oids: [String: String] = [:]
+
+    /// The files whose bytes differ from what `earlier` saw (or that it hadn't hashed).
+    func pathsWhoseBytesMoved(since earlier: LeoChangesProbe?) -> Set<String> {
+        guard let earlier else { return [] }
+        return Set(oids.filter { earlier.oids[$0.key] != $0.value }.keys)
+    }
 }
 
 /// Git for one row's review, as the model needs it. `LeoGitWorkspace` is the real one; tests script
@@ -14,7 +23,8 @@ struct LeoChangesProbe: Equatable, Sendable {
 protocol LeoChangesSource: Sendable {
     /// The repository root, nil when the folder is not a usable repository.
     func repositoryRoot() async throws -> String?
-    func probe() async throws -> LeoChangesProbe
+    /// `skipping` names files already known to be large, which the probe leaves unhashed.
+    func probe(skipping: Set<String>) async throws -> LeoChangesProbe
     func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet
     func fileDiffs(_ files: [LeoChangedFile], in set: LeoChangeSet, hideWhitespace: Bool, includeLarge: Bool) async throws -> [LeoChangedFile]
     /// A file's size on disk, for a binary's Viewed key; nil when it can't be read.
@@ -63,15 +73,30 @@ struct LeoGitChangesSource: LeoChangesSource {
         }
     }
 
-    func probe() async throws -> LeoChangesProbe {
+    func probe(skipping: Set<String>) async throws -> LeoChangesProbe {
         try await guarded {
             let status = try await workspace.status()
             let head: String? = if case .commit(let sha) = status.branch.oid { sha } else { nil }
             let entries = status.entries.map { entry in
                 "\(entry.kind)|\(entry.index)\(entry.worktree)|\(entry.path)|\(entry.headOID ?? "")|\(entry.indexOID ?? "")"
             }
-            return LeoChangesProbe(head: head, entries: entries)
+            let oids = try await workspace.worktreeOIDs(of: Self.pathsToHash(status.entries, skipping: skipping))
+            return LeoChangesProbe(head: head, entries: entries, oids: oids)
         }
+    }
+
+    /// The entries whose bytes can have changed without their status line doing so: a file that
+    /// is on disk and differs from the index (or is untracked). Not deleted or ignored ones,
+    /// submodules (a directory), names that aren't valid UTF-8, or files already known to be large.
+    static func pathsToHash(_ entries: [LeoGitStatusEntry], skipping: Set<String>) -> [String] {
+        entries.filter { entry in
+            guard entry.submodule == nil, !entry.pathIsLossy, !skipping.contains(entry.path) else { return false }
+            switch entry.kind {
+            case .untracked: return true
+            case .ignored: return false
+            case .ordinary, .renamed, .unmerged: return entry.worktree != "." && entry.worktree != "D"
+            }
+        }.map(\.path)
     }
 
     func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet {

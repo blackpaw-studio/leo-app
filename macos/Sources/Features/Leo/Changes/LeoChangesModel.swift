@@ -237,7 +237,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
                 }
                 root = found
             }
-            let probe = try await source.probe()
+            let probe = try await source.probe(skipping: Set(files.filter { $0.state == .large }.map(\.path)))
             guard current == generation else { return }
             if reason == .poll, probe == lastProbe, unloaded.isEmpty {
                 isStale = false
@@ -247,7 +247,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
             guard current == generation else { return }
             // The probe and head count as seen only once every diff they promised has landed, so a
             // failed or overtaken load is retried by the next poll even if status stays put.
-            let completed = try await load(list, reason: reason, headMoved: lastHead != probe.head, source: source, generation: current)
+            let completed = try await load(
+                list, reason: reason, headMoved: lastHead != probe.head, bytesMoved: probe.pathsWhoseBytesMoved(since: lastProbe),
+                source: source, generation: current)
             guard completed, current == generation else { return }
             lastProbe = probe
             lastHead = probe.head
@@ -257,10 +259,12 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     }
 
     private func load(
-        _ list: LeoChangeSet, reason: RefreshReason, headMoved: Bool, source: any LeoChangesSource, generation current: Int
+        _ list: LeoChangeSet, reason: RefreshReason, headMoved: Bool, bytesMoved: Set<String>, source: any LeoChangesSource,
+        generation current: Int
     ) async throws -> Bool {
         let forceAll: Bool
-        var forced: Set<String> = unloaded
+        // A file edited again keeps its status line and often its line counts, so its blob id is what says it moved.
+        var forced: Set<String> = unloaded.union(bytesMoved)
         switch reason {
         case .poll: forceAll = headMoved
         case .save(let path):

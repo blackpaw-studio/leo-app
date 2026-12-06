@@ -52,7 +52,7 @@ extension LeoFileDiff {
 /// A change source the test programs and inspects.
 final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
     enum Call: Equatable {
-        case root, probe, list(LeoDiffScope), diffs([String], includeLarge: Bool)
+        case root, probe(skipping: Set<String>), list(LeoDiffScope), diffs([String], includeLarge: Bool)
     }
 
     struct State {
@@ -75,6 +75,7 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
 
     var calls: [Call] { lock.withLock { log } }
     var diffCalls: [[String]] { calls.compactMap { if case .diffs(let paths, _) = $0 { paths } else { nil } } }
+    var probeSkips: [Set<String>] { calls.compactMap { if case .probe(let skipping) = $0 { skipping } else { nil } } }
     var listCalls: Int { calls.filter { if case .list = $0 { true } else { false } }.count }
     func update(_ body: (inout State) -> Void) { lock.withLock { body(&state) } }
     func clearCalls() { lock.withLock { log = [] } }
@@ -88,7 +89,7 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
     }
 
     func repositoryRoot() async throws -> String? { try record(.root).root }
-    func probe() async throws -> LeoChangesProbe { try record(.probe).probe }
+    func probe(skipping: Set<String>) async throws -> LeoChangesProbe { try record(.probe(skipping: skipping)).probe }
 
     func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet {
         let snapshot = try record(.list(scope))

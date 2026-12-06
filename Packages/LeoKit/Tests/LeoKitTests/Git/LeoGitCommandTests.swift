@@ -202,6 +202,12 @@ struct LeoGitCommandTests {
         #expect(argv.contains("--no-textconv"), "blame would otherwise run repository-configured textconv helpers")
     }
 
+    @Test func hashObjectHashesFilesWithoutFiltersAndKeepsPathsAfterTheSeparator() {
+        let command = Self.git.hashObject(paths: ["a.txt", "-rf", ":(top)x"])
+        #expect(command.argv.suffix(6) == ["hash-object", "--no-filters", "--", "a.txt", "-rf", ":(top)x"])
+        #expect(command.argv.contains("--no-optional-locks"), "a poll never takes index.lock")
+    }
+
     @Test func emptyTreeHashesAnEmptyTreeFromStdin() {
         let command = Self.git.emptyTreeHash()
         #expect(command.argv.suffix(4) == ["hash-object", "-t", "tree", "--stdin"])

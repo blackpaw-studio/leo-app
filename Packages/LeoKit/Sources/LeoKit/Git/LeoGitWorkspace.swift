@@ -124,6 +124,54 @@ public actor LeoGitWorkspace {
         return try parsing { try LeoGitStatusParser.parse(result.stdout) }
     }
 
+    /// The blob id of each file's current bytes (repo-relative paths), so a poll can tell a second
+    /// edit that leaves `git status` unchanged. A path git can't read (gone since `status`, a
+    /// dangling link) is left out.
+    /// The most argv text one `hash-object` gets, the fixed git prefix included.
+    static let hashArgvBudget = 32_000
+    /// What the command's own words (`hash-object --no-filters --` and the like) add to the prefix.
+    private static let hashFlagsAllowance = 64
+
+    public func worktreeOIDs(of paths: [String]) async throws(LeoGitError) -> [String: String] {
+        var oids: [String: String] = [:]
+        let fixed = LeoGitCommand.prefix.joined(separator: " ").utf8.count + Self.hashFlagsAllowance
+        for chunk in Self.chunks(of: paths, budget: Self.hashArgvBudget - fixed) {
+            oids.merge(try await hashed(chunk)) { first, _ in first }
+        }
+        return oids
+    }
+
+    /// One `hash-object` for the chunk; when git refuses it (one file unreadable fails the lot),
+    /// file by file, so the rest still get their ids.
+    private func hashed(_ paths: [String]) async throws(LeoGitError) -> [String: String] {
+        let result = try await runGit { $0.hashObject(paths: paths) }
+        let lines = text(result).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if result.status == 0, lines.count == paths.count { return Dictionary(uniqueKeysWithValues: zip(paths, lines)) }
+        guard paths.count > 1 else { return [:] }
+        var oids: [String: String] = [:]
+        for path in paths { oids.merge(try await hashed([path])) { first, _ in first } }
+        return oids
+    }
+
+    /// Paths in order, grouped so each group's argv text stays within `budget`.
+    private static func chunks(of paths: [String], budget: Int) -> [[String]] {
+        var groups: [[String]] = []
+        var current: [String] = []
+        var size = 0
+        for path in paths {
+            let cost = path.utf8.count + 1
+            if !current.isEmpty, size + cost > budget {
+                groups.append(current)
+                current = []
+                size = 0
+            }
+            current.append(path)
+            size += cost
+        }
+        if !current.isEmpty { groups.append(current) }
+        return groups
+    }
+
     /// The checked-out branch, from `symbolic-ref` alone (no tree walk, unlike `status()`); nil
     /// when HEAD is detached or the folder isn't a repository.
     public func currentBranch() async throws(LeoGitError) -> String? {
