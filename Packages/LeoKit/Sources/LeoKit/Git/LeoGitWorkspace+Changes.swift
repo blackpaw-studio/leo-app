@@ -232,6 +232,7 @@ extension LeoGitWorkspace {
     /// nothing (unborn), or the commit's parent. `oldPath` is the pre-rename name.
     public func versions(of path: String, oldPath: String? = nil, in set: LeoChangeSet) -> LeoFileVersions {
         let basePath = oldPath ?? path
+        let isCommit = if case .commit = set.scope { true } else { false }
         let (old, head, index): (String?, String, String?) =
             switch set.scope {
             case .commit(let sha): ("\(sha)^", sha, sha)
@@ -242,7 +243,12 @@ extension LeoGitWorkspace {
                 guard let old else { return nil }
                 return try await self.blob(rev: old, path: basePath)
             },
-            head: { [self] in try await self.blob(rev: head, path: path) },
+            head: { [self] in
+                if let found = try await self.blob(rev: head, path: path) { return found }
+                // An uncommitted rename: HEAD still has the file under its old name.
+                guard !isCommit, let oldPath, oldPath != path else { return nil }
+                return try await self.blob(rev: head, path: oldPath)
+            },
             index: { [self] in
                 if let index { return try await self.blob(rev: index, path: path) }
                 return try await self.indexBlob(path: path)

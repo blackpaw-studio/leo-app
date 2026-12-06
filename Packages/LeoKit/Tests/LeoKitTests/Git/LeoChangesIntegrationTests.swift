@@ -115,6 +115,27 @@ struct LeoChangesIntegrationTests {
         #expect(set.files.map(\.path) == ["beside.txt"])
     }
 
+    @Test func anUncommittedRenameKeepsTheBranchsCommittedLinesCommitted() async throws {
+        let repo = try await Self.featureRepo()  // a.txt carries a committed edit on line 3
+        try await repo.git("mv", "a.txt", "moved.txt")
+        try repo.write("moved.txt", Self.lines(20, edits: [3: "committed edit", 15: "uncommitted edit"]))
+        let workspace = Self.workspace(repo)
+
+        let set = try await workspace.changes(in: .allChanges)
+        let file = try #require(set.files.first { $0.path == "moved.txt" })
+        #expect(file.diff.oldPath == "a.txt")
+        let versions = await workspace.versions(of: file.path, oldPath: file.diff.oldPath, in: set)
+
+        let head = try #require(try await versions.head().text)
+        #expect(head == Self.lines(20, edits: [3: "committed edit"]), "HEAD's version, read at the pre-rename name")
+        let worktree = try repo.read("moved.txt")
+        let base = try #require(try await versions.mergeBase().text)
+        let origins = try file.diff.hunks.map {
+            try LeoHunkClassifier.origin(hunk: $0, mergeBase: base, head: head, worktree: worktree)
+        }
+        #expect(origins == [.committed, .uncommitted], "the branch's line-3 edit is not mislabelled uncommitted")
+    }
+
     @Test func commitLeavesOnlyRemainder() async throws {
         let repo = try await Self.featureRepo()
         try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))

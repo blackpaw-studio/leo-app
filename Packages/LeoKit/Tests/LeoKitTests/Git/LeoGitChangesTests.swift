@@ -450,14 +450,24 @@ struct LeoGitChangesTests {
         #expect(shows.sorted() == [":0:a.txt", "HEAD:a.txt", "mb123:a.txt"])
     }
 
-    @Test func versionsOfARenameReadTheOldPathOnTheBaseSide() async throws {
+    @Test func versionsOfARenameReadTheOldPathOnTheBaseAndHeadSides() async throws {
         var host = Host()
-        host.blobs = ["mb123:old.txt": "old\n"]
+        host.blobs = ["mb123:old.txt": "old\n", "HEAD:old.txt": "committed\n"]  // HEAD has no new.txt
         let fake = host.runner()
         let workspace = Self.workspace(fake)
         let set = try await workspace.changeList(in: .allChanges)
         let versions = await workspace.versions(of: "new.txt", oldPath: "old.txt", in: set)
         #expect(try await versions.mergeBase() == .text("old\n"))
+        #expect(try await versions.head() == .text("committed\n"), "an uncommitted rename: HEAD still has the old name")
+    }
+
+    @Test func aCommittedRenameReadsHeadAtTheNewPath() async throws {
+        var host = Host()
+        host.blobs = ["mb123:old.txt": "old\n", "HEAD:new.txt": "renamed\n", "HEAD:old.txt": "stale\n"]
+        let workspace = Self.workspace(host.runner())
+        let set = try await workspace.changeList(in: .allChanges)
+        let versions = await workspace.versions(of: "new.txt", oldPath: "old.txt", in: set)
+        #expect(try await versions.head() == .text("renamed\n"))
     }
 
     // MARK: Discard
