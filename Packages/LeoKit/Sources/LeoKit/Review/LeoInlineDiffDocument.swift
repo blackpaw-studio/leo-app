@@ -55,7 +55,9 @@ public struct LeoInlineDiffDocument: Equatable, Sendable {
         let newLines = Self.lines(of: newText)
         var rows = LeoSideBySideRows(options: options, oldLineCount: oldLines.count, newLineCount: newLines.count)
         rows.place(hunks)
-        var builder = Builder(old: oldLines, new: newLines)
+        var builder = Builder(
+            old: oldLines, new: newLines,
+            comments: Dictionary(options.comments.map { (LeoSideBySideLayout.commentGapID($0.id), $0) }, uniquingKeysWith: { first, _ in first }))
         for row in rows.rows { builder.add(row) }
         builder.finish()
         text = builder.texts.map { $0 + "\n" }.joined()
@@ -85,12 +87,19 @@ public struct LeoInlineDiffDocument: Equatable, Sendable {
         var pairs: [Pair] = []
         private var removed: [Int] = []
         private var added: [Int] = []
-        /// Gaps waiting for the next line.
+        private static let headerGapPrefix = LeoSideBySideLayout.headerGapID(0).dropLast()
+        /// Comment boxes below a change block, waiting for its lines to be placed.
+        private var deferredGaps: [(id: String, height: CGFloat)] = []
+        /// Header gaps waiting for the next line.
         private var pendingGaps: [(id: String, height: CGFloat)] = []
 
-        init(old: [String], new: [String]) {
+        /// The comments by their gap id: which line a box below a change block belongs to.
+        let comments: [String: LeoSideBySideLayout.Comment]
+
+        init(old: [String], new: [String], comments: [String: LeoSideBySideLayout.Comment]) {
             self.old = old
             self.new = new
+            self.comments = comments
         }
 
         mutating func add(_ row: LeoSideBySideRows.Row) {
@@ -107,9 +116,17 @@ public struct LeoInlineDiffDocument: Equatable, Sendable {
                 for offset in 0..<region.new.count { appendContext(old: region.old.lowerBound + offset, new: region.new.lowerBound + offset) }
                 let shown = start..<texts.count
                 elements.append(.hidden(lines: shown, placeholder: region.placeholder))
-            case .gap(let id, let height):
+            case .gap(let id, let height) where id.hasPrefix(Self.headerGapPrefix):
                 flushChange()
                 pendingGaps.append((id, height))
+            case .gap(let id, let height):
+                // A comment box opens after its line. Inside a change block the line is
+                // known once the block is placed; never a header, never a break.
+                if removed.isEmpty && added.isEmpty {
+                    elements.append(.gap(beforeLine: texts.count, height: height, id: id))
+                } else {
+                    deferredGaps.append((id, height))
+                }
             }
         }
 
@@ -138,6 +155,16 @@ public struct LeoInlineDiffDocument: Equatable, Sendable {
             for offset in 0..<min(removed.count, added.count) { pairs.append(Pair(removed: first + offset, added: first + removed.count + offset)) }
             removed = []
             added = []
+            for gap in deferredGaps {
+                let below = comments[gap.id].flatMap { comment in
+                    (first..<texts.count).first { line in
+                        let number = comment.side == .old ? lines[line].oldNumber : lines[line].newNumber
+                        return number == comment.line + 1
+                    }
+                }
+                elements.append(.gap(beforeLine: below.map { $0 + 1 } ?? texts.count, height: gap.height, id: gap.id))
+            }
+            deferredGaps = []
         }
 
         private mutating func appendContext(old oldLine: Int?, new newLine: Int?) {

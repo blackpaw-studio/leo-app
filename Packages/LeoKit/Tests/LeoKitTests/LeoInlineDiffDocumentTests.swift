@@ -83,6 +83,23 @@ struct LeoInlineDiffDocumentTests {
         }
     }
 
+    @Test func aCommentGapNeitherMovesLaterHunksNorSplitsAChangeBlock() throws {
+        let (plain, hunks) = try Self.documentAndHunks()
+        // A comment on the second hunk's first added line ("five b" is new line 6).
+        let comment = LeoSideBySideLayout.Comment(id: "c", side: .new, line: 5, height: 40)
+        let (commented, _) = try Self.documentAndHunks(comments: [comment])
+        #expect(commented.hunkLines.count == hunks.count)
+        // Every hunk's header is above the same line, the text and the line order are the same.
+        #expect(commented.hunkLines == plain.hunkLines)
+        #expect(commented.text == plain.text)
+        #expect(commented.lines.map(\.kind) == plain.lines.map(\.kind))
+        // The box itself opens in the projection, after its line.
+        let gap = try #require(commented.projection.gaps.first { $0.id == LeoSideBySideLayout.commentGapID("c") })
+        #expect(gap.height == 40)
+        let above = try #require(commented.lines.firstIndex { $0.newNumber == 6 })
+        #expect(gap.line == above + 1)
+    }
+
     @Test func missingTrailingNewlineStillEndsEveryLineWithOne() throws {
         guard case .hunks(let hunks) = try LeoHunkBuilder.hunks(old: "a\nb", new: "a\nc") else { return }
         let document = Document(
