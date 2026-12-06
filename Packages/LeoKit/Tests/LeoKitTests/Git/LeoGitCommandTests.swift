@@ -188,6 +188,7 @@ struct LeoGitCommandTests {
         let dash = argv.firstIndex(of: "-L")!
         #expect(argv[dash + 1] == "4,9")
         #expect(argv.contains("--porcelain"))
+        #expect(argv.contains("--no-textconv"), "blame would otherwise run repository-configured textconv helpers")
     }
 
     @Test func emptyTreeHashesAnEmptyTreeFromStdin() {

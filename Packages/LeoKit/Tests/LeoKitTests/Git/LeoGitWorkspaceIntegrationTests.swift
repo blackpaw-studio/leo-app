@@ -319,6 +319,19 @@ struct LeoGitWorkspaceIntegrationTests {
         #expect(try await repo.workspace.newestCommit(path: "untracked.txt", lines: 1...1) == nil)
     }
 
+    @Test func blameNeverRunsARepositoryConfiguredTextconvHelper() async throws {
+        let repo = try await Repo.make()
+        let marker = repo.temp.url.appendingPathComponent("textconv-ran")
+        try repo.write(".gitattributes", "*.bin diff=hook\n")
+        try repo.write("f.bin", "a\nb\n")
+        try await repo.commitAll("first")
+        // A cloned repository can carry this in its config; the helper is arbitrary code.
+        try await repo.git("config", "diff.hook.textconv", "touch '\(marker.path)'; cat")
+
+        #expect(try await repo.workspace.newestCommit(path: "f.bin", lines: 1...2) != nil)
+        #expect(!FileManager.default.fileExists(atPath: marker.path), "blame must not execute textconv helpers")
+    }
+
     // MARK: Errors
 
     @Test func aFolderThatIsNotARepositoryIsReportedAsSuch() async throws {

@@ -116,7 +116,7 @@ public struct LeoGitCommand: Sendable, Equatable {
         guard Self.isSafeRevision(rev) else { return nil }
         return command(
             readOnly: true, literalPathspecs: true,
-            ["blame", "--porcelain", "-L", "\(lines.lowerBound),\(lines.upperBound)", rev, "--", path])
+            ["blame", "--no-textconv", "--porcelain", "-L", "\(lines.lowerBound),\(lines.upperBound)", rev, "--", path])
     }
 
     public func log(range: String, limit: Int) -> LeoCommand? {
