@@ -1,0 +1,84 @@
+diff --git a/$(touch pwned) b/$(touch pwned)
+index 5626abf..814f4a4 100644
+--- a/$(touch pwned)	
++++ b/$(touch pwned)	
+@@ -1 +1,2 @@
+ one
++two
+diff --git a/* b/*
+index 5626abf..814f4a4 100644
+--- a/*
++++ b/*
+@@ -1 +1,2 @@
+ one
++two
+diff --git a/--force b/--force
+index 5626abf..814f4a4 100644
+--- a/--force
++++ b/--force
+@@ -1 +1,2 @@
+ one
++two
+diff --git a/-rf b/-rf
+index 5626abf..814f4a4 100644
+--- a/-rf
++++ b/-rf
+@@ -1 +1,2 @@
+ one
++two
+diff --git a/:(top)x b/:(top)x
+index 5626abf..814f4a4 100644
+--- a/:(top)x
++++ b/:(top)x
+@@ -1 +1,2 @@
+ one
++two
+diff --git "a/a\"b" "b/a\"b"
+index 5626abf..814f4a4 100644
+--- "a/a\"b"
++++ "b/a\"b"
+@@ -1 +1,2 @@
+ one
++two
+diff --git a/a'b b/a'b
+index 5626abf..814f4a4 100644
+--- a/a'b
++++ b/a'b
+@@ -1 +1,2 @@
+ one
++two
+diff --git "a/back\\slash" "b/back\\slash"
+index 5626abf..814f4a4 100644
+--- "a/back\\slash"
++++ "b/back\\slash"
+@@ -1 +1,2 @@
+ one
++two
+diff --git "a/new\nline" "b/new\nline"
+index 5626abf..814f4a4 100644
+--- "a/new\nline"
++++ "b/new\nline"
+@@ -1 +1,2 @@
+ one
++two
+diff --git a/sp ace b/sp ace
+index 5626abf..814f4a4 100644
+--- a/sp ace	
++++ b/sp ace	
+@@ -1 +1,2 @@
+ one
++two
+diff --git "a/tab\there" "b/tab\there"
+index 5626abf..814f4a4 100644
+--- "a/tab\there"
++++ "b/tab\there"
+@@ -1 +1,2 @@
+ one
++two
+diff --git a/ünï b/ünï
+index 5626abf..814f4a4 100644
+--- a/ünï
++++ b/ünï
+@@ -1 +1,2 @@
+ one
++two

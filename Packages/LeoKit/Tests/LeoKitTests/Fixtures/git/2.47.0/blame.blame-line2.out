@@ -1,0 +1,13 @@
+9b7356484a6a715c0e4feaead5a53c0121e87ffc 2 2 1
+author Fixture Author
+author-mail <author@example.com>
+author-time 1579305600
+author-tz +0000
+committer Fixture Committer
+committer-mail <committer@example.com>
+committer-time 1579305600
+committer-tz +0000
+summary second
+previous dce1ae67a828e87b67e8960048a7f8899dfe836d b.txt
+filename b.txt
+	BETA
