@@ -19,6 +19,7 @@ struct LeoHunkActionsTests {
     static let lossy = LeoHunkActions.lossyPathReason
     static let whitespace = LeoHunkActions.hideWhitespaceReason
     static let save = LeoHunkActions.saveToStageReason
+    static let saveComment = LeoHunkActions.saveToCommentReason
     static let unstageFirst = LeoHunkActions.unstageFirstReason
     static let checking = LeoHunkActions.checkingReason
     static let offline = "Dionysus is offline"
@@ -66,20 +67,20 @@ struct LeoHunkActionsTests {
         // A dirty buffer: git would stage the disk, not what is shown. Revert is an undoable edit.
         Case(
             name: "dirty buffer: Save to stage", context: context(.uncommitted(.unstaged), dirty: true),
-            expected: [enabled(.revert), disabled(.stage, save), enabled(.comment)]),
+            expected: [enabled(.revert), disabled(.stage, save), disabled(.comment, saveComment)]),
         Case(
             name: "dirty buffer: Save to unstage too", context: context(.uncommitted(.partly), dirty: true),
-            expected: [disabled(.revert, unstageFirst), disabled(.stage, save), disabled(.unstage, save), enabled(.comment)]),
+            expected: [disabled(.revert, unstageFirst), disabled(.stage, save), disabled(.unstage, save), disabled(.comment, saveComment)]),
         Case(
             name: "dirty buffer in all changes", context: context(.allChanges(.uncommitted), dirty: true),
-            expected: [enabled(.revert), disabled(.stage, save), enabled(.comment)]),
+            expected: [enabled(.revert), disabled(.stage, save), disabled(.comment, saveComment)]),
         // Hide Whitespace: the shown hunks aren't the bytes.
         Case(
             name: "hide whitespace makes it read-only", context: context(.uncommitted(.staged), hideWhitespace: true),
             expected: [disabled(.revert, whitespace), disabled(.unstage, whitespace), enabled(.comment)]),
         Case(
             name: "hide whitespace beats a dirty buffer", context: context(.allChanges(.uncommitted), dirty: true, hideWhitespace: true),
-            expected: [disabled(.revert, whitespace), disabled(.stage, whitespace), enabled(.comment)]),
+            expected: [disabled(.revert, whitespace), disabled(.stage, whitespace), disabled(.comment, saveComment)]),
         // A lossy name: git can't be told which file.
         Case(
             name: "lossy path: only Comment", context: context(.uncommitted(.unstaged), lossy: true, hideWhitespace: true),
@@ -87,7 +88,7 @@ struct LeoHunkActionsTests {
         // Offline beats everything; comments are kept as drafts.
         Case(
             name: "offline beats every other reason", context: context(.uncommitted(.partly), offline: "Dionysus", lossy: true, dirty: true),
-            expected: [disabled(.revert, offline), disabled(.stage, offline), disabled(.unstage, offline), enabled(.comment)]),
+            expected: [disabled(.revert, offline), disabled(.stage, offline), disabled(.unstage, offline), disabled(.comment, saveComment)]),
         Case(
             name: "offline with the origin unknown", context: context(.allChanges(nil), offline: "Dionysus"),
             expected: [disabled(.revert, offline), disabled(.stage, offline), enabled(.comment)]),

@@ -61,6 +61,11 @@ final class LeoDiffViewController: NSViewController {
     /// Boxes and cards the layout has no row for (Hide Whitespace, or a re-diff, dropped their line):
     /// listed with the outdated ones instead of vanishing with their words.
     private var unplacedComments: Set<UUID> = []
+    /// The file's diff as this view shows it: git's, with the hunks worked out from the texts on screen.
+    /// Comments are found in it again, so unsaved edits move them with their lines.
+    private var shownDiff: LeoFileDiff?
+    /// The diff on screen and what it was worked out from: a change in comment heights alone reuses it.
+    private var shownComputation: (input: LeoDiffInput, result: LeoDiffComputation)?
     /// What the shown file has for comments: cards and boxes below their lines, and the outdated ones.
     private(set) var commentItems = LeoCommentItems()
     /// The file the comments are of (also while a message shows instead of its diff).
@@ -451,6 +456,8 @@ final class LeoDiffViewController: NSViewController {
         gitTextsTask?.cancel()
         gitTextsTask = nil
         shownText = nil
+        shownDiff = nil
+        shownComputation = nil
         symbolsTask?.cancel()
         symbolsTask = nil
         origins?.cancel()
@@ -481,7 +488,18 @@ final class LeoDiffViewController: NSViewController {
             guard let set, let file = set.files.first(where: { $0.path == path }), file.state == .loaded else { return }
             let changed = file != self.content?.file
             self.content?.file = file
-            relayout(rebuildingHeaders: changed)
+            // Every refresh publishes; only a change to this file's diff is worth a layout, and an
+            // offscreen view waits to be shown (as for an edit) instead of working it out for nobody.
+            if changed {
+                if view.window == nil {
+                    editGeneration += 1
+                    recomputeTask?.cancel()
+                    recomputeTask = nil
+                    needsRecompute = true
+                } else {
+                    relayout(rebuildingHeaders: true)
+                }
+            }
             // A stage, an unstage or a commit since the load: Revert's state and origins follow.
             refreshGitTexts(in: set)
         }.store(in: &contentSubscriptions)
@@ -552,10 +570,12 @@ final class LeoDiffViewController: NSViewController {
     /// origins worked out again) only when the hunks change.
     private func apply(_ result: LeoDiffComputation, from input: LeoDiffInput, rebuildingHeaders: Bool = false) {
         guard let content, let old = oldSide, let new = newSide else { return }
+        shownComputation = (input, result)
         // Inline, the side-by-side views stay as they were (hidden): switching back lays them out again.
         if viewMode == .inline {
             hunks = result.hunks
             layout = result.layout
+            shownDiff = content.file.diff.replacingHunks(result.hunks)
             longestLines = result.longestLines
             showInline(input, hunks: result.hunks)
             return reconcileUnplacedComments(in: result.layout, asked: input.options.comments)
@@ -564,6 +584,7 @@ final class LeoDiffViewController: NSViewController {
         hunks = result.hunks
         shownText = input.newText
         layout = result.layout
+        shownDiff = content.file.diff.replacingHunks(result.hunks)
         old.show(result.layout.old, styles: result.layout.oldStyles, tokens: result.oldTokens)
         new.show(result.layout.new, styles: result.layout.newStyles, tokens: result.newTokens)
         if rebuildingHeaders || hunksChanged || headerViews.count != hunks.count {
@@ -769,7 +790,16 @@ final class LeoDiffViewController: NSViewController {
     func setCommentGaps(_ comments: [LeoSideBySideLayout.Comment], relayout shouldRelayout: Bool = true) {
         guard comments != commentGaps else { return }
         commentGaps = comments
-        if shouldRelayout { relayout() }
+        guard shouldRelayout else { return }
+        // Heights alone (a resize wraps the cards again): the diff on screen is still right, so only
+        // the room for the boxes is rebuilt.
+        guard let shownComputation, let input = diffInput(), shownComputation.input.differsOnlyInGaps(from: input) else {
+            return relayout()
+        }
+        editGeneration += 1
+        recomputeTask?.cancel()
+        recomputeTask = nil
+        apply(shownComputation.result.replacingGaps(in: input), from: input)
     }
 
     // MARK: - Comments
@@ -809,7 +839,7 @@ final class LeoDiffViewController: NSViewController {
     /// Brings the comment views and the room opened for them up to what the model holds for this file.
     func refreshComments(relayout shouldRelayout: Bool = true) {
         guard isViewLoaded else { return }
-        let all = commentPath.map { model.commentItems(for: $0) } ?? LeoCommentItems()
+        let all = resolvedCommentItems()
         // Every placed one asks for a gap; the ones the layout then can't give go to the outdated strip.
         let unplaced = all.placed.filter { unplacedComments.contains($0.id) }
         let items = LeoCommentItems(
@@ -836,14 +866,25 @@ final class LeoDiffViewController: NSViewController {
         if let old = oldSide, let new = newSide { positionComments(old: old, new: new) }
     }
 
+    /// The file's comments, each found at its line in the diff as shown.
+    private func resolvedCommentItems() -> LeoCommentItems {
+        (commentPath.map { model.commentItems(for: $0) } ?? LeoCommentItems()).resolved(in: shownDiff)
+    }
+
     /// After a layout: which comments it had no row for. A change in that set moves them to or from
     /// the outdated strip.
     private func reconcileUnplacedComments(in layout: LeoSideBySideLayout, asked: [LeoSideBySideLayout.Comment]) {
         let placed = Set((layout.old.gaps + layout.new.gaps).map(\.id))
         let missing = Set(asked.filter { !placed.contains(LeoSideBySideLayout.commentGapID($0.id)) }.compactMap { UUID(uuidString: $0.id) })
-        guard missing != unplacedComments else { return }
+        // The lines comments are found at come from this diff, so the gaps asked for may be out of date.
+        let wanted = Dictionary(
+            resolvedCommentItems().placed.map { ($0.id.uuidString, $0.line - 1) }, uniquingKeysWith: { first, _ in first })
+        let askedLines = Dictionary(asked.map { ($0.id, $0.line) }, uniquingKeysWith: { first, _ in first })
+        let isAsked = wanted.allSatisfy { askedLines[$0.key] == $0.value }
+        guard missing != unplacedComments || !isAsked else { return }
         unplacedComments = missing
-        refreshComments(relayout: false)
+        // The gaps follow the moved lines (a change relays out once).
+        refreshComments()
     }
 
     /// Frames each box over its gap, on the half of the side it is on.
@@ -862,6 +903,8 @@ final class LeoDiffViewController: NSViewController {
 
     /// A box below `line` (1-based) of `side`; a line the diff doesn't show can't be commented on.
     func openComment(side: LeoReviewComment.Side, line: Int) {
+        // Lines are numbered as the buffer has them, which git's numbering matches only once it is saved.
+        guard LeoHunkActions.commentReason(isBufferDirty: content?.document?.isDirty == true) == nil else { return NSSound.beep() }
         guard let path, model.openComposer(path: path, side: side, line: line) != nil else { return NSSound.beep() }
     }
 
@@ -881,6 +924,8 @@ final class LeoDiffViewController: NSViewController {
         fileHeader.setMode(mode == .inline ? 1 : 0)
         guard mode != viewMode else { return }
         let keep = (visibleTop ?? 0) > 0 ? currentHunk : nil
+        // A box with the caret is replaced by the other mode's: the caret follows.
+        if let focused = commentOverlays.focusedBoxID ?? inline.focusedCommentBoxID { model.focusRequest = focused }
         viewMode = mode
         applyViewMode()
         refreshComments(relayout: false)

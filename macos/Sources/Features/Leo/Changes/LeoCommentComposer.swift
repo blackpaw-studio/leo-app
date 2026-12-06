@@ -83,3 +83,39 @@ struct LeoCommentItems: Equatable {
 
     var isEmpty: Bool { placed.isEmpty && outdated.isEmpty }
 }
+
+extension LeoCommentItems {
+    /// Items in the order a file shows them: by line, the old side's before the new side's, then as given.
+    /// The ones whose line is gone are listed apart.
+    static func arranged(_ all: [LeoCommentItem]) -> LeoCommentItems {
+        let placed = all.filter { !$0.isOutdated }.enumerated().sorted { lhs, rhs in
+            (lhs.element.line, lhs.element.side == .new ? 1 : 0, lhs.offset) < (rhs.element.line, rhs.element.side == .new ? 1 : 0, rhs.offset)
+        }.map(\.element)
+        return LeoCommentItems(placed: placed, outdated: all.filter(\.isOutdated))
+    }
+
+    /// Each item found again in `diff`, the diff as the view shows it (hunks worked out from the buffer,
+    /// which has unsaved edits git's numbering doesn't), so a box follows its line when the reviewer
+    /// types above it. What the comment quotes (its stored anchor) is unchanged. Comments the review already
+    /// lost on disk stay lost; nil diff: as they are.
+    func resolved(in diff: LeoFileDiff?) -> LeoCommentItems {
+        guard let diff else { return self }
+        return Self.arranged(placed.map { item in
+            switch item.content {
+            case .card(var comment):
+                let found = LeoReviewAnchor.resolve(comment, in: diff)
+                comment.line = found.line
+                comment.isOutdated = found.isOutdated
+                return LeoCommentItem(content: .card(comment), side: item.side, line: found.line, isOutdated: found.isOutdated)
+            case .composer(var composer):
+                let probe = LeoReviewComment(
+                    id: composer.id, path: composer.path, side: composer.side, line: composer.line, lineText: composer.lineText,
+                    contextBefore: composer.contextBefore, contextAfter: composer.contextAfter, body: "")
+                let found = LeoReviewAnchor.resolve(probe, in: diff)
+                composer.line = found.line
+                composer.isOutdated = found.isOutdated
+                return LeoCommentItem(content: .composer(composer), side: item.side, line: found.line, isOutdated: found.isOutdated)
+            }
+        } + outdated)
+    }
+}

@@ -47,4 +47,12 @@ public struct LeoFileDiff: Sendable, Equatable {
     /// Abbreviated blob ids from the `index` line, when git printed one.
     public let oldBlob: String?
     public let newBlob: String?
+
+    /// The same file's diff with other hunks: what a view shows when it works them out from texts that
+    /// moved on from git's (unsaved edits, Hide Whitespace).
+    public func replacingHunks(_ hunks: [LeoHunk]) -> LeoFileDiff {
+        LeoFileDiff(
+            path: path, oldPath: oldPath, status: status, similarity: similarity, oldMode: oldMode, newMode: newMode, isBinary: isBinary,
+            isSubmodule: isSubmodule, hunks: hunks, isValidUTF8: isValidUTF8, oldBlob: oldBlob, newBlob: newBlob)
+    }
 }

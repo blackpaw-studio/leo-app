@@ -67,6 +67,7 @@ public enum LeoHunkActions {
     public static let hideWhitespaceReason = "Turn off Hide Whitespace to edit"
     public static let saveToStageReason = "Save to stage"
     public static let saveOrUndoFirstReason = "Save or undo your edits first"
+    public static let saveToCommentReason = "Save to comment"
     public static let unstageFirstReason = "Unstage first"
     public static let checkingReason = "Checking this hunk\u{2026}"
     public static let noWorkingFileReason = "This file was deleted: there is nothing to revert into"
@@ -83,12 +84,18 @@ public enum LeoHunkActions {
         return isBufferDirty ? saveOrUndoFirstReason : nil
     }
 
-    /// The actions shown, in header order (Revert, Stage, Unstage, Comment). Comment always
-    /// works: offline it is kept as a draft. Everything that changes the file or the index is
+    /// Why a comment can't be started: its line is numbered as git has the file, and a buffer with
+    /// unsaved edits numbers its lines differently. Offline it still works (kept as a draft).
+    public static func commentReason(isBufferDirty: Bool) -> String? {
+        isBufferDirty ? saveToCommentReason : nil
+    }
+
+    /// The actions shown, in header order (Revert, Stage, Unstage, Comment). Comment needs a saved
+    /// buffer, as Stage does, and otherwise works: offline it is kept as a draft. Everything that changes the file or the index is
     /// disabled, with the first reason that applies: offline, a lossy name, Hide Whitespace,
     /// then the action's own (a hunk not worked out yet, a dirty buffer, a staged hunk).
     public static func actions(for context: LeoHunkActionContext) -> [LeoHunkActionItem] {
-        let comment = LeoHunkActionItem(action: .comment, disabledReason: nil)
+        let comment = LeoHunkActionItem(action: .comment, disabledReason: commentReason(isBufferDirty: context.isBufferDirty))
         let shown: [LeoHunkAction]
         let isKnown: Bool
         switch context.kind {
