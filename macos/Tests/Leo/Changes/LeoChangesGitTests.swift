@@ -342,6 +342,19 @@ struct LeoDiscardTests {
         #expect(prompts.first?.message.contains("This removes 7 added and 2 removed lines") == true)
     }
 
+    @Test func aFileWithUnsavedEditsIsNotDiscardedUntilTheyAreSaved() async {
+        let git = LeoUncommittedRowsTests.source(["Sources/a.txt": .unstaged], files: [("Sources/a.txt", LeoUncommittedRowsTests.head, LeoUncommittedRowsTests.worktree)])
+        let rig = await LeoChangesRig.uncommitted(git) { $0.isDirty = { $0.path.hasSuffix("/Sources/a.txt") } }
+        var asked = false
+
+        await rig.model.git.discard("Sources/a.txt") { _ in asked = true; return true }
+
+        #expect(!asked, "no question is asked about throwing away a buffer nobody saved")
+        #expect(git.calls.isEmpty, "and no git command runs")
+        #expect(rig.model.git.actionError == LeoHunkActions.saveOrUndoFirstReason)
+        #expect(LeoHunkActions.saveOrUndoFirstReason == "Save or undo your edits first")
+    }
+
     @Test func aLossyNameIsNeverDiscarded() async {
         let lossy = "bad\u{FFFD}.txt"
         let (rig, git) = await LeoCommitFormTests.rig(stages: [lossy: .unstaged])

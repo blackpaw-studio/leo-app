@@ -121,6 +121,12 @@ final class LeoChangesNavigatorViewController: NSViewController {
     /// The rows showing Open and Discard: only the selected one, in Uncommitted.
     var rowsOfferingDiscard: [Int] { rows.indices.filter { cell(at: $0)?.offersDiscard == true } }
 
+    /// A row's Discard button, when it shows one: whether it can be pressed and what its tooltip says.
+    func discardButton(row: Int) -> (isEnabled: Bool, toolTip: String?)? {
+        guard let cell = cell(at: row), cell.offersDiscard else { return nil }
+        return (cell.isDiscardEnabled, cell.discardToolTip)
+    }
+
     /// The commit form, while it is shown.
     var commitForm: LeoCommitFormView? { isViewLoaded && !commitFormView.isHidden ? commitFormView : nil }
 

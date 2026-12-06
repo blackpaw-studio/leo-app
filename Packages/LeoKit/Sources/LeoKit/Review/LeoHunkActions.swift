@@ -66,6 +66,7 @@ public enum LeoHunkActions {
     public static let lossyPathReason = "This file name can't be used with git from Leo"
     public static let hideWhitespaceReason = "Turn off Hide Whitespace to edit"
     public static let saveToStageReason = "Save to stage"
+    public static let saveOrUndoFirstReason = "Save or undo your edits first"
     public static let unstageFirstReason = "Unstage first"
     public static let checkingReason = "Checking this hunk\u{2026}"
     public static let noWorkingFileReason = "This file was deleted: there is nothing to revert into"
@@ -74,6 +75,13 @@ public enum LeoHunkActions {
     public static let inlineReason = "Switch to Side by Side to edit"
 
     public static func offlineReason(_ machine: String) -> String { "\(machine) is offline" }
+
+    /// Why a whole-file Discard can't run: nil when it can. A lossy name first, then a buffer with
+    /// unsaved edits (Discard would take the disk's file, and the edits with it, unseen).
+    public static func discardReason(isLossyPath: Bool, isBufferDirty: Bool) -> String? {
+        if isLossyPath { return lossyPathReason }
+        return isBufferDirty ? saveOrUndoFirstReason : nil
+    }
 
     /// The actions shown, in header order (Revert, Stage, Unstage, Comment). Comment always
     /// works: offline it is kept as a draft. Everything that changes the file or the index is

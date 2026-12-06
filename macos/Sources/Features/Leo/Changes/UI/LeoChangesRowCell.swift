@@ -37,6 +37,8 @@ final class LeoChangesRowCell: NSTableCellView {
     /// The stage checkbox's state; nil where the row shows Viewed.
     var stageState: NSControl.StateValue? { stageBox.isHidden ? nil : stageBox.state }
     var offersDiscard: Bool { !discardButton.isHidden }
+    var isDiscardEnabled: Bool { discardButton.isEnabled }
+    var discardToolTip: String? { discardButton.toolTip }
 
     func show(_ row: LeoChangesRowModel, isSelected: Bool = false, isBusy: Bool = false) {
         path = row.path
@@ -85,8 +87,9 @@ final class LeoChangesRowCell: NSTableCellView {
         let offers = stage != nil && isSelected
         openButton.isHidden = !offers
         discardButton.isHidden = !offers || !row.canDiscard
-        discardButton.isEnabled = lossy == nil && !isBusy
-        discardButton.toolTip = lossy ?? "Discard changes\u{2026}"
+        let discardReason = LeoHunkActions.discardReason(isLossyPath: !row.isUsableWithGit, isBufferDirty: row.isBufferDirty)
+        discardButton.isEnabled = discardReason == nil && !isBusy
+        discardButton.toolTip = discardReason ?? "Discard changes\u{2026}"
     }
 
     private static func abbreviated(_ folder: String) -> String {
