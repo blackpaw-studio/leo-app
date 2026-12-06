@@ -52,7 +52,8 @@ extension LeoGitChangesSource: LeoDiffTextSource {
 }
 
 /// The row's documents, as a diff view takes them: the working tree's file is
-/// the one every editor tab of it shares (one buffer per file).
+/// the one every editor tab of it shares (one buffer per file). The diff's hold is
+/// not one the unsaved-edit gates ask about (`LeoEditorDocumentStore.acquire`).
 struct LeoDiffDocuments {
     var acquire: @MainActor (LeoEditorFileID) async throws -> LeoEditorDocument
     var release: @MainActor (LeoEditorDocument) async -> Void
@@ -67,7 +68,7 @@ struct LeoDiffDocuments {
     ) -> LeoDiffDocuments {
         LeoDiffDocuments(
             acquire: { fileID in
-                try await store.acquire(fileID) {
+                try await store.acquire(fileID, isGated: false) {
                     let access = try makeAccess(fileID.host)
                     do {
                         return try await LeoEditorDocument.open(fileID, access: access, policy: policy)
@@ -77,7 +78,7 @@ struct LeoDiffDocuments {
                     }
                 }
             },
-            release: { await store.release($0) })
+            release: { await store.release($0, isGated: false) })
     }
 }
 

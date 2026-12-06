@@ -12,12 +12,15 @@ import Foundation
     private struct Entry {
         let document: LeoEditorDocument
         var references: Int
+        /// How many of `references` are views no unsaved-edit gate asks about (a diff).
+        var ungated = 0
     }
 
     /// An open in flight, and how many acquires wait on it.
     private struct Pending {
         let task: Task<LeoEditorDocument, Error>
         var waiters: Int
+        var ungatedWaiters = 0
     }
 
     private var entries: [LeoEditorFileID: Entry] = [:]
@@ -49,6 +52,13 @@ import Foundation
         entries[fileID]?.document
     }
 
+    /// How many views hold `document` that an unsaved-edit gate asks about: its editor tabs. A diff's
+    /// hold doesn't count, so closing the last tab of a diff-edited document still asks.
+    func gatedReferenceCount(of document: LeoEditorDocument) -> Int {
+        guard let entry = entries[document.fileID], entry.document === document else { return 0 }
+        return entry.references - entry.ungated
+    }
+
     /// How many views hold `document` (0 once it's gone from the store).
     func referenceCount(of document: LeoEditorDocument) -> Int {
         guard let entry = entries[document.fileID], entry.document === document else { return 0 }
@@ -59,14 +69,19 @@ import Foundation
     /// `release` it. An open document is shared as is; otherwise `open`
     /// reads it, and acquires that arrive meanwhile share that one read
     /// (and its failure).
-    func acquire(_ fileID: LeoEditorFileID, open: @escaping Open) async throws -> LeoEditorDocument {
+    ///
+    /// `isGated` is whether an unsaved-edit gate asks about the caller's view (a tab is; a diff is
+    /// not). A view that isn't must `release` with the same value.
+    func acquire(_ fileID: LeoEditorFileID, isGated: Bool = true, open: @escaping Open) async throws -> LeoEditorDocument {
         if var entry = entries[fileID] {
             entry.references += 1
+            if !isGated { entry.ungated += 1 }
             entries[fileID] = entry
             return entry.document
         }
         if var waiting = pending[fileID] {
             waiting.waiters += 1
+            if !isGated { waiting.ungatedWaiters += 1 }
             pending[fileID] = waiting
             return try await waiting.task.value
         }
@@ -75,8 +90,9 @@ import Foundation
         let task = Task { @MainActor [weak self] () throws -> LeoEditorDocument in
             do {
                 let document = try await open()
-                let waiters = self?.pending.removeValue(forKey: fileID)?.waiters ?? 1
-                self?.entries[fileID] = Entry(document: document, references: waiters)
+                let landed = self?.pending.removeValue(forKey: fileID)
+                self?.entries[fileID] = Entry(
+                    document: document, references: landed?.waiters ?? 1, ungated: landed?.ungatedWaiters ?? (isGated ? 0 : 1))
                 self?.saveSubscriptions[fileID] = document.didSave.sink { [weak self] in self?.didSave.send(fileID) }
                 return document
             } catch {
@@ -84,14 +100,14 @@ import Foundation
                 throw error
             }
         }
-        pending[fileID] = Pending(task: task, waiters: 1)
+        pending[fileID] = Pending(task: task, waiters: 1, ungatedWaiters: isGated ? 0 : 1)
         return try await task.value
     }
 
     /// Drops one reference to `document`; the last one closes it (waiting
     /// for what it has in flight, then releasing its file access).
-    func release(_ document: LeoEditorDocument) async {
-        guard takeLastReference(to: document) else { return }
+    func release(_ document: LeoEditorDocument, isGated: Bool = true) async {
+        guard takeLastReference(to: document, isGated: isGated) else { return }
         await document.close()
     }
 
@@ -104,9 +120,10 @@ import Foundation
 
     /// `true` when that was the last reference: the document is gone from
     /// the store. A document the store doesn't hold counts as its own last.
-    private func takeLastReference(to document: LeoEditorDocument) -> Bool {
+    private func takeLastReference(to document: LeoEditorDocument, isGated: Bool = true) -> Bool {
         guard var entry = entries[document.fileID], entry.document === document else { return true }
         entry.references -= 1
+        if !isGated { entry.ungated = max(0, entry.ungated - 1) }
         guard entry.references <= 0 else {
             entries[document.fileID] = entry
             return false

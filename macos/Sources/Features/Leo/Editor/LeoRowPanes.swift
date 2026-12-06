@@ -225,6 +225,8 @@ enum LeoRowKey: Hashable, Sendable {
     /// from the user (the diff is letting go of a buffer with unsaved edits). `false` when no tab
     /// holds it afterwards.
     func keepInBackgroundTab(_ document: LeoEditorDocument) async -> Bool {
+        // A tab of either group holds it already: nothing to open.
+        if groups.contains(where: { $0.tab(for: document.fileID)?.document === document }) { return true }
         let outcome = try? await focused.open(document.fileID, mode: .background)
         return outcome == .opened || outcome == .alreadyOpen
     }

@@ -96,9 +96,10 @@ struct LeoEditorReveal: Equatable, Sendable {
     var isOpen: Bool { document != nil }
 
     /// Whether another view holds this model's document too: closing this
-    /// one then only lets go of it.
+    /// one then only lets go of it. A diff's hold doesn't count: nothing asks
+    /// about its edits, so this view's close still does.
     private var isSharedWithAnotherView: Bool {
-        document.map { store.referenceCount(of: $0) > 1 } ?? false
+        document.map { store.gatedReferenceCount(of: $0) > 1 } ?? false
     }
 
     /// Whether the user's typing is taken: not once a close is decided.

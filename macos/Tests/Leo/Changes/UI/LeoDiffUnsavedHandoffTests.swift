@@ -90,6 +90,82 @@ struct LeoDiffUnsavedHandoffTests {
         }
     }
 
+    // MARK: The first edit hands the document over
+
+    /// Types into the shown diff and lets the handoff finish.
+    private func type(_ text: String, in rig: Rig) async throws {
+        let side = try #require(rig.host.diff.newSide)
+        side.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        side.textView.insertText(text, replacementRange: NSRange(location: 0, length: 0))
+        await rig.host.settle()
+    }
+
+    private func shownFirst(_ rig: Rig) async {
+        await rig.changes.model.open()
+        await leoWaitUntil { rig.host.shownPath == Self.first }
+        await rig.host.settle()
+    }
+
+    @Test func typingIntoTheDiffPutsTheDocumentInABackgroundTabAtOnce() async throws {
+        let rig = try Rig()
+        await shownFirst(rig)
+        #expect(rig.tabs.tabs.isEmpty)
+
+        try await type("let typed = 1\n", in: rig)
+
+        let document = try #require(rig.store.documents.first)
+        #expect(rig.tabs.tab(for: document.fileID)?.document === document, "the same document, in a tab")
+        #expect(rig.tabs.focusRequest == 0, "focus stays in the diff")
+        #expect(rig.store.referenceCount(of: document) == 2, "the diff's hold and the tab's")
+        await rig.close()
+    }
+
+    @Test func aDiffOnlyEditIsAskedAboutWhenTheWindowOrAppCloses() async throws {
+        let rig = try Rig()
+        await shownFirst(rig)
+        try await type("let typed = 1\n", in: rig)
+        var asked: [String] = []
+        rig.tabs.confirmUnsaved = { document in
+            asked.append(document.displayName)
+            return .discard
+        }
+        // What the close-window and quit paths hand the gate: one entry per editor tab of the row.
+        let entries = rig.tabs.tabs.map { LeoUnsavedEditorsGate.Entry(editor: $0) {} }
+        let gate = LeoUnsavedEditorsGate { _, _ in false }
+
+        let mayClose = await gate.resolve(entries)
+
+        #expect(asked == ["First.swift"], "the gate sees the diff's unsaved document")
+        #expect(mayClose)
+        await rig.close()
+    }
+
+    @Test func aSecondEditOpensNoSecondTab() async throws {
+        let rig = try Rig()
+        await shownFirst(rig)
+
+        try await type("let a = 1\n", in: rig)
+        try await type("let b = 2\n", in: rig)
+
+        #expect(rig.tabs.tabs.count == 1)
+        await rig.close()
+    }
+
+    @Test func anEditorTabAlreadyHoldingTheDocumentIsLeftAlone() async throws {
+        let rig = try Rig()
+        await shownFirst(rig)
+        let document = try #require(rig.store.documents.first)
+        try await rig.tabs.open(document.fileID, mode: .user)
+        let focus = rig.tabs.focusRequest
+
+        try await type("let typed = 1\n", in: rig)
+
+        #expect(rig.tabs.tabs.count == 1)
+        #expect(rig.tabs.focusRequest == focus, "no focus taken")
+        #expect(rig.store.referenceCount(of: document) == 2)
+        await rig.close()
+    }
+
     @Test func selectingAnotherFileKeepsTheEditsInATab() async throws {
         let rig = try Rig()
         let document = try await rig.showFirstAndType()

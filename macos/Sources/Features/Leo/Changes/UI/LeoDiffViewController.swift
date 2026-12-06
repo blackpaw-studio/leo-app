@@ -125,6 +125,10 @@ final class LeoDiffViewController: NSViewController {
     /// worked out from an older snapshot is dropped.
     private var editGeneration = 0
     private var recomputeTask: Task<Void, Never>?
+    /// The handoff of the shown document's unsaved edits to an editor tab, in flight.
+    private var keepEditsTask: Task<Void, Never>?
+    /// The document whose edits an editor tab already holds.
+    private var keptDocument: ObjectIdentifier?
     /// An edit landed while the view was out of a window.
     private var needsRecompute = false
 
@@ -272,6 +276,7 @@ final class LeoDiffViewController: NSViewController {
         }
         tearDownSides()
         if let previousDocument { releaseLater(previousDocument) }
+        keptDocument = nil
         self.content = content
         hideMessage()
         fileHeader.show(
@@ -360,6 +365,7 @@ final class LeoDiffViewController: NSViewController {
         await loadTask?.value
         await actionTask?.value
         await recomputeTask?.value
+        await keepEditsTask?.value
         await gitTextsTask?.value
         await origins?.settle()
         await symbolsTask?.value
@@ -367,6 +373,16 @@ final class LeoDiffViewController: NSViewController {
 
     private func releaseLater(_ document: LeoEditorDocument) {
         Task { await release(document, evenIfNoTabTookIt: false) }
+    }
+
+    private func keepEditsInATab(of document: LeoEditorDocument) {
+        guard keptDocument != ObjectIdentifier(document), keepEditsTask == nil else { return }
+        keepEditsTask = Task { [weak self, dependencies] in
+            let kept = await dependencies.documents.keepEdits(document)
+            guard let self else { return }
+            if kept { keptDocument = ObjectIdentifier(document) }
+            keepEditsTask = nil
+        }
     }
 
     /// Lets go of the diff's hold on `document`. One with unsaved edits first goes to a background
@@ -483,6 +499,10 @@ final class LeoDiffViewController: NSViewController {
             .store(in: &contentSubscriptions)
         guard let document = content.document else { return }
         document.$isDirty.sink { [weak self] in self?.fileHeader.setEdited($0) }.store(in: &contentSubscriptions)
+        // Edits typed here must not live only in the diff: the unsaved gates (closing a tab, window
+        // or row, quitting) look at editor tabs. The first edit puts the document in a background tab.
+        document.$isDirty.filter { $0 }.sink { [weak self] _ in self?.keepEditsInATab(of: document) }
+            .store(in: &contentSubscriptions)
         document.$isDirty.dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateHeaderActions() }.store(in: &contentSubscriptions)
         document.$contentRevision.dropFirst().sink { [weak self] _ in self?.scheduleRelayout() }
