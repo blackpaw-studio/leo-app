@@ -59,4 +59,21 @@ final class LeoStorageFanOut: NSObject, NSTextStorageObserving {
             nested()
         }
     }
+
+    /// macOS 26.2's `-[NSTextStorage beginEditing]` and `endEditing` send
+    /// these to the storage's observer unchecked (a content storage, the
+    /// usual observer, answers them). Unanswered, every direct edit of the
+    /// storage threw. Each view's content storage gets them as it would as
+    /// the observer (CI run 47657498349).
+    @objc func beginEditingTransaction() { forward(Self.beginSelector) }
+    @objc func endEditingTransaction() { forward(Self.endSelector) }
+
+    private static let beginSelector = NSSelectorFromString("beginEditingTransaction")
+    private static let endSelector = NSSelectorFromString("endEditingTransaction")
+
+    private func forward(_ selector: Selector) {
+        for contentStorage in contentStorages where contentStorage.responds(to: selector) {
+            _ = contentStorage.perform(selector)
+        }
+    }
 }
