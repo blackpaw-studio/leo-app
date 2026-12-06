@@ -20,6 +20,7 @@ struct LeoDiffSymbolsSignatureTests {
     }
 
     @Test func anAttributeOrCommentLineIsDecorationButADeclarationThatStartsWithOneIsNot() {
+        #expect(LeoDiffSymbols.isDecorationOnly("    @discardableResult\n"), "a line as the buffer hands it over, newline and all")
         #expect(LeoDiffSymbols.isDecorationOnly("    @discardableResult"))
         #expect(LeoDiffSymbols.isDecorationOnly("  @available(macOS 14, *)"))
         #expect(LeoDiffSymbols.isDecorationOnly("/// Closes a tab."))

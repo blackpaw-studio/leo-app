@@ -57,7 +57,7 @@ enum LeoDiffSymbols {
     /// A line that is only a comment or attribute ("@discardableResult", "@available(macOS 14, *)", "/// Closes."),
     /// not a declaration that starts with one ("@MainActor final class Tabs {"). Rust's `#[derive(..)]` too.
     static func isDecorationOnly(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         if ["//", "/*", "*"].contains(where: trimmed.hasPrefix) { return true }
         return trimmed.range(of: #"^(@|#\[)[A-Za-z_][\w.:]*(\(.*\))?\]?$"#, options: .regularExpression) != nil
     }
