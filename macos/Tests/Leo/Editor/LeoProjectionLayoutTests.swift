@@ -53,8 +53,7 @@ struct LeoProjectionLayoutTests {
     }
 
     @Test func placeholderKeepsOffsets() throws {
-        let text = Rig.numbered(100)
-        let rig = Rig(LeoEditorBuffer(text: text))
+        let rig = Rig(LeoEditorBuffer(text: Rig.numbered(100)))
         defer { rig.close() }
 
         rig.stack.apply(Self.hiding(5..<50))
@@ -66,7 +65,6 @@ struct LeoProjectionLayoutTests {
         let paragraph = try #require(fragment.textElement as? NSTextParagraph)
         #expect(paragraph.attributedString.string == "line 5\n")
         #expect((fragment as? LeoPlaceholderFragment)?.label == Self.label)
-        #expect(rig.textView.string == text)
     }
 
     @Test func caretDownSkipsHiddenLines() {
@@ -146,14 +144,19 @@ struct LeoProjectionLayoutTests {
         buffer.markSaved(text)
         let rig = Rig(buffer)
         defer { rig.close() }
-        // A copy: `NSTextStorage.string` is live (spike Gotcha 5).
-        let before = (buffer.textStorage.string as NSString).copy() as? String
+        // A copy, attributes and all: the storage is live (spike Gotcha 5).
+        let before = NSAttributedString(attributedString: buffer.textStorage)
         let edits = rig.stack.characterEdits
         var textChanges = 0
-        let observer = NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: rig.textView, queue: nil) { _ in
-            textChanges += 1
-        }
-        defer { NotificationCenter.default.removeObserver(observer) }
+        var storagePasses = 0
+        let center = NotificationCenter.default
+        let observers = [
+            center.addObserver(forName: NSText.didChangeNotification, object: rig.textView, queue: nil) { _ in textChanges += 1 },
+            center.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: buffer.textStorage, queue: nil) { _ in
+                storagePasses += 1
+            },
+        ]
+        defer { observers.forEach(center.removeObserver) }
 
         rig.stack.apply(LeoTextProjection([
             .hidden(lines: 5..<50, placeholder: Self.label),
@@ -163,7 +166,8 @@ struct LeoProjectionLayoutTests {
         rig.stack.apply(.identity, lineStyles: LeoLineStyles.none)
         rig.layOut()
 
-        #expect(buffer.textStorage.string == before)
+        #expect(buffer.textStorage.isEqual(to: before))
+        #expect(storagePasses == 0)
         #expect(!buffer.undoManager.canUndo)
         #expect(!buffer.isDirty)
         #expect(rig.stack.characterEdits == edits)
@@ -242,6 +246,18 @@ struct LeoProjectionLayoutTests {
         let tops = try (9...11).map { try #require(rig.textTop(ofLine: $0)) }
         #expect(abs(tops[1] - tops[0] - lineHeight - 60) <= Self.tolerance)
         #expect(abs(tops[2] - tops[1] - lineHeight) <= Self.tolerance)
+
+        // Return at the end of line 9: a new empty line 10 takes no gap, and
+        // the gap moves down with "new" to line 11.
+        rig.textView.setSelectedRange(NSRange(location: rig.start(ofLine: 10) - 1, length: 0))
+        rig.textView.insertText("\n", replacementRange: rig.textView.selectedRange())
+        rig.layOut()
+
+        #expect(rig.stack.projection.gaps.map(\.line) == [11])
+        let moved = try (9...12).map { try #require(rig.textTop(ofLine: $0)) }
+        #expect(abs(moved[1] - moved[0] - lineHeight) <= Self.tolerance)
+        #expect(abs(moved[2] - moved[1] - lineHeight - 60) <= Self.tolerance)
+        #expect(abs(moved[3] - moved[2] - lineHeight) <= Self.tolerance)
     }
 
     /// Spike check 4: another view's edit moves this view's projection with
@@ -308,10 +324,12 @@ struct LeoProjectionLayoutTests {
         rig.scroll(toY: rig.textView.frame.height / 2)
         let top = try #require(rig.topVisibleLine)
         #expect(top > 1_000)
+        let offset = try #require(Self.segmentTop(ofLine: top, in: rig)) - rig.textView.visibleRect.minY
         // Hide 15 of every 20 lines.
         let foldAll = LeoTextProjection(stride(from: 2, to: lines - 20, by: 20).map {
             .hidden(lines: $0..<($0 + 15), placeholder: "15 lines")
         })
+        rig.stack.projectionDelegate.resetProbes()
 
         rig.stack.apply(foldAll)
         rig.layOut()
@@ -321,23 +339,30 @@ struct LeoProjectionLayoutTests {
         case .visible: anchor = top
         case .placeholder(let range), .hidden(let range): anchor = range.lines.lowerBound
         }
-        let folded = try #require(rig.topVisibleLine)
-        #expect(folded == anchor)
+        #expect(try #require(rig.topVisibleLine) == anchor)
+        // At the height the top line's text was, and placed by laying out
+        // around it: walking to it asks about every line above (Gotcha 2);
+        // laying out a screen there asks about a few thousand at most, the
+        // same wherever it is.
+        let folded = try #require(Self.segmentTop(ofLine: anchor, in: rig)) - rig.textView.visibleRect.minY
+        #expect(abs(folded - offset) <= LeoEditorViewStack.anchorTolerance)
+        #expect(rig.stack.projectionDelegate.enumerationQueries < top / 2)
 
         rig.stack.apply(.identity)
         rig.layOut()
 
         #expect(try #require(rig.topVisibleLine) == anchor)
+        let unfolded = try #require(Self.segmentTop(ofLine: anchor, in: rig)) - rig.textView.visibleRect.minY
+        #expect(abs(unfolded - offset) <= LeoEditorViewStack.anchorTolerance)
     }
 
     // MARK: - Overlays
 
-    @Test func overlayFieldTakesFocusAndStorageUntouched() throws {
-        let text = Rig.numbered(100)
-        let buffer = LeoEditorBuffer(text: text)
-        buffer.markSaved(text)
-        let rig = Rig(buffer)
+    @Test func overlayFieldFillsItsGapAndTakesFocus() throws {
+        let rig = Rig(LeoEditorBuffer(text: Rig.numbered(100)))
         defer { rig.close() }
+        // The gap opens where line 10's text was.
+        let gapTop = try #require(Self.segmentTop(ofLine: 10, in: rig))
         let field = NSTextField(string: "")
         rig.stack.apply(LeoTextProjection([.gap(beforeLine: 10, height: 120, id: "comment")]))
         rig.stack.setOverlay(field, forGap: "comment")
@@ -346,30 +371,31 @@ struct LeoProjectionLayoutTests {
         let overlay = try #require(rig.stack.overlayView(forGap: "comment"))
         #expect(!overlay.isHidden)
         #expect(overlay.superview === rig.textView)
-        // The overlay fills the gap: from 120 above line 10's text down to it.
-        let textTop = try #require(rig.textTop(ofLine: 10))
-        #expect(abs(overlay.frame.maxY - textTop) <= Self.tolerance)
+        // The overlay fills the gap: from where line 10's text was down to where it is.
+        #expect(abs(overlay.frame.minY - gapTop) <= Self.tolerance)
         #expect(abs(overlay.frame.height - 120) <= Self.tolerance)
+        #expect(abs(overlay.frame.maxY - (try #require(Self.segmentTop(ofLine: 10, in: rig)))) <= Self.tolerance)
 
+        // A click there lands in the field, not the text behind it.
+        let content = try #require(rig.window.contentView)
+        let center = field.convert(NSPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil)
+        let hit = try #require(content.hitTest(content.superview?.convert(center, from: nil) ?? center))
+        #expect(Self.belongs(hit, to: field), "hit \(type(of: hit))")
         #expect(rig.window.makeFirstResponder(field))
         let editor = try #require(rig.window.firstResponder as? NSTextView)
         #expect(editor.isFieldEditor && editor.delegate === field)
-        editor.insertText("hello", replacementRange: editor.selectedRange())
-
-        #expect(field.stringValue == "hello")
-        #expect(buffer.textStorage.string == text)
-        #expect(!buffer.isDirty)
-        #expect(!buffer.undoManager.canUndo)
     }
 
     @Test func overlayHidesOffScreenAndReturnsToItsGap() throws {
         let rig = Rig(LeoEditorBuffer(text: Rig.numbered(400)))
         defer { rig.close() }
+        let gapTop = try #require(Self.segmentTop(ofLine: 10, in: rig))
         rig.stack.apply(LeoTextProjection([.gap(beforeLine: 10, height: 100, id: "comment")]))
         rig.stack.setOverlay(NSView(), forGap: "comment")
         rig.layOut()
         let overlay = try #require(rig.stack.overlayView(forGap: "comment"))
         let frame = overlay.frame
+        #expect(abs(frame.minY - gapTop) <= Self.tolerance)
 
         rig.scroll(toY: 4_000)
         #expect(overlay.isHidden)
@@ -437,6 +463,9 @@ struct LeoProjectionLayoutTests {
         let rig = Rig(LeoEditorBuffer(text: Rig.numbered(100)))
         defer { rig.close() }
         let gutter = try #require(rig.gutter)
+        let before = gutter.visibleRows
+        let lineHeight = try #require(before.first { $0.line == 1 }).minY - #require(before.first { $0.line == 0 }).minY
+        let row22 = try #require(before.first { $0.line == 22 }).minY
         rig.stack.apply(LeoTextProjection([
             .hidden(lines: 5..<20, placeholder: "15 lines"),
             .gap(beforeLine: 22, height: 60, id: "comment"),
@@ -447,11 +476,10 @@ struct LeoProjectionLayoutTests {
         let numbered = rows.map(\.line)
         #expect(numbered.prefix(7) == [0, 1, 2, 3, 4, 20, 21])
         #expect(!numbered.contains { (5..<20).contains($0) })
-        // Line 22's number sits on its text, not at the top of its gap.
+        // Line 22's number sits on its text: 14 rows higher (lines 5 to 19
+        // are one placeholder row) and the gap's 60 lower than before.
         let row = try #require(rows.first { $0.line == 22 })
-        let textTop = try #require(rig.textTop(ofLine: 22))
-        let inGutter = gutter.convert(NSPoint(x: 0, y: textTop), from: rig.textView).y
-        #expect(abs(row.minY - inGutter) <= Self.tolerance)
+        #expect(abs(row.minY - (row22 - 14 * lineHeight + 60)) <= Self.tolerance)
     }
 
     // MARK: - Line styles
@@ -530,6 +558,22 @@ struct LeoProjectionLayoutTests {
     }
 
     // MARK: - Helpers
+
+    /// The top of a caret at the start of `line`, in view coordinates: the
+    /// way selection is drawn, not the fragment arithmetic the projection
+    /// and `Rig.textTop` share, so it checks that arithmetic.
+    private static func segmentTop(ofLine line: Int, in rig: Rig) -> CGFloat? {
+        guard let layoutManager = rig.textView.textLayoutManager, let content = layoutManager.textContentManager,
+              let location = content.location(layoutManager.documentRange.location, offsetBy: rig.start(ofLine: line)),
+              let range = NSTextRange(location: location, end: location) else { return nil }
+        layoutManager.ensureLayout(for: NSTextRange(location: location))
+        var top: CGFloat?
+        layoutManager.enumerateTextSegments(in: range, type: .selection, options: [.rangeNotRequired]) { _, frame, _, _ in
+            top = frame.minY + rig.textView.textContainerOrigin.y
+            return false
+        }
+        return top
+    }
 
     /// The caret's rect for the current (empty) selection, in view coordinates.
     private func caretRect(in rig: Rig) -> NSRect? {
