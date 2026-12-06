@@ -199,6 +199,7 @@ extension LeoEditorViewStack {
     /// The placeholder rows laid out in the viewport, as buttons VoiceOver
     /// can press (the same element for a range while it stays).
     func accessibilityPills() -> [LeoPillAccessibilityElement] {
+        guard exposesPills else { return [] }
         let shown = hiddenRangesInViewport()
         pillElements = shown.map { hidden in
             pillElements.first { $0.hidden == hidden } ?? LeoPillAccessibilityElement(hidden: hidden, stack: self)

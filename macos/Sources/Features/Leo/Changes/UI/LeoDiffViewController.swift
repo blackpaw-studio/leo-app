@@ -36,6 +36,8 @@ final class LeoDiffViewController: NSViewController {
     private let headerLayer = LeoDiffHeaderLayer()
     private let messageLabel = NSTextField(labelWithString: "")
     private var headerViews: [LeoDiffHunkHeaderView] = []
+    /// One row per collapsed unchanged run, over both sides' placeholder rows.
+    private var regionRows: [(region: LeoSideBySideLayout.Region, view: LeoDiffRegionRowView)] = []
     private var origins: LeoDiffOrigins?
     private var commentGaps: [LeoSideBySideLayout.Comment] = []
     private var scrollSync: LeoDiffScrollSync?
@@ -216,6 +218,8 @@ final class LeoDiffViewController: NSViewController {
         ])
         for side in [old, new] {
             side.stack.onRevealHidden = { [weak self, side = side.side] hidden in self?.reveal(hidden, on: side) }
+            // The region row across both sides is the button.
+            side.stack.exposesPills = false
             side.stack.onOverlaysLaidOut = { [weak self] in
                 self?.positionHeaders()
                 self?.scrollSync?.scheduleLevel()
@@ -236,6 +240,8 @@ final class LeoDiffViewController: NSViewController {
         origins = nil
         headerViews.forEach { $0.removeFromSuperview() }
         headerViews = []
+        regionRows.forEach { $0.view.removeFromSuperview() }
+        regionRows = []
         oldSide?.close()
         newSide?.close()
         oldSide = nil
@@ -302,9 +308,23 @@ final class LeoDiffViewController: NSViewController {
         if rebuildingHeaders || hunksChanged || headerViews.count != resolved.count {
             rebuildHeaders(content: content, newText: newText)
         }
+        rebuildRegionRows(layout.regions.filter(\.isCollapsed))
         longestLines = (LeoDiffTokens.longestLine(oldText), LeoDiffTokens.longestLine(newText))
         sizeSides()
         positionHeaders()
+    }
+
+    private func rebuildRegionRows(_ regions: [LeoSideBySideLayout.Region]) {
+        guard regions != regionRows.map(\.region) else { return }
+        regionRows.forEach { $0.view.removeFromSuperview() }
+        regionRows = regions.map { region in
+            let row = LeoDiffRegionRowView(regionID: region.id, label: region.placeholder)
+            row.onExpand = { [weak self] in self?.expandRegion(region.id) }
+            row.scrollTarget = newSide?.scrollView
+            row.isHidden = true
+            headerLayer.addSubview(row)
+            return (region, row)
+        }
     }
 
     private func rebuildHeaders(content: LeoDiffContent, newText: String) {
@@ -366,7 +386,9 @@ final class LeoDiffViewController: NSViewController {
     /// side where the new one has no line there); a header coming into view
     /// has its origin worked out.
     private func positionHeaders() {
-        guard !headerViews.isEmpty, let old = oldSide, let new = newSide else { return }
+        guard let old = oldSide, let new = newSide else { return }
+        positionRegionRows(old: old, new: new)
+        guard !headerViews.isEmpty else { return }
         let newFrames = new.gapFrames(in: headerLayer)
         let oldFrames = old.gapFrames(in: headerLayer)
         let bounds = headerLayer.bounds
@@ -380,6 +402,22 @@ final class LeoDiffViewController: NSViewController {
             if header.frame != frame { header.frame = frame }
             header.isHidden = false
             if frame.intersects(bounds) { origins?.headerBecameVisible(index) }
+        }
+    }
+
+    /// Frames each region row over its placeholder row (the new side's, or
+    /// the old side's when only that one is in view), across the whole diff.
+    private func positionRegionRows(old: LeoDiffSide, new: LeoDiffSide) {
+        let width = headerLayer.bounds.width
+        for (region, row) in regionRows {
+            guard let placeholder = new.rowFrame(ofLine: region.new.lowerBound, in: headerLayer)
+                ?? old.rowFrame(ofLine: region.old.lowerBound, in: headerLayer) else {
+                row.isHidden = true
+                continue
+            }
+            let frame = NSRect(x: 0, y: placeholder.minY, width: width, height: placeholder.height)
+            if row.frame != frame { row.frame = frame }
+            row.isHidden = false
         }
     }
 

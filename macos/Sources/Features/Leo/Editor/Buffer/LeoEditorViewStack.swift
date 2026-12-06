@@ -46,6 +46,9 @@ final class LeoEditorViewStack {
     /// Called after every overlay pass (each layout and scroll), so an owner
     /// can place views of its own over this view's gaps (a diff's headers).
     var onOverlaysLaidOut: (() -> Void)?
+    /// Whether VoiceOver hears the placeholder rows as buttons; an owner that
+    /// puts its own control over them (a diff's region row) turns this off.
+    var exposesPills = true
     /// A projection applied while an input method composes: it lands when
     /// the composition ends, moved with the text meanwhile.
     var heldProjection: (projection: LeoTextProjection, lineStyles: LeoLineStyles)?
