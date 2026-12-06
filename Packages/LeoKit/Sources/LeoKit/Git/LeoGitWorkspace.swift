@@ -221,26 +221,39 @@ public actor LeoGitWorkspace {
         return try parsing { try LeoUnifiedDiffParser.parse(result.stdout) }
     }
 
-    /// A file's bytes at `rev`; nil when the path isn't in that revision. A revision that
-    /// doesn't exist, or any other failure, throws.
+    /// A file's bytes at `rev`; nil when the path isn't a file in that revision. A revision that
+    /// doesn't resolve throws. Presence is read from `git ls-tree`'s output, never from error text,
+    /// so it holds whatever language git speaks.
     public func blob(rev: String, path: String) async throws(LeoGitError) -> Data? {
-        let result = try await runGit(revision: rev) { $0.showBlob(rev: rev, path: path) }
-        return try Self.blobOrAbsent(result)
+        guard try await runGit(revision: rev, { $0.verify(rev) }).status == 0 else { throw .invalidRevision(rev) }
+        let listing = try await runGitChecked(revision: rev) { $0.lsTree(rev: rev, path: path) }
+        // `<mode> SP <type> SP <oid> TAB <path>`: a tree or a submodule is not a file here.
+        let entry = Self.records(listing.stdout).first { $0.path == path && $0.fields.count == 3 }
+        guard let entry, entry.fields[1] == "blob" else { return nil }
+        return try await objectBytes(entry.fields[2])
     }
 
-    /// A file's bytes in the index; nil when it isn't staged.
+    /// A file's bytes in the index; nil when it has no stage-0 entry (not staged, or conflicted:
+    /// mid-merge it exists only at stages 1-3).
     public func indexBlob(path: String) async throws(LeoGitError) -> Data? {
-        let result = try await runGit { $0.showIndexBlob(path: path) }
-        return try Self.blobOrAbsent(result)
+        let listing = try await runGitChecked { $0.lsFilesStaged(path: path) }
+        // `<mode> SP <oid> SP <stage> TAB <path>`
+        let entry = Self.records(listing.stdout).first { $0.path == path && $0.fields.count == 3 && $0.fields[2] == "0" }
+        guard let entry, entry.fields[0] != "160000" else { return nil }
+        return try await objectBytes(entry.fields[1])
     }
 
-    /// git says a missing path in a known revision or index in three ways, all exit 128; a bad
-    /// revision exits 128 too (`invalid object name`) and must not read as "the file is absent".
-    private static func blobOrAbsent(_ result: LeoCommandResult) throws(LeoGitError) -> Data? {
-        if result.status == 0 { return result.stdout }
-        let absentMarkers = ["does not exist in ", "exists on disk, but not in ", "does not exist (neither on disk nor in the index)"]
-        if result.status == 128, absentMarkers.contains(where: result.stderr.contains) { return nil }
-        throw .failed(status: result.status, stderr: result.stderr)
+    private func objectBytes(_ oid: String) async throws(LeoGitError) -> Data {
+        try await runGitChecked(revision: oid) { $0.catFileBlob(oid: oid) }.stdout
+    }
+
+    /// The NUL-terminated `<fields...> TAB <path>` records of `ls-tree -z` / `ls-files -z`.
+    private static func records(_ output: Data) -> [(fields: [String], path: String)] {
+        output.split(separator: 0, omittingEmptySubsequences: true).compactMap { record in
+            guard let tab = record.firstIndex(of: UInt8(ascii: "\t")) else { return nil }
+            let fields = LeoGitPathText.decode(record[record.startIndex..<tab]).text.split(separator: " ").map(String.init)
+            return (fields, LeoGitPathText.decode(record[record.index(after: tab)...]).text)
+        }
     }
 
     /// The newest commit that touched `lines` of `path` at HEAD; nil when blame has nothing

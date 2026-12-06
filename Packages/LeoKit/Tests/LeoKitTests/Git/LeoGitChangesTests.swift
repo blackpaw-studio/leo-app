@@ -65,6 +65,12 @@ struct LeoGitChangesTests {
 
         """
 
+    /// A stable fake object id for a `rev:path` key.
+    static func oid(_ key: String) -> String {
+        let hex = key.utf8.map { String(format: "%02x", $0) }.joined()
+        return String((hex + String(repeating: "0", count: 40)).prefix(40))
+    }
+
     /// What `git diff --no-index -- /dev/null <path>` prints for a new file of `lines`.
     static func addedPatch(_ path: String, _ lines: [String], mode: String = "100644", noNewline: Bool = false) -> String {
         var text = "diff --git a/\(path) b/\(path)\nnew file mode \(mode)\nindex 0000000..1111111\n--- /dev/null\n+++ b/\(path)\n"
@@ -100,10 +106,19 @@ struct LeoGitChangesTests {
                 case "merge-base": return host.mergeBase
                 case "hash-object": return .ok("4b825dc\n")
                 case "status": return LeoCommandResult(status: 0, stdout: Data(host.status.utf8), stderr: "")
-                case "show":
-                    if let blob = host.blobs[command.argv.last ?? ""] { return .ok(blob) }
-                    if command.argv.contains("--format=") { return .ok(host.commitPatch) }
-                    return .ok(status: 128, stderr: "fatal: path '\(command.argv.last ?? "")' does not exist in 'HEAD'\n")
+                case "show": return .ok(host.commitPatch)
+                case "ls-tree":
+                    // argv: ... ls-tree -z <rev> -- <path>
+                    let key = "\(command.argv[command.argv.count - 3]):\(command.argv.last ?? "")"
+                    guard host.blobs[key] != nil else { return .ok() }
+                    return LeoCommandResult(status: 0, stdout: Data("100644 blob \(LeoGitChangesTests.oid(key))\t\(command.argv.last ?? "")\0".utf8), stderr: "")
+                case "ls-files":
+                    let key = ":0:\(command.argv.last ?? "")"
+                    guard host.blobs[key] != nil else { return .ok() }
+                    return LeoCommandResult(status: 0, stdout: Data("100644 \(LeoGitChangesTests.oid(key)) 0\t\(command.argv.last ?? "")\0".utf8), stderr: "")
+                case "cat-file":
+                    guard let key = host.blobs.keys.first(where: { LeoGitChangesTests.oid($0) == command.argv.last }) else { return .ok(status: 128) }
+                    return .ok(host.blobs[key] ?? "")
                 case "diff":
                     if command.argv.contains("--no-index") {
                         let path = command.argv.last ?? ""
@@ -446,8 +461,8 @@ struct LeoGitChangesTests {
             #expect(try await versions.head() == .text("head\n"))
             #expect(try await versions.index() == .text("index\n"))
         }
-        let shows = await fake.commands.filter { $0.kind == "show" }.compactMap(\.argv.last)
-        #expect(shows.sorted() == [":0:a.txt", "HEAD:a.txt", "mb123:a.txt"])
+        let reads = await fake.commands.filter { $0.kind == "cat-file" }.compactMap(\.argv.last)
+        #expect(reads.sorted() == [":0:a.txt", "HEAD:a.txt", "mb123:a.txt"].map(Self.oid).sorted(), "each blob read once")
     }
 
     @Test func versionsOfARenameReadTheOldPathOnTheBaseAndHeadSides() async throws {

@@ -148,16 +148,70 @@ struct LeoChangesIntegrationTests {
         #expect(origins == [.committed, .uncommitted], "the branch's line-3 edit is not mislabelled uncommitted")
     }
 
-    @Test func blobsAreNilOnlyWhenTheFileIsReallyAbsent() async throws {
-        let repo = try await Self.featureRepo()
+    /// git translates its messages when the host's locale asks for it (Homebrew and most Linux
+    /// builds ship the catalogs), so presence must never be read from stderr text.
+    private static let german = ["LANGUAGE": "de", "LC_ALL": "de_DE.UTF-8"]
+
+    @Test(arguments: [false, true])
+    func blobsAreNilOnlyWhenTheFileIsReallyAbsent(german: Bool) async throws {
+        let repo = try await Self.featureRepo()  // a.txt edited on the branch; nothing added yet
         try repo.write("fresh.txt", "untracked\n")
+        try repo.write("added.txt", "added on the branch\n")
+        try await repo.commitAll("add a file")
+        if german { repo.runner.overrides.set(Self.german) }
         let workspace = Self.workspace(repo)
+        let mergeBase = try await repo.git("merge-base", "HEAD", "main").trimmingCharacters(in: .newlines)
 
         #expect(try await workspace.blob(rev: "HEAD", path: "nope.txt") == nil)
-        #expect(try await workspace.blob(rev: "HEAD", path: "fresh.txt") == nil, "on disk, but not in HEAD")
-        #expect(try await workspace.indexBlob(path: "fresh.txt") == nil, "on disk, but not in the index")
+        #expect(try await workspace.blob(rev: mergeBase, path: "added.txt") == nil, "an added file has no base version")
+        #expect(try await workspace.blob(rev: "HEAD", path: "added.txt") == Data("added on the branch\n".utf8))
+        #expect(try await workspace.indexBlob(path: "nope.txt") == nil)
+        #expect(try await workspace.blob(rev: mergeBase, path: "a.txt") == Data(Self.lines(20).utf8))
         await #expect(throws: LeoGitError.self) { try await workspace.blob(rev: "no-such-ref", path: "a.txt") }
         await #expect(throws: LeoGitError.self) { try await workspace.blob(rev: "HEAD~99", path: "a.txt") }
+    }
+
+    @Test(arguments: [false, true])
+    func anAddedOrRenamedFileHasNoBaseVersionToThrowOver(german: Bool) async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("added.txt", "new\n")
+        try await repo.git("mv", "b.txt", "renamed.txt")
+        try await repo.git("add", "added.txt")
+        if german { repo.runner.overrides.set(Self.german) }
+        let workspace = Self.workspace(repo)
+
+        let set = try await workspace.changes(in: .allChanges)
+
+        let added = await workspace.versions(of: "added.txt", in: set)
+        #expect(try await added.mergeBase() == .absent)
+        #expect(try await added.head() == .absent)
+        #expect(try await added.index() == .text("new\n"))
+        let renamed = try #require(set.files.first { $0.path == "renamed.txt" })
+        let versions = await workspace.versions(of: "renamed.txt", oldPath: renamed.diff.oldPath, in: set)
+        #expect(try await versions.mergeBase() == .text(Self.lines(20)))
+        #expect(try await versions.head() == .text(Self.lines(20)), "an uncommitted rename: HEAD at the old path")
+    }
+
+    /// Mid-merge a conflicted path exists only at stages 1-3: it has no index version to show.
+    @Test(arguments: [false, true])
+    func aConflictedFilesIndexVersionIsAbsent(german: Bool) async throws {
+        let repo = try await Repo.make()
+        try repo.write("c.txt", Self.lines(10))
+        try await repo.commitAll("base")
+        try await repo.git("checkout", "-q", "-b", "other")
+        try repo.write("c.txt", Self.lines(10, edits: [5: "theirs"]))
+        try await repo.commitAll("theirs")
+        try await repo.git("checkout", "-q", "main")
+        try repo.write("c.txt", Self.lines(10, edits: [5: "ours"]))
+        try await repo.commitAll("ours")
+        let merge = try await repo.runner.run(
+            LeoCommand(argv: ["git", "merge", "other"], directory: repo.root.path, stdin: nil, timeout: LeoCommandTimeout.read, outputLimit: LeoCommandOutputLimit.diff))
+        #expect(merge.status == 1, "the merge stops on the conflict")
+        if german { repo.runner.overrides.set(Self.german) }
+        let workspace = Self.workspace(repo)
+
+        #expect(try await workspace.indexBlob(path: "c.txt") == nil, "no stage-0 entry")
+        #expect(try await workspace.blob(rev: "HEAD", path: "c.txt") == Data(Self.lines(10, edits: [5: "ours"]).utf8))
     }
 
     @Test func aRootCommitHasNoParentVersionAndAnUnbornRepoNoHeadVersion() async throws {

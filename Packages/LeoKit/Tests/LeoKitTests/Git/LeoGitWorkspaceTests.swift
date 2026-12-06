@@ -254,26 +254,72 @@ struct LeoGitWorkspaceTests {
         #expect(await fake.commands.filter { $0.kind == "hash-object" }.count == 1)
     }
 
-    @Test func blobOfAMissingPathIsNil() async throws {
-        let missing = Self.host(["show": .ok(status: 128, stderr: "fatal: path 'gone.txt' does not exist in 'HEAD'\n")])
-        #expect(try await Self.workspace(missing).blob(rev: "HEAD", path: "gone.txt") == nil)
-        let onDisk = Self.host(["show": .ok(status: 128, stderr: "fatal: path 'new.txt' exists on disk, but not in 'HEAD'\n")])
-        #expect(try await Self.workspace(onDisk).blob(rev: "HEAD", path: "new.txt") == nil)
-        let unstaged = Self.host(["show": .ok(status: 128, stderr: "fatal: path 'gone.txt' does not exist (neither on disk nor in the index)\n")])
-        #expect(try await Self.workspace(unstaged).indexBlob(path: "gone.txt") == nil)
-        let notIndexed = Self.host(["show": .ok(status: 128, stderr: "fatal: path 'new.txt' exists on disk, but not in the index\n")])
-        #expect(try await Self.workspace(notIndexed).indexBlob(path: "new.txt") == nil)
+    private static let oid = String(repeating: "ab", count: 20)
+
+    /// A host whose `ls-tree`, `ls-files` and `cat-file` answer as given; `rev-parse --verify` succeeds.
+    private static func blobHost(tree: String = "", staged: String = "", verified: Bool = true, bytes: String = "file bytes\n") -> LeoFakeCommandRunner {
+        LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
+            switch command.kind {
+            case "version": return .ok(version)
+            case "rev-parse" where command.argv.contains("--verify"): return .ok(status: verified ? 0 : 1)
+            case "rev-parse": return .ok("/repo\n")
+            case "ls-tree": return LeoCommandResult(status: 0, stdout: Data(tree.utf8), stderr: "")
+            case "ls-files": return LeoCommandResult(status: 0, stdout: Data(staged.utf8), stderr: "")
+            case "cat-file": return command.argv.last == oid ? .ok(bytes) : .ok(status: 128)
+            default: return .ok()
+            }
+        }
+    }
+
+    @Test func blobOfAnAbsentPathIsNilBecauseTheListingIsEmpty() async throws {
+        let workspace = Self.workspace(Self.blobHost())
+        #expect(try await workspace.blob(rev: "HEAD", path: "gone.txt") == nil)
+        #expect(try await workspace.indexBlob(path: "gone.txt") == nil)
+    }
+
+    @Test func aPresentBlobIsReadByTheOidTheListingNamed() async throws {
+        let fake = Self.blobHost(tree: "100644 blob \(Self.oid)\tdir/a.txt\0", staged: "100755 \(Self.oid) 0\tdir/a.txt\0")
+        let workspace = Self.workspace(fake)
+        #expect(try await workspace.blob(rev: "HEAD", path: "dir/a.txt") == Data("file bytes\n".utf8))
+        #expect(try await workspace.indexBlob(path: "dir/a.txt") == Data("file bytes\n".utf8))
+        let reads = await fake.commands.filter { $0.kind == "cat-file" }.map(\.argv.last)
+        #expect(reads == [Self.oid, Self.oid])
+    }
+
+    @Test func aTreeOrSubmoduleOrNeighbouringPathIsNotTheFile() async throws {
+        let tree = Self.workspace(Self.blobHost(tree: "040000 tree \(Self.oid)\tdir\0"))
+        #expect(try await tree.blob(rev: "HEAD", path: "dir") == nil)
+        let submodule = Self.workspace(Self.blobHost(tree: "160000 commit \(Self.oid)\tsub\0", staged: "160000 \(Self.oid) 0\tsub\0"))
+        #expect(try await submodule.blob(rev: "HEAD", path: "sub") == nil)
+        #expect(try await submodule.indexBlob(path: "sub") == nil)
+        let other = Self.workspace(Self.blobHost(tree: "100644 blob \(Self.oid)\tother.txt\0"))
+        #expect(try await other.blob(rev: "HEAD", path: "a.txt") == nil)
+    }
+
+    @Test func aConflictedPathHasNoIndexVersion() async throws {
+        let stages = (1...3).map { "100644 \(Self.oid) \($0)\tc.txt\0" }.joined()
+        #expect(try await Self.workspace(Self.blobHost(staged: stages)).indexBlob(path: "c.txt") == nil)
     }
 
     @Test func blobOfAnUnknownRevisionThrowsInsteadOfReadingAsAbsent() async throws {
-        let fake = Self.host(["show": .ok(status: 128, stderr: "fatal: invalid object name 'zzzz'.\n")])
-        let workspace = Self.workspace(fake)
-        await #expect(throws: LeoGitError.failed(status: 128, stderr: "fatal: invalid object name 'zzzz'.\n")) {
-            try await workspace.blob(rev: "zzzz", path: "a.txt")
-        }
-        await #expect(throws: LeoGitError.self) { try await workspace.indexBlob(path: "a.txt") }
+        let workspace = Self.workspace(Self.blobHost(verified: false))
+        await #expect(throws: LeoGitError.invalidRevision("zzzz")) { try await workspace.blob(rev: "zzzz", path: "a.txt") }
     }
 
+    /// Presence never depends on what git says on stderr, in any language.
+    @Test(arguments: ["", "fatal: path 'x' does not exist in 'HEAD'", "Schwerwiegend: Pfad 'x' existiert nicht in 'HEAD'"])
+    func aFailingListingThrowsWhateverItSays(stderr: String) async throws {
+        let fake = LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
+            switch command.kind {
+            case "version": return .ok(Self.version)
+            case "rev-parse": return command.argv.contains("--verify") ? .ok() : .ok("/repo\n")
+            default: return .ok(status: 128, stderr: stderr)
+            }
+        }
+        let workspace = Self.workspace(fake)
+        await #expect(throws: LeoGitError.failed(status: 128, stderr: stderr)) { try await workspace.blob(rev: "HEAD", path: "x") }
+        await #expect(throws: LeoGitError.failed(status: 128, stderr: stderr)) { try await workspace.indexBlob(path: "x") }
+    }
 
     @Test func commitsAreRequestedAsMergeBaseToHeadCappedAt500() async throws {
         let fake = Self.host()
