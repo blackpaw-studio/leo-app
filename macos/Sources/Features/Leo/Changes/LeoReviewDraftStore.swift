@@ -27,9 +27,9 @@ struct LeoReviewDraftStore: Sendable {
     let directory: URL
 
     private static let version = 1
-    /// Encoded names longer than this are cut and given a hash, to stay under the 255-byte file name limit.
-    private static let maxStem = 160
-    private static let keptPrefix = 96
+    /// The encoded key is cut to this, to stay under the 255-byte file name limit with the hash and `.json`.
+    private static let maxStem = 120
+    private static let hashLength = 16
 
     /// The store under Application Support for `bundleID`. Without an Application Support folder
     /// it falls back to the temporary directory, so drafts last the session at least.
@@ -45,16 +45,15 @@ struct LeoReviewDraftStore: Sendable {
         var draft: LeoReviewDraft
     }
 
-    /// Letters, digits, `-` and `_` stay; every other byte is `%XX`. So `.`, `/`, NUL and `%` itself
-    /// never appear raw, and two keys never encode alike.
+    /// Letters, digits, `-` and `_` stay; every other byte is `%XX`; then `~` and a short hash of
+    /// the raw key. So `.`, `/`, NUL and `%` never appear raw, two keys never encode alike, and two
+    /// keys that differ only in case (one file on a case-insensitive volume) still get different names.
     static func encode(_ key: String) -> String {
         let kept = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".utf8)
         var out = ""
         for byte in key.utf8 { out += kept.contains(byte) ? String(UnicodeScalar(byte)) : String(format: "%%%02X", byte) }
-        guard !out.isEmpty else { return "~empty" }
-        guard out.utf8.count > maxStem else { return out }
         let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
-        return String(out.prefix(keptPrefix)) + "~" + digest
+        return String(out.prefix(maxStem)) + "~" + digest.prefix(hashLength)
     }
 
     func url(host: String, agent: String) -> URL {
