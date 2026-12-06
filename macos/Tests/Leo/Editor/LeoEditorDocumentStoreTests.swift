@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import Testing
 
@@ -44,6 +45,38 @@ struct LeoEditorDocumentStoreTests {
 
             #expect(a.document != nil)
             #expect(a.document === b.document)
+            await a.release()
+            await b.release()
+        }
+    }
+
+    @Test
+    func aSaveIsPublishedOnceWithItsFileWhicheverViewSavedIt() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (a, b, _) = twoViews()
+            let store = a.store
+            let path = try sandbox.file("a.txt", "a")
+            let other = try sandbox.file("b.txt", "b")
+            try await a.open(file(path))
+            try await b.open(file(path))
+            var saved: [LeoEditorFileID] = []
+            let subscription = store.didSave.sink { saved.append($0) }
+            defer { subscription.cancel() }
+
+            // A dirty buffer that is never saved, a save with nothing to save, then a real save.
+            let document = try #require(a.document)
+            document.edit("a, edited")
+            #expect(saved.isEmpty)
+            #expect(await document.save() == .saved)
+            #expect(await document.save() == .unchanged)
+
+            #expect(saved == [file(path)])
+            // Saving a file the store holds only through one view still reports it.
+            try await b.open(file(other))
+            let second = try #require(b.document)
+            second.edit("b, edited")
+            #expect(await second.save() == .saved)
+            #expect(saved == [file(path), file(other)])
             await a.release()
             await b.release()
         }

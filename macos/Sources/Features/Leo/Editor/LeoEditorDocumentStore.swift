@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// A row's open documents (engine spec, "one buffer per file"): one
@@ -21,6 +22,11 @@ import Foundation
 
     private var entries: [LeoEditorFileID: Entry] = [:]
     private var pending: [LeoEditorFileID: Pending] = [:]
+    private var saveSubscriptions: [LeoEditorFileID: AnyCancellable] = [:]
+
+    /// Every successful save of a document in this store, by file. The first save observer: the
+    /// Changes model refreshes on it.
+    let didSave = PassthroughSubject<LeoEditorFileID, Never>()
 
     /// The row's change bars (nil for a store with no git workspace to ask).
     var changeBars: LeoChangeBarsModel?
@@ -71,6 +77,7 @@ import Foundation
                 let document = try await open()
                 let waiters = self?.pending.removeValue(forKey: fileID)?.waiters ?? 1
                 self?.entries[fileID] = Entry(document: document, references: waiters)
+                self?.saveSubscriptions[fileID] = document.didSave.sink { [weak self] in self?.didSave.send(fileID) }
                 return document
             } catch {
                 self?.pending[fileID] = nil
@@ -105,6 +112,7 @@ import Foundation
             return false
         }
         entries[document.fileID] = nil
+        saveSubscriptions[document.fileID] = nil
         // Nothing shows it any more: its `HEAD` text goes too.
         changeBars?.close(document.fileID)
         return true

@@ -57,6 +57,8 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     /// The text: the buffer's, or what it was when edits were locked.
     var text: String { lockedText ?? buffer.text }
     @Published private(set) var isDirty = false
+    /// Sent after each save that wrote the file.
+    let didSave = PassthroughSubject<Void, Never>()
     @Published private(set) var diskState = LeoEditorDiskState.inSync
     @Published private(set) var readOnlyReason: LeoEditorReadOnlyReason?
     /// The last save or reload failure, until dismissed or superseded.
@@ -334,6 +336,7 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
             // Locked edits don't follow the buffer: the text then was saved.
             if lockedText != nil { isDirty = text != snapshot }
             errorMessage = nil
+            didSave.send()
             return .saved
         } catch LeoFileAccessError.conflict {
             if case .success(let current) = await currentDiskVersion() { flag(current) }
