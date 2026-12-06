@@ -57,6 +57,8 @@ import Combine
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.applyModel() }
             .store(in: &subscriptions)
+        // The keyboard's way back to the main view while the agent is in the drawer.
+        model.focusEditor = { [weak dock = ide?.dock] in dock?.focus(.files) }
         observeIDE()
     }
 

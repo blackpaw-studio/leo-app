@@ -131,6 +131,28 @@ struct LeoIDEReparentTests {
         }
     }
 
+    /// Collapsing 1a's drawer takes the agent's column off screen with the keyboard in it:
+    /// the keyboard goes to the editor strip, not to the departed surface.
+    @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
+    func collapsingTheDockDrawerMovesTheKeyboardToTheEditor() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make()
+            defer { harness.close() }
+            let surface = try #require(harness.surface)
+            await harness.openFiles(in: sandbox)
+            try #require(harness.window.makeFirstResponder(surface))
+            try #require(harness.agentPane.isExpanded)
+
+            harness.agentPane.toggle()
+            await harness.settle()
+
+            let responder = harness.window.firstResponder as? NSView
+            let main = [harness.dock.ideOutline, harness.dock.ideStrip].compactMap { $0?.view }
+            #expect(responder !== surface && !(responder?.isDescendant(of: surface) ?? false), "the keyboard is still in the departed surface")
+            #expect(main.contains { responder?.isDescendant(of: $0) == true }, "first responder: \(String(describing: responder))")
+        }
+    }
+
     /// 1b's drawer never collapses, so it has no chevron to collapse it with.
     @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
     func theSplitDrawerHasNoChevron() async throws {

@@ -100,11 +100,15 @@ import LeoKit
         // Read before the body is replaced: who held the keyboard, and whether the
         // terminal on screen is about to be another agent's.
         let hadFocus = terminalBody?.hasFocus ?? false
+        let agentBodyHadFocus = agentBody.map { $0.isViewLoaded && LeoIDEFocusMemo(keyboardIn: $0.view) != nil } ?? false
         syncTabs(summaries: mounts.summaries)
         let replacedTerminal = syncBody(mounts.body)
         syncAgentBody()
         bodyContainer.isHidden = !model.isExpanded
         moveFocus(from: lastDrawer ?? drawer, to: drawer, hadFocus: hadFocus, replacedTerminal: replacedTerminal)
+        // The agent's column left the screen with the keyboard in it (the
+        // drawer collapsed, or another tab opened): the editor takes it.
+        if agentBodyHadFocus, !isAgentBodyMounted || bodyContainer.isHidden { model.focusMain() }
         lastDrawer = drawer
         updateOcclusion()
     }
@@ -112,7 +116,7 @@ import LeoKit
     private func moveFocus(from: LeoAgentPaneFocus.Drawer, to: LeoAgentPaneFocus.Drawer, hadFocus: Bool, replacedTerminal: Bool) {
         switch LeoAgentPaneFocus.transition(from: from, to: to, drawerHasFocus: hadFocus) {
         case .focusDrawer: terminalBody?.focusTerminal()
-        case .focusMain: model.drawer?.focusMain()
+        case .focusMain: model.focusMain()
         case .none:
             // Another agent's Terminal took the place of the one the keyboard was in.
             if hadFocus, replacedTerminal { terminalBody?.focusTerminal() }

@@ -26,7 +26,12 @@ import LeoKit
     let surfaces: LeoPluginSurfaces?
     /// What the Terminal tab runs on; set by the window's session once it has a
     /// controller. Without it the Terminal tab draws nothing.
-    var drawer: LeoDrawerEnvironment?
+    var drawer: LeoDrawerEnvironment? {
+        didSet { drawer?.mainFocusOverride = { [weak self] in self?.focusEditorIfIDE() ?? false } }
+    }
+    /// Takes the keyboard into the editor (step 13b); set by the detail column
+    /// that hosts it.
+    var focusEditor: (@MainActor () -> Void)?
     private let store: LeoAgentPaneStateStore
     private let settings: LeoBuiltInPaneSettings
     private var subscription: AnyCancellable?
@@ -93,11 +98,23 @@ import LeoKit
         apply(state.toggled(available: tabs.map(\.id)))
     }
 
+    /// The keyboard goes back to the main view: the editor while an IDE
+    /// layout has the agent in the drawer, else the agent's own surface.
+    func focusMain() {
+        if !focusEditorIfIDE() { drawer?.focusMain() }
+    }
+
     func setHeight(_ proposed: CGFloat, columnHeight: CGFloat) {
         apply(state.settingHeight(proposed, columnHeight: columnHeight))
     }
 
     // MARK: Private
+
+    private func focusEditorIfIDE() -> Bool {
+        guard placement.isIDE, let focusEditor else { return false }
+        focusEditor()
+        return true
+    }
 
     private func apply(_ next: LeoAgentPaneState, persisting: Bool = true) {
         guard next != state else { return }

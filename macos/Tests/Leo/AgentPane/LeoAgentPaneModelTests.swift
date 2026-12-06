@@ -121,4 +121,24 @@ struct LeoAgentPaneModelTests {
         model.setPlacement(.classic)
         #expect(model.state == expected, "leaving the IDE gives the classic drawer back, at the height set there")
     }
+
+    /// "Back to the main view" is the editor while an IDE layout has the agent in the drawer.
+    @Test func focusMainGoesToTheEditorInAnIDEPlacementAndToTheAgentOtherwise() {
+        let (model, _) = model()
+        var focused: [String] = []
+        model.drawer = LeoDrawerEnvironment(
+            shells: LeoDrawerShells(app: { nil }), launch: { _ in .unavailable("test") }, focusMain: { focused.append("agent") })
+        model.focusEditor = { focused.append("editor") }
+        model.setAgent(agent)
+
+        model.focusMain()
+        model.drawer?.focusMain()
+        model.setPlacement(.dock)
+        model.focusMain()
+        model.drawer?.focusMain()
+        model.setPlacement(.classic)
+        model.focusMain()
+
+        #expect(focused == ["agent", "agent", "editor", "editor", "agent"])
+    }
 }

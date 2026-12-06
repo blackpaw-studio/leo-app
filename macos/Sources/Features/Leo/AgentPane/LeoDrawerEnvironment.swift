@@ -7,7 +7,10 @@ import LeoKit
 @MainActor final class LeoDrawerEnvironment {
     let shells: LeoDrawerShells
     let launch: @MainActor (LeoAgentIdentity) -> LeoDrawerShellLaunch
-    let focusMain: @MainActor () -> Void
+    private let mainViewFocus: @MainActor () -> Void
+    /// Where "the main view" is when it isn't the agent's own surface (an
+    /// IDE layout: the editor). Answers whether it took the keyboard.
+    var mainFocusOverride: (@MainActor () -> Bool)?
 
     init(
         shells: LeoDrawerShells,
@@ -16,7 +19,13 @@ import LeoKit
     ) {
         self.shells = shells
         self.launch = launch
-        self.focusMain = focusMain
+        mainViewFocus = focusMain
+    }
+
+    /// Hands the keyboard back to the main view.
+    func focusMain() {
+        if mainFocusOverride?() == true { return }
+        mainViewFocus()
     }
 
     var pool: LeoDrawerShellPool<Ghostty.SurfaceView> { shells.pool }
