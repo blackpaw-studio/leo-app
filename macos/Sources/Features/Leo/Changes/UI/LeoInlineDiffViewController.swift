@@ -47,6 +47,9 @@ final class LeoInlineDiffViewController: NSViewController {
     private var longestLine = 0
     private let syntax = LeoInlineSyntaxDecorator()
     private var highlightSubscriptions: Set<AnyCancellable> = []
+    private var scrollObservation: NSObjectProtocol?
+    /// The versions' buffers, asked to colour what this view shows.
+    private var sources: (old: LeoEditorBuffer, new: LeoEditorBuffer)?
 
     init(host: Host, headerHeight: CGFloat) {
         self.host = host
@@ -126,8 +129,16 @@ final class LeoInlineDiffViewController: NSViewController {
         side.textView.setAccessibilityLabel("Inline diff")
         side.stack.exposesPills = false
         side.stack.onRevealHidden = { [weak self] hidden in self?.reveal(hidden) }
-        side.stack.onOverlaysLaidOut = { [weak self] in self?.positionHeaders() }
+        side.stack.onOverlaysLaidOut = { [weak self] in
+            self?.positionHeaders()
+            self?.requestHighlights()
+        }
         self.side = side
+        let clip = side.scrollView.contentView
+        clip.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.requestHighlights() } }
         for container in [side.container, headerLayer] {
             container.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(container)
@@ -151,6 +162,11 @@ final class LeoInlineDiffViewController: NSViewController {
         symbolsTask?.cancel()
         symbolsTask = nil
         highlightSubscriptions = []
+        scrollObservation.map(NotificationCenter.default.removeObserver)
+        scrollObservation = nil
+        sources?.old.highlighting.request([])
+        sources?.new.highlighting.request([])
+        sources = nil
         origins?.cancel()
         origins = nil
         headerViews.forEach { $0.removeFromSuperview() }
@@ -165,13 +181,31 @@ final class LeoInlineDiffViewController: NSViewController {
     /// Colours from the two versions; a pass of theirs repaints the lines it covers.
     private func syncSyntax(_ document: LeoInlineDiffDocument, input: Input, linesChanged: Bool) {
         syntax.set(lines: document.lines, old: input.oldBuffer, new: input.newBuffer)
+        sources = (input.oldBuffer, input.newBuffer)
         guard let side else { return }
         if linesChanged { side.stack.refresh(NSRange(location: 0, length: side.buffer.textStorage.length)) }
         highlightSubscriptions = []
+        requestHighlights()
         for (version, buffer) in [(LeoSideBySideLayout.Side.old, input.oldBuffer), (.new, input.newBuffer)] {
             buffer.highlightChanges.sink { [weak self] range in self?.sourceHighlightsChanged(range, in: buffer, version: version) }
                 .store(in: &highlightSubscriptions)
         }
+    }
+
+    /// The versions' lines in view, as the source ranges each buffer is asked to colour: this
+    /// view's own lines aren't parsed, and the side-by-side views that would have asked may
+    /// never be laid out.
+    private func requestHighlights() {
+        guard let side, let sources, let visible = side.viewportLines else { return }
+        let lines = syntax.lines
+        let shown = visible.clamped(to: 0...max(lines.count - 1, 0)).filter { lines.indices.contains($0) }
+        func range(_ numbers: [Int], in buffer: LeoEditorBuffer) -> [NSRange] {
+            guard let low = numbers.min(), let high = numbers.max(),
+                  let start = buffer.lineIndex.range(ofLine: low - 1), let end = buffer.lineIndex.range(ofLine: high - 1) else { return [] }
+            return [NSRange(location: start.lowerBound, length: end.upperBound - start.lowerBound)]
+        }
+        sources.old.highlighting.request(range(shown.compactMap { lines[$0].kind == .removed ? lines[$0].oldNumber : nil }, in: sources.old))
+        sources.new.highlighting.request(range(shown.compactMap { lines[$0].kind == .removed ? nil : lines[$0].newNumber }, in: sources.new))
     }
 
     private func sourceHighlightsChanged(_ range: NSRange, in buffer: LeoEditorBuffer, version: LeoSideBySideLayout.Side) {
