@@ -28,14 +28,18 @@ extension LeoEditorTextView {
     /// placeholder row) isn't the user's and is left alone. Nor is the
     /// caret TextKit puts after the text an undo or redo restores (it lands
     /// on the placeholder row of the fold beside it): that never reveals,
-    /// though the selection still moves out of hidden text.
-    func selectionDidSettle() {
+    /// though the selection still moves out of hidden text. A settle that
+    /// waits for an edit keeps that: whether it came from a replay is
+    /// recorded when it is scheduled, as the replay is over when it runs
+    /// (`revealing` carries it).
+    func selectionDidSettle(revealing: Bool = true) {
         guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty, !isMakingUserEdit else { return }
+        let reveals = revealing && !isReplayingUndo
         guard stack.buffer?.textStorage.editedMask.isEmpty ?? true else {
-            DispatchQueue.main.async { [weak self] in self?.selectionDidSettle() }
+            DispatchQueue.main.async { [weak self] in self?.selectionDidSettle(revealing: reveals) }
             return
         }
-        if !isReplayingUndo { revealSelectionInsideHiddenText(in: stack) }
+        if reveals { revealSelectionInsideHiddenText(in: stack) }
         snapSelectionOutOfHiddenText(in: stack)
     }
 

@@ -106,6 +106,53 @@ struct LeoProjectionUndoTests {
         #expect(b.stack.snappedOutOfHiddenText(b.textView.selectedRange()) == b.textView.selectedRange())
     }
 
+    /// Undoes a step whose own work settles `selection` in `view` while the
+    /// storage is mid-edit (as AppKit's fix-up of the selection can on macOS
+    /// 26.x, from inside processEditing): the settle waits for the edit and
+    /// runs again on a later main-queue turn, when the undo has finished.
+    private static func undoSettling(_ selection: NSRange, in view: Rig, of buffer: LeoEditorBuffer) {
+        step(buffer) {
+            buffer.undoManager.registerUndo(withTarget: buffer) { buffer in
+                buffer.textStorage.beginEditing()
+                buffer.textStorage.edited(.editedAttributes, range: NSRange(location: 0, length: 1), changeInLength: 0)
+                view.textView.setSelectedRange(selection)
+                buffer.textStorage.endEditing()
+            }
+        }
+        buffer.undoManager.undo()
+    }
+
+    /// A caret settled on the fold's row by an undo that is mid-edit: the
+    /// settle that waits for the edit is still the undo's, so it never opens
+    /// the fold.
+    @Test func aSettleDeferredByAnUndoMidEditNeverOpensTheFold() async {
+        let (buffer, a, b) = Self.folded()
+        defer { a.close(); b.close() }
+        let hidden = Self.lines(5..<50)
+
+        Self.undoSettling(NSRange(location: a.start(ofLine: 5), length: 0), in: a, of: buffer)
+        #expect(a.hiddenText == hidden)
+        await Self.mainQueueTurns()
+
+        #expect(a.hiddenText == hidden && b.hiddenText == hidden)
+    }
+
+    /// The same deferred settle still moves a selection end that is inside
+    /// hidden text to the fold's edge.
+    @Test func aSettleDeferredByAnUndoMidEditStillSnapsOutOfHiddenText() async {
+        let (buffer, a, b) = Self.folded()
+        defer { a.close(); b.close() }
+        let inside = NSRange(location: a.start(ofLine: 4) + 3, length: a.start(ofLine: 7) + 2 - (a.start(ofLine: 4) + 3))
+
+        Self.undoSettling(inside, in: a, of: buffer)
+        await Self.mainQueueTurns()
+
+        let selection = a.textView.selectedRange()
+        #expect(selection == a.stack.snappedOutOfHiddenText(selection))
+        #expect(selection != inside)
+        #expect(a.hiddenText == Self.lines(5..<50))
+    }
+
     /// Lets everything already queued on the main queue run, and what that
     /// queues in turn.
     private static func mainQueueTurns(_ count: Int = 3) async {
