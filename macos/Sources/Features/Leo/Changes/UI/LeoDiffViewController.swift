@@ -64,6 +64,8 @@ final class LeoDiffViewController: NSViewController {
     /// The file's diff as this view shows it: git's, with the hunks worked out from the texts on screen.
     /// Comments are found in it again, so unsaved edits move them with their lines.
     private var shownDiff: LeoFileDiff?
+    /// The diff on screen and what it was worked out from: a change in comment heights alone reuses it.
+    private var shownComputation: (input: LeoDiffInput, result: LeoDiffComputation)?
     /// What the shown file has for comments: cards and boxes below their lines, and the outdated ones.
     private(set) var commentItems = LeoCommentItems()
     /// The file the comments are of (also while a message shows instead of its diff).
@@ -430,6 +432,7 @@ final class LeoDiffViewController: NSViewController {
         gitTextsTask = nil
         shownText = nil
         shownDiff = nil
+        shownComputation = nil
         symbolsTask?.cancel()
         symbolsTask = nil
         origins?.cancel()
@@ -538,6 +541,7 @@ final class LeoDiffViewController: NSViewController {
     /// origins worked out again) only when the hunks change.
     private func apply(_ result: LeoDiffComputation, from input: LeoDiffInput, rebuildingHeaders: Bool = false) {
         guard let content, let old = oldSide, let new = newSide else { return }
+        shownComputation = (input, result)
         // Inline, the side-by-side views stay as they were (hidden): switching back lays them out again.
         if viewMode == .inline {
             hunks = result.hunks
@@ -757,7 +761,16 @@ final class LeoDiffViewController: NSViewController {
     func setCommentGaps(_ comments: [LeoSideBySideLayout.Comment], relayout shouldRelayout: Bool = true) {
         guard comments != commentGaps else { return }
         commentGaps = comments
-        if shouldRelayout { relayout() }
+        guard shouldRelayout else { return }
+        // Heights alone (a resize wraps the cards again): the diff on screen is still right, so only
+        // the room for the boxes is rebuilt.
+        guard let shownComputation, let input = diffInput(), shownComputation.input.differsOnlyInGaps(from: input) else {
+            return relayout()
+        }
+        editGeneration += 1
+        recomputeTask?.cancel()
+        recomputeTask = nil
+        apply(shownComputation.result.replacingGaps(in: input), from: input)
     }
 
     // MARK: - Comments

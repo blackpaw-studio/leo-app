@@ -74,3 +74,48 @@ struct LeoDiffViewPublishTests {
         #expect(rig.controller.relayoutCount == relayouts, "caught up by the off-main recompute, not a layout")
     }
 }
+
+/// A window resize only changes how tall the open comment boxes are; the diff isn't worked out again.
+@MainActor
+struct LeoDiffViewResizeCommentTests {
+    static let path = "Sources/Value.swift"
+
+    @Test func aWidthChangeWithABoxOpenOnlyResizesItsGap() async throws {
+        let source = LeoFakeChangesSource { state in
+            state.lists[.allChanges] = LeoChangesFixtures.set([LeoChangesFixtures.listed(Self.path)])
+            state.loaded[Self.path] = LeoDiffFixtures.file(Self.path)
+        }
+        let rig = LeoDiffViewRig(size: NSSize(width: 1200, height: 600), source: source)
+        defer { Task { await rig.close() } }
+        let model: LeoChangesModel = rig.changes.model
+        await model.open()
+        rig.controller.show(LeoDiffFixtures.content())
+        rig.layOut()
+        let line = try #require(model.files.first?.diff.hunks[0].lines.first { $0.kind == .added }?.newNumber)
+        let box = try #require(model.openComposer(path: Self.path, side: .new, line: line))
+        model.setComposerText(box.id, String(repeating: "wrapping words ", count: 40))
+        // A sent comment is a card: its height follows the width it wraps to (a box has a fixed one).
+        try #require(model.submitComposer(box.id))
+        await leoWaitUntil {
+            if case .card? = rig.controller.commentItems.placed.first?.content { true } else { false }
+        }
+        rig.layOut()
+        let card = try #require(rig.controller.commentItems.placed.first)
+        let gapID = LeoSideBySideLayout.commentGapID(card.id.uuidString)
+        func gapHeight() throws -> CGFloat {
+            let new = try #require(rig.controller.newSide)
+            return try #require(new.gapFrames(in: rig.controller.view)[gapID]).height
+        }
+        let wide = try gapHeight()
+        let relayouts = rig.controller.relayoutCount
+        let recomputes = rig.controller.recomputeCount
+
+        rig.window.setContentSize(NSSize(width: 600, height: 600))
+        rig.controller.view.frame = NSRect(origin: .zero, size: NSSize(width: 600, height: 600))
+        rig.layOut()
+
+        #expect(try gapHeight() > wide, "the card wraps to the narrower width, so its gap is taller")
+        #expect(rig.controller.relayoutCount == relayouts, "no diff worked out again on the main actor")
+        #expect(rig.controller.recomputeCount == recomputes)
+    }
+}
