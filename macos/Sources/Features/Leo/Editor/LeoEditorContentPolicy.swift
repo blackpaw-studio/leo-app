@@ -1,4 +1,5 @@
 import Foundation
+import LeoKit
 
 /// Why a file opened read-only; the pane shows `notice`.
 enum LeoEditorReadOnlyReason: Equatable, Sendable {
@@ -40,16 +41,14 @@ struct LeoEditorContentPolicy: Equatable, Sendable {
     let editableLimit: UInt64
     let readLimit: UInt64
 
-    /// Decoding replaces invalid bytes with U+FFFD, so the text encodes
-    /// back to exactly `data` only when `data` was valid UTF-8 (unlike
-    /// `String(data:encoding:)`, this keeps a BOM).
+    /// Decoding is `LeoTextDecoding` (shared with review blobs): invalid bytes
+    /// become U+FFFD and a BOM is kept.
     func evaluate(_ data: Data) -> LeoEditorContent {
-        // swiftlint:disable:next optional_data_string_conversion
-        let text = String(decoding: data, as: UTF8.self)
+        let (text, isValidUTF8) = LeoTextDecoding.decode(data)
         if data.prefix(Self.binarySniffLength).contains(0) {
             return LeoEditorContent(text: text, readOnlyReason: .binary)
         }
-        guard Data(text.utf8) == data else { return LeoEditorContent(text: text, readOnlyReason: .notUTF8) }
+        guard isValidUTF8 else { return LeoEditorContent(text: text, readOnlyReason: .notUTF8) }
         let size = UInt64(data.count)
         return LeoEditorContent(text: text, readOnlyReason: size > editableLimit ? .tooLarge(size: size, limit: editableLimit) : nil)
     }

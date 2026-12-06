@@ -1,0 +1,43 @@
+diff --git "a/old \"q\" name.txt" "b/new \"q\" name.txt"
+similarity index 93%
+rename from "old \"q\" name.txt"
+rename to "new \"q\" name.txt"
+index 6f81d7a..38cf815 100644
+--- "a/old \"q\" name.txt"	
++++ "b/new \"q\" name.txt"	
+@@ -8,3 +8,4 @@ same 7
+ same 8
+ same 9
+ same 10
++edit
+diff --git "a/old \"r\" name.txt" "b/new \"r\" name.txt"
+similarity index 100%
+rename from "old \"r\" name.txt"
+rename to "new \"r\" name.txt"
+diff --git a/only space.txt b/only space.txt
+index 8d3cb57..f9557ac 100644
+--- a/only space.txt	
++++ b/only space.txt	
+@@ -3,3 +3,4 @@ base 2
+ base 3
+ base 4
+ base 5
++more
+diff --git a/s d/é.txt b/s d/é.txt
+index 8d3cb57..f9557ac 100644
+--- a/s d/é.txt	
++++ b/s d/é.txt	
+@@ -3,3 +3,4 @@ base 2
+ base 3
+ base 4
+ base 5
++more
+diff --git "a/sp \"q\".txt" "b/sp \"q\".txt"
+index 8d3cb57..f9557ac 100644
+--- "a/sp \"q\".txt"	
++++ "b/sp \"q\".txt"	
+@@ -3,3 +3,4 @@ base 2
+ base 3
+ base 4
+ base 5
++more

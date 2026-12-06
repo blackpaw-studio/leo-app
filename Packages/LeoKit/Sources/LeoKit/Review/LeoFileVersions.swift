@@ -10,7 +10,8 @@ public enum LeoFileBlob: Sendable, Equatable {
 
     public init(_ data: Data?) {
         guard let data else { self = .absent; return }
-        if let text = String(data: data, encoding: .utf8) { self = .text(text) } else { self = .undecodable }
+        let decoded = LeoTextDecoding.decode(data)
+        self = decoded.isValidUTF8 ? .text(decoded.text) : .undecodable
     }
 
     public var text: String? {

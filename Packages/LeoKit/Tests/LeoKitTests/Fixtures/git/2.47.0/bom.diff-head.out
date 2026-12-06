@@ -1,0 +1,33 @@
+diff --git a/add.txt b/add.txt
+index 47c4439..8a605a0 100644
+--- a/add.txt
++++ b/add.txt
+@@ -1 +1,2 @@
++ï»¿new
+ rest
+diff --git a/bad.txt b/bad.txt
+index 6538fec..f9dba6a 100644
+--- a/bad.txt
++++ b/bad.txt
+@@ -1,2 +1,2 @@
+ ok
+-ÿbad
++ÿBAD
+diff --git a/ctx.txt b/ctx.txt
+index 66e711b..bde755a 100644
+--- a/ctx.txt
++++ b/ctx.txt
+@@ -1,5 +1,5 @@
+ ï»¿ctx 1
+ ctx 2
+-ctx 3
++CHANGED
+ ctx 4
+ ctx 5
+diff --git a/rem.txt b/rem.txt
+index 7202d48..47c4439 100644
+--- a/rem.txt
++++ b/rem.txt
+@@ -1,2 +1 @@
+-ï»¿gone
+ rest

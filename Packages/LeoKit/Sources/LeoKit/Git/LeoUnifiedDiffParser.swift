@@ -100,11 +100,10 @@ public enum LeoUnifiedDiffParser {
     /// The path of a `---`/`+++` line: unquoted, minus the `a/`/`b/` prefix, nil for `/dev/null`.
     private static func diffPath(_ raw: String, prefix: String) -> String? {
         var text = raw
-        if text.hasPrefix("\"") {
-            text = LeoGitQuotedPath.unquote(text) ?? text
-        } else if text.hasSuffix("\t") {
-            text.removeLast()  // git appends a TAB when the path contains a space
-        }
+        // git appends a TAB when the path contains a space, quoted or not. A real TAB in a name
+        // is escaped as \t inside quotes, so a raw trailing one is always padding.
+        if text.hasSuffix("\t") { text.removeLast() }
+        if text.hasPrefix("\"") { text = LeoGitQuotedPath.unquote(text) ?? text }
         if text == "/dev/null" { return nil }
         return text.hasPrefix(prefix) ? String(text.dropFirst(prefix.count)) : text
     }
@@ -193,8 +192,8 @@ public enum LeoUnifiedDiffParser {
     }
 
     private static func decode(_ bytes: ArraySlice<UInt8>) -> (text: String, valid: Bool) {
-        if let exact = String(bytes: bytes, encoding: .utf8) { return (exact, true) }
-        return (String(decoding: bytes, as: UTF8.self), false)
+        let decoded = LeoTextDecoding.decode(Data(bytes))
+        return (decoded.text, decoded.isValidUTF8)
     }
 
     private static func parseHunkHeader(_ header: String) throws -> (old: (start: Int, count: Int), new: (start: Int, count: Int), symbol: String) {
