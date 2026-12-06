@@ -13,24 +13,6 @@ struct LeoDiffViewControllerTests {
     /// Layout sums of whole-point heights in floats; never a line's worth.
     private static let tolerance: CGFloat = 1
 
-    /// Each pair of lines on screen on both sides sits at the same height;
-    /// returns how many pairs (and changed pairs) were on screen.
-    @discardableResult
-    private func expectPairsLevel(_ rig: LeoDiffViewRig, _ label: String) throws -> (all: Int, changed: Int) {
-        let controller = rig.controller
-        let layout = try #require(controller.layout)
-        let old = try #require(controller.oldSide)
-        let new = try #require(controller.newSide)
-        var counts = (all: 0, changed: 0)
-        for pair in layout.pairs {
-            guard let oldY = rig.offsetFromTop(old, line: pair.old), let newY = rig.offsetFromTop(new, line: pair.new) else { continue }
-            #expect(abs(oldY - newY) <= Self.tolerance, "\(label): old \(pair.old) at \(oldY), new \(pair.new) at \(newY)")
-            counts.all += 1
-            if pair.isChange { counts.changed += 1 }
-        }
-        return counts
-    }
-
     // MARK: - Alignment
 
     @Test func pairedLinesShareYAfterScroll() async throws {
@@ -40,13 +22,13 @@ struct LeoDiffViewControllerTests {
         rig.layOut()
         let new = try #require(rig.controller.newSide)
 
-        let top = try expectPairsLevel(rig, "at the top")
+        let top = try rig.expectPairsLevel("at the top")
         #expect(top.all > 5 && top.changed > 0)
 
         // Scrolled to the middle of the second hunk.
         let layout = try #require(rig.controller.layout)
         rig.scroll(new, toY: new.textView.frame.height * 0.35)
-        #expect(try expectPairsLevel(rig, "scrolled").all > 5)
+        #expect(try rig.expectPairsLevel("scrolled").all > 5)
 
         // A collapsed region expanded in place, both sides.
         let region = try #require(layout.regions.first { $0.isCollapsed && $0.old.lowerBound > 0 })
@@ -54,7 +36,7 @@ struct LeoDiffViewControllerTests {
         rig.layOut()
         #expect(rig.controller.layout?.regions.first { $0.id == region.id }?.isCollapsed == false)
         rig.scroll(new, toY: 0)
-        #expect(try expectPairsLevel(rig, "expanded").all > 5)
+        #expect(try rig.expectPairsLevel("expanded").all > 5)
 
         // Comment boxes open on one side and leave room on the other.
         let changed = try #require(layout.pairs.first { $0.isChange })
@@ -63,12 +45,12 @@ struct LeoDiffViewControllerTests {
             LeoSideBySideLayout.Comment(id: "b", side: .old, line: changed.old, height: 60),
         ])
         rig.layOut()
-        let withComments = try expectPairsLevel(rig, "comments")
+        let withComments = try rig.expectPairsLevel("comments")
         #expect(withComments.all > 3 && withComments.changed > 0)
 
         // At the very bottom both sides end level.
         rig.scroll(new, toY: new.textView.frame.height)
-        #expect(try expectPairsLevel(rig, "bottom").all > 3)
+        #expect(try rig.expectPairsLevel("bottom").all > 3)
         #expect(abs(rig.controller.oldSide!.textView.frame.height - new.textView.frame.height) <= Self.tolerance)
     }
 

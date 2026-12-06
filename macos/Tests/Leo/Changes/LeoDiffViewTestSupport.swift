@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Testing
 
 @testable import Ghostty
 @testable import LeoKit
@@ -40,6 +41,23 @@ enum LeoDiffFixtures {
         old: String = old, new: String = new, scope: LeoDiffScope = .allChanges, headText: String? = nil
     ) -> LeoDiffContent {
         LeoDiffContent(file: file(old: old, new: new), scope: scope, oldText: old, newSide: .text(new), headText: headText)
+    }
+
+    /// A file whose diff is `hunks` (git's), shown beside texts that may
+    /// have moved on since (unsaved edits).
+    static func content(
+        path: String = "Sources/Value.swift", hunks: [LeoHunk], old: String, shown new: String, headText: String? = nil
+    ) -> LeoDiffContent {
+        let diff = LeoFileDiff(
+            path: path, oldPath: nil, status: .modified, similarity: nil, oldMode: nil, newMode: nil, isBinary: false,
+            isSubmodule: false, hunks: hunks, isValidUTF8: true, oldBlob: nil, newBlob: nil)
+        let file = LeoChangedFile(diff: diff, state: .loaded, additions: 1, deletions: 1)
+        return LeoDiffContent(file: file, scope: .allChanges, oldText: old, newSide: .text(new), headText: headText)
+    }
+
+    static func hunks(old: String, new: String) -> [LeoHunk] {
+        guard case .hunks(let built)? = try? LeoHunkBuilder.hunks(old: old, new: new) else { return [] }
+        return built
     }
 }
 
@@ -116,6 +134,44 @@ final class LeoDiffViewRig {
         clip.scroll(to: target)
         side.scrollView.reflectScrolledClipView(clip)
         layOut()
+    }
+
+    /// The lines TextKit has laid out in the side's viewport: measuring any
+    /// other line would make TextKit lay it out, and hide what is on screen.
+    func viewportLines(_ side: LeoDiffSide) -> ClosedRange<Int>? {
+        let textView = side.textView
+        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
+              let viewport = layoutManager.textViewportLayoutController.viewportRange else { return nil }
+        let document = layoutManager.documentRange.location
+        let index = side.buffer.lineIndex
+        let first = index.line(at: content.offset(from: document, to: viewport.location))
+        let last = index.line(at: content.offset(from: document, to: viewport.endLocation))
+        return first...max(first, last)
+    }
+
+    /// Each pair of lines on screen on both sides sits at the same height;
+    /// returns how many pairs (and changed pairs) were on screen. Only lines
+    /// in both viewports are measured.
+    @discardableResult
+    func expectPairsLevel(_ label: String, tolerance: CGFloat = 1, sourceLocation: SourceLocation = #_sourceLocation) throws -> (all: Int, changed: Int) {
+        let layout = try #require(controller.layout, sourceLocation: sourceLocation)
+        let old = try #require(controller.oldSide, sourceLocation: sourceLocation)
+        let new = try #require(controller.newSide, sourceLocation: sourceLocation)
+        guard let oldLines = viewportLines(old), let newLines = viewportLines(new) else { return (0, 0) }
+        var counts = (all: 0, changed: 0)
+        for pair in layout.pairs where oldLines.contains(pair.old) && newLines.contains(pair.new) {
+            guard let oldY = offsetFromTop(old, line: pair.old), let newY = offsetFromTop(new, line: pair.new) else { continue }
+            #expect(abs(oldY - newY) <= tolerance, "\(label): old \(pair.old) at \(oldY), new \(pair.new) at \(newY)", sourceLocation: sourceLocation)
+            counts.all += 1
+            if pair.isChange { counts.changed += 1 }
+        }
+        return counts
+    }
+
+    /// Every view under the diff view, depth first.
+    func descendants(of view: NSView? = nil) -> [NSView] {
+        let root = view ?? controller.view
+        return root.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// The y of `line`'s text below the top of its side's visible area, read

@@ -192,8 +192,9 @@ enum LeoDiffHunks {
     static func resolve(_ hunks: [LeoHunk], old: String, new: String, hideWhitespace: Bool) -> [LeoHunk] {
         let oldLines = old.components(separatedBy: "\n")
         let newLines = new.components(separatedBy: "\n")
-        guard !describe(hunks, old: oldLines, new: newLines, hideWhitespace: hideWhitespace), !hideWhitespace else { return hunks }
-        guard case .hunks(let rebuilt)? = try? LeoHunkBuilder.hunks(old: old, new: new) else { return hunks }
+        guard !describe(hunks, old: oldLines, new: newLines, hideWhitespace: hideWhitespace) else { return hunks }
+        guard case .hunks(let rebuilt)? = try? LeoHunkBuilder.hunks(old: old, new: new, ignoringWhitespace: hideWhitespace)
+        else { return hunks }
         return rebuilt
     }
 

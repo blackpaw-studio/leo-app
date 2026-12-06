@@ -174,6 +174,23 @@ struct LeoHunkBuilderTests {
         #expect(try LeoHunkBuilder.hunks(old: old, new: new, maxEditDistance: 10) == .tooLarge)
         #expect(try LeoHunkBuilder.hunks(old: old, new: new) != .tooLarge)
     }
+
+    // MARK: Ignoring whitespace (git diff -w)
+
+    @Test func ignoringWhitespaceSkipsWhitespaceOnlyChanges() throws {
+        let old = Self.text(["func a() {", "  let x = 1", "  return x", "}"])
+        let new = Self.text(["func a() {", "    let x = 1", "    return x", "}", "let added = 2"])
+        guard case .hunks(let hunks) = try LeoHunkBuilder.hunks(old: old, new: new, ignoringWhitespace: true) else {
+            Issue.record("unexpected .tooLarge")
+            return
+        }
+        try #require(hunks.count == 1)
+        let changed = hunks[0].lines.filter { $0.kind != .context }
+        #expect(changed.map(\.text) == ["let added = 2"])
+        #expect(changed.map(\.kind) == [.added])
+        // A context line that differs only in whitespace shows the new text, as git -w prints it.
+        #expect(hunks[0].lines.contains { $0.kind == .context && $0.text == "    return x" })
+    }
 }
 
 private extension Array {

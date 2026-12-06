@@ -37,12 +37,15 @@ public enum LeoLineDiff {
     }
 
     /// The raw differing runs between `old` and `new` (line indices on each side), or nil past the cap.
+    /// `ignoringWhitespace` compares lines with all whitespace removed, like `git diff -w`.
     static func hunkRanges(
         from old: String,
         to new: String,
-        maxEditDistance: Int = defaultMaxEditDistance
+        maxEditDistance: Int = defaultMaxEditDistance,
+        ignoringWhitespace: Bool = false
     ) throws -> [LeoDiffHunk]? {
-        let (oldIDs, newIDs) = identifiers(lines(of: old), lines(of: new))
+        let key: (String) -> String = ignoringWhitespace ? { $0.filter { !$0.isWhitespace } } : { $0 }
+        let (oldIDs, newIDs) = identifiers(lines(of: old).map(key), lines(of: new).map(key))
         return try LeoMyersDiff.hunks(old: oldIDs, new: newIDs, maxEditDistance: maxEditDistance)
     }
 

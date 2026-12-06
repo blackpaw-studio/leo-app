@@ -9,7 +9,7 @@ public enum LeoHunkBuildResult: Sendable, Equatable {
 /// Builds `git diff -U<context>` hunks from two texts, so the diff view can recompute them
 /// from the live buffer. Grouping, ranges and numbering follow git: changes at most
 /// `2 * context` unchanged lines apart share a hunk, and a side with no lines in a hunk
-/// reports the line before it as its start.
+/// reports the line before it as its start. `ignoringWhitespace` follows `git diff -w`.
 public enum LeoHunkBuilder {
     public static let noNewlineMarker = "\\ No newline at end of file"
 
@@ -17,9 +17,12 @@ public enum LeoHunkBuilder {
         old: String,
         new: String,
         context: Int = 3,
-        maxEditDistance: Int = LeoLineDiff.defaultMaxEditDistance
+        maxEditDistance: Int = LeoLineDiff.defaultMaxEditDistance,
+        ignoringWhitespace: Bool = false
     ) throws -> LeoHunkBuildResult {
-        guard let changes = try LeoLineDiff.hunkRanges(from: old, to: new, maxEditDistance: maxEditDistance) else {
+        guard let changes = try LeoLineDiff.hunkRanges(
+            from: old, to: new, maxEditDistance: maxEditDistance, ignoringWhitespace: ignoringWhitespace)
+        else {
             return .tooLarge
         }
         let context = max(0, context)
@@ -54,7 +57,8 @@ public enum LeoHunkBuilder {
         var newNumber = newBegin + 1
         func common(_ count: Int) {
             for _ in 0..<count {
-                append(.context, old[oldNumber - 1], old: oldNumber, new: newNumber, to: &lines)
+                // The new side's text, as git -w prints a line that differs only in whitespace.
+                append(.context, new[newNumber - 1], old: oldNumber, new: newNumber, to: &lines)
                 oldNumber += 1
                 newNumber += 1
             }
