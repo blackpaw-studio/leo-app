@@ -40,12 +40,6 @@ protocol LeoChangesSource: Sendable {
     func setBase(_ ref: String) async throws
 }
 
-extension LeoChangesSource {
-    func commits(from mergeBase: String) async throws -> [LeoGitCommit] { [] }
-    func localBranches() async throws -> [String] { [] }
-    func setBase(_ ref: String) async throws {}
-}
-
 /// Everything a row's `LeoChangesModel` takes from outside, so a test can drive it with a fake
 /// source, a fake clock and its own streams.
 struct LeoChangesDependencies {

@@ -705,4 +705,7 @@ final class LeoGatedChangesSource: LeoChangesSource, @unchecked Sendable {
         return try await base.fileDiffs(files, in: set, hideWhitespace: hideWhitespace, includeLarge: includeLarge)
     }
     func binarySize(of path: String) async -> UInt64? { await base.binarySize(of: path) }
+    func commits(from mergeBase: String) async throws -> [LeoGitCommit] { try await base.commits(from: mergeBase) }
+    func localBranches() async throws -> [String] { try await base.localBranches() }
+    func setBase(_ ref: String) async throws { try await base.setBase(ref) }
 }
