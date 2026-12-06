@@ -104,8 +104,13 @@ public enum LeoTreeSitterLanguages {
     /// Finds `<bundleName>.bundle`'s `queries` directory. The app embeds the
     /// bundles in its Resources; under `swift test` they sit beside the
     /// `.xctest` product, which SwiftTreeSitter's own lookup doesn't search.
+    /// Nil when it isn't found. (`Bundle.module` is left out of the search: it
+    /// `fatalError`s when LeoSyntax's own resource bundle is missing, and a
+    /// missing grammar bundle should only mean no highlighting. The bundle
+    /// holding this code stands in for it: under `swift test` that is the
+    /// `.xctest` product, beside the resource bundles.)
     static func queriesURL(inBundleNamed bundleName: String) -> URL? {
-        let searchDirectories = ([Bundle.main, Bundle.module] + Bundle.allBundles + Bundle.allFrameworks)
+        let searchDirectories = ([Bundle.main, Bundle(for: BundleLocator.self)] + Bundle.allBundles + Bundle.allFrameworks)
             .flatMap { [$0.resourceURL, $0.bundleURL.deletingLastPathComponent()] }
             .compactMap { $0 }
         let layouts = ["queries", "Contents/Resources/queries"]
@@ -119,6 +124,9 @@ public enum LeoTreeSitterLanguages {
         return nil
     }
 }
+
+/// Anchors `Bundle(for:)` to the bundle this module's code lives in.
+private final class BundleLocator {}
 
 /// A value behind an unfair lock (`OSAllocatedUnfairLock` needs macOS 13, which is the floor).
 private final class LockedBox<Value>: @unchecked Sendable {

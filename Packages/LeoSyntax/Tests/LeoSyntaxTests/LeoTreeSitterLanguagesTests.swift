@@ -49,6 +49,12 @@ struct LeoTreeSitterLanguagesTests {
         #expect(highlights.contains { $0.token != nil }, "\(language) produced no coloured capture")
     }
 
+    @Test("a grammar bundle that isn't there means no queries, not a crash")
+    func missingBundleHasNoQueries() {
+        #expect(LeoTreeSitterLanguages.queriesURL(inBundleNamed: "NoSuchGrammar_NoSuchGrammar") == nil)
+        #expect(LeoTreeSitterLanguages.queriesURL(inBundleNamed: "LeoSyntax_TreeSitterJavaScript") != nil)
+    }
+
     @Test("tsx files get the TSX grammar, ts files the TypeScript grammar")
     func tsxIsChosenByExtension() throws {
         let tsx = try #require(LeoTreeSitterLanguages.configuration(for: .typescript, fileExtension: "tsx"))
