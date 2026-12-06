@@ -1,0 +1,62 @@
+import AppKit
+import Foundation
+import Testing
+
+@testable import Ghostty
+@testable import LeoKit
+
+/// A hunk header names the declaration around its first change, from the
+/// grammar: git's funcname heuristic picks the last line that starts with a
+/// letter, which for Swift is often the wrong declaration.
+@MainActor
+struct LeoDiffViewSymbolTests {
+    static let old = """
+        enum LeoEditorSaveOutcome: Equatable, Sendable {
+            case saved
+            case conflict
+        }
+
+        @MainActor final class LeoEditorDocument: ObservableObject {
+            let fileID: Int
+            let language: String
+            var text: String
+            var isDirty = false
+            var diskState = 0
+            var readOnlyReason: String?
+        }
+
+        """
+    static let new = old.replacingOccurrences(of: "    var text: String\n", with: "    let buffer: String\n    var text: String { buffer }\n")
+
+    @Test func headerSymbolComesFromTheGrammar() async throws {
+        let rig = LeoDiffViewRig()
+        defer { Task { await rig.close() } }
+        // git's heuristic names the enum above the class.
+        let gitSymbol = "enum LeoEditorSaveOutcome: Equatable, Sendable {"
+        let hunks = LeoDiffFixtures.hunks(old: Self.old, new: Self.new).map {
+            LeoHunk(oldStart: $0.oldStart, oldCount: $0.oldCount, newStart: $0.newStart, newCount: $0.newCount, symbol: gitSymbol, lines: $0.lines)
+        }
+        try #require(hunks.count == 1)
+        rig.controller.show(LeoDiffFixtures.content(path: "Sources/Document.swift", hunks: hunks, old: Self.old, shown: Self.new))
+        rig.layOut()
+        await rig.controller.settle()
+
+        let header = try #require(rig.controller.hunkHeaderView(at: 0))
+        #expect(header.symbolText == "LeoEditorDocument")
+    }
+
+    @Test func headerKeepsGitsSymbolWithoutAGrammar() async throws {
+        let rig = LeoDiffViewRig()
+        defer { Task { await rig.close() } }
+        let old = "alpha\nbeta\ngamma\n"
+        let new = "alpha\nBETA\ngamma\n"
+        let hunks = LeoDiffFixtures.hunks(old: old, new: new).map {
+            LeoHunk(oldStart: $0.oldStart, oldCount: $0.oldCount, newStart: $0.newStart, newCount: $0.newCount, symbol: "section one", lines: $0.lines)
+        }
+        rig.controller.show(LeoDiffFixtures.content(path: "notes.unknownext", hunks: hunks, old: old, shown: new))
+        rig.layOut()
+        await rig.controller.settle()
+
+        #expect(rig.controller.hunkHeaderView(at: 0)?.symbolText == "section one")
+    }
+}

@@ -39,6 +39,8 @@ final class LeoDiffViewController: NSViewController {
     private var origins: LeoDiffOrigins?
     private var commentGaps: [LeoSideBySideLayout.Comment] = []
     private var scrollSync: LeoDiffScrollSync?
+    /// Naming the headers' declarations from the grammar.
+    private var symbolsTask: Task<Void, Never>?
     private var contentSubscriptions: Set<AnyCancellable> = []
     private var modelSubscription: AnyCancellable?
     /// The sides' longest lines (UTF-16 units), measured at each layout.
@@ -176,6 +178,7 @@ final class LeoDiffViewController: NSViewController {
     func settle() async {
         await loadTask?.value
         await origins?.settle()
+        await symbolsTask?.value
     }
 
     private func releaseLater(_ document: LeoEditorDocument) {
@@ -225,6 +228,8 @@ final class LeoDiffViewController: NSViewController {
     private func tearDownSides() {
         contentSubscriptions = []
         scrollSync = nil
+        symbolsTask?.cancel()
+        symbolsTask = nil
         origins?.cancel()
         origins = nil
         headerViews.forEach { $0.removeFromSuperview() }
@@ -319,6 +324,21 @@ final class LeoDiffViewController: NSViewController {
             header.isHidden = true
             headerLayer.addSubview(header)
             return header
+        }
+        refreshSymbols()
+    }
+
+    /// Names each header's declaration from the grammar, once both sides have parsed.
+    private func refreshSymbols() {
+        symbolsTask?.cancel()
+        guard let old = oldSide, let new = newSide else { return }
+        let hunks = hunks
+        symbolsTask = Task { [weak self] in
+            let symbols = await LeoDiffSymbols.symbols(for: hunks, old: old.buffer, new: new.buffer)
+            guard !Task.isCancelled, let self, self.hunks == hunks else { return }
+            for (header, symbol) in zip(headerViews, symbols) {
+                if let symbol { header.setSymbol(symbol) }
+            }
         }
     }
 

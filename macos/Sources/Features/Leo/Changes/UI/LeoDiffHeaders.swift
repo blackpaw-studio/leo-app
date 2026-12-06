@@ -64,8 +64,18 @@ final class LeoDiffHunkHeaderView: NSView {
         "@@ -\(hunk.oldStart),\(hunk.oldCount) +\(hunk.newStart),\(hunk.newCount) @@"
     }
 
+    /// The enclosing symbol shown.
+    var symbolText: String { symbolLabel.stringValue }
+
     /// The origin chip's text; nil while it isn't known.
     var originText: String? { chip.isHidden ? nil : chip.text }
+
+    /// Names the declaration the hunk is in (from the grammar, over git's guess).
+    func setSymbol(_ symbol: String) {
+        guard symbolLabel.stringValue != symbol else { return }
+        symbolLabel.stringValue = symbol
+        updateAccessibilityLabel()
+    }
 
     func setOrigin(_ chip: LeoDiffOrigins.Chip?) {
         self.chip.isHidden = chip == nil
