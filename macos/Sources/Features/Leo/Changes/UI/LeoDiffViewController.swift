@@ -38,7 +38,7 @@ final class LeoDiffViewController: NSViewController {
     private(set) lazy var inline = LeoInlineDiffViewController(
         host: LeoInlineDiffViewController.Host(
             expandRegion: { [weak self] in self?.expandRegion($0) },
-            makeOrigins: { [weak self] in self?.makeOrigins(for: $0) }),
+            makeOrigins: { [weak self] in self?.currentOrigins(for: $0) }),
         headerHeight: metrics.headerHeight)
     private let fileHeader = LeoDiffFileHeaderView()
     private let body = NSView()
@@ -450,6 +450,11 @@ final class LeoDiffViewController: NSViewController {
         refreshSymbols()
     }
 
+    private func currentOrigins(for hunks: [LeoHunk]) -> LeoDiffOrigins? {
+        guard let content, let new = newSide else { return nil }
+        return makeOrigins(for: hunks, content: content, newText: new.buffer.text)
+    }
+
     private func makeOrigins(for hunks: [LeoHunk], content: LeoDiffContent, newText: String) -> LeoDiffOrigins {
         let path = content.file.path
         let texts = dependencies.texts()
@@ -579,8 +584,12 @@ final class LeoDiffViewController: NSViewController {
     /// The hunk whose header is at or above the top of the shown view.
     var currentHunk: Int? {
         if viewMode == .inline { return inline.currentHunk }
-        guard let top = visibleTop, !hunks.isEmpty else { return nil }
-        return (0..<hunks.count).last { estimatedHeaderTop($0) <= top + 1 } ?? 0
+        guard !hunks.isEmpty else { return nil }
+        // Measured, not estimated: the header's real place below the top of the view.
+        return (0..<hunks.count).last { index in
+            guard let (side, line) = anchorSide(of: index), let offset = side.offsetFromTop(ofLine: line) else { return false }
+            return offset - metrics.headerHeight <= LeoInlineDiffViewController.currentHunkSlack
+        } ?? 0
     }
 
     private func applyViewMode() {

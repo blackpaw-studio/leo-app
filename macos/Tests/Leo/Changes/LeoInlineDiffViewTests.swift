@@ -66,7 +66,7 @@ struct LeoInlineDiffViewTests {
     }
 
     @Test func toggleKeepsCurrentHunk() throws {
-        let (rig, inline) = Self.inlineRig(height: 260)
+        let (rig, inline) = Self.inlineRig(height: 260, collapses: false)
         defer { Task { await rig.close() } }
         let controller = rig.controller
 
@@ -75,11 +75,11 @@ struct LeoInlineDiffViewTests {
         rig.layOut()
         controller.showHunk(2)
         rig.layOut()
-        #expect(controller.currentHunk == 2)
+        #expect(controller.currentHunk == 2, "side by side, shown at hunk 2: top \(controller.newSide?.scrollView.contentView.bounds.minY ?? -1) doc \(controller.newSide?.textView.frame.height ?? -1) offsets \((0..<4).map { controller.newSide?.offsetFromTop(ofLine: controller.layout?.hunkAnchors[$0].new ?? 0) ?? -99 })")
 
         controller.setViewMode(.inline)
         Self.layOut(rig)
-        #expect(controller.currentHunk == 2)
+        #expect(controller.currentHunk == 2, "inline after toggle, top \(inline.side?.scrollView.contentView.bounds.minY ?? -1)")
         let side = try #require(inline.side)
         let line = try #require(inline.document?.hunkLines[2])
         let offset = try #require(side.offsetFromTop(ofLine: line))
@@ -87,7 +87,7 @@ struct LeoInlineDiffViewTests {
 
         controller.setViewMode(.sideBySide)
         rig.layOut()
-        #expect(controller.currentHunk == 2)
+        #expect(controller.currentHunk == 2, "side by side after toggling back")
         let new = try #require(controller.newSide)
         let anchor = try #require(controller.layout?.hunkAnchors[2].new)
         let back = try #require(new.offsetFromTop(ofLine: anchor))

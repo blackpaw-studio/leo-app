@@ -27,6 +27,9 @@ final class LeoInlineDiffViewController: NSViewController {
         var makeOrigins: ([LeoHunk]) -> LeoDiffOrigins?
     }
 
+    /// A header this far below the top of the view still counts as at it.
+    static let currentHunkSlack: CGFloat = 8
+
     private let host: Host
     private let headerHeight: CGFloat
     private(set) var document: LeoInlineDiffDocument?
@@ -264,8 +267,12 @@ final class LeoInlineDiffViewController: NSViewController {
 
     /// The hunk whose header is at or above the top of the view (the first, before any).
     var currentHunk: Int? {
-        guard let top = visibleTop, !hunks.isEmpty else { return nil }
-        return (0..<hunks.count).last { estimatedHeaderTop($0) <= top + 1 } ?? 0
+        guard let side, !hunks.isEmpty else { return nil }
+        // Measured, not estimated: the header's real place below the top of the view.
+        return (0..<hunks.count).last { index in
+            guard let line = document?.hunkLines[safe: index], let offset = side.offsetFromTop(ofLine: line) else { return false }
+            return offset - headerHeight <= Self.currentHunkSlack
+        } ?? 0
     }
 
     func showNextHunk() {
