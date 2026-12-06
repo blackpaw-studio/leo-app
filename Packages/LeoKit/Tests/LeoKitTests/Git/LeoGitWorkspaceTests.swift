@@ -573,6 +573,60 @@ struct LeoGitWorkspaceTests {
         #expect(command.directory == "/repo")
     }
 
+    @Test func commitFailureCarriesTheHookOutputTail() async throws {
+        let fake = Self.host(["commit": .ok("lint: 2 problems\n", status: 1, stderr: "pre-commit hook failed\n")])
+        await #expect(throws: LeoGitError.commitFailed(status: 1, output: "lint: 2 problems\npre-commit hook failed")) {
+            try await Self.workspace(fake).commit(message: "m")
+        }
+    }
+
+    @Test func commitOutputTailKeepsTheLast200Lines() async throws {
+        let lines = (1...250).map { "line \($0)" }.joined(separator: "\n") + "\n"
+        let fake = Self.host(["commit": .ok(lines, status: 1, stderr: "")])
+        do {
+            try await Self.workspace(fake).commit(message: "m")
+            Issue.record("the commit should fail")
+        } catch {
+            guard case .commitFailed(_, let output) = error else {
+                Issue.record("unexpected \(error)")
+                return
+            }
+            let kept = output.split(separator: "\n").map(String.init)
+            #expect(kept.count == LeoGitWorkspace.commitOutputTailLines)
+            #expect(kept.first == "line 51")
+            #expect(kept.last == "line 250")
+        }
+    }
+
+    @Test func commitStillReportsALockedIndexAsBusy() async throws {
+        let fake = Self.host(["commit": .ok(status: 128, stderr: "fatal: Unable to create '/repo/.git/index.lock': File exists.")])
+        await #expect(throws: LeoGitError.indexLocked) { try await Self.workspace(fake).commit(message: "m") }
+    }
+
+    @Test func stageFilesAddsEveryPathInOneCommand() async throws {
+        let fake = Self.host()
+        try await Self.workspace(fake).stageFiles(["old name.txt", "new name.txt"])
+        let adds = await fake.commands.filter { $0.kind == "add" }
+        #expect(adds.count == 1)
+        #expect(adds.first?.argv.suffix(3) == ["--", "old name.txt", "new name.txt"])
+    }
+
+    @Test func unstageFilesRestoresEveryPathInOneCommand() async throws {
+        let fake = Self.host()
+        try await Self.workspace(fake).unstageFiles(["a.txt", "b.txt"])
+        let restores = await fake.commands.filter { $0.kind == "restore" }
+        #expect(restores.count == 1)
+        #expect(restores.first?.argv.suffix(3) == ["--", "a.txt", "b.txt"])
+    }
+
+    @Test func stageFilesRefusesALossyName() async throws {
+        let fake = Self.host()
+        await #expect(throws: LeoGitError.unaddressablePath("bad\u{FFFD}.txt")) {
+            try await Self.workspace(fake).stageFiles(["ok.txt", "bad\u{FFFD}.txt"])
+        }
+        #expect(await fake.commands.filter { $0.kind == "add" }.isEmpty)
+    }
+
     @Test func commitSendsTheMessageOnStdin() async throws {
         let fake = Self.host()
         try await Self.workspace(fake).commit(message: "#123 fix")

@@ -29,9 +29,43 @@ extension LeoGitWorkspace {
         try await mutate { unborn ? $0.removeFromIndex(paths: [path]) : $0.restoreStaged(paths: [path]) }
     }
 
+    /// The most of a failed commit's output kept for the hook-failure sheet.
+    public static let commitOutputTailLines = 200
+
+    /// Stages whole files in one `git add` (a rename passes both names, so the old one's
+    /// deletion goes in with the new one). Every path must be addressable, or nothing runs.
+    public func stageFiles(_ paths: [String]) async throws(LeoGitError) {
+        guard !paths.isEmpty else { return }
+        try LeoGitPathText.requireAddressable(paths)
+        try await mutate { $0.add(paths: paths) }
+    }
+
+    /// Unstages whole files in one command; with no commits, removes them from the index.
+    public func unstageFiles(_ paths: [String]) async throws(LeoGitError) {
+        guard !paths.isEmpty else { return }
+        try LeoGitPathText.requireAddressable(paths)
+        let unborn = try await isHeadUnborn()
+        try await mutate { unborn ? $0.removeFromIndex(paths: paths) : $0.restoreStaged(paths: paths) }
+    }
+
     /// Commits the index. The caller checks that the message isn't empty.
+    /// A non-zero exit (a hook said no, nothing staged, no identity) throws `.commitFailed` with
+    /// the tail of what git and its hooks printed, for the hook-failure sheet.
     public func commit(message: String) async throws(LeoGitError) {
-        try await mutate { $0.commit(message: message) }
+        try await serialized { () async throws(LeoGitError) in
+            try await runMutation({ $0.commit(message: message) }, failure: Self.commitFailure)
+        }
+    }
+
+    /// What a failed commit printed: stdout (hooks such as linters write there) then stderr
+    /// (git's own "hook failed" line), cut to the last `commitOutputTailLines` lines.
+    static func commitFailure(_ result: LeoCommandResult) -> LeoGitError {
+        let combined = [String(lossyUTF8: result.stdout), result.stderr]
+            .map { $0.trimmingCharacters(in: .newlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+        let lines = combined.split(separator: "\n", omittingEmptySubsequences: false)
+        return .commitFailed(status: result.status, output: lines.suffix(commitOutputTailLines).joined(separator: "\n"))
     }
 
     /// Throws away a file's staged and working-tree changes. Destructive. A tracked file is
@@ -62,14 +96,18 @@ extension LeoGitWorkspace {
     }
 
     /// One mutating command, retried once when `index.lock` is held. Call it under `serialized`.
-    private func runMutation(_ build: (LeoGitCommand) -> LeoCommand?) async throws(LeoGitError) {
+    /// A non-zero exit that isn't the lock becomes `failure(result)`.
+    private func runMutation(
+        _ build: (LeoGitCommand) -> LeoCommand?,
+        failure: (LeoCommandResult) -> LeoGitError = { .failed(status: $0.status, stderr: $0.stderr) }
+    ) async throws(LeoGitError) {
         var result = try await runGit(build)
         if result.status != 0, result.stderr.contains("index.lock") {
             await sleep(Self.lockRetryDelay)
             result = try await runGit(build)
             if result.status != 0, result.stderr.contains("index.lock") { throw .indexLocked }
         }
-        guard result.status == 0 else { throw .failed(status: result.status, stderr: result.stderr) }
+        guard result.status == 0 else { throw failure(result) }
     }
 
     private func acquireMutationLock() async {

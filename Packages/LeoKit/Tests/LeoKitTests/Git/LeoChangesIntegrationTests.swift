@@ -446,6 +446,32 @@ struct LeoChangesIntegrationTests {
         #expect(commitScope.files.map(\.path) == ["a.txt"])
     }
 
+    @Test func aFailingPreCommitHookReportsItsOutputAndCommitsNothing() async throws {
+        let repo = try await Self.featureRepo()
+        let hook = repo.root.appendingPathComponent(".git/hooks/pre-commit")
+        try "#!/bin/sh\necho 'lint: trailing space in a.txt'\necho 'blocked by policy' >&2\nexit 1\n".write(to: hook, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))
+        let workspace = Self.workspace(repo)
+        let before = try await repo.git("rev-parse", "HEAD")
+
+        try await workspace.stageFiles(["a.txt"])
+        do {
+            try await workspace.commit(message: "Blocked")
+            Issue.record("the hook should have refused the commit")
+        } catch {
+            guard case .commitFailed(let status, let output) = error else {
+                Issue.record("unexpected \(error)")
+                return
+            }
+            #expect(status != 0)
+            #expect(output.contains("lint: trailing space in a.txt"))
+            #expect(output.contains("blocked by policy"))
+        }
+        #expect(try await repo.git("rev-parse", "HEAD") == before, "nothing was committed")
+        #expect(try await repo.git("diff", "--cached", "--name-only").trimmingCharacters(in: .newlines) == "a.txt", "the index is kept")
+    }
+
     @Test func discardTrackedAndUntracked() async throws {
         let repo = try await Self.featureRepo()
         try repo.write("b.txt", Self.lines(20, edits: [10: "to discard"]))

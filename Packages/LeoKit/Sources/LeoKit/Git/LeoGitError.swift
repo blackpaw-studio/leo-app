@@ -13,6 +13,9 @@ public enum LeoGitError: Error, Equatable, Sendable {
     case indexLocked
     /// git ran and exited non-zero.
     case failed(status: Int32, stderr: String)
+    /// `git commit` exited non-zero (usually a hook): the tail of what it printed, stdout then
+    /// stderr, at most `LeoGitWorkspace.commitOutputTailLines` lines.
+    case commitFailed(status: Int32, output: String)
     case parse(LeoGitParseError)
     /// A revision, sha or branch name that can't be passed to git safely.
     case invalidRevision(String)
