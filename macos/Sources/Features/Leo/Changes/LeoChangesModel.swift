@@ -182,6 +182,13 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         return (commits, branches)
     }
 
+    /// The index's signature for the commit form, when the source can commit; nil when it can't
+    /// be read (Commit then refuses rather than guess).
+    private static func indexSignature(of source: any LeoChangesSource) async -> String? {
+        guard let git = source as? any LeoChangesGitActions else { return nil }
+        return try? await git.indexSignature()
+    }
+
     func setHideWhitespace(_ hide: Bool) async {
         guard hide != hideWhitespace else { return }
         hideWhitespace = hide
@@ -300,10 +307,13 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
                 rootPrefix = prefix
                 root = found
             }
+            // Read before status: anything staged between the two makes the signature the older, so
+            // a commit is refused rather than record more than the scope line counts.
+            let shownIndex = scope == .uncommitted ? await Self.indexSignature(of: source) : nil
             let probe = try await source.probe(skipping: Set(files.filter { $0.state == .large }.map(\.path)))
             guard current == generation else { return }
             if gitBadges != probe.badges { gitBadges = probe.badges }
-            git.receive(probe)
+            git.receive(probe, indexSignature: shownIndex)
             if reason == .poll, probe == lastProbe, unloaded.isEmpty {
                 isStale = false
                 return

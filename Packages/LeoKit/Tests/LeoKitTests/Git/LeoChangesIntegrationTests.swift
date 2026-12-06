@@ -575,5 +575,34 @@ struct LeoChangesIntegrationTests {
         }
         #expect(FileManager.default.fileExists(atPath: repo.root.appendingPathComponent("new.txt").path))
     }
+
+    @Test func commitRefusesAnIndexThatMovedSinceItsSignature() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))
+        try repo.write("b.txt", Self.lines(20, edits: [10: "staged behind the preview"]))
+        let workspace = Self.workspace(repo)
+        try await workspace.stageFiles(["a.txt"])
+        let shown = try await workspace.indexSignature()
+        let before = try await repo.git("rev-parse", "HEAD")
+
+        try await repo.git("add", "b.txt")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.commit(message: "Only a", expectingIndex: shown)
+        }
+        #expect(try await repo.git("rev-parse", "HEAD") == before, "nothing was committed")
+
+        try await workspace.commit(message: "Both", expectingIndex: try await workspace.indexSignature())
+        #expect(try await repo.git("rev-parse", "HEAD") != before)
+    }
+
+    @Test func theIndexSignatureMovesWithTheIndexNotTheWorktree() async throws {
+        let repo = try await Self.featureRepo()
+        let workspace = Self.workspace(repo)
+        let clean = try await workspace.indexSignature()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "unstaged"]))
+        #expect(try await workspace.indexSignature() == clean, "a worktree edit isn't the index")
+        try await repo.git("add", "b.txt")
+        #expect(try await workspace.indexSignature() != clean)
+    }
 }
 #endif

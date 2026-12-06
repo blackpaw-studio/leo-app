@@ -26,6 +26,7 @@ import LeoKit
     static let nothingToStageReason = "Nothing in this hunk is left to stage"
     static let nothingToUnstageReason = "Nothing in this hunk is staged"
     static let someFilesChangedReason = "Some files changed; try again"
+    static let indexChangedReason = "The index changed since this was shown"
 
     /// How much of each file is staged, from the last status probe.
     @Published private(set) var stages: [String: LeoFileStageState] = [:]
@@ -49,6 +50,8 @@ import LeoKit
     private var countTask: Task<Void, Never>?
     /// HEAD and the status entries the last probe saw: any change may have moved the index.
     private var lastSignature: [String] = []
+    /// The index's signature, read just before the probe the scope line counts; nil until read.
+    private var shownIndex: String?
 
     init(dependencies: LeoChangesDependencies) {
         self.dependencies = dependencies
@@ -62,7 +65,8 @@ import LeoKit
 
     /// A status probe landed. A change in any entry or in HEAD may have moved the index, so the
     /// hunk counts are dropped (they are counted again when diffs land) and index readers reload.
-    func receive(_ probe: LeoChangesProbe) {
+    func receive(_ probe: LeoChangesProbe, indexSignature: String? = nil) {
+        shownIndex = indexSignature
         if stages != probe.stages { stages = probe.stages }
         modes = probe.modes
         untracked = probe.untracked
@@ -349,11 +353,18 @@ import LeoKit
     }
 
     /// Commits the index with the form's message. The form clears on success; on failure the
-    /// message stays, and a hook's output goes to the sheet.
+    /// message stays, and a hook's output goes to the sheet. It never records more than the
+    /// scope line said: an index that moved since that line's probe is refused with
+    /// `indexChangedReason`, and the refresh that follows shows what is staged now.
     func commit() async {
         guard !isBusy, commitDisabledReason == nil, let message = LeoCommitForm.message(summary: summary, description: details) else { return }
         await run {
-            try await $0.commit(message: message)
+            guard let expected = self.shownIndex else { throw Refusal(Self.indexChangedReason) }
+            do {
+                try await $0.commit(message: message, expectingIndex: expected)
+            } catch LeoGitError.changedSinceShown {
+                throw Refusal(Self.indexChangedReason)
+            }
             self.summary = ""
             self.details = ""
             return nil

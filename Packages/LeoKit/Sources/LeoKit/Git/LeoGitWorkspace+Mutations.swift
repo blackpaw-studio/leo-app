@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Mutating git commands. They run one at a time per workspace, and retry once when the agent
@@ -50,9 +51,12 @@ extension LeoGitWorkspace {
 
     /// Commits the index. The caller checks that the message isn't empty.
     /// A non-zero exit (a hook said no, nothing staged, no identity) throws `.commitFailed` with
-    /// the tail of what git and its hooks printed, for the hook-failure sheet.
-    public func commit(message: String) async throws(LeoGitError) {
+    /// the tail of what git and its hooks printed, for the hook-failure sheet. With
+    /// `expectingIndex` (an `indexSignature()` from when the user saw what would be committed),
+    /// an index that has moved since is refused with `.changedSinceShown` and nothing is committed.
+    public func commit(message: String, expectingIndex: String? = nil) async throws(LeoGitError) {
         try await serialized { () async throws(LeoGitError) in
+            if let expectingIndex, try await indexSignature() != expectingIndex { throw .changedSinceShown }
             try await runMutation({ $0.commit(message: message) }, failure: Self.commitFailure)
         }
     }
@@ -92,6 +96,13 @@ extension LeoGitWorkspace {
         let listing = try await runGitChecked { $0.lsFilesStaged(paths: paths) }
         let index = Dictionary(grouping: Self.records(listing.stdout), by: \.path).mapValues { $0.map { $0.fields.joined(separator: " ") }.sorted() }
         return LeoGitFingerprint(worktree: worktree, index: index)
+    }
+
+    /// A digest of every index entry: equal while nothing staged has moved. Commit compares it to
+    /// the one taken when the user saw "Commits N files…", so it never commits more than that said.
+    public func indexSignature() async throws(LeoGitError) -> String {
+        let listing = try await runGitChecked { $0.lsFilesStagedAll() }
+        return SHA256.hash(data: listing.stdout).map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: Serialization

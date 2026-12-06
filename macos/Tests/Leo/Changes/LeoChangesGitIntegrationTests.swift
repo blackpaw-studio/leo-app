@@ -11,14 +11,15 @@ struct LeoChangesGitIntegrationTests {
     static let head = LeoGitFixtures.lines(40)
     static let worktree = LeoGitFixtures.lines(40, edits: [2: "edit A", 20: "edit B", 38: "edit C"])
 
-    private static func git(_ args: [String], in directory: String) async throws -> String {
+    @discardableResult
+    static func git(_ args: [String], in directory: String) async throws -> String {
         let result = try await LeoLocalCommandRunner().run(LeoExecTestSupport.command(["git"] + args, directory: directory))
         #expect(result.status == 0, "git \(args) failed: \(result.stderr)")
         return String(bytes: result.stdout, encoding: .utf8) ?? ""
     }
 
-    /// A repository with `f.txt` committed, then edited in three places.
-    private static func repo() async throws -> (base: URL, path: String) {
+    /// A repository with `f.txt` committed, then edited in three places (or as `edited`).
+    static func repo(_ edited: String = worktree) async throws -> (base: URL, path: String) {
         let base = try LeoExecTestSupport.temporaryDirectory()
         let repo = LeoExecTestSupport.realPath(base) + "/repo"
         try FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
@@ -28,11 +29,11 @@ struct LeoChangesGitIntegrationTests {
         try head.write(toFile: repo + "/f.txt", atomically: true, encoding: .utf8)
         _ = try await git(["add", "."], in: repo)
         _ = try await git(["commit", "-q", "-m", "init"], in: repo)
-        try worktree.write(toFile: repo + "/f.txt", atomically: true, encoding: .utf8)
+        try edited.write(toFile: repo + "/f.txt", atomically: true, encoding: .utf8)
         return (base, repo)
     }
 
-    private static func uncommitted(at repo: String) async -> LeoChangesRig {
+    static func uncommitted(at repo: String) async -> LeoChangesRig {
         let workspace = LeoGitWorkspace(
             runner: LeoLocalCommandRunner(), directory: repo, versionCache: LeoGitVersionCache(), files: LeoFileAccessor.local(),
             sleep: { _ in })

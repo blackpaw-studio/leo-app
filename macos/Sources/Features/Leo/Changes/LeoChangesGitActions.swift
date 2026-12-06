@@ -9,7 +9,11 @@ protocol LeoChangesGitActions: Sendable {
     func unstage(patch: Data) async throws
     func stageFiles(_ paths: [String]) async throws
     func unstageFiles(_ paths: [String]) async throws
-    func commit(message: String) async throws
+    /// A digest of the index (`LeoGitWorkspace.indexSignature`), read before the status a commit's
+    /// "Commits N files…" line counts.
+    func indexSignature() async throws -> String
+    /// Refused with `LeoGitError.changedSinceShown` when the index no longer matches `expectingIndex`.
+    func commit(message: String, expectingIndex: String) async throws
     /// What Discard would throw away, read when the question is asked: git's fingerprint of the
     /// file (taken first) and fresh +/− counts for the sheet.
     func discardPreview(_ file: LeoChangedFile, in set: LeoChangeSet) async throws -> LeoDiscardPreview
@@ -40,7 +44,11 @@ extension LeoGitChangesSource: LeoChangesGitActions {
     func unstage(patch: Data) async throws { try await guarded { try await workspace.unstage(patch: patch) } }
     func stageFiles(_ paths: [String]) async throws { try await guarded { try await workspace.stageFiles(paths) } }
     func unstageFiles(_ paths: [String]) async throws { try await guarded { try await workspace.unstageFiles(paths) } }
-    func commit(message: String) async throws { try await guarded { try await workspace.commit(message: message) } }
+    func indexSignature() async throws -> String { try await guarded { try await workspace.indexSignature() } }
+
+    func commit(message: String, expectingIndex: String) async throws {
+        try await guarded { try await workspace.commit(message: message, expectingIndex: expectingIndex) }
+    }
 
     /// The fingerprint is read before the counts: a change between the two makes the counts the
     /// newer, so Discard is refused rather than run on edits the sheet didn't count.
