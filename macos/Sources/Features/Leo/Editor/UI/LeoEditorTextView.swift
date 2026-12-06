@@ -39,6 +39,9 @@ final class LeoEditorTextView: LeoFindableTextView {
     var documentUndoManager: UndoManager { buffer.undoManager }
     /// The selection when the pending user edit began.
     private var selectionBeforeEdit: NSRange?
+    /// Whether a user edit in this view is between `shouldChangeText` and
+    /// `didChangeText` (the selection it moves is the edit's, not the user's).
+    var isMakingUserEdit: Bool { selectionBeforeEdit != nil }
     /// Announces the buffer's character edits to this view's helpers (the
     /// find bar); stays the same across a move to another buffer.
     let editObserver = LeoTextEditObserver()
@@ -233,7 +236,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// vetoed first step never reaches `didChangeText`, so it drops its
     /// own record.
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
-        revealHiddenText(touching: [affectedCharRange])
+        revealHiddenText(touching: [affectedCharRange], replacements: replacementString.map { [$0] })
         let isFirstStep = selectionBeforeEdit == nil
         if isFirstStep { selectionBeforeEdit = selectedRange() }
         let allowed = super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
@@ -243,7 +246,7 @@ final class LeoEditorTextView: LeoFindableTextView {
 
     /// An edit never lands in text this view hides: it is revealed first.
     override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?) -> Bool {
-        revealHiddenText(touching: affectedRanges.map(\.rangeValue))
+        revealHiddenText(touching: affectedRanges.map(\.rangeValue), replacements: replacementStrings)
         return super.shouldChangeText(inRanges: affectedRanges, replacementStrings: replacementStrings)
     }
 

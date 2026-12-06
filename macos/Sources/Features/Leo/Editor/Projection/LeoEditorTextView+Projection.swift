@@ -5,15 +5,20 @@ import LeoKit
 /// an edit reaches it, and accessibility reads the projection (a placeholder
 /// row reads its label; overlay views are children).
 extension LeoEditorTextView {
-    /// Edits about to replace `ranges`: any hidden range they touch in this
-    /// view is expanded first. A range touches the lines from its start to
-    /// its end inclusive, so deleting the line break above the first line
-    /// after a hidden range (which would merge it into hidden text) counts.
-    func revealHiddenText(touching ranges: [NSRange]) {
-        guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty else { return }
+    /// Edits about to replace `ranges` with `replacements` (nil: attributes
+    /// only, no text changes): any hidden range they would change in this
+    /// view is expanded first. An edit changes a hidden range when it
+    /// replaces some of its text or joins it to a visible line (deleting the
+    /// line break above the first line after it counts); removing or adding
+    /// whole lines beside it doesn't.
+    func revealHiddenText(touching ranges: [NSRange], replacements: [String]?) {
+        guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty, let replacements else { return }
         let index = lineIndex
-        for range in ranges where range.location != NSNotFound {
-            stack.revealHidden(touching: index.line(at: range.location)...index.line(at: NSMaxRange(range)), forEditing: true)
+        for (range, replacement) in zip(ranges, replacements) where range.location != NSNotFound {
+            let edit = LeoLineEdit(range: range.location..<NSMaxRange(range), replacement: replacement)
+            for hidden in stack.projection.hiddenRanges(touchedBy: edit, in: index) {
+                stack.revealHidden(touching: hidden.lines.lowerBound...(hidden.lines.upperBound - 1), forEditing: true)
+            }
         }
     }
 
@@ -21,9 +26,11 @@ extension LeoEditorTextView {
     /// its placeholder row, a find match in it) reveals it (Changes review
     /// decision 3). One that reaches outside doesn't: Select All must not
     /// expand every collapsed region. While the text is mid-edit (another
-    /// view's edit moving this caret), it waits for the edit to finish.
+    /// view's edit moving this caret), it waits for the edit to finish. A
+    /// caret this view's own edit puts there (deleting the line above a
+    /// placeholder row) hasn't entered it: the next keystroke would.
     func caretMayHaveEnteredHiddenText() {
-        guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty else { return }
+        guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty, !isMakingUserEdit else { return }
         guard stack.buffer?.textStorage.editedMask.isEmpty ?? true else {
             DispatchQueue.main.async { [weak self] in self?.caretMayHaveEnteredHiddenText() }
             return

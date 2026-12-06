@@ -179,6 +179,15 @@ public struct LeoTextProjection: Equatable, Sendable {
         LeoTextProjection(hidden: hiddenRanges.filter { !$0.lines.overlaps(lines) }, gaps: gaps)
     }
 
+    /// The hidden ranges `edit` (to the text `lines` indexes) would change:
+    /// it replaces some of their text or joins it to a visible line. A view
+    /// reveals these before the edit lands, so no edit reaches hidden text.
+    public func hiddenRanges(touchedBy edit: LeoLineEdit, in lines: LeoLineIndex) -> [HiddenRange] {
+        guard !hiddenRanges.isEmpty else { return [] }
+        let shift = LeoLineShift(edit, in: lines)
+        return hiddenRanges(intersecting: shift.startLine...shift.endLine).filter { shift.touches($0.lines) }
+    }
+
     /// The projection after `edit`, made to the text `lines` indexes: each
     /// element stays on its text. Lines inserted or deleted above an element
     /// move it; inside a hidden range they grow or shrink it. A gap whose

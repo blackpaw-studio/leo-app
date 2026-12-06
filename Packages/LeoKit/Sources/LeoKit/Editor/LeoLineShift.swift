@@ -13,18 +13,32 @@ import Foundation
 /// - lines `startLine + 1 ... endLine` lose their start: their remaining
 ///   text now ends the edit, on line `startLine + insertedBreaks`;
 /// - later lines move by `insertedBreaks - (endLine - startLine)`.
+///
+/// An edit that starts a line and puts whole lines there (its replacement
+/// is empty or ends in a line break), like deleting or cutting whole lines,
+/// leaves what follows it starting a line: `endLine` keeps its start, on
+/// `startLine + insertedBreaks`.
 struct LeoLineShift: Equatable, Sendable {
     let startLine: Int
     let endLine: Int
     let insertedBreaks: Int
+    /// The edit starts a line and its replacement is whole lines.
+    let replacesWholeLines: Bool
+    /// The edit ends exactly at the start of `endLine`.
+    let endsAtLineStart: Bool
 
     init(_ edit: LeoLineEdit, in lines: LeoLineIndex) {
         let lower = min(max(edit.range.lowerBound, 0), lines.length)
         let upper = min(max(edit.range.upperBound, lower), lines.length)
         startLine = lines.line(at: lower)
         endLine = lines.line(at: upper)
-        insertedBreaks = edit.replacement.utf16.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) }
+        insertedBreaks = edit.replacement.utf16.reduce(0) { $0 + ($1 == Self.lineFeed ? 1 : 0) }
+        let isWholeLines = edit.replacement.isEmpty || edit.replacement.utf16.last == Self.lineFeed
+        replacesWholeLines = isWholeLines && lines.range(ofLine: startLine)?.lowerBound == lower
+        endsAtLineStart = lines.range(ofLine: endLine)?.lowerBound == upper
     }
+
+    private static let lineFeed: UInt16 = 0x0A
 
     /// The line holding the end of the edit, after it.
     var lastEditedLine: Int { startLine + insertedBreaks }
@@ -33,7 +47,7 @@ struct LeoLineShift: Equatable, Sendable {
 
     /// Whether `line`'s start was inside the replaced text.
     private func lostStart(_ line: Int) -> Bool {
-        line > startLine && line <= endLine
+        line > startLine && line <= endLine && !(replacesWholeLines && line == endLine)
     }
 
     /// Where an element anchored to the start of `line` goes: a line that lost
@@ -41,6 +55,13 @@ struct LeoLineShift: Equatable, Sendable {
     func anchor(_ line: Int) -> Int {
         if line <= startLine { return line }
         return lostStart(line) ? lastEditedLine : line + delta
+    }
+
+    /// Whether the edit changes the text of `lines` or joins it to a line
+    /// outside them. Removing whole lines next to them does neither.
+    func touches(_ lines: Range<Int>) -> Bool {
+        let keepsEndLine = replacesWholeLines && endsAtLineStart && endLine > startLine
+        return lines.overlaps(startLine..<(keepsEndLine ? endLine : endLine + 1))
     }
 
     /// A range of whole lines after the edit, or nil once nothing is left.

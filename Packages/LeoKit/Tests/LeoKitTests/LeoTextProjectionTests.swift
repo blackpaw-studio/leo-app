@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 
 @testable import LeoKit
@@ -229,6 +230,39 @@ struct LeoTextProjectionTests {
         #expect(edited.role(ofLine: 20) == .visible)
     }
 
+    @Test("deleting the whole line above a hidden range keeps every hidden line hidden")
+    func wholeLineDeleteAboveKeepsHidden() {
+        let text = Self.text
+        let line9 = Self.start(9, in: text)..<Self.start(10, in: text)
+        // Triple-click line 9 and delete it (or cut it): the range moves up with its text.
+        let deleted = Self.edit(Self.sample, in: text, replacing: line9, with: "")
+        #expect(deleted.hiddenRanges.map(\.lines) == [9..<19])
+        // Replaced by whole lines: they stay above the hidden text.
+        let replaced = Self.edit(Self.sample, in: text, replacing: line9, with: "a\nb\n")
+        #expect(replaced.hiddenRanges.map(\.lines) == [11..<21])
+    }
+
+    @Test("an edit touches a hidden range when it changes or joins its text, not when it removes whole lines beside it")
+    func hiddenRangesTouchedByEdits() {
+        let text = Self.text
+        func touched(_ range: Range<Int>, _ replacement: String) -> [Range<Int>] {
+            Self.sample.hiddenRanges(touchedBy: LeoLineEdit(range: range, replacement: replacement), in: LeoLineIndex(text)).map(\.lines)
+        }
+        let line9 = Self.start(9, in: text)
+        let line10 = Self.start(10, in: text)
+        let line20 = Self.start(20, in: text)
+        // Whole lines beside it.
+        #expect(touched(line9..<line10, "").isEmpty)
+        #expect(touched(line9..<line10, "a\n").isEmpty)
+        #expect(touched(line20..<Self.start(21, in: text), "").isEmpty)
+        // Its text changed, or joined to a visible line.
+        #expect(touched(line10..<line10, "x") == [10..<20])
+        #expect(touched(line9..<(line10 + 1), "") == [10..<20])
+        #expect(touched((line10 - 1)..<line10, "") == [10..<20])
+        #expect(touched((line20 - 1)..<line20, "") == [10..<20])
+        #expect(touched(line9..<line10, "a") == [10..<20])
+    }
+
     /// Random edits over random projections: whatever the edit, the result is
     /// a well-formed projection over the new text (sorted, disjoint,
     /// non-empty hidden ranges and gaps on lines that exist), and an edit
@@ -341,6 +375,13 @@ struct LeoTextProjectionLineStylesTests {
         let styles = LeoLineStyles([(3..<5, .added)])
         let edited = styles.applying(LeoLineEdit(range: 0..<0, replacement: "a\nb\n"), in: LeoLineIndex(Self.text))
         #expect(edited.runs.map(\.lines) == [5..<7])
+    }
+
+    @Test("deleting the whole line above a run keeps the run on its lines")
+    func wholeLineDeleteAboveKeepsRun() {
+        let styles = LeoLineStyles([(3..<5, .added)])
+        let edited = styles.applying(LeoLineEdit(range: Self.start(2)..<Self.start(3), replacement: ""), in: LeoLineIndex(Self.text))
+        #expect(edited.runs.map(\.lines) == [2..<4])
     }
 
     @Test("the lines to redisplay are the runs that differ")

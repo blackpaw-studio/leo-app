@@ -102,4 +102,15 @@ final class LeoProjectionTestRig {
     func caretLine() -> Int {
         buffer.lineIndex.line(at: textView.selectedRange().location)
     }
+
+    /// The text each of this view's hidden ranges hides, line breaks included.
+    var hiddenText: [String] {
+        let text = buffer.textStorage.string as NSString
+        return stack.projection.hiddenRanges.map { text.substring(with: buffer.lineIndex.characterRange(ofLines: $0.lines)) }
+    }
+
+    /// Selects `line` with its line break, as a triple-click does.
+    func selectLine(_ line: Int) {
+        textView.setSelectedRange(NSRange(location: start(ofLine: line), length: start(ofLine: line + 1) - start(ofLine: line)))
+    }
 }
