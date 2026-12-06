@@ -27,18 +27,17 @@ struct LeoRenderingAttributeSink: LeoHighlightSink {
 
     func reset(_ range: NSRange) {
         guard let layoutManager, let textRange = textRange(for: range, in: layoutManager) else { return }
-        layoutManager.removeRenderingAttribute(.foregroundColor, for: textRange)
+        layoutManager.setRenderingAttributes([:], for: textRange)
     }
 
     func paint(_ range: NSRange, token: LeoSyntaxToken) {
         guard let layoutManager, let textRange = textRange(for: range, in: layoutManager) else { return }
-        layoutManager.addRenderingAttribute(.foregroundColor, value: theme.color(for: token), for: textRange)
+        layoutManager.setRenderingAttributes([.foregroundColor: theme.color(for: token)], for: textRange)
     }
 
-    func commit(_ range: NSRange) {
-        guard let layoutManager, let textRange = textRange(for: range, in: layoutManager) else { return }
-        layoutManager.invalidateRenderingAttributes(for: textRange)
-    }
+    /// `setRenderingAttributes` redraws what it changes (as Neon relies on);
+    /// invalidating here would clear the attributes just set.
+    func commit(_ range: NSRange) {}
 
     /// `range` clamped to the document; nil when it is empty.
     private func textRange(for range: NSRange, in layoutManager: NSTextLayoutManager) -> NSTextRange? {

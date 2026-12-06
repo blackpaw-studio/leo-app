@@ -15,16 +15,18 @@ final class LeoEditorTextView: LeoFindableTextView {
     private static let maxRevealRounds = 6
 
     var language = LeoEditorLanguage.plainText
+    /// The file's extension, which picks TSX over TypeScript.
+    var fileExtension: String?
     let theme = LeoSyntaxTheme.system()
     /// Set per document, so switching files never undoes into another file.
     var documentUndoManager = UndoManager()
-    /// Where edits landed since the last highlight pass.
-    private var pendingHighlight: NSRange?
     /// The selection when the pending user edit began.
     private var selectionBeforeEdit: NSRange?
     /// Shared by the highlighters: a storage has one delegate.
     private(set) var editObserver: LeoTextEditObserver?
     private var cancelEditTracking: (() -> Void)?
+    /// Picks and drives the highlighter (tree-sitter, regex, or none).
+    private(set) lazy var highlighting = LeoEditorHighlighting(textView: self)
 
     /// Builds the TextKit 2 stack explicitly (content storage, layout
     /// manager, container, then the view) so a shared buffer can supply its
@@ -53,6 +55,7 @@ final class LeoEditorTextView: LeoFindableTextView {
         textView.autoresizingMask = [.width]
         textView.configure()
         scrollView.documentView = textView
+        textView.highlighting.observeScrolling(of: scrollView)
         return (scrollView, textView)
     }
 
@@ -78,8 +81,7 @@ final class LeoEditorTextView: LeoFindableTextView {
         let observer = LeoTextEditObserver { [weak self] in self?.textContentStorage?.textStorage }
         editObserver = observer
         cancelEditTracking = observer.observe { [weak self] edit in
-            guard let self else { return }
-            pendingHighlight = pendingHighlight.map { NSUnionRange($0, edit.range) } ?? edit.range
+            MainActor.assumeIsolated { self?.highlighting.textEdited(edit) }
         }
         setAccessibilityLabel("Editor")
     }
@@ -123,8 +125,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// whole composed characters (never half a surrogate pair).
     private func load(_ text: String, selecting selection: NSRange) {
         string = text
-        highlightAll()
-        pendingHighlight = nil
+        highlighting.reload(language: language, fileExtension: fileExtension)
         let nsText = text as NSString
         let location = min(selection.location, nsText.length)
         let clamped = NSRange(location: location, length: min(selection.length, nsText.length - location))
@@ -220,23 +221,24 @@ final class LeoEditorTextView: LeoFindableTextView {
 
     /// Re-highlights after a user edit.
     func highlightEdits() {
-        guard let storage = textStorage, let edited = pendingHighlight else { return }
-        pendingHighlight = nil
-        guard storage.length <= Self.highlightLimit else { return }
-        if storage.length <= Self.fullHighlightLimit {
-            highlightAll()
-        } else {
-            let range = (storage.string as NSString).paragraphRange(for: NSIntersectionRange(edited, NSRange(location: 0, length: storage.length)))
-            LeoSyntaxHighlighter.apply(to: highlightSink, text: storage.string, language: language, in: range)
-        }
+        highlighting.highlightEdits()
         assertTextKit2()
     }
 
-    private func highlightAll() {
-        let text = string
-        let whole = NSRange(location: 0, length: (text as NSString).length)
-        let language = whole.length <= Self.highlightLimit ? language : .plainText
-        LeoSyntaxHighlighter.apply(to: highlightSink, text: text, language: language, in: whole)
+    /// The text's length in UTF-16 units.
+    var textLength: Int { textContentStorage?.textStorage?.length ?? 0 }
+
+    /// The characters TextKit 2 has in its viewport (nil before layout).
+    var viewportCharacterRange: NSRange? {
+        guard let layoutManager = textLayoutManager, let content = layoutManager.textContentManager,
+              let viewport = layoutManager.textViewportLayoutController.viewportRange else { return nil }
+        let range = NSRange(viewport, provider: content)
+        return range.length > 0 ? range : nil
+    }
+
+    override func layout() {
+        super.layout()
+        highlighting.viewportMayHaveChanged()
     }
 
     /// At least as tall as the visible area, so a click below a short

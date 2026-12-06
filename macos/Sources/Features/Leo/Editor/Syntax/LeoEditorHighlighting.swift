@@ -1,0 +1,260 @@
+import AppKit
+import LeoSyntax
+import os
+
+/// Picks and drives the highlighter for one editor text view:
+/// - tree-sitter (Neon's incremental parse) when a grammar is bundled and the
+///   text is at most `treeSitterLimit`;
+/// - the regex highlighter when it is at most `LeoEditorTextView.highlightLimit`
+///   (and always as the fallback if tree-sitter fails: one log line per load);
+/// - nothing (plain text) beyond that.
+///
+/// Colours are rendering attributes on the layout manager (`LeoHighlightSink`):
+/// the text storage never carries one, so highlighting is never an edit.
+@MainActor
+final class LeoEditorHighlighting {
+    enum Engine: Equatable {
+        case treeSitter, regex, plain
+    }
+
+    /// Builds the tree-sitter parse for a document; nil when it can't (a
+    /// missing or broken grammar). A seam for tests.
+    typealias DocumentFactory = (
+        _ language: LeoSyntaxLanguage, _ fileExtension: String?,
+        _ content: @escaping @MainActor () -> String, _ onInvalidate: @escaping @MainActor (IndexSet) -> Void
+    ) -> LeoTreeSitterDocument?
+
+    /// Beyond this, no tree-sitter parse (the regex highlighter, or nothing).
+    static let treeSitterLimit = 5_000_000
+    /// How much text beyond the viewport is kept coloured, so a scroll
+    /// doesn't show stale colour for a frame.
+    static let viewportPadding = 20_000
+    /// How long one highlight query may take before tree-sitter is given up on.
+    static let defaultQueryBudget = Duration.seconds(5)
+
+    static let defaultFactory: DocumentFactory = { language, fileExtension, content, onInvalidate in
+        LeoTreeSitterDocument(language: language, fileExtension: fileExtension, content: content, onInvalidate: onInvalidate)
+    }
+
+    private static let logger = Logger(subsystem: "studio.blackpaw.leo", category: "editor-highlighting")
+
+    var makeDocument: DocumentFactory = LeoEditorHighlighting.defaultFactory
+    var log: (String) -> Void = { LeoEditorHighlighting.logger.error("\($0, privacy: .public)") }
+    var queryBudget = LeoEditorHighlighting.defaultQueryBudget
+
+    private(set) var engine = Engine.plain
+    private weak var textView: LeoEditorTextView?
+    private var document: LeoTreeSitterDocument?
+    /// Bumps on every edit and load: a highlight fetched before it is stale.
+    private var generation = 0
+    /// Where edits landed since the last regex pass.
+    private var pendingRegexRange: NSRange?
+    private var paintedRange: NSRange?
+    private var paintTask: Task<Void, Never>?
+    private var needsAnotherPaint = false
+    private var scrollObserver: NSObjectProtocol?
+    private(set) var loggedFallback = false
+
+    init(textView: LeoEditorTextView) {
+        self.textView = textView
+    }
+
+    deinit {
+        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+    }
+
+    /// Follows the scroll view, so what scrolls into view gets coloured.
+    func observeScrolling(of scrollView: NSScrollView) {
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        scrollObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.viewportMayHaveChanged() }
+        }
+    }
+
+    // MARK: - Events from the text view
+
+    /// A whole new text is in the view (opened, reloaded, or reverted).
+    func reload(language: LeoEditorLanguage, fileExtension: String?) {
+        guard let textView else { return }
+        generation += 1
+        pendingRegexRange = nil
+        paintedRange = nil
+        document = nil
+        loggedFallback = false
+        let length = textView.textLength
+        engine = .plain
+        if language != .plainText {
+            if length <= Self.treeSitterLimit, let syntax = LeoSyntaxLanguage(rawValue: language.rawValue) {
+                let content: @MainActor () -> String = { [weak textView] in textView?.string ?? "" }
+                document = makeDocument(syntax, fileExtension, content) { [weak self] set in self?.invalidated(set) }
+                if document != nil {
+                    engine = .treeSitter
+                } else {
+                    logFallbackOnce(because: "no usable grammar for \(language.displayName)")
+                }
+            }
+            if engine != .treeSitter { engine = length <= LeoEditorTextView.highlightLimit ? .regex : .plain }
+        }
+        switch engine {
+        case .treeSitter:
+            // The parse starts from the text as one big insertion.
+            document?.didChange(in: NSRange(location: 0, length: 0), delta: length)
+            clearAll()
+            scheduleRepaint()
+        case .regex:
+            paintRegex(range: nil)
+        case .plain:
+            clearAll()
+        }
+    }
+
+    /// The text storage edited characters.
+    func textEdited(_ edit: LeoTextEditObserver.Edit) {
+        generation += 1
+        pendingRegexRange = pendingRegexRange.map { NSUnionRange($0, edit.range) } ?? edit.range
+        document?.didChange(in: NSRange(location: edit.range.location, length: edit.range.length - edit.delta), delta: edit.delta)
+    }
+
+    /// Re-highlights after a user edit has landed.
+    func highlightEdits() {
+        guard let textView, let edited = pendingRegexRange else { return }
+        pendingRegexRange = nil
+        switch engine {
+        case .plain: break
+        case .treeSitter: scheduleRepaint()
+        case .regex:
+            let length = textView.textLength
+            guard length <= LeoEditorTextView.fullHighlightLimit else {
+                let clamped = NSIntersectionRange(edited, NSRange(location: 0, length: length))
+                return paintRegex(range: (textView.string as NSString).paragraphRange(for: clamped))
+            }
+            paintRegex(range: nil)
+        }
+    }
+
+    /// The viewport moved or resized: colour what is newly in view.
+    func viewportMayHaveChanged() {
+        guard engine == .treeSitter, let visible = textView?.viewportCharacterRange else { return }
+        if let paintedRange, NSIntersectionRange(paintedRange, visible) == visible { return }
+        scheduleRepaint()
+    }
+
+    /// Waits for the colouring in flight to land (tests).
+    func settled() async {
+        while let task = paintTask { await task.value }
+    }
+
+    // MARK: - Fallback
+
+    private func logFallbackOnce(because reason: String) {
+        guard !loggedFallback else { return }
+        loggedFallback = true
+        log("tree-sitter highlighting failed (\(reason)); using the regex highlighter")
+    }
+
+    /// Gives up on tree-sitter for this document (a failed or too slow
+    /// query): the regex highlighter takes over, one log line per load.
+    func fallBackToRegex(because reason: String) {
+        guard engine == .treeSitter, let textView else { return }
+        logFallbackOnce(because: reason)
+        document = nil
+        engine = textView.textLength <= LeoEditorTextView.highlightLimit ? .regex : .plain
+        if engine == .regex { paintRegex(range: nil) } else { clearAll() }
+    }
+
+    // MARK: - Painting
+
+    private func clearAll() {
+        guard let textView else { return }
+        let sink = textView.highlightSink
+        let whole = NSRange(location: 0, length: textView.textLength)
+        sink.reset(whole)
+        sink.commit(whole)
+    }
+
+    private func paintRegex(range: NSRange?) {
+        guard let textView else { return }
+        let whole = NSRange(location: 0, length: textView.textLength)
+        let language = textView.language
+        LeoSyntaxHighlighter.apply(to: textView.highlightSink, text: textView.string, language: language, in: range ?? whole)
+    }
+
+    private func invalidated(_ set: IndexSet) {
+        guard engine == .treeSitter, let visible = paddedVisibleRange(), set.intersects(integersIn: visible) else { return }
+        scheduleRepaint()
+    }
+
+    private func scheduleRepaint() {
+        guard paintTask == nil else {
+            needsAnotherPaint = true
+            return
+        }
+        paintTask = Task { @MainActor [weak self] in
+            // One turn of the run loop, so an edit's own events coalesce.
+            await Task.yield()
+            while let self {
+                needsAnotherPaint = false
+                await paint()
+                if !needsAnotherPaint { break }
+            }
+            self?.paintTask = nil
+        }
+    }
+
+    private func paddedVisibleRange() -> Range<Int>? {
+        guard let textView else { return nil }
+        let length = textView.textLength
+        let visible = textView.viewportCharacterRange ?? NSRange(location: 0, length: min(length, Self.viewportPadding))
+        let lower = max(0, visible.location - Self.viewportPadding)
+        let upper = min(length, NSMaxRange(visible) + Self.viewportPadding)
+        return lower < upper ? lower..<upper : nil
+    }
+
+    private func paint() async {
+        guard let textView, let document, let padded = paddedVisibleRange() else { return }
+        let range = NSRange(location: padded.lowerBound, length: padded.count)
+        let startedAt = generation
+        let highlights: [LeoTreeSitterDocument.Highlight]
+        do {
+            highlights = try await fetch(from: document, in: range)
+        } catch {
+            return fallBackToRegex(because: String(describing: error))
+        }
+        // An edit landed meanwhile: its own repaint is queued.
+        guard startedAt == generation, self.document === document else {
+            needsAnotherPaint = true
+            return
+        }
+        let sink = textView.highlightSink
+        let length = textView.textLength
+        sink.reset(range)
+        for highlight in highlights {
+            let clamped = NSIntersectionRange(highlight.range, NSRange(location: 0, length: length))
+            guard clamped.length > 0 else { continue }
+            if let token = highlight.token { sink.paint(clamped, token: token) } else { sink.reset(clamped) }
+        }
+        sink.commit(range)
+        paintedRange = range
+    }
+
+    /// The highlights, from the parse if it is current, else once it is;
+    /// a query slower than `queryBudget` counts as a failure.
+    private func fetch(from document: LeoTreeSitterDocument, in range: NSRange) async throws -> [LeoTreeSitterDocument.Highlight] {
+        if let ready = try document.highlightsIfReady(in: range) { return ready }
+        let budget = queryBudget
+        return try await withThrowingTaskGroup(of: [LeoTreeSitterDocument.Highlight]?.self) { group in
+            group.addTask { @MainActor in try await document.highlights(in: range) }
+            group.addTask { try await Task.sleep(for: budget); return nil }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw LeoHighlightingError.noResult }
+            guard let highlights = first else { throw LeoHighlightingError.timedOut }
+            return highlights
+        }
+    }
+}
+
+enum LeoHighlightingError: Error {
+    case timedOut, noResult
+}

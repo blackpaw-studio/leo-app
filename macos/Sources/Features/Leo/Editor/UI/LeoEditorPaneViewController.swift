@@ -168,6 +168,7 @@ final class LeoEditorPaneViewController: NSViewController {
             shownRevision = document.contentRevision
             textView.documentUndoManager = UndoManager()
             textView.language = document.language
+            textView.fileExtension = (document.fileID.path as NSString).pathExtension
             textView.isEditable = isEditable(document)
             textView.load(document.text, keepingSelection: false)
             presentation = LeoEditorPresentation()

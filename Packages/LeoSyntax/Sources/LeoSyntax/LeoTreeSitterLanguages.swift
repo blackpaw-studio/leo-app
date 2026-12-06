@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftTreeSitter
 import TreeSitterBash
 import TreeSitterC
@@ -31,6 +32,25 @@ public enum LeoTreeSitterLanguages {
         for language: LeoSyntaxLanguage,
         fileExtension: String?
     ) -> LanguageConfiguration? {
+        let key = CacheKey(language: language, isTSX: fileExtension?.lowercased() == "tsx")
+        return cache.withLock { cached in
+            if let hit = cached[key] { return hit }
+            let loaded = load(language, fileExtension: fileExtension)
+            cached[key] = loaded
+            return loaded
+        }
+    }
+
+    // Compiling a grammar's queries is the slow part of opening a file (about
+    // a second for Swift), so each grammar is loaded once per process.
+    private struct CacheKey: Hashable {
+        let language: LeoSyntaxLanguage
+        let isTSX: Bool
+    }
+
+    private static let cache = LockedBox<[CacheKey: LanguageConfiguration?]>([:])
+
+    private static func load(_ language: LeoSyntaxLanguage, fileExtension: String?) -> LanguageConfiguration? {
         switch language {
         case .swift: load(tree_sitter_swift(), "Swift", "TreeSitterSwift_TreeSitterSwift")
         case .zig: load(tree_sitter_zig(), "Zig", "TreeSitterZig_TreeSitterZig")
@@ -79,4 +99,13 @@ public enum LeoTreeSitterLanguages {
         }
         return nil
     }
+}
+
+/// A value behind an unfair lock (`OSAllocatedUnfairLock` needs macOS 13, which is the floor).
+private final class LockedBox<Value>: @unchecked Sendable {
+    private let lock: OSAllocatedUnfairLock<Value>
+
+    init(_ value: Value) { lock = OSAllocatedUnfairLock(initialState: value) }
+
+    func withLock<R>(_ body: (inout Value) -> R) -> R { lock.withLock(body) }
 }
