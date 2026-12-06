@@ -206,11 +206,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
         Task { @MainActor [weak self, weak card] in
             guard let self, let card else { return }
             let choices = await model.scopeChoices()
-            let input = LeoScopeMenuModel.Input(
-                scope: model.scope, set: model.changeSet, allChangesCount: model.allChangesCount, uncommittedCount: model.gitBadges.count,
-                commits: choices.commits, branches: choices.branches, hideWhitespace: model.hideWhitespace,
-                collapsesUnchanged: model.collapsesUnchanged)
-            let menu = LeoScopeMenuBuilder(model: LeoScopeMenuModel(input), model: model, ageFormatter: ageFormatter).makeMenu()
+            let menu = makeScopeMenu(commits: choices.commits, branches: choices.branches)
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: card.bounds.height + 4), in: card)
         }
     }
@@ -219,7 +215,8 @@ final class LeoChangesNavigatorViewController: NSViewController {
     func makeScopeMenu(commits: [LeoGitCommit], branches: [String]) -> NSMenu {
         let input = LeoScopeMenuModel.Input(
             scope: model.scope, set: model.changeSet, allChangesCount: model.allChangesCount, uncommittedCount: model.gitBadges.count,
-            commits: commits, branches: branches, hideWhitespace: model.hideWhitespace, collapsesUnchanged: model.collapsesUnchanged)
+            commits: commits, branches: branches, hideWhitespace: model.hideWhitespace, collapsesUnchanged: model.collapsesUnchanged,
+            mergeBase: model.knownMergeBase, base: model.knownBase)
         return LeoScopeMenuBuilder(model: LeoScopeMenuModel(input), model: model, ageFormatter: ageFormatter).makeMenu()
     }
 }

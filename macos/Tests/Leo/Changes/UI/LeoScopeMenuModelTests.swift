@@ -18,7 +18,7 @@ struct LeoScopeMenuModelTests {
     ) -> LeoScopeMenuModel.Input {
         LeoScopeMenuModel.Input(
             scope: scope, set: set, allChangesCount: 6, uncommittedCount: 3, commits: commits, branches: branches,
-            hideWhitespace: hideWhitespace, collapsesUnchanged: collapse)
+            hideWhitespace: hideWhitespace, collapsesUnchanged: collapse, mergeBase: set?.mergeBase, base: set?.base)
     }
 
     @Test func lastTurnDisabledLaterPhase() {

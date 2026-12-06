@@ -59,6 +59,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private(set) var binarySizes: [String: UInt64] = [:]
     /// The merge-base the last All changes load found; the Commit submenu lists `mergeBase..HEAD`.
     private(set) var knownMergeBase: String?
+    /// The base the last All changes load compared against.
+    private(set) var knownBase: String?
     /// The file count of the last All changes load, for the scope menu.
     private(set) var allChangesCount: Int?
     private var lastProbe: LeoChangesProbe?
@@ -374,6 +376,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         let kept = expandedRegions.filter { paths.contains($0.key) }
         if kept.count != expandedRegions.count { expandedRegions = kept }
         knownMergeBase = list.fallback == nil ? (list.mergeBase ?? knownMergeBase) : nil
+        if let base = list.base { knownBase = base }
         if list.scope == .allChanges, list.fallback == nil { allChangesCount = files.count }
         phase = .ready
         isStale = false

@@ -65,6 +65,9 @@ struct LeoScopeMenuModel: Equatable {
         var branches: [String]
         var hideWhitespace: Bool
         var collapsesUnchanged: Bool
+        /// The merge-base and base the last All changes load found; the shown set has neither outside that scope.
+        var mergeBase: String?
+        var base: String?
     }
 
     struct Entry: Equatable {
@@ -116,11 +119,12 @@ struct LeoScopeMenuModel: Equatable {
             return "\(text) \u{00B7} \(count) \(count == 1 ? "file" : "files")"
         }
 
+        // Outside All changes the set carries neither; the model keeps what the last All changes load found.
+        let base = input.base ?? set?.base
         let allSubtitle: String
         if let fallback {
             allSubtitle = LeoScopeCardModel.fallbackText(fallback)
         } else {
-            let base = set?.base
             allSubtitle = counted(base.map { "Branch vs \($0), plus uncommitted" } ?? "Branch, plus uncommitted", input.allChangesCount)
         }
         allChanges = Entry(title: "All changes", subtitle: allSubtitle, isSelected: shownScope == .allChanges)
@@ -134,13 +138,13 @@ struct LeoScopeMenuModel: Equatable {
                 sha: commit.sha, shortSha: commit.shortSha, subject: commit.subject, author: commit.author, authorTime: commit.authorTime,
                 isSelected: selectedSha.map { commit.sha.hasPrefix($0) || $0.hasPrefix(commit.sha) } ?? false)
         }
-        commitsEnabled = fallback == nil && set?.mergeBase != nil
+        commitsEnabled = fallback == nil && input.mergeBase != nil
         let head = set.flatMap { LeoScopeCardModel.headName($0.head) } ?? "HEAD"
         let count = input.commits.count
-        commitsHeader = "\(head) \u{00B7} \(count) \(count == 1 ? "commit" : "commits") ahead of \(set?.base ?? "the base")"
+        commitsHeader = "\(head) \u{00B7} \(count) \(count == 1 ? "commit" : "commits") ahead of \(base ?? "the base")"
 
         let currentBranch: String? = if case .branch(let name)? = set?.head { name } else { nil }
-        branches = input.branches.map { BranchEntry(name: $0, isCurrentBase: $0 == set?.base, isEnabled: $0 != currentBranch) }
+        branches = input.branches.map { BranchEntry(name: $0, isCurrentBase: $0 == base, isEnabled: $0 != currentBranch) }
         compareEnabled = true
         hideWhitespace = input.hideWhitespace
         collapsesUnchanged = input.collapsesUnchanged
