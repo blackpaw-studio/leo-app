@@ -110,7 +110,10 @@ public final class LeoTreeSitterDocument {
             guard range.range.length > 0 else { return nil }
             switch LeoSyntaxCaptureMap.resolve(range.name) {
             case .token(let token): return Highlight(range: range.range, token: token)
-            case .plain, .unmapped: return Highlight(range: range.range, token: nil)
+            case .plain: return Highlight(range: range.range, token: nil)
+            // A hint (`@spell`) or an unknown name says nothing about colour:
+            // it must not reset what a specific capture on the same text painted.
+            case .ignored, .unmapped: return nil
             }
         }
     }

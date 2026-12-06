@@ -39,4 +39,10 @@ struct LeoSyntaxCaptureMapTests {
     func inventedCaptureIsUnmapped() {
         #expect(LeoSyntaxCaptureMap.resolve("definitely.not.a.capture") == .unmapped)
     }
+
+    @Test("spell-check hints are ignored, not drawn plain")
+    func spellHintsAreIgnored() {
+        #expect(LeoSyntaxCaptureMap.resolve("spell") == .ignored)
+        #expect(LeoSyntaxCaptureMap.resolve("nospell") == .ignored)
+    }
 }

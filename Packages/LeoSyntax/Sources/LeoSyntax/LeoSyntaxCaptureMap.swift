@@ -11,6 +11,8 @@ public enum LeoSyntaxCaptureMap {
         case plain
         /// Not in the map: the capture-map test fails on these.
         case unmapped
+        /// A hint for another tool (spell checking): says nothing about colour.
+        case ignored
     }
 
     public static func resolve(_ captureName: String) -> Resolution {
@@ -39,7 +41,7 @@ public enum LeoSyntaxCaptureMap {
         ]
         let plain = [
             "operator", "punctuation", "delimiter", "function", "method", "variable", "property", "label",
-            "module", "namespace", "parameter", "field", "spell", "none", "embedded", "cImport", "nospell",
+            "module", "namespace", "parameter", "field", "none", "embedded", "cImport",
             // JSX element names (TSX): the theme has no tag colour.
             "tag",
         ]
@@ -48,6 +50,7 @@ public enum LeoSyntaxCaptureMap {
             for name in names { result[name] = .token(token) }
         }
         for name in plain { result[name] = .plain }
+        for name in ["spell", "nospell"] { result[name] = .ignored }
         return result
     }()
 }
