@@ -39,6 +39,6 @@ RG=("$RG_BIN" --json --line-number --column --max-columns 400 --max-filesize 5M)
 "${RG[@]}" -F -i -w -e MATCH -- . >"$OUT/search.word-case.out" || true
 "${RG[@]}" -F --glob='!sub/**' -e match -- . >"$OUT/search.excluded.out" || true
 "${RG[@]}" -F -e -dash -- . >"$OUT/search.dash-pattern.out" || true
-"$RG_BIN" --files --hidden -g '!.git' -0 . >"$OUT/files.out" || true
+"$RG_BIN" --files --hidden -g '!.git' -0 >"$OUT/files.out" || true
 "$RG_BIN" --version | head -1 >"$OUT/version.out"
 echo "captured $(ls "$OUT" | wc -l | tr -d ' ') files into $OUT"

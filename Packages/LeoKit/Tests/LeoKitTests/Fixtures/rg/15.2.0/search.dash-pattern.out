@@ -1,4 +1,4 @@
 {"type":"begin","data":{"path":{"text":"./-dash.txt"}}}
 {"type":"match","data":{"path":{"text":"./-dash.txt"},"lines":{"text":"a line with -dash inside and match\n"},"line_number":1,"absolute_offset":0,"submatches":[{"match":{"text":"-dash"},"start":12,"end":17}]}}
-{"type":"end","data":{"path":{"text":"./-dash.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":19667,"human":"0.000020s"},"searches":1,"searches_with_match":1,"bytes_searched":35,"bytes_printed":266,"matched_lines":1,"matches":1}}}
-{"data":{"elapsed_total":{"human":"0.007196s","nanos":7195916,"secs":0},"stats":{"bytes_printed":266,"bytes_searched":649,"elapsed":{"human":"0.000077s","nanos":76917,"secs":0},"matched_lines":1,"matches":1,"searches":8,"searches_with_match":1}},"type":"summary"}
+{"type":"end","data":{"path":{"text":"./-dash.txt"},"binary_offset":null,"stats":{"elapsed":{"secs":0,"nanos":17083,"human":"0.000017s"},"searches":1,"searches_with_match":1,"bytes_searched":35,"bytes_printed":266,"matched_lines":1,"matches":1}}}
+{"data":{"elapsed_total":{"human":"0.018340s","nanos":18340500,"secs":0},"stats":{"bytes_printed":266,"bytes_searched":649,"elapsed":{"human":"0.000069s","nanos":69167,"secs":0},"matched_lines":1,"matches":1,"searches":8,"searches_with_match":1}},"type":"summary"}
