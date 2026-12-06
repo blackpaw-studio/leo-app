@@ -22,9 +22,16 @@ final class LeoDiffDocumentRig {
     private(set) var pauses: [Duration] = []
     var controller: LeoDiffViewController { rig.controller }
 
-    init(old: String = LeoDiffFixtures.old, new: String = LeoDiffFixtures.new) throws {
+    private let access: @Sendable () -> any LeoFileAccess
+
+    /// The file holds `new`; the index holds `old` (nothing staged). `access` reads and writes the file.
+    init(
+        old: String = LeoDiffFixtures.old, new: String = LeoDiffFixtures.new,
+        access: @escaping @Sendable () -> any LeoFileAccess = { LeoFileAccessor.local() }
+    ) throws {
         self.old = old
         self.new = new
+        self.access = access
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("leo-diff-edit-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         url = directory.appendingPathComponent("Value.swift")
@@ -34,8 +41,8 @@ final class LeoDiffDocumentRig {
         var opens: (String, Int?) -> Void = { _, _ in }
         var paused: (Duration) -> Void = { _ in }
         rig = LeoDiffViewRig(
-            texts: LeoFakeDiffTextSource(old: old, head: new),
-            documents: .store(store, makeAccess: { _ in LeoFileAccessor.local() })
+            texts: LeoFakeDiffTextSource(old: old, head: new, index: old),
+            documents: .store(store, makeAccess: { _ in access() })
         ) {
             $0.sleep = { duration in
                 paused(duration)
@@ -50,23 +57,28 @@ final class LeoDiffDocumentRig {
     /// The file's document, one more hold on it (an editor tab's, or the diff's).
     func document() async throws -> LeoEditorDocument {
         let fileID = fileID
-        return try await store.acquire(fileID) { try await LeoEditorDocument.open(fileID, access: LeoFileAccessor.local(), policy: .default) }
+        let access = access
+        return try await store.acquire(fileID) { try await LeoEditorDocument.open(fileID, access: access(), policy: .default) }
     }
 
     /// Shows the file in `scope` with its document as the new side (the diff takes the hold).
+    /// The index defaults to `old` (nothing staged); `.some(nil)` is an index that couldn't be read.
     @discardableResult
     func show(
-        path: String = "Sources/Value.swift", scope: LeoDiffScope = .allChanges, headText: String? = nil, indexText: String? = nil
+        path: String = "Sources/Value.swift", scope: LeoDiffScope = .allChanges, headText: String? = nil, indexText: String?? = nil
     ) async throws -> LeoEditorDocument {
         let document = try await document()
         let file = LeoDiffFixtures.file(path, old: old, new: new)
+        let index = indexText ?? old
+        rig.texts.setIndex(index)
         controller.show(LeoDiffContent(
-            file: file, scope: scope, oldText: old, newSide: .document(document), headText: headText, indexText: indexText))
+            file: file, scope: scope, oldText: old, newSide: .document(document), headText: headText, indexText: index))
         rig.layOut()
         return document
     }
 
     var disk: String { (try? String(contentsOf: url, encoding: .utf8)) ?? "<unreadable>" }
+    var diskBytes: Data { (try? Data(contentsOf: url)) ?? Data() }
 
     /// Someone else (the agent) writes the file.
     func writeOnDisk(_ text: String) throws {

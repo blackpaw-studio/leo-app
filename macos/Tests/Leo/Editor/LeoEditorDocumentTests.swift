@@ -394,7 +394,7 @@ struct LeoEditorDocumentTests {
 
 /// `base`, except `write` waits for `release()` (after signalling
 /// `waitUntilWriting()`), so a test can act while a save is in flight.
-private final class LeoGatedWriteAccess: LeoFileAccess, @unchecked Sendable {
+final class LeoGatedWriteAccess: LeoFileAccess, @unchecked Sendable {
     func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let writing = AsyncStream<Void>.makeStream()

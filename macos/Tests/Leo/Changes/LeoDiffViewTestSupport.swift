@@ -63,22 +63,40 @@ enum LeoDiffFixtures {
 
 /// The diff view's git, scripted: one file's versions, and blame that records what it was asked.
 final class LeoFakeDiffTextSource: LeoDiffTextSource, @unchecked Sendable {
+    struct UnreadableIndex: Error {}
+
     private let lock = NSLock()
     private var blames: [ClosedRange<Int>] = []
+    /// What the index holds now (`git add` changes it); nil: it can't be read.
+    private var indexText: String?
     let oldText: String
     let headText: String?
 
-    init(old: String = LeoDiffFixtures.old, head: String? = LeoDiffFixtures.new) {
+    /// The index defaults to HEAD (`head`).
+    init(old: String = LeoDiffFixtures.old, head: String? = LeoDiffFixtures.new, index: String?? = nil) {
         oldText = old
         headText = head
+        indexText = index ?? head
     }
 
     var blameCalls: [ClosedRange<Int>] { lock.withLock { blames } }
 
+    /// Stages (or unstages) behind the diff's back; nil makes the index unreadable.
+    func setIndex(_ text: String?) { lock.withLock { indexText = text } }
+
+    private func indexData() throws -> Data {
+        guard let text = lock.withLock({ indexText }) else { throw UnreadableIndex() }
+        return Data(text.utf8)
+    }
+
     func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions {
         let old = Data(oldText.utf8)
         let head = headText.map { Data($0.utf8) }
-        return LeoFileVersions(mergeBase: { old }, head: { head }, index: { head })
+        return LeoFileVersions(mergeBase: { old }, head: { head }, index: { [self] in try indexData() })
+    }
+
+    func index(of file: LeoFileDiff) async throws -> LeoFileBlob {
+        LeoFileBlob(try indexData())
     }
 
     func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String? {
