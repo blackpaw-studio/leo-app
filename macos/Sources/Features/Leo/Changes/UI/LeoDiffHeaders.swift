@@ -161,6 +161,8 @@ final class LeoDiffFileHeaderView: NSView {
     var onNext: () -> Void = {}
     var onViewed: () -> Void = {}
     var onOpen: () -> Void = {}
+    /// The segment picked: 0 Side by Side, 1 Inline.
+    var onMode: (Int) -> Void = { _ in }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -174,8 +176,8 @@ final class LeoDiffFileHeaderView: NSView {
         modeControl.controlSize = .small
         modeControl.setImage(NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: nil), forSegment: 0)
         modeControl.setImage(NSImage(systemSymbolName: "rectangle.grid.1x2", accessibilityDescription: nil), forSegment: 1)
-        // The inline view arrives with its own step.
-        modeControl.setEnabled(false, forSegment: 1)
+        modeControl.target = self
+        modeControl.action = #selector(modeChanged)
         configure(previousButton, symbol: "chevron.up", label: "Previous Hunk", action: #selector(previous))
         configure(nextButton, symbol: "chevron.down", label: "Next Hunk", action: #selector(next))
         configure(openButton, symbol: "arrow.up.forward.square", label: "Open in Editor", action: #selector(open))
@@ -233,6 +235,7 @@ final class LeoDiffFileHeaderView: NSView {
         countsLabel.attributedStringValue = counts
     }
 
+    func setMode(_ segment: Int) { modeControl.selectedSegment = segment }
     func setEdited(_ edited: Bool) { editedChip.isHidden = !edited }
     func setViewed(_ viewed: Bool) { viewedButton.state = viewed ? .on : .off }
 
@@ -240,6 +243,7 @@ final class LeoDiffFileHeaderView: NSView {
     @objc private func next() { onNext() }
     @objc private func viewed() { onViewed() }
     @objc private func open() { onOpen() }
+    @objc private func modeChanged() { onMode(modeControl.selectedSegment) }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.windowBackgroundColor.setFill()
