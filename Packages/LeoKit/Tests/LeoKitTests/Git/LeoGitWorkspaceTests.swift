@@ -261,9 +261,10 @@ struct LeoGitWorkspaceTests {
         LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
             switch command.kind {
             case "version": return .ok(version)
-            case "rev-parse" where command.argv.contains("--verify"): return .ok(status: verified ? 0 : 1)
             case "rev-parse": return .ok("/repo\n")
-            case "ls-tree": return LeoCommandResult(status: 0, stdout: Data(tree.utf8), stderr: "")
+            case "ls-tree":
+                guard verified else { return .ok(status: 128, stderr: "fatal: Not a valid object name zzzz\n") }
+                return LeoCommandResult(status: 0, stdout: Data(tree.utf8), stderr: "")
             case "ls-files": return LeoCommandResult(status: 0, stdout: Data(staged.utf8), stderr: "")
             case "cat-file": return command.argv.last == oid ? .ok(bytes) : .ok(status: 128)
             default: return .ok()
@@ -303,7 +304,22 @@ struct LeoGitWorkspaceTests {
 
     @Test func blobOfAnUnknownRevisionThrowsInsteadOfReadingAsAbsent() async throws {
         let workspace = Self.workspace(Self.blobHost(verified: false))
-        await #expect(throws: LeoGitError.invalidRevision("zzzz")) { try await workspace.blob(rev: "zzzz", path: "a.txt") }
+        await #expect(throws: LeoGitError.failed(status: 128, stderr: "fatal: Not a valid object name zzzz\n")) {
+            try await workspace.blob(rev: "zzzz", path: "a.txt")
+        }
+    }
+
+    /// Over SSH every process is a round trip: an absent path costs one, a present file two.
+    @Test func blobSpendsOneProcessWhenAbsentAndTwoWhenPresent() async throws {
+        let absent = Self.blobHost()
+        _ = try await Self.workspace(absent).blob(rev: "HEAD", path: "gone.txt")
+        let present = Self.blobHost(tree: "100644 blob \(Self.oid)\ta.txt\0")
+        _ = try await Self.workspace(present).blob(rev: "HEAD", path: "a.txt")
+        func spent(_ fake: LeoFakeCommandRunner) async -> [String] {
+            await fake.commands.filter { $0.kind != "version" && !$0.argv.contains("--show-toplevel") }.map(\.kind)
+        }
+        #expect(await spent(absent) == ["ls-tree"], "no separate verify: ls-tree fails on a bad revision itself")
+        #expect(await spent(present) == ["ls-tree", "cat-file"])
     }
 
     /// Presence never depends on what git says on stderr, in any language.

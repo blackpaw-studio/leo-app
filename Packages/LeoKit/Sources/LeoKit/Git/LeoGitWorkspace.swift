@@ -222,10 +222,10 @@ public actor LeoGitWorkspace {
     }
 
     /// A file's bytes at `rev`; nil when the path isn't a file in that revision. A revision that
-    /// doesn't resolve throws. Presence is read from `git ls-tree`'s output, never from error text,
+    /// doesn't resolve makes `ls-tree` fail, which throws. Presence is read from `git ls-tree`'s output, never from error text,
     /// so it holds whatever language git speaks.
     public func blob(rev: String, path: String) async throws(LeoGitError) -> Data? {
-        guard try await runGit(revision: rev, { $0.verify(rev) }).status == 0 else { throw .invalidRevision(rev) }
+        // No separate verify (a round trip over SSH): ls-tree exits 128 on a revision that doesn't resolve.
         let listing = try await runGitChecked(revision: rev) { $0.lsTree(rev: rev, path: path) }
         // `<mode> SP <type> SP <oid> TAB <path>`: a tree or a submodule is not a file here.
         let entry = Self.records(listing.stdout).first { $0.path == path && $0.fields.count == 3 }
