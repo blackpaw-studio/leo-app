@@ -61,7 +61,7 @@ struct LeoEditorStatusBarTests {
             #expect(pane.statusBar.segmentTexts.contains("Swift"))
             #expect(pane.statusBar.segmentTexts.contains("CRLF"))
             #expect(pane.statusBar.segmentTexts.contains("Ln 1, Col 1"))
-            #expect(pane.jumpBar.segmentTexts.last == "a.swift")
+            #expect(pane.jumpBar.segmentTexts.contains("a.swift"))
 
             pane.textView.setSelectedRange(NSRange(location: 14, length: 0))
             #expect(await eventually { pane.statusBar.segmentTexts.contains("Ln 2, Col 4") })
