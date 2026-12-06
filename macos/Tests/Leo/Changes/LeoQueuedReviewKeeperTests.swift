@@ -90,6 +90,39 @@ struct LeoQueuedReviewKeeperTests {
         #expect(keeper.heldCount == 0, "nothing queued and no window: the session is let go")
     }
 
+    /// Relaunch with the machine already connected: a fresh keeper over the draft folder sends at once.
+    @Test func aReviewQueuedBeforeRelaunchIsDeliveredAtOnceWhenTheMachineIsAlreadyConnected() async throws {
+        let env = Env()
+        try env.queueOnDisk()
+        env.connection.send(true)
+        let sessions = LeoReviewSessions()
+        let keeper = env.makeKeeper(sessions: sessions)
+
+        keeper.restore()
+        await leoWaitUntil { env.onDisk?.isEmpty == true }
+
+        #expect(env.sent.count == 1)
+        #expect(env.onDisk == LeoReviewDraft())
+        #expect(keeper.heldCount == 0)
+    }
+
+    /// Nothing but the keeper holds a restored session while it waits: the registry only keeps it weakly.
+    @Test func aRestoredSessionStaysAliveWhileItsReviewIsQueued() async throws {
+        let env = Env()
+        try env.queueOnDisk()
+        let sessions = LeoReviewSessions()
+        let keeper = env.makeKeeper(sessions: sessions)
+
+        keeper.restore()
+        await Task.yield()
+
+        #expect(keeper.heldCount == 1)
+        #expect(sessions.session(hostKey: Self.host, agent: Self.agent, making: { nil }) != nil, "still the live session")
+        env.connection.send(true)
+        await leoWaitUntil { env.onDisk?.isEmpty == true }
+        #expect(env.sent.count == 1)
+    }
+
     @Test func aRelaunchNeverResendsADeliveredReview() async throws {
         let env = Env()
         try env.queueOnDisk()
