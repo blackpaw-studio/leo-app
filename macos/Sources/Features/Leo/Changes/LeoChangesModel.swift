@@ -61,6 +61,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private var unloaded: Set<String> = []
     private var listSignatures: [String: LeoChangesMerge.Signature] = [:]
     private var isOpen = false
+    /// The row is gone: nothing builds a runner or fetches again, whatever trigger was already queued.
+    private var isStopped = false
     private var isVisible = false
     private var isAgentWorking = false
     private var generation = 0
@@ -109,6 +111,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     /// The Changes tab or navigator was opened: load, and keep current from now on.
     func open() async {
+        guard !isStopped else { return }
         isOpen = true
         updatePolling()
         await refresh(.open)
@@ -121,6 +124,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     }
 
     func refresh(_ reason: RefreshReason = .manual) async {
+        guard !isStopped else { return }
         // A poll never interrupts a load that is already running.
         if reason == .poll, loadTask != nil { return }
         generation += 1
@@ -146,7 +150,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     /// "Load anyway" on a file too large to load by itself.
     func loadAnyway(_ path: String) async {
-        guard let set = changeSet, let file = set.files.first(where: { $0.path == path && $0.state == .large }),
+        guard !isStopped, let set = changeSet, let file = set.files.first(where: { $0.path == path && $0.state == .large }),
             let source = dependencies.source()
         else { return }
         do {
@@ -161,6 +165,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     /// Ends every task and subscription: the row is going away.
     func stop() {
+        isStopped = true
         loadTask?.cancel()
         pollTask?.cancel()
         loadTask = nil
@@ -188,7 +193,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     }
 
     private func updatePolling() {
-        guard isOpen, isVisible, isAgentWorking else {
+        guard !isStopped, isOpen, isVisible, isAgentWorking else {
             pollTask?.cancel()
             pollTask = nil
             return
@@ -215,7 +220,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     }
 
     private func perform(_ reason: RefreshReason, generation current: Int) async {
-        guard let source = dependencies.source() else {
+        guard !isStopped, let source = dependencies.source() else {
             isStale = true
             return
         }
