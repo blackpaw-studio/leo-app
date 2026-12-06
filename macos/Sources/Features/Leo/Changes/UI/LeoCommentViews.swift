@@ -300,6 +300,12 @@ final class LeoCommentAvatarView: NSView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// The fill follows the appearance (a system colour is resolved per appearance).
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = NSColor.systemIndigo.cgColor }
+    }
+
     static func initials(_ name: String) -> String {
         let letters = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
         return letters.isEmpty ? "Y" : letters

@@ -58,6 +58,14 @@ final class LeoCommentOverlays {
 
     var shownIDs: Set<UUID> { Set(views.keys) }
 
+    /// The box that has the caret, if one does.
+    var focusedBoxID: UUID? {
+        views.first { _, view in
+            guard let box = view as? LeoCommentBoxView, let responder = box.window?.firstResponder as? NSView else { return false }
+            return responder.isDescendant(of: box)
+        }?.key
+    }
+
     /// Makes the views match `items`: new ones are made, gone ones removed, kept ones brought up to date.
     /// `focusing` is the box the reviewer just opened: it takes the caret (a box that merely appears,
     /// restored from a draft or opened in another window, does not).

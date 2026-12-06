@@ -122,6 +122,9 @@ final class LeoInlineDiffViewController: NSViewController {
     /// Lets go of the shown file (the host shows something else).
     func clear() {
         tearDown()
+        // Hidden, the view draws no boxes (and can't take the caret): they are made again on return.
+        commentItems = LeoCommentItems()
+        commentOverlays?.update(commentItems)
         document = nil
         hunks = []
     }
@@ -378,6 +381,9 @@ final class LeoInlineDiffViewController: NSViewController {
     }
 
     func commentView(for id: UUID) -> NSView? { commentOverlays?.view(for: id) }
+
+    /// The comment box that has the caret, if one does.
+    var focusedCommentBoxID: UUID? { commentOverlays?.focusedBoxID }
 
     private func sizeSide() {
         guard let document, let side else { return }

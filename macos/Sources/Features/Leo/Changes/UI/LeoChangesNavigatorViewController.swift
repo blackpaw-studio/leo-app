@@ -22,7 +22,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
     /// "and 37 more · narrow with Search": under the list past its limit.
     /// "and 37 more · Show All": one borderless button, so the whole line is the click target.
     private let moreLabel = NSButton(title: "", target: nil, action: nil)
-    private let footerDot = NSView()
+    private let footerDot = LeoStatusDotView(color: .systemOrange, diameter: 7)
     private let footerLabel = NSTextField(labelWithString: "")
     private let commitButton = NSButton(title: "Commit\u{2026}", target: nil, action: nil)
     private let footer = NSStackView()
@@ -239,12 +239,6 @@ final class LeoChangesNavigatorViewController: NSViewController {
 
         let separator = NSBox()
         separator.boxType = .separator
-        footerDot.wantsLayer = true
-        footerDot.layer?.backgroundColor = NSColor.systemOrange.cgColor
-        footerDot.layer?.cornerRadius = 3.5
-        footerDot.translatesAutoresizingMaskIntoConstraints = false
-        footerDot.widthAnchor.constraint(equalToConstant: 7).isActive = true
-        footerDot.heightAnchor.constraint(equalToConstant: 7).isActive = true
         footerLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         footerLabel.textColor = .secondaryLabelColor
         footerLabel.lineBreakMode = .byTruncatingTail

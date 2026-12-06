@@ -895,6 +895,8 @@ final class LeoDiffViewController: NSViewController {
         fileHeader.setMode(mode == .inline ? 1 : 0)
         guard mode != viewMode else { return }
         let keep = (visibleTop ?? 0) > 0 ? currentHunk : nil
+        // A box with the caret is replaced by the other mode's: the caret follows.
+        if let focused = commentOverlays.focusedBoxID ?? inline.focusedCommentBoxID { model.focusRequest = focused }
         viewMode = mode
         applyViewMode()
         refreshComments(relayout: false)
