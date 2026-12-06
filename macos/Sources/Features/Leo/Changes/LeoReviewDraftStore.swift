@@ -2,12 +2,42 @@ import CryptoKit
 import Foundation
 import LeoKit
 
+/// The diff a draft's comments were written against: what the message names as the scope. It is
+/// saved with the draft so a review queued before a quit still says what it is about.
+struct LeoReviewContext: Codable, Equatable, Sendable {
+    private enum Kind: String, Codable { case allChanges, uncommitted, commit }
+
+    private var kind: Kind
+    private var commit: String?
+    var base: String?
+
+    /// The scope as the diff really had it (a fallback to Uncommitted is already applied).
+    init(scope: LeoDiffScope, base: String?) {
+        switch scope {
+        case .allChanges: (kind, commit) = (.allChanges, nil)
+        case .uncommitted: (kind, commit) = (.uncommitted, nil)
+        case .commit(let sha): (kind, commit) = (.commit, sha)
+        }
+        self.base = base
+    }
+
+    var scope: LeoDiffScope {
+        switch kind {
+        case .allChanges: .allChanges
+        case .uncommitted: .uncommitted
+        case .commit: commit.map { .commit($0) } ?? .uncommitted
+        }
+    }
+}
+
 /// A reviewer's unsent work for one agent: its comments, the overall note, and whether the review
 /// is waiting for the machine to come back.
 struct LeoReviewDraft: Codable, Equatable, Sendable {
     var comments: [LeoReviewComment] = []
     var note = ""
     var queued = false
+    /// What the comments were written against; nil for a draft saved before this was recorded.
+    var context: LeoReviewContext?
 
     var isEmpty: Bool { comments.isEmpty && note.isEmpty }
 }

@@ -39,22 +39,16 @@ struct LeoChangesDependencies {
 
     /// The agent's machine, for deciding which saves belong to this row.
     var host: LeoHostID
-    /// The machine as drafts are keyed (stable across launches).
-    var hostKey: String
-    var agent: String
     /// The row's git; nil while its machine has no runner.
     var source: @MainActor () -> (any LeoChangesSource)?
-    var drafts: LeoReviewDraftStore
+    /// The review shared by every window on this agent.
+    var session: LeoReviewSession
     /// The clock the poll waits on.
     var sleep: @Sendable (Duration) async throws -> Void
     /// Whether the agent is Working, as it changes (from the attention feed).
     var agentWorking: AnyPublisher<Bool, Never>
     /// Every save in this row's document store.
     var documentSaves: AnyPublisher<LeoEditorFileID, Never>
-    /// Whether the agent's machine is connected, as it changes.
-    var connection: AnyPublisher<Bool, Never>
-    /// Sends the review text to the agent.
-    var send: @Sendable (String) async -> LeoAgentSendResult
     /// Called when the model stops: releases what `source` built.
     var teardown: @MainActor () -> Void = {}
 }

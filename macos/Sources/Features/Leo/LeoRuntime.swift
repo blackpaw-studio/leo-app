@@ -108,6 +108,8 @@ import LeoKit
     /// attachment context and host access from the runtime itself.
     let terminalFileDropDependencies: LeoTerminalFileDropDependencies?
     var terminalFileDropQueues: [UUID: LeoTerminalFileDropQueue] = [:]
+    /// The Changes reviews open in any window, shared by the windows on one agent.
+    let reviewSessions = LeoReviewSessions()
     /// Per machine, bumped on EVERY `connectionTarget` transition
     /// (connecting/connected/failed) -- never just when its generation
     /// changes. A machine's generation alone is not enough to guard

@@ -129,25 +129,22 @@ final class LeoChangesRig {
     private var durations: [Duration] = []
     var sleepDurations: [Duration] { durations }
 
+    /// The review the rig's models share, as one agent's windows do.
+    private(set) var session: LeoReviewSession!
+
     init(_ source: LeoFakeChangesSource, directory: URL? = nil, configure: (inout LeoChangesDependencies) -> Void = { _ in }) {
         self.source = source
         self.directory = directory ?? FileManager.default.temporaryDirectory.appendingPathComponent("leo-review-\(UUID().uuidString)", isDirectory: true)
+        session = makeSession()
         model = makeModel(configure: configure)
     }
 
     deinit { try? FileManager.default.removeItem(at: directory) }
 
-    func makeModel(configure: (inout LeoChangesDependencies) -> Void = { _ in }) -> LeoChangesModel {
-        let sleeper = sleeper
-        var dependencies = LeoChangesDependencies(
-            host: .local, hostKey: "local", agent: "alfred", source: { [source] in source },
-            drafts: LeoReviewDraftStore(directory: directory),
-            sleep: { [weak self] duration in
-                await MainActor.run { self?.durations.append(duration) }
-                try await sleeper.sleep(duration)
-            },
-            agentWorking: working.eraseToAnyPublisher(), documentSaves: saves.eraseToAnyPublisher(),
-            connection: connection.eraseToAnyPublisher(),
+    /// A new session over the same files, read back from disk (the app was quit and started again).
+    private func makeSession() -> LeoReviewSession {
+        LeoReviewSession(
+            hostKey: "local", agent: "alfred", drafts: LeoReviewDraftStore(directory: directory),
             send: { [weak self] text in
                 let gate = await MainActor.run { () -> LeoDiffGate? in
                     self?.sentTexts.append(text)
@@ -158,7 +155,26 @@ final class LeoChangesRig {
                     guard let self else { return .agentMissing(LeoAgentTarget(machineID: "x", machineName: "x", agent: "x")) }
                     return self.sendResults.isEmpty ? .sent(self.target) : self.sendResults.removeFirst()
                 }
-            })
+            },
+            connection: connection.eraseToAnyPublisher())
+    }
+
+    /// The app was quit and started again: a model with its own review state, read back from disk.
+    func makeReopenedModel(configure: (inout LeoChangesDependencies) -> Void = { _ in }) -> LeoChangesModel {
+        session = makeSession()
+        return makeModel(configure: configure)
+    }
+
+    /// Another window on the same agent: it shares the rig's review.
+    func makeModel(configure: (inout LeoChangesDependencies) -> Void = { _ in }) -> LeoChangesModel {
+        let sleeper = sleeper
+        var dependencies = LeoChangesDependencies(
+            host: .local, source: { [source] in source }, session: session,
+            sleep: { [weak self] duration in
+                await MainActor.run { self?.durations.append(duration) }
+                try await sleeper.sleep(duration)
+            },
+            agentWorking: working.eraseToAnyPublisher(), documentSaves: saves.eraseToAnyPublisher())
         configure(&dependencies)
         return LeoChangesModel(dependencies)
     }

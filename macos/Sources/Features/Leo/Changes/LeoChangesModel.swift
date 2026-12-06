@@ -45,10 +45,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     @Published var scrollAnchor: LeoChangesScrollAnchor?
     /// Region ids the user expanded, per file. The view defines them.
     @Published var expandedRegions: [String: Set<Int>] = [:]
-    @Published var viewed = LeoViewedSet()
-    @Published var draft = LeoReviewDraft()
-    @Published var draftIssue: String?
-    let sender: LeoReviewSender
+    /// The review this window shares with every other window on the agent.
+    let session: LeoReviewSession
 
     let dependencies: LeoChangesDependencies
     private(set) var root: String?
@@ -70,27 +68,12 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private var pollTask: Task<Void, Never>?
     private var subscriptions: Set<AnyCancellable> = []
 
-    private final class Owner { weak var model: LeoChangesModel? }
-
     init(_ dependencies: LeoChangesDependencies) {
         self.dependencies = dependencies
-        let owner = Owner()
-        var loaded = LeoReviewDraft()
-        var issue: String?
-        do {
-            loaded = try dependencies.drafts.load(host: dependencies.hostKey, agent: dependencies.agent)
-        } catch {
-            issue = Self.describe(draftError: error)
-        }
-        sender = LeoReviewSender(
-            agent: dependencies.agent, send: dependencies.send,
-            payload: { owner.model?.reviewPayload() },
-            didSend: { comments, note in owner.model?.didSend(comments: comments, note: note) },
-            queuedChanged: { owner.model?.setQueued($0) },
-            connection: dependencies.connection, isQueued: loaded.queued)
-        draft = loaded
-        draftIssue = issue
-        owner.model = self
+        session = dependencies.session
+        session.attach()
+        // This window's views redraw when the shared review changes.
+        session.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
         dependencies.agentWorking.sink { [weak self] in self?.agentWorkingChanged($0) }.store(in: &subscriptions)
         dependencies.documentSaves.sink { [weak self] in self?.documentSaved($0) }.store(in: &subscriptions)
     }
@@ -99,6 +82,11 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         loadTask?.cancel()
         pollTask?.cancel()
     }
+
+    var viewed: LeoViewedSet { session.viewed }
+    var draft: LeoReviewDraft { session.draft }
+    var draftIssue: String? { session.draftIssue }
+    var sender: LeoReviewSender { session.sender }
 
     var files: [LeoChangedFile] { changeSet?.files ?? [] }
     var totals: LeoChangeTotals { changeSet?.totals ?? LeoChangeTotals(fileCount: 0, additions: 0, deletions: 0) }
@@ -165,13 +153,14 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     /// Ends every task and subscription: the row is going away.
     func stop() {
+        guard !isStopped else { return }
         isStopped = true
         loadTask?.cancel()
         pollTask?.cancel()
         loadTask = nil
         pollTask = nil
         subscriptions.removeAll()
-        sender.stop()
+        session.detach()
         dependencies.teardown()
     }
 

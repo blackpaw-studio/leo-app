@@ -588,7 +588,7 @@ struct LeoChangesModelTests {
         rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "why?")
         rig.model.setNote("overall")
 
-        let reopened = rig.makeModel()
+        let reopened = rig.makeReopenedModel()
 
         #expect(reopened.draft.comments.map(\.body) == ["why?"])
         #expect(reopened.draft.note == "overall")
@@ -602,7 +602,7 @@ struct LeoChangesModelTests {
         rig.model.removeComment(comment.id)
 
         #expect(rig.model.draft.isEmpty)
-        #expect(rig.makeModel().draft.isEmpty)
+        #expect(rig.makeReopenedModel().draft.isEmpty)
     }
 
     @Test func discardDraftsClearsCommentsNoteAndQueue() async {
@@ -614,7 +614,7 @@ struct LeoChangesModelTests {
         rig.model.discardDrafts()
 
         #expect(rig.model.draft.isEmpty)
-        #expect(rig.makeModel().draft.isEmpty)
+        #expect(rig.makeReopenedModel().draft.isEmpty)
     }
 
     @Test func aSentReviewClearsOnlyWhatWasSent() async {
@@ -649,7 +649,7 @@ struct LeoChangesModelTests {
         #expect(rig.model.draft.queued)
         rig.model.stop()  // the app quits
 
-        let restarted = rig.makeModel()
+        let restarted = rig.makeReopenedModel()
         await restarted.open()
         #expect(restarted.sender.status == .queued)
         rig.connection.send(true)
@@ -666,7 +666,7 @@ struct LeoChangesModelTests {
         let store = LeoReviewDraftStore(directory: rig.directory)
         try Data("garbage".utf8).write(to: store.url(host: "local", agent: "alfred"))
 
-        let reopened = rig.makeModel()
+        let reopened = rig.makeReopenedModel()
 
         #expect(reopened.draft.isEmpty)
         #expect(reopened.draftIssue != nil)

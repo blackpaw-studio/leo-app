@@ -22,22 +22,25 @@ extension LeoRuntime {
                     sleep: { try? await Task.sleep(for: $0) })
                 return (workspace, files)
             })
-        let sender = makeAgentMessageSender()
-        let target = LeoAgentTarget(
-            machineID: LeoAgentMachineID.id(for: host), machineName: LeoAgentMachineID.name(for: host), agent: name)
+        let hostKey = LeoAgentMachineID.id(for: host)
+        let session = reviewSessions.session(hostKey: hostKey, agent: name) {
+            let sender = makeAgentMessageSender()
+            let target = LeoAgentTarget(machineID: hostKey, machineName: LeoAgentMachineID.name(for: host), agent: name)
+            return LeoReviewSession(
+                hostKey: hostKey, agent: name,
+                drafts: LeoReviewDraftStore.live(bundleID: Bundle.main.bundleIdentifier ?? "studio.blackpaw.leo.macos"),
+                send: { text in await sender.send(target, text: text) },
+                connection: machines.connectionStates
+                    .map { states in if case .connected? = states[host] { true } else { false } }
+                    .eraseToAnyPublisher())
+        }
         let dependencies = LeoChangesDependencies(
-            host: host, hostKey: target.machineID, agent: name,
-            source: { provider.source() },
-            drafts: LeoReviewDraftStore.live(bundleID: Bundle.main.bundleIdentifier ?? "studio.blackpaw.leo.macos"),
+            host: host, source: { provider.source() }, session: session,
             sleep: { try await Task.sleep(for: $0) },
             agentWorking: self.model.$snapshots
                 .map { $0[host]?.rows.first { $0.name == name }?.activity == .working }
                 .removeDuplicates().eraseToAnyPublisher(),
             documentSaves: pane.tabs.store.didSave.eraseToAnyPublisher(),
-            connection: machines.connectionStates
-                .map { states in if case .connected? = states[host] { true } else { false } }
-                .eraseToAnyPublisher(),
-            send: { text in await sender.send(target, text: text) },
             teardown: { provider.invalidate() })
         return LeoChangesModel(dependencies)
     }
