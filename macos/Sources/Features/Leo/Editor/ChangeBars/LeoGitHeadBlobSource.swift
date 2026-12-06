@@ -25,7 +25,7 @@ final class LeoGitHeadBlobSource: LeoHeadBlobSource {
         do {
             guard case .repository(let root) = try await workspace.repository() else { return .unavailable }
             guard let relative = Self.relativePath(of: file.path, root: root, isLocal: file.host == .local) else { return .unavailable }
-            guard let data = try await workspace.blob(rev: "HEAD", path: relative) else { return .untracked }
+            guard let data = try await headBlob(of: relative, in: workspace) else { return .untracked }
             guard let text = String(data: data, encoding: .utf8) else { return .unavailable }
             return .text(text)
         } catch {
@@ -35,6 +35,15 @@ final class LeoGitHeadBlobSource: LeoHeadBlobSource {
                 return .failed
             }
             return .unavailable
+        }
+    }
+
+    /// The file's bytes at HEAD; nil when HEAD doesn't have it, which includes a repository with no
+    /// commit yet (HEAD doesn't resolve: git fails with 128, and nothing is tracked).
+    private func headBlob(of path: String, in workspace: LeoGitWorkspace) async throws(LeoGitError) -> Data? {
+        do { return try await workspace.blob(rev: "HEAD", path: path) } catch {
+            guard case .failed(status: 128, _) = error, try await workspace.status().branch.oid == .initial else { throw error }
+            return nil
         }
     }
 
