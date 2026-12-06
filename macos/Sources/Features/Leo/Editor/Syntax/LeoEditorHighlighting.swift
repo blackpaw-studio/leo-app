@@ -224,9 +224,16 @@ final class LeoEditorHighlighting {
         guard let textView, let document, let padded = paddedVisibleRange() else { return }
         let range = NSRange(location: padded.lowerBound, length: padded.count)
         let startedAt = generation
-        let highlights: [LeoTreeSitterDocument.Highlight]
+        // Lines over the long-line limit stay plain, as for the regex
+        // highlighter: the query is only asked about the runs between them.
+        let segments = LeoSyntaxHighlighter.highlightableRanges(
+            in: textView.textStorage?.mutableString ?? "", range: NSIntersectionRange(range, NSRange(location: 0, length: textView.textLength))
+        )
+        var collected: [(segment: NSRange, highlights: [LeoTreeSitterDocument.Highlight])] = []
         do {
-            highlights = try await fetch(from: document, in: range)
+            for segment in segments {
+                collected.append((segment, try await fetch(from: document, in: segment)))
+            }
         } catch {
             return fallBackToRegex(because: String(describing: error))
         }
@@ -236,12 +243,13 @@ final class LeoEditorHighlighting {
             return
         }
         let sink = textView.highlightSink
-        let length = textView.textLength
         sink.reset(range)
-        for highlight in highlights {
-            let clamped = NSIntersectionRange(highlight.range, NSRange(location: 0, length: length))
-            guard clamped.length > 0 else { continue }
-            if let token = highlight.token { sink.paint(clamped, token: token) } else { sink.reset(clamped) }
+        for (segment, highlights) in collected {
+            for highlight in highlights {
+                let clamped = NSIntersectionRange(highlight.range, segment)
+                guard clamped.length > 0 else { continue }
+                if let token = highlight.token { sink.paint(clamped, token: token) } else { sink.reset(clamped) }
+            }
         }
         sink.commit(range)
         paintedRange = range

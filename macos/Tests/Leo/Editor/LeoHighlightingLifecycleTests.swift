@@ -40,4 +40,29 @@ struct LeoHighlightingLifecycleTests {
         await textView.highlighting.settled()
         #expect(!textView.syntaxDecorator.spans.all.isEmpty)
     }
+
+    /// A line over the long-line limit stays plain for tree-sitter too, as
+    /// it does for the regex highlighter; the short lines around it don't.
+    @Test func aVeryLongLineStaysPlain() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        let long = "let s = \"" + String(repeating: "a", count: LeoSyntaxHighlighter.longLineLimit * 4) + "\""
+        textView.load(long + "\nlet y = 1\n", keepingSelection: false)
+        await textView.highlighting.settled()
+
+        #expect(textView.highlighting.engine == .treeSitter)
+        let spans = textView.syntaxDecorator.spans.all
+        let longLength = (long as NSString).length
+        #expect(!spans.contains { NSIntersectionRange($0.range, NSRange(location: 0, length: longLength)).length > 0 })
+        #expect(spans.contains { $0.range.location > longLength && $0.token == .keyword })
+    }
+
+    @Test func aMegabyteOnOneLineStaysPlain() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        textView.load("let s = \"" + String(repeating: "a", count: 1_000_000) + "\"", keepingSelection: false)
+        await textView.highlighting.settled()
+
+        #expect(textView.syntaxDecorator.spans.all.isEmpty)
+    }
 }
