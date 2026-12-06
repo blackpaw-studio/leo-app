@@ -55,6 +55,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     let dependencies: LeoChangesDependencies
     private(set) var root: String?
+    /// Where the row's folder sits inside the repository (`git rev-parse --show-prefix`): empty at the top, else ends in a slash.
+    @Published private(set) var rootPrefix = ""
     /// Sizes of loaded binaries, for their Viewed keys.
     private(set) var binarySizes: [String: UInt64] = [:]
     /// The merge-base the last All changes load found; the Commit submenu lists `mergeBase..HEAD`.
@@ -286,6 +288,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
                     phase = .notRepository
                     return
                 }
+                let prefix = try await source.workspacePrefix()
+                guard current == generation else { return }
+                rootPrefix = prefix
                 root = found
             }
             let probe = try await source.probe(skipping: Set(files.filter { $0.state == .large }.map(\.path)))

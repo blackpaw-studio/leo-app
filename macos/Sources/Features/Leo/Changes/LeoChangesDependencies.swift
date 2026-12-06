@@ -25,6 +25,8 @@ struct LeoChangesProbe: Equatable, Sendable {
 protocol LeoChangesSource: Sendable {
     /// The repository root, nil when the folder is not a usable repository.
     func repositoryRoot() async throws -> String?
+    /// Where the row's folder sits inside the repository: empty at the top, else a path ending in a slash.
+    func workspacePrefix() async throws -> String
     /// `skipping` names files already known to be large, which the probe leaves unhashed.
     func probe(skipping: Set<String>) async throws -> LeoChangesProbe
     func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet
@@ -78,6 +80,10 @@ struct LeoGitChangesSource: LeoChangesSource {
             if case .repository(let root) = try await workspace.repository() { return root }
             return nil
         }
+    }
+
+    func workspacePrefix() async throws -> String {
+        try await guarded { try await workspace.workspacePrefix() }
     }
 
     func probe(skipping: Set<String>) async throws -> LeoChangesProbe {

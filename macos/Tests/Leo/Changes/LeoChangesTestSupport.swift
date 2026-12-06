@@ -57,6 +57,8 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
 
     struct State {
         var root: String? = "/repo"
+        /// The folder's place inside the repository.
+        var prefix = ""
         var probe = LeoChangesProbe(head: "h1", entries: [])
         /// What a list returns, per scope.
         var lists: [LeoDiffScope: LeoChangeSet] = [:]
@@ -94,6 +96,7 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
     }
 
     func repositoryRoot() async throws -> String? { try record(.root).root }
+    func workspacePrefix() async throws -> String { lock.withLock { state.prefix } }
     func probe(skipping: Set<String>) async throws -> LeoChangesProbe { try record(.probe(skipping: skipping)).probe }
 
     func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet {

@@ -133,6 +133,9 @@ public struct LeoGitCommand: Sendable, Equatable {
 
     public func showToplevel() -> LeoCommand { command(readOnly: true, ["rev-parse", "--show-toplevel"]) }
 
+    /// The command's directory, as a path inside the repository with a trailing slash (empty at the top).
+    public func showPrefix() -> LeoCommand { command(readOnly: true, ["rev-parse", "--show-prefix"]) }
+
     /// Exits non-zero (quietly) when `rev` doesn't name an object.
     public func verify(_ rev: String) -> LeoCommand? {
         guard Self.isSafeRevision(rev) else { return nil }

@@ -215,11 +215,16 @@ enum LeoRowKey: Hashable, Sendable {
     /// The Changes model starts reading as soon as the row has a workspace, so the Files navigator's
     /// badges and the toolbar's totals are there before anyone opens Changes.
     private func observeChanges() {
-        badgesObservation = changes?.$gitBadges.sink { [weak self] badges in
-            guard let self, let root = self.changes?.root else { return }
-            let prefix = root.hasSuffix("/") ? root : root + "/"
-            self.browser.setGitBadges(Dictionary(uniqueKeysWithValues: badges.map { (prefix + $0.key, $0.value) }))
+        guard let changes else {
+            badgesObservation = nil
+            changesObservation = nil
+            return
         }
+        badgesObservation = Publishers.CombineLatest3(changes.$gitBadges, changes.$rootPrefix, browser.$root)
+            .sink { [weak self] badges, prefix, root in
+                let keyed = root?.path.map { LeoGitBadgeKeys.absolute(badges, browserRoot: $0, prefix: prefix) } ?? [:]
+                self?.browser.setGitBadges(keyed)
+            }
         changesObservation = browser.$root
             .removeDuplicates()
             .sink { [weak self] root in
