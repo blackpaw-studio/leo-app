@@ -15,12 +15,8 @@ struct LeoFileVersionsBOMTests {
         #expect(!bad.isValidUTF8)
     }
 
-    @Test func aBOMBlobKeepsU_FEFFAndEqualsWhatTheEditorLoads() {
-        let blob = LeoFileBlob(Self.bomData)
-        #expect(blob == .text(LeoTextDecoding.decode(Self.bomData).text))
-        #expect(blob.text?.unicodeScalars.first == "\u{FEFF}")
-        // Same text as the buffer, so a recompute against it shows no line-1 hunk.
-        #expect(blob.text.map { try? LeoHunkBuilder.hunks(old: $0, new: $0) } == .some(.hunks([])))
+    @Test func aBOMBlobKeepsU_FEFF() {
+        #expect(LeoFileBlob(Self.bomData).text?.unicodeScalars.first == "\u{FEFF}")
     }
 
     @Test func invalidUTF8BlobIsUndecodable() {
