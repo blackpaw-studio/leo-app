@@ -1,0 +1,86 @@
+import AppKit
+import LeoKit
+
+/// The text view's side of its projection: hidden text is revealed before
+/// an edit reaches it, and accessibility reads the projection (a placeholder
+/// row reads its label; overlay views are children).
+extension LeoEditorTextView {
+    /// Edits about to replace `ranges`: any hidden range they touch in this
+    /// view is expanded first. A range touches the lines from its start to
+    /// its end inclusive, so deleting the line break above the first line
+    /// after a hidden range (which would merge it into hidden text) counts.
+    func revealHiddenText(touching ranges: [NSRange]) {
+        guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty else { return }
+        let index = lineIndex
+        for range in ranges where range.location != NSNotFound {
+            stack.revealHidden(touching: index.line(at: range.location)...index.line(at: NSMaxRange(range)), forEditing: true)
+        }
+    }
+
+    /// The selection settled: a selection inside one hidden range (a caret on
+    /// its placeholder row, a find match in it) reveals it (Changes review
+    /// decision 3). One that reaches outside doesn't: Select All must not
+    /// expand every collapsed region. While the text is mid-edit (another
+    /// view's edit moving this caret), it waits for the edit to finish.
+    func caretMayHaveEnteredHiddenText() {
+        guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty else { return }
+        guard stack.buffer?.textStorage.editedMask.isEmpty ?? true else {
+            DispatchQueue.main.async { [weak self] in self?.caretMayHaveEnteredHiddenText() }
+            return
+        }
+        let ranges = selectedRanges.map(\.rangeValue)
+        guard ranges.count == 1, let selection = ranges.first, selection.location != NSNotFound else { return }
+        let index = lineIndex
+        let first = index.line(at: selection.location)
+        let last = index.line(at: selection.length > 0 ? NSMaxRange(selection) - 1 : selection.location)
+        let hidden = stack.projection.hiddenRanges(intersecting: first...first)
+        guard let range = hidden.first, range.lines.contains(last) else { return }
+        stack.revealHidden(touching: first...last, forEditing: false)
+    }
+
+    // MARK: - Accessibility
+
+    /// The hidden range a placeholder row starting at `location` stands for.
+    private func placeholder(at location: Int) -> LeoTextProjection.HiddenRange? {
+        guard location != NSNotFound, let stack = viewStack, !stack.projection.hiddenRanges.isEmpty else { return nil }
+        let index = lineIndex
+        let line = index.line(at: location)
+        guard index.range(ofLine: line)?.lowerBound == location, case .placeholder(let hidden) = stack.projection.role(ofLine: line) else {
+            return nil
+        }
+        return hidden
+    }
+
+    /// AppKit already counts display rows (hidden lines aren't enumerated);
+    /// a placeholder row's line is the whole hidden range, not its first line.
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        let range = super.accessibilityRange(forLine: line)
+        guard let hidden = placeholder(at: range.location) else { return range }
+        return lineIndex.characterRange(ofLines: hidden.lines)
+    }
+
+    /// A placeholder row reads its label ("Show 12 unchanged lines").
+    override func accessibilityString(for range: NSRange) -> String? {
+        if let hidden = placeholder(at: range.location), lineIndex.characterRange(ofLines: hidden.lines) == range {
+            return hidden.placeholder
+        }
+        return super.accessibilityString(for: range)
+    }
+
+    /// NSTextView doesn't list its subviews as children: the overlays in
+    /// view (comment boxes, hunk headers) are added.
+    override func accessibilityChildren() -> [Any]? {
+        let overlays = viewStack?.shownOverlays.map(\.contentView) ?? []
+        guard !overlays.isEmpty else { return super.accessibilityChildren() }
+        return (super.accessibilityChildren() ?? []) + overlays
+    }
+
+    /// A point over an overlay hits it, not the text behind (spike Gotcha 6).
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        guard let window else { return super.accessibilityHitTest(point) }
+        for overlay in viewStack?.shownOverlays ?? [] where window.convertToScreen(overlay.convert(overlay.bounds, to: nil)).contains(point) {
+            return overlay.contentView.accessibilityHitTest(point) ?? overlay.contentView
+        }
+        return super.accessibilityHitTest(point)
+    }
+}

@@ -1,15 +1,19 @@
 import AppKit
+import LeoKit
 
 /// A view's content storage: one per view of a buffer. It counts the
 /// character edits that reach it (a probe for the shared-buffer tests: a
-/// closed view must get none, a live one exactly one per edit).
+/// closed view must get none, a live one exactly one per edit), and every
+/// pass at all (a projection in one view must cause none in another).
 final class LeoEditorContentStorage: NSTextContentStorage {
     private(set) var characterEdits = 0
+    private(set) var processEditingCalls = 0
 
     override func processEditing(
         for textStorage: NSTextStorage, edited editMask: NSTextStorageEditActions, range newCharRange: NSRange,
         changeInLength delta: Int, invalidatedRange invalidatedCharRange: NSRange
     ) {
+        processEditingCalls += 1
         if editMask.contains(.editedCharacters) { characterEdits += 1 }
         super.processEditing(for: textStorage, edited: editMask, range: newCharRange, changeInLength: delta, invalidatedRange: invalidatedCharRange)
     }
@@ -18,28 +22,44 @@ final class LeoEditorContentStorage: NSTextContentStorage {
 /// One view of a buffer (decision 13): the view's own content storage,
 /// paragraph-decorations delegate and layout manager, attached to the
 /// buffer's one text storage. The text view owns it; it knows its views
-/// weakly. Per-view display (M2's folds and gaps) goes in `decorations`.
+/// weakly. Per-view display (the projection: hidden lines, gaps, line
+/// bands) lives in `projectionDelegate`, composed into `decorations`.
 @MainActor
 final class LeoEditorViewStack {
     let contentStorage: NSTextContentStorage
     let layoutManager: NSTextLayoutManager
     /// The content storage's delegate (weak there, so held here).
     let decorations = LeoParagraphDecorations()
+    /// This view's projection; never the buffer's or another view's.
+    let projectionDelegate: LeoProjectionLayoutDelegate
     private(set) weak var textView: LeoEditorTextView?
-    private weak var scrollView: NSScrollView?
+    private(set) weak var scrollView: NSScrollView?
     /// The buffer this view shows; nil once closed.
     private(set) var buffer: LeoEditorBuffer?
     private var scrollObserver: NSObjectProtocol?
+    /// The views filling this view's gaps, by gap id.
+    var overlays: [String: LeoGapOverlayView] = [:]
+    /// The user reached hidden text (the caret entered a placeholder row, or
+    /// an edit touches hidden lines): the owner expands it (in a diff, on
+    /// both sides). With no owner, the range expands in this view.
+    var onRevealHidden: ((LeoTextProjection.HiddenRange) -> Void)?
 
     /// Character edits that reached this view's content storage (a probe:
     /// a closed view gets none, a live one exactly one per edit).
     var characterEdits: Int { (contentStorage as? LeoEditorContentStorage)?.characterEdits ?? 0 }
 
-    init(contentStorage: NSTextContentStorage, layoutManager: NSTextLayoutManager) {
+    init(contentStorage: NSTextContentStorage, layoutManager: NSTextLayoutManager, style: LeoProjectionStyle) {
         self.contentStorage = contentStorage
         self.layoutManager = layoutManager
+        projectionDelegate = LeoProjectionLayoutDelegate(contentStorage: contentStorage, style: style)
         contentStorage.delegate = decorations
+        decorations.setViewDecorators([projectionDelegate])
+        decorations.elementFilter = projectionDelegate
+        layoutManager.delegate = projectionDelegate
+        projectionDelegate.lineIndex = { [weak self] in self?.buffer?.lineIndex ?? Self.emptyLineIndex }
     }
+
+    private static let emptyLineIndex = LeoLineIndex("")
 
     deinit {
         if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
@@ -55,7 +75,10 @@ final class LeoEditorViewStack {
         scrollObserver = NotificationCenter.default.addObserver(
             forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.buffer?.highlighting.viewportMayHaveChanged() }
+            MainActor.assumeIsolated {
+                self?.buffer?.highlighting.viewportMayHaveChanged()
+                self?.layoutOverlays()
+            }
         }
     }
 
@@ -71,13 +94,19 @@ final class LeoEditorViewStack {
         buffer?.detach(self)
     }
 
-    /// Called by the buffer as it attaches or detaches the stack.
+    /// Called by the buffer as it attaches or detaches the stack. Another
+    /// text gets no projection: its lines are not the old text's.
     func didAttach(to buffer: LeoEditorBuffer?) {
+        if buffer !== self.buffer {
+            projectionDelegate.reset()
+            textView?.leadingGap = 0
+        }
         self.buffer = buffer
+        layoutOverlays()
     }
 
-    /// Makes this view display `range` again (a colour or, in M2, a
-    /// projection change): narrow ranges only (spike Gotcha 1).
+    /// Makes this view display `range` again (a colour or a projection
+    /// change): narrow ranges only (spike Gotcha 1).
     func refresh(_ range: NSRange) {
         LeoParagraphDecorations.refresh(range, in: contentStorage)
     }

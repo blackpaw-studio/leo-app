@@ -93,7 +93,7 @@ final class LeoEditorTextView: LeoFindableTextView {
         let container = NSTextContainer(size: NSSize(width: scrollView.contentSize.width, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         layoutManager.textContainer = container
-        let stack = LeoEditorViewStack(contentStorage: storage, layoutManager: layoutManager)
+        let stack = LeoEditorViewStack(contentStorage: storage, layoutManager: layoutManager, style: LeoProjectionStyle(font: buffer.theme.font))
 
         let textView = LeoEditorTextView(frame: NSRect(origin: .zero, size: scrollView.contentSize), textContainer: container)
         textView.minSize = NSSize(width: 0, height: 0)
@@ -123,7 +123,7 @@ final class LeoEditorTextView: LeoFindableTextView {
         isContinuousSpellCheckingEnabled = false
         isGrammarCheckingEnabled = false
         smartInsertDeleteEnabled = false
-        textContainerInset = NSSize(width: 6, height: 8)
+        textContainerInset = baseTextContainerInset
         font = theme.font
         textColor = theme.plainColor
         backgroundColor = .textBackgroundColor
@@ -233,11 +233,25 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// vetoed first step never reaches `didChangeText`, so it drops its
     /// own record.
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        revealHiddenText(touching: [affectedCharRange])
         let isFirstStep = selectionBeforeEdit == nil
         if isFirstStep { selectionBeforeEdit = selectedRange() }
         let allowed = super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
         if !allowed, isFirstStep { selectionBeforeEdit = nil }
         return allowed
+    }
+
+    /// An edit never lands in text this view hides: it is revealed first.
+    override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?) -> Bool {
+        revealHiddenText(touching: affectedRanges.map(\.rangeValue))
+        return super.shouldChangeText(inRanges: affectedRanges, replacementStrings: replacementStrings)
+    }
+
+    /// A caret coming to rest on a placeholder row reveals it (or asks the
+    /// view's owner to).
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if !stillSelecting { caretMayHaveEnteredHiddenText() }
     }
 
     /// The edit has landed (and `textDidChange` has run): forget it.
@@ -246,6 +260,21 @@ final class LeoEditorTextView: LeoFindableTextView {
         selectionBeforeEdit = nil
         buffer.compositionMayHaveEnded()
         assertTextKit2()
+    }
+
+    /// The inset the view is configured with. A gap above line 0 adds to it:
+    /// TextKit ignores paragraph spacing before the first paragraph.
+    var baseTextContainerInset = NSSize(width: 6, height: 8) {
+        didSet { textContainerInset = NSSize(width: baseTextContainerInset.width, height: baseTextContainerInset.height + leadingGap) }
+    }
+
+    /// Empty space above the first line (a projection's gap before line 0).
+    /// The inset applies below the text as well, which only adds scroll room.
+    var leadingGap: CGFloat = 0 {
+        didSet {
+            guard leadingGap != oldValue else { return }
+            textContainerInset = NSSize(width: baseTextContainerInset.width, height: baseTextContainerInset.height + leadingGap)
+        }
     }
 
     /// Where `reveal` puts the caret, and the line it's on.
@@ -327,6 +356,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     override func layout() {
         super.layout()
         highlighting.viewportMayHaveChanged()
+        viewStack?.layoutOverlays()
     }
 
     override func drawBackground(in rect: NSRect) {
