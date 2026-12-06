@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import Testing
@@ -72,4 +73,39 @@ struct LeoRowPanesChangesTests {
         await leoWaitUntil { factory.rig.sleeper.pending == 0 }
         #expect(factory.rig.sleeper.pending == 0)
     }
+
+    @Test func anAgentRowsChangesTabShowsTheDiff() throws {
+        let panes = makePanes(Factory())
+        let pane = panes.pane(for: agentA)
+        let model = try #require(pane.changes)
+
+        #expect(pane.changesContent(for: model) is LeoChangesDiffHostViewController)
+    }
+
+    @Test func theChangesContentIsMadeOncePerRow() throws {
+        let panes = makePanes(Factory())
+        let pane = panes.pane(for: agentA)
+        let model = try #require(pane.changes)
+
+        #expect(pane.changesContent(for: model) === pane.changesContent(for: model))
+    }
+
+    @Test func releasingAPaneClosesItsChangesContent() async throws {
+        let panes = makePanes(Factory())
+        let pane = panes.pane(for: agentA)
+        let model = try #require(pane.changes)
+        let content = LeoClosingChangesContent()
+        pane.makeChangesContent = { _ in content }
+        _ = pane.changesContent(for: model)
+
+        await pane.release()
+
+        #expect(content.closeCount == 1)
+    }
+}
+
+/// Changes tab content that counts how often it was closed.
+private final class LeoClosingChangesContent: NSViewController, LeoChangesTabContent {
+    private(set) var closeCount = 0
+    func close() async { closeCount += 1 }
 }

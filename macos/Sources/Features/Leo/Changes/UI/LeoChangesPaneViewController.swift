@@ -3,7 +3,7 @@ import Combine
 import LeoKit
 
 /// The pinned Changes tab's content: the row pane's strip on top, then whatever view the row's
-/// `makeChangesContent` gives (the side-by-side diff; a plain summary until it exists).
+/// `makeChangesContent` gives (the side-by-side diff of the navigator's file).
 final class LeoChangesPaneViewController: NSViewController {
     let model: LeoChangesModel
     let content: NSViewController
@@ -69,9 +69,8 @@ private final class LeoChangesPaneRootView: NSStackView {
     }
 }
 
-/// What the Changes tab shows until the diff view replaces it: the file selected in the navigator,
-/// or the count of changed files. Plain on purpose; the diff view takes this seat through
-/// `LeoRowPane.makeChangesContent`.
+/// What the Changes tab shows with no file to diff (no changes, or a pane made on its own): the
+/// file selected in the navigator, or the count of changed files. Plain on purpose.
 final class LeoChangesPlaceholderViewController: NSViewController {
     private let model: LeoChangesModel
     private let label = NSTextField(wrappingLabelWithString: "")

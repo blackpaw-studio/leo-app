@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import LeoKit
+import OSLog
 
 /// The sidebar row a window's editor and browser belong to (B-274): an
 /// agent (by host, name and dispatch, not by what it last reported), a
@@ -64,10 +65,14 @@ enum LeoRowKey: Hashable, Sendable {
     /// The Changes tab exists (it is made the first time it is shown) and stays: it can't be closed.
     @Published private(set) var isChangesOpen = false
     @Published private var showsChanges = false
-    /// Makes the Changes tab's content: the diff view (a plain summary until it exists).
+    /// Makes the Changes tab's content: the diff of the navigator's file, wired by `LeoRowPanes`
+    /// (a plain summary for a pane made on its own).
     var makeChangesContent: @MainActor (LeoChangesModel) -> NSViewController = { LeoChangesPlaceholderViewController(model: $0) }
+    /// The Changes tab's content, made once and closed when the row releases.
+    private var changesContent: NSViewController?
     /// The row is the one the window shows (a pane on its own is); Changes polls only while it is on screen.
     private var isOnScreen = true
+    private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
     #if DEBUG
     /// Set by the shown navigator; the `LEO_CHANGES_FIXTURE` capture pops its menus through it.
     var presentFixtureMenuHandler: (@MainActor (LeoChangesFixtureSpec.Menu) -> Void)?
@@ -189,6 +194,31 @@ enum LeoRowKey: Hashable, Sendable {
         showsPluginView = false
         updateChangesVisibility()
         Task { await changes.open() }
+    }
+
+    /// The Changes tab's content, made the first time it is asked for. One per row: a strip
+    /// built again (the dock rearranged) shows the same diff, not a second one.
+    func changesContent(for model: LeoChangesModel) -> NSViewController {
+        if let changesContent { return changesContent }
+        let made = makeChangesContent(model)
+        changesContent = made
+        return made
+    }
+
+    /// Open in Editor from the Changes tab: the repository-relative `path` in the focused group,
+    /// at the 1-based `line`.
+    func openChangedFile(_ path: String, line: Int?) {
+        guard let changes, let root = changes.root else { return }
+        let fileID = LeoEditorFileID(host: changes.dependencies.host, path: (root as NSString).appendingPathComponent(path))
+        showEditor()
+        let group = focused
+        Task {
+            do {
+                _ = try await group.open(fileID, line: line)
+            } catch {
+                Self.logger.error("Open in Editor failed for \(path, privacy: .private): \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     func setNavigatorMode(_ mode: LeoNavigatorMode) {
@@ -367,6 +397,8 @@ enum LeoRowKey: Hashable, Sendable {
         isTearingDown = true
         defer { isTearingDown = false }
         changes?.stop()
+        // The diff's hold on its document goes before the tabs let theirs go.
+        await (changesContent as? LeoChangesTabContent)?.close()
         // The tabs first: from here no open in flight adds one.
         if let secondary { await secondary.release() }
         await tabs.release()
@@ -594,6 +626,12 @@ enum LeoEditorGroup: Equatable, Sendable {
         pane.pluginHost = pluginHost
         pane.tabs.store.changeBars = makeChangeBars?(pane)
         pane.changes = makeChangesModel?(key, pane)
+        pane.makeChangesContent = { [weak pane, makeAccess] model in
+            guard let pane else { return LeoChangesPlaceholderViewController(model: model) }
+            return LeoChangesDiffHostViewController(dependencies: .row(
+                model: model, documents: pane.tabs.store, makeAccess: makeAccess,
+                openInEditor: { [weak pane] path, line in pane?.openChangedFile(path, line: line) }))
+        }
         pane.setOnScreen(key == activeKey)
         pane.tabs.store.workspaceRoot = { [weak pane] in pane?.browser.root?.path }
         pane.requestCloseAgentBrowser = { [weak self, weak pane] in

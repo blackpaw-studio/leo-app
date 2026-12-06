@@ -223,7 +223,7 @@ final class LeoEditorTabsViewController: NSViewController {
     /// The Changes tab's pane, made the first time it's asked for and kept while another content is in front.
     private func changesPane(for model: LeoChangesModel) -> LeoChangesPaneViewController {
         if let changesView, changesView.model === model { return changesView }
-        let content = rowPane?.makeChangesContent(model) ?? LeoChangesPlaceholderViewController(model: model)
+        let content = rowPane?.changesContent(for: model) ?? LeoChangesPlaceholderViewController(model: model)
         let view = LeoChangesPaneViewController(model: model, content: content, headerTopInset: headerTopInset)
         changesView = view
         return view
