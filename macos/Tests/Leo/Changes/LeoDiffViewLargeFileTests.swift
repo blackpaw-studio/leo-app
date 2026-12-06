@@ -50,4 +50,34 @@ struct LeoDiffViewLargeFileTests {
         rig.layOut()
         #expect(try rig.expectPairsLevel("hunk 1").all > 5)
     }
+
+    /// A level pass lays text out, and laying text out asks for a level pass:
+    /// once nothing scrolls, the passes must stop, not run every turn.
+    @Test func levelingSettlesWhenNothingScrolls() async throws {
+        let rig = LeoDiffViewRig(size: NSSize(width: 1000, height: 420))
+        defer { Task { await rig.close() } }
+        rig.controller.collapsesUnchanged = false
+        rig.controller.show(LeoDiffFixtures.content(old: Self.texts.old, new: Self.texts.new))
+        rig.layOut()
+        rig.controller.showHunk(rig.controller.hunks.count - 1)
+
+        // A main-loop turn: the work queued so far runs, then the window
+        // lays out what needs it.
+        func idleTurn() async {
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+            rig.window.layoutIfNeeded()
+            rig.window.displayIfNeeded()
+        }
+        for _ in 0..<Self.settlingTurns { await idleTurn() }
+        let settled = rig.controller.levelPasses
+        #expect(settled > 0, "the jump levelled the sides")
+        for _ in 0..<Self.idleTurns { await idleTurn() }
+        #expect(rig.controller.levelPasses == settled, "no level passes once nothing scrolls")
+        #expect(try rig.expectPairsLevel("after idle turns").all > 5)
+    }
+
+    /// Turns a jump may take to settle (a pass or two to level, one to see
+    /// nothing moved), then turns that must add none.
+    static let settlingTurns = 4
+    static let idleTurns = 10
 }

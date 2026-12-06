@@ -67,6 +67,8 @@ final class LeoDiffViewController: NSViewController {
     static let recomputeDelay: Duration = .milliseconds(150)
     /// Diffs worked out again after edits, since the view was created (tests).
     private(set) var recomputeCount = 0
+    /// Passes that levelled the two sides, for the current sides (tests).
+    var levelPasses: Int { scrollSync?.levelPasses ?? 0 }
     /// Bumps on every edit and every layout from the main actor: a diff
     /// worked out from an older snapshot is dropped.
     private var editGeneration = 0

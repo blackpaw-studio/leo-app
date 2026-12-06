@@ -22,6 +22,8 @@ final class LeoDiffScrollSync {
     /// The old side's origin minus the new side's when they were last level:
     /// the next follow's first guess.
     private var offset: CGFloat = 0
+    /// Level passes run, since the sync was made (tests).
+    private(set) var levelPasses = 0
 
     init(
         old: LeoDiffSide, new: LeoDiffSide, layout: @escaping @MainActor () -> LeoSideBySideLayout?,
@@ -57,6 +59,7 @@ final class LeoDiffScrollSync {
         guard !isLeveling else { return }
         isLeveling = true
         defer { isLeveling = false }
+        levelPasses += 1
         let (source, target) = leader == .old ? (old, new) : (new, old)
         follow(source, with: target)
     }
