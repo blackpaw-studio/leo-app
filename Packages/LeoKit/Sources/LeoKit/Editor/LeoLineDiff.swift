@@ -147,9 +147,13 @@ public enum LeoLineDiff {
     private enum Kind {
         case word, space, symbol
         init(_ character: Character) {
-            if character.isWhitespace { self = .space }
-            else if character.isLetter || character.isNumber || character == "_" { self = .word }
-            else { self = .symbol }
+            if character.isWhitespace {
+                self = .space
+            } else if character.isLetter || character.isNumber || character == "_" {
+                self = .word
+            } else {
+                self = .symbol
+            }
         }
     }
 
