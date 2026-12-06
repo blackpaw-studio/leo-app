@@ -452,7 +452,7 @@ struct LeoChangesModelTests {
 
     // MARK: Viewed
 
-    @Test func viewedClearsWhenContentChanges() async {
+    @Test func viewedShowsOnlyWhileTheContentMatches() async {
         let source = source([Fx.listed("a.swift")], loaded: [Fx.loaded("a.swift", newBlob: "1111111")])
         let rig = LeoChangesRig(source)
         await rig.model.open()
@@ -463,10 +463,11 @@ struct LeoChangesModelTests {
         await rig.model.refresh(.manual)
         #expect(!rig.model.isViewed("a.swift"))
 
-        // Changing back does not bring the old mark back.
+        // Marks are not pruned (another window may still show the old content), so going back to
+        // the content that was viewed counts as viewed again.
         source.update { $0.loaded["a.swift"] = Fx.loaded("a.swift", newBlob: "1111111") }
         await rig.model.refresh(.manual)
-        #expect(!rig.model.isViewed("a.swift"))
+        #expect(rig.model.isViewed("a.swift"))
     }
 
     @Test func viewedSurvivesARefreshThatChangesNothing() async {

@@ -49,6 +49,29 @@ struct LeoReviewSessionTests {
         #expect(b.isViewed("a.swift"))
     }
 
+    /// A window on another scope reads the file differently; that must not erase what this one marked.
+    @Test func aViewedMarkSurvivesAnotherWindowRefreshingOnAnotherScope() async {
+        let source = LeoFakeChangesSource { state in
+            state.lists[.allChanges] = Fx.set([Fx.listed("a.swift")])
+            state.lists[.commit("abc")] = Fx.set([Fx.listed("a.swift")], scope: .commit("abc"))
+            state.loaded["a.swift"] = Fx.loaded("a.swift")
+        }
+        let rig = LeoChangesRig(source)
+        let a = rig.model!
+        await a.open()
+        a.toggleViewed("a.swift")
+        #expect(a.isViewed("a.swift"))
+
+        // Window B shows one commit, where the same file reads differently.
+        source.update { $0.loaded["a.swift"] = Fx.loaded("a.swift", new: ["a", "other", "c"]) }
+        let b = rig.makeModel()
+        await b.setScope(.commit("abc"))
+        await b.open()
+
+        #expect(!b.isViewed("a.swift"), "B shows other content")
+        #expect(a.isViewed("a.swift"))
+    }
+
     @Test func sendingFromOneWindowClearsTheOthersDraft() async {
         let rig = LeoChangesRig(source())
         let a = rig.model!

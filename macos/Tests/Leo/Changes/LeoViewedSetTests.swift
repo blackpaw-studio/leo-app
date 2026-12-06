@@ -14,20 +14,6 @@ struct LeoViewedSetTests {
         #expect(!set.contains(path: "b.swift", content: "blob:111"))
     }
 
-    @Test func pruningDropsMarksWhoseContentChangedAndKeepsTheRest() {
-        var set = LeoViewedSet()
-        set.mark(path: "a", content: "1")
-        set.mark(path: "b", content: "1")
-        set.mark(path: "gone", content: "1")
-
-        set.prune(current: ["a": "2", "b": "1"])
-
-        #expect(!set.contains(path: "a", content: "1"))
-        #expect(!set.contains(path: "a", content: "2"))
-        #expect(set.contains(path: "b", content: "1"))
-        #expect(set.contains(path: "gone", content: "1"))
-    }
-
     @Test func unmarkRemovesTheMark() {
         var set = LeoViewedSet()
         set.mark(path: "a", content: "1")

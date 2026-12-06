@@ -343,12 +343,12 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         publish(set, files: set.files.map { byPath[$0.path] ?? $0 })
     }
 
-    /// After diffs landed: binary sizes, Viewed marks whose content changed, comments re-anchored.
+    /// After diffs landed: binary sizes and comments re-anchored. Viewed marks are never pruned: one counts
+    /// only while its content matches, and another window may still show the content it was made at.
     private func finish(loaded: [LeoChangedFile], source: any LeoChangesSource) async {
         for file in loaded where file.state == .loaded && file.diff.isBinary {
             binarySizes[file.path] = await source.binarySize(of: file.path)
         }
-        pruneViewed()
         reanchorComments()
     }
 

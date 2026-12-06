@@ -45,7 +45,8 @@ enum LeoViewedContent {
 }
 
 /// The files a reviewer marked Viewed, each with the content it was marked at. There is one set
-/// per row's model, so the agent is implicit. It lives for the session only.
+/// per agent, shared by its windows, so a mark only counts while the content it was made at is the
+/// content shown. It lives for the session only.
 struct LeoViewedSet: Equatable, Sendable {
     private(set) var marks: [String: String] = [:]
 
@@ -55,10 +56,4 @@ struct LeoViewedSet: Equatable, Sendable {
     mutating func mark(path: String, content: String) { marks[path] = content }
 
     mutating func unmark(path: String) { marks[path] = nil }
-
-    /// Drops the marks of files whose content is now different. A file `current` doesn't know
-    /// (not loaded yet, or out of the set) keeps its mark: it only counts while its content matches.
-    mutating func prune(current: [String: String]) {
-        marks = marks.filter { path, content in current[path].map { $0 == content } ?? true }
-    }
 }

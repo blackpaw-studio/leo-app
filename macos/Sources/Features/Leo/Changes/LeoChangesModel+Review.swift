@@ -21,11 +21,6 @@ extension LeoChangesModel {
         }
     }
 
-    func pruneViewed() {
-        let current = files.reduce(into: [String: String]()) { $0[$1.path] = viewedContent($1.path) }
-        session.updateViewed { $0.prune(current: current) }
-    }
-
     // MARK: Comments
 
     /// What the diff this window shows is: the scope as it really is, with a fallback applied. Nil
