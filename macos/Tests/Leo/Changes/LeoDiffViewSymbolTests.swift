@@ -45,6 +45,36 @@ struct LeoDiffViewSymbolTests {
         #expect(header.symbolText == "LeoEditorDocument")
     }
 
+    static let tabs = """
+        @MainActor final class LeoEditorTabs {
+            var tabs: [Int] = []
+
+            /// Closes a tab.
+            func close(_ id: Int) {
+                tabs.removeAll { $0 == id }
+            }
+        }
+
+        """
+
+    /// A change to a function's doc comment or attributes is a change to that
+    /// function: the header names it, not the type around it (05a's
+    /// `func close(_:)`).
+    @Test(arguments: [
+        ("doc comment", tabs.replacingOccurrences(of: "/// Closes a tab.\n", with: "/// Closes a tab and remembers it.\n")),
+        ("attribute", tabs.replacingOccurrences(of: "    func close", with: "    @discardableResult\n    func close")),
+    ])
+    func aDocCommentOrAttributeChangeNamesItsDeclaration(change: String, new: String) async throws {
+        let rig = LeoDiffViewRig()
+        defer { Task { await rig.close() } }
+        rig.controller.show(LeoDiffFixtures.content(
+            path: "Sources/Tabs.swift", hunks: LeoDiffFixtures.hunks(old: Self.tabs, new: new), old: Self.tabs, shown: new))
+        rig.layOut()
+        await rig.controller.settle()
+
+        #expect(rig.controller.hunkHeaderView(at: 0)?.symbolText == "close", "\(change)")
+    }
+
     @Test func headerKeepsGitsSymbolWithoutAGrammar() async throws {
         let rig = LeoDiffViewRig()
         defer { Task { await rig.close() } }

@@ -8,21 +8,28 @@ import LeoSyntax
 /// the change is in).
 @MainActor
 enum LeoDiffSymbols {
+    /// Line prefixes of doc comments and attributes, which belong to the
+    /// declaration below them.
+    static let decorationPrefixes = ["//", "/*", "*", "@", "#["]
+    /// How far below a doc comment or attribute its declaration is looked for.
+    static let maxDecorationLines = 50
+
     /// Each hunk's innermost enclosing declaration at its first added line
-    /// (its first removed line for a pure deletion): "" when the grammar
-    /// finds none there, nil when that side has no grammar (or is too big
-    /// to parse), so the header keeps git's symbol.
+    /// (its first removed line for a pure deletion), or, when that line is a
+    /// doc comment or attribute, the declaration it belongs to: "" when the
+    /// grammar finds none there, nil when that side has no grammar (or is too
+    /// big to parse), so the header keeps git's symbol.
     static func symbols(for hunks: [LeoHunk], old: LeoEditorBuffer, new: LeoEditorBuffer) async -> [String?] {
         await new.highlighting.settled()
         await old.highlighting.settled()
-        let newOutline = await outline(of: new)
-        let oldOutline = await outline(of: old)
+        let newSide = await outline(of: new).map { Side(buffer: new, outline: $0) }
+        let oldSide = await outline(of: old).map { Side(buffer: old, outline: $0) }
         return hunks.map { hunk in
             if let line = hunk.lines.first(where: { $0.kind == .added })?.newNumber {
-                return symbol(in: newOutline, of: new, atLine: line - 1)
+                return newSide.map { $0.symbol(atLine: line - 1) } ?? nil
             }
             if let line = hunk.lines.first(where: { $0.kind == .removed })?.oldNumber {
-                return symbol(in: oldOutline, of: old, atLine: line - 1)
+                return oldSide.map { $0.symbol(atLine: line - 1) } ?? nil
             }
             return nil
         }
@@ -36,8 +43,46 @@ enum LeoDiffSymbols {
         return await buffer.highlighting.outline()
     }
 
-    private static func symbol(in outline: LeoTreeSitterDocument.Outline?, of buffer: LeoEditorBuffer, atLine line: Int) -> String? {
-        guard let outline, let offset = buffer.lineIndex.range(ofLine: line)?.lowerBound else { return nil }
-        return outline.enclosing(at: offset).last?.name ?? ""
+    static func isDecoration(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return decorationPrefixes.contains { trimmed.hasPrefix($0) }
+    }
+
+    /// One side's text and declarations.
+    @MainActor
+    private struct Side {
+        let buffer: LeoEditorBuffer
+        let outline: LeoTreeSitterDocument.Outline
+        /// The declaration starting on each line (the outermost, when several do).
+        let starts: [Int: String]
+
+        init(buffer: LeoEditorBuffer, outline: LeoTreeSitterDocument.Outline) {
+            self.buffer = buffer
+            self.outline = outline
+            starts = Dictionary(outline.symbols.map { ($0.line, $0.name) }, uniquingKeysWith: { first, _ in first })
+        }
+
+        func symbol(atLine line: Int) -> String? {
+            guard let offset = buffer.lineIndex.range(ofLine: line)?.lowerBound else { return nil }
+            return declaration(decoratedFrom: line) ?? outline.enclosing(at: offset).last?.name ?? ""
+        }
+
+        /// When `line` is a doc comment or attribute, the declaration it
+        /// belongs to: the first one starting on it or below it, past more
+        /// doc comments and attributes.
+        private func declaration(decoratedFrom line: Int) -> String? {
+            guard isDecoration(atLine: line) else { return nil }
+            for current in line..<(line + LeoDiffSymbols.maxDecorationLines) {
+                if let name = starts[current] { return name }
+                guard isDecoration(atLine: current) else { return nil }
+            }
+            return nil
+        }
+
+        private func isDecoration(atLine line: Int) -> Bool {
+            guard let range = buffer.lineIndex.range(ofLine: line) else { return false }
+            let text = buffer.textStorage.string as NSString
+            return LeoDiffSymbols.isDecoration(text.substring(with: NSRange(location: range.lowerBound, length: range.count)))
+        }
     }
 }
