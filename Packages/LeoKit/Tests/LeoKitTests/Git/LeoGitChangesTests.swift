@@ -482,6 +482,35 @@ struct LeoGitChangesTests {
         #expect(!(await fake.commands.contains { $0.kind == "restore" }), "git is not asked to restore an untracked file")
     }
 
+    /// The spec serializes a workspace's own mutations: an untracked discard is one (status
+    /// check, then delete), so it waits for a stage already in flight instead of racing it.
+    @Test func discardingAnUntrackedFileWaitsForAMutationInFlight() async throws {
+        var host = Host()
+        host.status += "? new.txt\0"
+        let inner = host.runner()
+        let gate = LeoTestGate()
+        let fake = LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
+            if command.kind == "add" { await gate.wait() }
+            return try await inner.run(command)
+        }
+        let files = LeoFakeFiles(["/repo/new.txt": Data("a\n".utf8)])
+        let workspace = Self.workspace(fake, files: files)
+
+        let staging = Task { try await workspace.stageFile("other.txt") }
+        await fake.waitForCommands(3)  // version, rev-parse, then the add, now held at the gate
+        let before = await fake.commands.count
+        let discarding = Task { try await workspace.discard(path: "new.txt") }
+        for _ in 0..<200 { await Task.yield() }
+
+        #expect(await fake.commands.count == before, "the discard has not started its status check")
+        #expect(await files.removed.isEmpty)
+
+        await gate.open()
+        try await staging.value
+        try await discarding.value
+        #expect(await files.removed == ["/repo/new.txt"])
+    }
+
     @Test func discardTrackedStillRestoresFromHead() async throws {
         let fake = Host().runner()
         let files = LeoFakeFiles()
