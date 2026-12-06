@@ -42,7 +42,7 @@ struct LeoDiffViewSymbolTests {
         await rig.controller.settle()
 
         let header = try #require(rig.controller.hunkHeaderView(at: 0))
-        #expect(header.symbolText == "LeoEditorDocument")
+        #expect(header.symbolText == "@MainActor final class LeoEditorDocument: ObservableObject", "the declaration, not the bare name")
     }
 
     static let tabs = """
@@ -58,8 +58,7 @@ struct LeoDiffViewSymbolTests {
         """
 
     /// A change to a function's doc comment or attributes is a change to that
-    /// function: the header names it, not the type around it (05a's
-    /// `func close(_:)`).
+    /// function: the header names its declaration, not the type around it (05a).
     @Test(arguments: [
         ("doc comment", tabs.replacingOccurrences(of: "/// Closes a tab.\n", with: "/// Closes a tab and remembers it.\n")),
         ("attribute", tabs.replacingOccurrences(of: "    func close", with: "    @discardableResult\n    func close")),
@@ -72,7 +71,7 @@ struct LeoDiffViewSymbolTests {
         rig.layOut()
         await rig.controller.settle()
 
-        #expect(rig.controller.hunkHeaderView(at: 0)?.symbolText == "close", "\(change)")
+        #expect(rig.controller.hunkHeaderView(at: 0)?.symbolText == "func close(_ id: Int)", "\(change)")
     }
 
     @Test func headerKeepsGitsSymbolWithoutAGrammar() async throws {
