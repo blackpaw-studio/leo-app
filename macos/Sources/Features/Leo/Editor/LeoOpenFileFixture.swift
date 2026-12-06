@@ -11,6 +11,8 @@ import LeoKit
 /// and ignored.
 @MainActor final class LeoOpenFileFixture {
     static let environmentKey = "LEO_OPEN_FILE"
+    /// A second file, opened to the side of the first (a second editor group).
+    static let sideEnvironmentKey = "LEO_OPEN_FILE_SIDE"
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
 
     /// Cleared once the first window has opened it.
@@ -21,16 +23,17 @@ import LeoKit
     }
 
     nonisolated static func path(
+        key: String = environmentKey,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         isFile: (String) -> Bool = LeoOpenFileFixture.isRegularFile
     ) -> String? {
-        guard let path = environment[environmentKey] else { return nil }
+        guard let path = environment[key] else { return nil }
         guard path.hasPrefix("/") else {
-            logger.error("\(environmentKey, privacy: .public) ignored: \"\(path, privacy: .public)\" is not an absolute path")
+            logger.error("\(key, privacy: .public) ignored: \"\(path, privacy: .public)\" is not an absolute path")
             return nil
         }
         guard isFile(path) else {
-            logger.error("\(environmentKey, privacy: .public) ignored: \(path, privacy: .public) is not a file")
+            logger.error("\(key, privacy: .public) ignored: \(path, privacy: .public) is not a file")
             return nil
         }
         return path
@@ -53,11 +56,12 @@ extension LeoRuntime {
     /// Opens `path` in `session`'s editor with local file access, not the
     /// window's (which refuses local files while a remote host is selected).
     func openFixtureFile(_ path: String, in session: LeoWindowSession, reportError: (Error) -> Void) async {
+        let access: @MainActor (LeoHostID) throws -> any LeoFileAccess = { _ in LeoSlowSaveFixture.wrapIfSet(LeoFileAccessor.local()) }
         do {
-            try await session.editor.open(
-                LeoEditorFileID(host: .local, path: path),
-                access: { _ in LeoSlowSaveFixture.wrapIfSet(LeoFileAccessor.local()) }
-            )
+            try await session.editor.open(LeoEditorFileID(host: .local, path: path), access: access)
+            if let side = LeoOpenFileFixture.path(key: LeoOpenFileFixture.sideEnvironmentKey) {
+                try await session.panes.active.openToSide(LeoEditorFileID(host: .local, path: side), access: access)
+            }
         } catch {
             reportError(error)
         }

@@ -196,12 +196,15 @@ enum LeoRowKey: Hashable, Sendable {
     /// is the other group, never a third. That group takes focus. A file
     /// that can't open (the error is thrown) leaves no empty group behind.
     @discardableResult
-    func openToSide(_ fileID: LeoEditorFileID, line: Int? = nil, column: Int? = nil) async throws -> LeoEditorOpenOutcome {
+    func openToSide(
+        _ fileID: LeoEditorFileID, line: Int? = nil, column: Int? = nil,
+        access: (@MainActor (LeoHostID) throws -> any LeoFileAccess)? = nil
+    ) async throws -> LeoEditorOpenOutcome {
         let target: LeoEditorGroup = secondary == nil || focusedGroup == .primary ? .secondary : .primary
         let group = target == .secondary ? secondary ?? makeSecondary() : tabs
         let outcome: LeoEditorOpenOutcome
         do {
-            outcome = try await group.open(fileID, line: line, column: column)
+            outcome = try await group.open(fileID, line: line, column: column, access: access)
         } catch {
             dropEmptySecondary()
             throw error
