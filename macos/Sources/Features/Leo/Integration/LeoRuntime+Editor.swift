@@ -82,16 +82,19 @@ extension LeoRuntime {
             window.makeKeyAndOrderFront(nil)
         }
         return session.panes.all.flatMap { pane in
-            pane.tabs.tabs.map { [weak pane] editor in
-                LeoUnsavedEditorsGate.Entry(
-                    editor: editor, window: { [weak session] in session?.window },
-                    bringForward: { [weak editor] in
-                        bringForward()
-                        // B-273: its tab is the one shown while it's asked about.
-                        guard let editor, let tabs = pane?.tabs, tabs.tabs.contains(where: { $0 === editor }) else { return }
-                        tabs.select(editor, focusing: false)
-                    }
-                )
+            pane.groups.flatMap { group in
+                group.tabs.map { [weak pane, weak group] editor in
+                    LeoUnsavedEditorsGate.Entry(
+                        editor: editor, window: { [weak session] in session?.window },
+                        bringForward: { [weak editor] in
+                            bringForward()
+                            // B-273: its tab is the one shown while it's asked about, in its group.
+                            guard let editor, let group, group.tabs.contains(where: { $0 === editor }) else { return }
+                            if let side = pane?.secondary, side === group { pane?.focus(.secondary) } else { pane?.focus(.primary) }
+                            group.select(editor, focusing: false)
+                        }
+                    )
+                }
             }
         }
     }

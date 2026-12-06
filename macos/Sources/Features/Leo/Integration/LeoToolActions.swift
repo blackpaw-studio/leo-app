@@ -17,7 +17,7 @@ extension TerminalController {
         if case .agent = panes.activeKey { hasAgent = true }
         return LeoToolbarToolState(
             hasAgent: hasAgent, browserSettingOn: leoRuntime.agentBrowsers.setting.isEnabled, filesOpen: pane.browser.isOpen,
-            browserFront: pane.content == .agentBrowser, editorHasTabs: !pane.tabs.tabs.isEmpty,
+            browserFront: pane.content == .agentBrowser, editorHasTabs: pane.hasOpenEditors,
             paneShown: leoSession.agentPane?.isShown ?? false, paneExpanded: leoSession.agentPane?.isExpanded ?? false,
             layout: leoSession.ideLayout.layout)
     }

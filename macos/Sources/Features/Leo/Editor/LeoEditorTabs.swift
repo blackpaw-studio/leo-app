@@ -43,6 +43,9 @@ enum LeoEditorOpenMode: Sendable {
     /// Presents the unsaved-changes prompt for any tab, once that tab is
     /// selected. Until set, never discards.
     var confirmUnsaved: @MainActor (LeoEditorDocument) async -> LeoUnsavedChangesChoice = { _ in .cancel }
+    /// Runs, after the last tab went, in the same turn: how an editor group
+    /// learns it is empty (`LeoRowPane`).
+    var onEmptied: (@MainActor () -> Void)?
 
     private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let policy: LeoEditorContentPolicy
@@ -69,6 +72,29 @@ enum LeoEditorOpenMode: Sendable {
         self.makeAccess = makeAccess
         self.policy = policy
         self.store = store ?? LeoEditorDocumentStore()
+    }
+
+    /// A group beside this one (an editor group, engine spec): the same
+    /// row's store, so a file open in both is one document, and the same
+    /// prompt.
+    func makeSibling() -> LeoEditorTabs {
+        let sibling = LeoEditorTabs(makeAccess: makeAccess, policy: policy, store: store)
+        sibling.confirmUnsaved = confirmUnsaved
+        return sibling
+    }
+
+    /// Takes over `other`'s tabs, as they are -- the same models, so a close
+    /// already asking about one carries on -- and its selection. Nothing is
+    /// closed or released: this is a group's last neighbour taking its place.
+    func adopt(contentsOf other: LeoEditorTabs) {
+        let moving = other.tabs
+        let chosen = other.selected
+        for tab in moving {
+            other.remove(tab)
+            insert(tab)
+        }
+        if let chosen { setSelected(chosen) }
+        focusRequest += 1
     }
 
     var isOpen: Bool { !tabs.isEmpty }
@@ -288,6 +314,7 @@ enum LeoEditorOpenMode: Sendable {
         var remaining = tabs
         remaining.remove(at: index)
         tabs = remaining
+        defer { if remaining.isEmpty { onEmptied?() } }
         guard selected === tab else { return }
         let neighbour = remaining.indices.contains(index) ? remaining[index] : remaining.last
         if let neighbour { touch(neighbour) }

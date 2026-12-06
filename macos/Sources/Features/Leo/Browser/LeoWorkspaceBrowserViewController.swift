@@ -308,7 +308,9 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
         guard let item = outlineView.item(atRow: outlineView.selectedRow) as? LeoWorkspaceOutlineItem,
               case let .entry(entry) = item.item else { return }
         guard entry.isFolder else {
-            Task { await model.openFile(entry.path) }
+            // ⌥-click (or ⌥↩) opens beside the editor you're in.
+            let toSide = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+            Task { await model.openFile(entry.path, toSide: toSide) }
             return
         }
         if outlineView.isItemExpanded(item) {

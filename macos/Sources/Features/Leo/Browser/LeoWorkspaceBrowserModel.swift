@@ -86,6 +86,8 @@ enum LeoWorkspaceItem: Hashable, Sendable {
 
     private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let openInEditor: @MainActor (LeoEditorFileID) async throws -> LeoEditorOpenOutcome
+    /// Open to the Side: the second editor group (`openInEditor` where there is none).
+    private let openInEditorToSide: @MainActor (LeoEditorFileID) async throws -> LeoEditorOpenOutcome
     private var access: (any LeoFileAccess)?
     /// The latest listing asked for each folder; an older answer arriving
     /// after it (or after the browser was re-rooted) is dropped.
@@ -109,10 +111,12 @@ enum LeoWorkspaceItem: Hashable, Sendable {
     /// a file in the window's editor pane.
     init(
         makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
-        openFile: @escaping @MainActor (LeoEditorFileID) async throws -> LeoEditorOpenOutcome
+        openFile: @escaping @MainActor (LeoEditorFileID) async throws -> LeoEditorOpenOutcome,
+        openFileToSide: (@MainActor (LeoEditorFileID) async throws -> LeoEditorOpenOutcome)? = nil
     ) {
         self.makeAccess = makeAccess
         openInEditor = openFile
+        openInEditorToSide = openFileToSide ?? openFile
     }
 
     var isOpen: Bool { root != nil }
@@ -224,11 +228,12 @@ enum LeoWorkspaceItem: Hashable, Sendable {
 
     /// Opens `path` in the editor pane (which asks first about unsaved
     /// edits); a failure shows in `openError`.
-    func openFile(_ path: String) async {
+    func openFile(_ path: String, toSide: Bool = false) async {
         guard let root else { return }
         openError = nil
         do {
-            _ = try await openInEditor(LeoEditorFileID(host: root.host, path: path))
+            let fileID = LeoEditorFileID(host: root.host, path: path)
+            _ = try await (toSide ? openInEditorToSide : openInEditor)(fileID)
         } catch {
             openError = Self.message(for: error)
         }

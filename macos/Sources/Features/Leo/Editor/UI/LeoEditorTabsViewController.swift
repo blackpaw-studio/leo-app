@@ -40,11 +40,33 @@ final class LeoEditorTabsViewController: NSViewController {
     private var subscriptions: Set<AnyCancellable> = []
     private var documentSubscriptions: Set<AnyCancellable> = []
 
+    /// Which editor group this strip is. A row's primary strip hosts the
+    /// second group's strip beside its own while the row has one.
+    private let group: LeoEditorGroup
+    private let groupSplit = NSSplitView()
+    /// Holds this group's content; the second group's view sits beside it.
+    private let primaryHost = NSView()
+    private var minimumWidthConstraint: NSLayoutConstraint?
+    private(set) var secondaryStrip: LeoEditorTabsViewController?
+    /// The divider is centred once the groups are in a window (a split
+    /// position set before then is lost).
+    private var needsEvenDivider = false
+    /// Runs when one of this strip's tabs takes focus; the primary strip
+    /// tells its row's pane by default.
+    var onFocus: (() -> Void)?
+    /// Runs when the last tab closed with focus in it: where focus goes
+    /// next. The terminal by default.
+    var onLastTabClosed: (() -> Void)?
+
     /// Binds right away, as the pane view does: a collapsed split item's
     /// view isn't loaded until it is shown.
-    init(tabs: LeoEditorTabs, rowPane: LeoRowPane? = nil, headerTopInset: LeoToolbarInset? = nil, dock: LeoPaneDockStripContext? = nil) {
+    init(
+        tabs: LeoEditorTabs, rowPane: LeoRowPane? = nil, headerTopInset: LeoToolbarInset? = nil, dock: LeoPaneDockStripContext? = nil,
+        group: LeoEditorGroup = .primary
+    ) {
         self.tabs = tabs
         self.rowPane = rowPane
+        self.group = group
         self.headerTopInset = headerTopInset
         self.dock = dock
         super.init(nibName: nil, bundle: nil)
@@ -68,16 +90,51 @@ final class LeoEditorTabsViewController: NSViewController {
     override func loadView() {
         view = NSView()
         view.setAccessibilityElement(false)
-        view.widthAnchor.constraint(greaterThanOrEqualToConstant: LeoEditorPaneViewController.minimumWidth).isActive = true
+        let minimumWidth = view.widthAnchor.constraint(greaterThanOrEqualToConstant: LeoEditorPaneViewController.minimumWidth)
+        minimumWidth.constant *= CGFloat(secondaryStrip == nil ? 1 : 2)
+        minimumWidth.isActive = true
+        minimumWidthConstraint = minimumWidth
+        // The groups sit in a plain split view: no delegate, so AppKit sizes
+        // the panes itself, and the groups' own minimum widths bound the divider.
+        groupSplit.isVertical = true
+        groupSplit.dividerStyle = .thin
+        groupSplit.translatesAutoresizingMaskIntoConstraints = false
+        primaryHost.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(groupSplit)
+        NSLayoutConstraint.activate([
+            groupSplit.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            groupSplit.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            groupSplit.topAnchor.constraint(equalTo: view.topAnchor),
+            groupSplit.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        groupSplit.addArrangedSubview(primaryHost)
+        groupSplit.setHoldingPriority(Self.groupHoldingPriority, forSubviewAt: 0)
         if let shownPlugin { embed(shownPlugin) } else if let shownBrowser { embed(shownBrowser) } else if let shown { embed(shown) }
+        if let secondaryStrip { arrange(secondaryStrip) }
     }
 
-    /// Whether focus is in the pane.
-    var hasFocus: Bool { shown?.hasFocus ?? false }
+    /// The groups' holding priorities: in the band below the window split's
+    /// panes, so a window resize reaches them.
+    static let groupHoldingPriority = NSLayoutConstraint.Priority(255)
 
-    /// Focuses the selected tab's text.
+    /// Whether focus is in the pane, in either group.
+    var hasFocus: Bool { ownHasFocus || secondaryStrip?.hasFocus == true }
+
+    private var ownHasFocus: Bool { shown?.hasFocus ?? false }
+
+    /// Focuses the focused group's selected tab's text.
     func focusText() {
+        focusedGroupController.focusOwnText()
+    }
+
+    private func focusOwnText() {
         shown?.focusText()
+    }
+
+    /// The group that has focus: the second one's strip while the row's
+    /// pane says so, else this one.
+    var focusedGroupController: LeoEditorTabsViewController {
+        rowPane?.focusedGroup == .secondary ? secondaryStrip ?? self : self
     }
 
     /// Focuses the agent browser's page, while the strip shows it (B-439).
@@ -91,6 +148,7 @@ final class LeoEditorTabsViewController: NSViewController {
         if let view = tabViews[id] { return view }
         let view = LeoEditorPaneViewController(model: tab, headerTopInset: headerTopInset)
         view.recents = { [weak tabs] in tabs?.recents ?? [] }
+        view.onFocus = { [weak self] in self?.reportFocus() }
         view.onSelectRecent = { [weak self] fileID in self?.openRecent(fileID) }
         view.onCloseRequest = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -114,7 +172,7 @@ final class LeoEditorTabsViewController: NSViewController {
                 // The user asked for a file: it comes in front of the browser.
                 self?.rowPane?.showEditor()
                 self?.refresh()
-                self?.focusText()
+                self?.focusOwnText()
             }
             .store(in: &subscriptions)
         rowPane?.objectWillChange
@@ -179,7 +237,74 @@ final class LeoEditorTabsViewController: NSViewController {
         shown?.refreshChrome()
         observeDocuments(of: current)
         refreshStrip()
+        syncSecondary()
         setLeoSplitItemCollapsed(!isPaneOpen, openingAtHalfWidth: true)
+    }
+
+    private func reportFocus() {
+        if let onFocus { onFocus() } else { rowPane?.focus(group) }
+    }
+
+    // MARK: - Groups
+
+    /// The second group this strip shows beside its own: only a row's
+    /// primary strip, while it hosts Files' editor and the editor is in front.
+    private var secondaryTabs: LeoEditorTabs? {
+        guard group == .primary, hostedPanes.contains(.files), content == .editor,
+              let side = rowPane?.secondary, side.isOpen else { return nil }
+        return side
+    }
+
+    /// Catches the second group's strip up with the row's.
+    private func syncSecondary() {
+        let wanted = secondaryTabs
+        guard secondaryStrip?.tabs !== wanted else { return }
+        if let strip = secondaryStrip {
+            groupSplit.removeArrangedSubview(strip.view)
+            strip.view.removeFromSuperview()
+            strip.removeFromParent()
+            secondaryStrip = nil
+            needsEvenDivider = false
+        }
+        if let wanted {
+            let strip = LeoEditorTabsViewController(tabs: wanted, headerTopInset: headerTopInset, group: .secondary)
+            strip.onFocus = { [weak rowPane] in rowPane?.focus(.secondary) }
+            strip.onLastTabClosed = { [weak self] in self?.focusOwnText() }
+            addChild(strip)
+            secondaryStrip = strip
+            if isViewLoaded {
+                arrange(strip)
+                // The new group's text isn't in the window's key view loop yet.
+                view.window?.leoRebuildKeyViewLoop()
+            }
+        }
+        minimumWidthConstraint?.constant = LeoEditorPaneViewController.minimumWidth * CGFloat(secondaryStrip == nil ? 1 : 2)
+    }
+
+    private func arrange(_ strip: LeoEditorTabsViewController) {
+        strip.view.translatesAutoresizingMaskIntoConstraints = false
+        groupSplit.addArrangedSubview(strip.view)
+        groupSplit.setHoldingPriority(Self.groupHoldingPriority, forSubviewAt: 1)
+        needsEvenDivider = true
+        view.needsLayout = true
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        centreDividerIfNeeded()
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        view.needsLayout = true
+    }
+
+    /// Half and half the first time two groups are in a window.
+    private func centreDividerIfNeeded() {
+        guard needsEvenDivider, secondaryStrip != nil, groupSplit.window != nil, groupSplit.bounds.width > 0,
+              groupSplit.arrangedSubviews.count == 2 else { return }
+        needsEvenDivider = false
+        groupSplit.setPosition((groupSplit.bounds.width - groupSplit.dividerThickness) / 2, ofDividerAt: 0)
     }
 
     private func observeDocuments(of current: [LeoEditorPaneModel]) {
@@ -218,7 +343,7 @@ final class LeoEditorTabsViewController: NSViewController {
         to next: LeoEditorPaneViewController?, browser nextBrowser: LeoAgentBrowserPaneViewController?,
         plugin nextPlugin: LeoPluginPaneViewController?
     ) {
-        let hadFocus = hasFocus
+        let hadFocus = ownHasFocus
         let window = isViewLoaded ? view.window : nil
         if let shown {
             if shown.isViewLoaded { shown.view.removeFromSuperview() }
@@ -271,12 +396,12 @@ final class LeoEditorTabsViewController: NSViewController {
         let paneView = controller.view
         installTabBar(tabBar)
         paneView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(paneView)
+        primaryHost.addSubview(paneView)
         NSLayoutConstraint.activate([
-            paneView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            paneView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            paneView.topAnchor.constraint(equalTo: view.topAnchor),
-            paneView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            paneView.leadingAnchor.constraint(equalTo: primaryHost.leadingAnchor),
+            paneView.trailingAnchor.constraint(equalTo: primaryHost.trailingAnchor),
+            paneView.topAnchor.constraint(equalTo: primaryHost.topAnchor),
+            paneView.bottomAnchor.constraint(equalTo: primaryHost.bottomAnchor),
         ])
     }
 
@@ -284,12 +409,12 @@ final class LeoEditorTabsViewController: NSViewController {
         let paneView = pane.view
         pane.install(tabBar: tabBar)
         paneView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(paneView)
+        primaryHost.addSubview(paneView)
         NSLayoutConstraint.activate([
-            paneView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            paneView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            paneView.topAnchor.constraint(equalTo: view.topAnchor),
-            paneView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            paneView.leadingAnchor.constraint(equalTo: primaryHost.leadingAnchor),
+            paneView.trailingAnchor.constraint(equalTo: primaryHost.trailingAnchor),
+            paneView.topAnchor.constraint(equalTo: primaryHost.topAnchor),
+            paneView.bottomAnchor.constraint(equalTo: primaryHost.bottomAnchor),
         ])
     }
 
@@ -363,7 +488,7 @@ final class LeoEditorTabsViewController: NSViewController {
         let window = view.window
         Task { [weak self] in
             guard let self, await tabs.closeTab(tab), !tabs.isOpen else { return }
-            focusTerminal(in: window)
+            if let onLastTabClosed { onLastTabClosed() } else { focusTerminal(in: window) }
         }
     }
 
@@ -387,11 +512,14 @@ final class LeoEditorTabsViewController: NSViewController {
 }
 
 extension LeoEditorTabsViewController: LeoRowPaneChild {
-    var isPaneOpen: Bool { (hostedPanes.contains(.files) && tabs.isOpen) || hasBrowserItem || hasPluginItem }
+    var isPaneOpen: Bool {
+        (hostedPanes.contains(.files) && (rowPane?.hasOpenEditors ?? tabs.isOpen)) || hasBrowserItem || hasPluginItem
+    }
 
     /// Back on screen (B-274): the selected tab's file may have changed.
     func onShown() {
         shown?.onShown()
+        secondaryStrip?.onShown()
     }
 
     /// A pane moved (B-439): the strip shows what its edge hosts now.

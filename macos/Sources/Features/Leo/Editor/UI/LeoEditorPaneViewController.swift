@@ -43,6 +43,11 @@ final class LeoEditorPaneViewController: NSViewController {
     var onSelectRecent: ((LeoEditorFileID) -> Void)?
     /// Closes this tab (the header's button, ⌘W); closes the document by default.
     var onCloseRequest: (() -> Void)?
+    /// This tab's text took focus.
+    var onFocus: (() -> Void)? {
+        get { textView.onBecomeFirstResponder }
+        set { textView.onBecomeFirstResponder = newValue }
+    }
 
     /// Binds to the model right away: a collapsed split item's view isn't
     /// loaded until it is shown, so binding in `loadView` would never show it.

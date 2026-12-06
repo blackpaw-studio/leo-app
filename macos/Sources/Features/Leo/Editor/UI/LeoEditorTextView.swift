@@ -47,6 +47,15 @@ final class LeoEditorTextView: LeoFindableTextView {
     var lineIndex: LeoLineIndex { buffer.lineIndex }
     /// Called after `lineIndex` changed (the gutter's width follows it).
     var onLineIndexChange: (() -> Void)?
+    /// Called when this view takes focus (an editor group learns it is the
+    /// one tab commands act on).
+    var onBecomeFirstResponder: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onBecomeFirstResponder?() }
+        return became
+    }
     /// Picks and drives the highlighter (tree-sitter, regex, or none).
     var highlighting: LeoEditorHighlighting { buffer.highlighting }
     /// The content storage's delegate: displays paragraphs decorated (syntax

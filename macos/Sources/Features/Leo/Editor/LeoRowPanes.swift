@@ -38,8 +38,16 @@ enum LeoRowKey: Hashable, Sendable {
         case plugin(LeoPluginViewRef)
     }
 
+    /// The primary editor group. A second one (`secondary`) sits beside it
+    /// while Open to the Side has one; both share `tabs.store`.
     let tabs: LeoEditorTabs
     let browser: LeoWorkspaceBrowserModel
+    /// The editor group beside the primary, while it has tabs (engine spec:
+    /// at most two groups per row).
+    @Published private(set) var secondary: LeoEditorTabs?
+    /// The group tab commands and a plain open act on: the one the user last
+    /// focused or opened to the side in.
+    @Published private(set) var focusedGroup: LeoEditorGroup = .primary
     /// The row's agent's browser while it has one.
     @Published private(set) var agentBrowser: (any LeoAgentBrowserPaneSource)?
     /// Asks whoever owns the browsers to close this row's (wired by `LeoRowPanes`).
@@ -52,20 +60,42 @@ enum LeoRowKey: Hashable, Sendable {
     /// What the plugin view reads its content from (wired by `LeoRowPanes`).
     var pluginHost: (any LeoPluginPaneHosting)?
     private var tabsSubscription: AnyCancellable?
+    /// While the pane closes or releases its groups, the second one is
+    /// never moved into the first.
+    private var isTearingDown = false
 
     init(tabs: LeoEditorTabs, browser: LeoWorkspaceBrowserModel) {
         self.tabs = tabs
         self.browser = browser
         // The last file closing leaves the browser as the pane's content, and
-        // it stays there when a file opens behind it.
+        // it stays there when a file opens behind it -- unless a second
+        // group is about to take the first's place.
         tabsSubscription = tabs.$tabs.sink { [weak self] tabs in
-            if tabs.isEmpty, self?.agentBrowser != nil { self?.showsAgentBrowser = true }
+            guard tabs.isEmpty, self?.secondary?.isOpen != true, self?.agentBrowser != nil else { return }
+            self?.showsAgentBrowser = true
         }
+        tabs.onEmptied = { [weak self] in self?.primaryDidEmpty() }
     }
 
     convenience init(makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess) {
         let tabs = LeoEditorTabs(makeAccess: makeAccess)
-        self.init(tabs: tabs, browser: LeoWorkspaceBrowserModel(makeAccess: makeAccess, openFile: { try await tabs.open($0) }))
+        // Files opens into the editor group that has focus; ⌥ opens to the side.
+        let target = WeakPane()
+        let browser = LeoWorkspaceBrowserModel(
+            makeAccess: makeAccess,
+            openFile: { try await (target.pane?.focused ?? tabs).open($0) },
+            openFileToSide: { fileID in
+                guard let pane = target.pane else { return try await tabs.open(fileID) }
+                return try await pane.openToSide(fileID)
+            })
+        self.init(tabs: tabs, browser: browser)
+        target.pane = self
+    }
+
+    /// What the browser's open closures reach their pane through: the pane
+    /// is built after its browser.
+    private final class WeakPane {
+        weak var pane: LeoRowPane?
     }
 
     var isAgentBrowserOpen: Bool { agentBrowser != nil }
@@ -86,7 +116,7 @@ enum LeoRowKey: Hashable, Sendable {
         }
         if hostsFront { return front }
         if hosts.contains(.files) {
-            if tabs.tabs.isEmpty, let pluginView { return .plugin(pluginView) }
+            if !hasOpenEditors, let pluginView { return .plugin(pluginView) }
             return .editor
         }
         return hosts.contains(.browser) && agentBrowser != nil ? .agentBrowser : nil
@@ -98,7 +128,7 @@ enum LeoRowKey: Hashable, Sendable {
     func attachAgentBrowser(_ source: any LeoAgentBrowserPaneSource) {
         guard agentBrowser !== source else { return }
         agentBrowser = source
-        showsAgentBrowser = tabs.tabs.isEmpty
+        showsAgentBrowser = !hasOpenEditors
     }
 
     func detachAgentBrowser() {
@@ -140,17 +170,100 @@ enum LeoRowKey: Hashable, Sendable {
         detachAgentBrowser()
     }
 
-    var isOpen: Bool { tabs.isOpen || browser.isOpen }
+    /// Every editor group, the primary first.
+    var groups: [LeoEditorTabs] { [tabs] + (secondary.map { [$0] } ?? []) }
+    /// The group tab commands act on.
+    var focused: LeoEditorTabs { focusedGroup == .secondary ? secondary ?? tabs : tabs }
+    /// Every tab of every group, for the gate.
+    var editors: [LeoEditorPaneModel] { groups.flatMap(\.tabs) }
+
+    /// Any group has a file open.
+    var hasOpenEditors: Bool { groups.contains(where: \.isOpen) }
+    var isOpen: Bool { hasOpenEditors || browser.isOpen }
     /// Any of its tabs has unsaved edits.
-    var hasUnsavedEdits: Bool { tabs.hasUnsavedEdits }
+    var hasUnsavedEdits: Bool { groups.contains(where: \.hasUnsavedEdits) }
+
+    // MARK: - Groups
+
+    /// The user focused `group` (its text took focus).
+    func focus(_ group: LeoEditorGroup) {
+        let next: LeoEditorGroup = group == .secondary && secondary == nil ? .primary : group
+        if focusedGroup != next { focusedGroup = next }
+    }
+
+    /// Open to the Side: opens `fileID` in the group beside the focused one,
+    /// making the second group if the row has one only. With two groups it
+    /// is the other group, never a third. That group takes focus. A file
+    /// that can't open (the error is thrown) leaves no empty group behind.
+    @discardableResult
+    func openToSide(_ fileID: LeoEditorFileID, line: Int? = nil, column: Int? = nil) async throws -> LeoEditorOpenOutcome {
+        let target: LeoEditorGroup = secondary == nil || focusedGroup == .primary ? .secondary : .primary
+        let group = target == .secondary ? secondary ?? makeSecondary() : tabs
+        let outcome: LeoEditorOpenOutcome
+        do {
+            outcome = try await group.open(fileID, line: line, column: column)
+        } catch {
+            dropEmptySecondary()
+            throw error
+        }
+        dropEmptySecondary()
+        if outcome != .cancelled { focus(target) }
+        return outcome
+    }
+
+    /// Closes every tab of every group, the second group first, asking
+    /// about each document with unsaved edits once. `false` on Cancel.
+    func closeAll() async -> Bool {
+        isTearingDown = true
+        defer { isTearingDown = false }
+        if let secondary, !(await secondary.closeAll()) { return false }
+        return await tabs.closeAll()
+    }
+
+    private func makeSecondary() -> LeoEditorTabs {
+        let group = tabs.makeSibling()
+        group.onEmptied = { [weak self, weak group] in
+            guard let self, let group, secondary === group else { return }
+            removeSecondary()
+        }
+        secondary = group
+        return group
+    }
+
+    private func dropEmptySecondary() {
+        if let secondary, !secondary.isOpen { removeSecondary() }
+    }
+
+    private func removeSecondary() {
+        secondary = nil
+        focusedGroup = .primary
+    }
+
+    /// The first group lost its last tab: the second takes its place, so a
+    /// row with one group has it as the primary.
+    private func primaryDidEmpty() {
+        guard !isTearingDown, let side = secondary, side.isOpen else { return }
+        secondary = nil
+        focusedGroup = .primary
+        tabs.adopt(contentsOf: side)
+    }
 
     /// Drops every tab's document without asking and closes the browser,
     /// releasing their file accesses (for a remote host, `sftp` processes).
     func release() async {
+        isTearingDown = true
+        defer { isTearingDown = false }
         // The tabs first: from here no open in flight adds one.
+        if let secondary { await secondary.release() }
         await tabs.release()
         await browser.close()
     }
+}
+
+/// Which of a row's two editor groups.
+enum LeoEditorGroup: Equatable, Sendable {
+    case primary
+    case secondary
 }
 
 /// A window's panes, one per row it has shown one for (B-274). The pane on
@@ -224,7 +337,7 @@ enum LeoRowKey: Hashable, Sendable {
     }
 
     /// Every tab of every pane, for the gate.
-    var allEditors: [LeoEditorPaneModel] { all.flatMap(\.tabs.tabs) }
+    var allEditors: [LeoEditorPaneModel] { all.flatMap(\.editors) }
     var hasUnsavedEdits: Bool { all.contains(where: \.hasUnsavedEdits) }
     var keys: [LeoRowKey] { order }
 
@@ -274,7 +387,7 @@ enum LeoRowKey: Hashable, Sendable {
     /// stays, with the tabs not yet closed.
     func close(_ key: LeoRowKey) async -> Bool {
         guard let pane = panes[key] else { return true }
-        guard await pane.tabs.closeAll() else { return false }
+        guard await pane.closeAll() else { return false }
         // Its row went (or was carried on) meanwhile: nothing left to do.
         guard panes[key] === pane else { return true }
         remove(key)
