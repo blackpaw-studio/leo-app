@@ -20,8 +20,7 @@ struct LeoCommandLimiterTests {
 
     /// Starts `command` on `runner`, capturing the typed outcome so it can be compared.
     static func outcome(of runner: any LeoCommandRunner, _ command: LeoCommand)
-        -> Task<Result<LeoCommandResult, LeoCommandError>, Never>
-    {
+        -> Task<Result<LeoCommandResult, LeoCommandError>, Never> {
         Task { await leoCapture { () async throws(LeoCommandError) -> LeoCommandResult in try await runner.run(command) } }
     }
 

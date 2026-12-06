@@ -77,7 +77,7 @@ struct LeoTestProcessRunner: LeoCommandRunner {
         process.waitUntilExit()
         group.wait()
         return .success(
-            LeoCommandResult(status: process.terminationStatus, stdout: output.value, stderr: String(decoding: errors.value, as: UTF8.self)))
+            LeoCommandResult(status: process.terminationStatus, stdout: output.value, stderr: String(lossyUTF8: errors.value)))
     }
 }
 

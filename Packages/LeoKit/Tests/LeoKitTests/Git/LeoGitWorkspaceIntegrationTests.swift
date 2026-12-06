@@ -48,7 +48,7 @@ struct LeoGitWorkspaceIntegrationTests {
                 Issue.record("git \(arguments.joined(separator: " ")) failed: \(result.stderr)")
                 return ""
             }
-            return String(decoding: result.stdout, as: UTF8.self)
+            return String(lossyUTF8: result.stdout)
         }
 
         func write(_ name: String, _ text: String) throws {

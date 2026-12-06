@@ -68,7 +68,7 @@ public struct LeoRipgrepJSONParser {
     private mutating func handle(_ line: [UInt8]) throws -> LeoSearchFileResult? {
         let message: Message
         do { message = try decoder.decode(Message.self, from: Data(line)) } catch {
-            throw LeoGitParseError.malformed("rg record is not JSON: \(String(decoding: line.prefix(60), as: UTF8.self))")
+            throw LeoGitParseError.malformed("rg record is not JSON: \(String(lossyUTF8: line.prefix(60)))")
         }
         switch message.type {
         case "begin":
@@ -88,7 +88,7 @@ public struct LeoRipgrepJSONParser {
 
     private mutating func beginFile(_ text: Text?) throws {
         guard let raw = text?.raw else { throw LeoGitParseError.malformed("rg record without a path") }
-        var name = String(decoding: raw, as: UTF8.self)
+        var name = String(lossyUTF8: raw)
         if name.hasPrefix("./") { name.removeFirst(2) }
         path = name
         pathIsLossy = text?.isLossy ?? false
@@ -102,7 +102,7 @@ public struct LeoRipgrepJSONParser {
         let ranges = (data.submatches ?? []).map { submatch in
             LeoSearchText.utf16Offset(ofByte: submatch.start, in: lines)..<LeoSearchText.utf16Offset(ofByte: submatch.end, in: lines)
         }
-        let text = LeoSearchText.strippingLineEnding(String(decoding: lines, as: UTF8.self))
+        let text = LeoSearchText.strippingLineEnding(String(lossyUTF8: lines))
         matches.append(LeoSearchMatch(line: number, ranges: ranges, lineText: text))
     }
 

@@ -30,7 +30,7 @@ struct LeoGitVersionTests {
 
     @Test(arguments: LeoGitFixtures.versions())
     func capturedVersionOutputParses(version: String) throws {
-        let text = String(decoding: try LeoGitFixtures.data(version, "version"), as: UTF8.self)
+        let text = String(lossyUTF8: try LeoGitFixtures.data(version, "version"))
         #expect(LeoGitVersion.parse(text)?.isSupported == true)
     }
 }

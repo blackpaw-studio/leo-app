@@ -35,6 +35,6 @@ enum LeoSearchText {
     /// The UTF-16 offset of the byte at `byteOffset` in `bytes`, decoding lossily.
     static func utf16Offset(ofByte byteOffset: Int, in bytes: [UInt8]) -> Int {
         let clamped = max(0, min(byteOffset, bytes.count))
-        return String(decoding: bytes[..<clamped], as: UTF8.self).utf16.count
+        return String(lossyUTF8: bytes[..<clamped]).utf16.count
     }
 }

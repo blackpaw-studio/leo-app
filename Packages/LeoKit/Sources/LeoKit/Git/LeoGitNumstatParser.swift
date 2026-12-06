@@ -21,7 +21,7 @@ public enum LeoGitNumstatParser {
     public static func parse(_ data: Data) throws -> [LeoNumstatRow] {
         // Paths are never empty, so empty records (the trailing NUL) can be dropped.
         let records = data.split(separator: 0, omittingEmptySubsequences: true)
-            .map { String(decoding: $0, as: UTF8.self) }
+            .map { String(lossyUTF8: $0) }
         var rows: [LeoNumstatRow] = []
         var index = 0
         while index < records.count {
