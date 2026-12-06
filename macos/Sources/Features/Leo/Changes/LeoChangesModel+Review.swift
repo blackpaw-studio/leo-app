@@ -72,7 +72,6 @@ extension LeoChangesModel {
     /// Sends the review, naming the scope this window's diff has. (A review queued by an earlier run
     /// goes out with the scope it was saved with.)
     func sendReview() async {
-        session.setContext(reviewContext)
-        await sender.sendReview()
+        await session.sendReview(context: reviewContext)
     }
 }

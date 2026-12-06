@@ -21,7 +21,7 @@ struct LeoChangesSendTests {
         let gate = LeoDiffGate()
         rig.sendGate = gate
 
-        let sending = Task { await rig.model.sender.sendReview() }
+        let sending = Task { await rig.model.sendReview() }
         await leoWaitUntil { rig.sentTexts.count == 1 }
         rig.model.editComment(comment.id, body: "first, reworded")
         await gate.open()

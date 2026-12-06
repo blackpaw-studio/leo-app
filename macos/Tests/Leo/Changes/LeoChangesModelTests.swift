@@ -115,7 +115,7 @@ struct LeoChangesModelTests {
 
         await rig.model.open()
         rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "hmm")
-        await rig.model.sender.sendReview()
+        await rig.model.sendReview()
 
         #expect(rig.model.scope == .allChanges)
         #expect(rig.model.effectiveScope == .uncommitted)
@@ -130,7 +130,7 @@ struct LeoChangesModelTests {
 
         await rig.model.open()
         rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "hmm")
-        await rig.model.sender.sendReview()
+        await rig.model.sendReview()
 
         #expect(rig.model.effectiveScope == .uncommitted)
         #expect(rig.sentTexts.first?.contains("Uncommitted changes") == true)
@@ -142,7 +142,7 @@ struct LeoChangesModelTests {
         await rig.model.open()
         rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "hmm")
 
-        await rig.model.sender.sendReview()
+        await rig.model.sendReview()
 
         #expect(rig.model.effectiveScope == .allChanges)
         #expect(rig.sentTexts.first?.contains("All changes vs main") == true)
@@ -624,7 +624,7 @@ struct LeoChangesModelTests {
         let gate = LeoDiffGate()
         rig.sendGate = gate
 
-        let sending = Task { await rig.model.sender.sendReview() }
+        let sending = Task { await rig.model.sendReview() }
         await leoWaitUntil { rig.sentTexts.count == 1 }
         // A comment typed while the send is in flight is not part of it.
         let late = rig.model.addComment(path: "a.swift", side: .old, line: 2, body: "late")
@@ -643,16 +643,16 @@ struct LeoChangesModelTests {
         rig.sendResults = [.unreachable(rig.target, text: "t")]
         await rig.model.open()
         rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "why?")
-        await rig.model.sender.sendReview()
-        #expect(rig.model.sender.status == .queued)
+        await rig.model.sendReview()
+        #expect(rig.model.sendStatus == .queued)
         #expect(rig.model.draft.queued)
         rig.model.stop()  // the app quits
 
         let restarted = rig.makeReopenedModel()
         await restarted.open()
-        #expect(restarted.sender.status == .queued)
+        #expect(restarted.sendStatus == .queued)
         rig.connection.send(true)
-        await leoWaitUntil { restarted.sender.status == .sent(agent: "alfred") }
+        await leoWaitUntil { restarted.sendStatus == .sent(agent: "alfred") }
 
         #expect(restarted.draft.isEmpty)
         #expect(rig.sentTexts.count == 2)

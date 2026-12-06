@@ -57,11 +57,11 @@ struct LeoReviewSessionTests {
         await b.open()
         b.addComment(path: "a.swift", side: .new, line: 2, body: "why?")
 
-        await a.sender.sendReview()
+        await a.sendReview()
 
         #expect(rig.sentTexts.count == 1)
         #expect(b.draft.isEmpty)
-        #expect(b.sender.status == .sent(agent: "alfred"))
+        #expect(b.sendStatus == .sent(agent: "alfred"))
     }
 
     /// Both windows come up on a queued review the machine is already connected for: one message.
@@ -76,9 +76,9 @@ struct LeoReviewSessionTests {
         let b = rig.makeModel()
 
         // Every window's sender has either started its send or has nothing to send; none still waits.
-        await leoWaitUntil { a.sender.status != .queued && b.sender.status != .queued }
+        await leoWaitUntil { a.sendStatus != .queued && b.sendStatus != .queued }
         await gate.open()
-        await leoWaitUntil { a.sender.status == .sent(agent: "alfred") && b.sender.status == .sent(agent: "alfred") }
+        await leoWaitUntil { a.sendStatus == .sent(agent: "alfred") && b.sendStatus == .sent(agent: "alfred") }
 
         #expect(rig.sentTexts.count == 1)
         #expect(a.draft.isEmpty && b.draft.isEmpty)
@@ -93,13 +93,13 @@ struct LeoReviewSessionTests {
         await rig.model.open()
         rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "why?")
         await rig.model.sendReview()
-        #expect(rig.model.sender.status == .queued)
+        #expect(rig.model.sendStatus == .queued)
         rig.model.stop()  // the app quits
 
         // Started again, the model has not loaded a diff: it must not guess the scope.
         let restarted = rig.makeReopenedModel()
         rig.connection.send(true)
-        await leoWaitUntil { restarted.sender.status == .sent(agent: "alfred") }
+        await leoWaitUntil { restarted.sendStatus == .sent(agent: "alfred") }
 
         #expect(rig.sentTexts.last?.contains("All changes vs main") == true)
     }
@@ -115,7 +115,7 @@ struct LeoReviewSessionTests {
 
         let restarted = rig.makeReopenedModel()
         rig.connection.send(true)
-        await leoWaitUntil { restarted.sender.status == .sent(agent: "alfred") }
+        await leoWaitUntil { restarted.sendStatus == .sent(agent: "alfred") }
 
         #expect(rig.sentTexts.last?.contains("Uncommitted changes") == true)
     }

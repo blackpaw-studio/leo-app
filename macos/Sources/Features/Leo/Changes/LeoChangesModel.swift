@@ -87,7 +87,10 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     var viewed: LeoViewedSet { session.viewed }
     var draft: LeoReviewDraft { session.draft }
     var draftIssue: String? { session.draftIssue }
-    var sender: LeoReviewSender { session.sender }
+    var sendStatus: LeoReviewSender.Status { session.sendStatus }
+    var isSendEnabled: Bool { session.isSendEnabled }
+    func cancelQueue() { session.cancelQueue() }
+    func dismissSendNotice() { session.dismissSendNotice() }
 
     var files: [LeoChangedFile] { changeSet?.files ?? [] }
     var totals: LeoChangeTotals { changeSet?.totals ?? LeoChangeTotals(fileCount: 0, additions: 0, deletions: 0) }

@@ -10,7 +10,8 @@ import LeoKit
     @Published private(set) var draft: LeoReviewDraft
     @Published private(set) var draftIssue: String?
     @Published private(set) var viewed = LeoViewedSet()
-    private(set) var sender: LeoReviewSender!
+    private var sender: LeoReviewSender!
+    private var senderChanges: AnyCancellable?
 
     let hostKey: String
     let agent: String
@@ -49,6 +50,7 @@ import LeoKit
             queuedChanged: { owner.session?.setQueued($0) },
             connection: connection, isQueued: loaded.queued)
         owner.session = self
+        senderChanges = sender.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
     // MARK: Holders
@@ -119,6 +121,21 @@ import LeoKit
     func dismissDraftIssue() { draftIssue = nil }
 
     // MARK: Sending
+
+    var sendStatus: LeoReviewSender.Status { sender.status }
+    var isSendEnabled: Bool { sender.isSendEnabled }
+
+    /// Sends the review. `context` is what the window sending it knows the diff to be; without one
+    /// (no diff loaded) the saved scope stays as it is.
+    func sendReview(context: LeoReviewContext?) async {
+        if let context { setContext(context) }
+        await sender.sendReview()
+    }
+
+    /// Stops a queued review from going out, or one in flight from queueing. The drafts stay.
+    func cancelQueue() { sender.cancelQueue() }
+
+    func dismissSendNotice() { sender.dismissNotice() }
 
     /// What the sender formats. The scope is the one saved with the comments, so a review restored
     /// from disk (or sent from a window that has not loaded a diff) still says what it is about; a
