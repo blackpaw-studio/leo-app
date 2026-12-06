@@ -142,6 +142,18 @@ struct LeoChangesNavigatorGitTests {
         #expect(shown.navigator.commitForm == nil)
     }
 
+    @Test func typingASummaryLeavesTheFileListAlone() async {
+        let shown = await Self.shown(["a.txt": .staged, "b.txt": .unstaged])
+        defer { shown.close() }
+        let reloads = shown.navigator.tableReloads
+
+        shown.rig.model.git.summary = "Skip missing files"
+        await shown.synced()
+
+        #expect(shown.navigator.tableReloads == reloads)
+        #expect(shown.navigator.commitForm?.commitButton.isEnabled == true, "the form still follows the summary")
+    }
+
     @Test func aDetachedHeadDisablesCommitAndSaysWhy() async {
         let shown = await Self.shown(["a.txt": .staged], head: .detached("abc1234"))
         defer { shown.close() }

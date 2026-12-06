@@ -31,6 +31,11 @@ final class LeoChangesNavigatorViewController: NSViewController {
     private let confirmDiscard: @MainActor (LeoChangesGitController.DiscardPrompt, NSWindow?) async -> Bool
     private let presentCommitFailure: @MainActor (String, NSWindow?) -> Void
     private var rows: [LeoChangesRowModel] = []
+    /// What the file list last showed: a sync that would show the same (a keystroke in the
+    /// commit form) leaves the table alone.
+    private var shownList: ShownList?
+    /// How often the file list has been reloaded (tests: a keystroke in the commit form shouldn't).
+    private(set) var tableReloads = 0
     private var isSyncing = false
     private var subscriptions: Set<AnyCancellable> = []
     private let ageFormatter: RelativeDateTimeFormatter = {
@@ -280,16 +285,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
         countsLabel.setAccessibilityLabel(summary.countsText)
         viewedLabel.stringValue = summary.viewedText
 
-        let selected = model.selectedPath
-        rows = LeoChangesRowModel.rows(for: model)
-        isSyncing = true
-        table.reloadData()
-        if let selected, let index = rows.firstIndex(where: { $0.path == selected }) {
-            table.selectRowIndexes([index], byExtendingSelection: false)
-        } else {
-            table.deselectAll(nil)
-        }
-        isSyncing = false
+        syncList()
 
         let empty = emptyContent
         emptyLabel.stringValue = empty ?? ""
@@ -299,6 +295,29 @@ final class LeoChangesNavigatorViewController: NSViewController {
         footerLabel.stringValue = text ?? ""
         footer.isHidden = text == nil
         syncGit()
+    }
+
+    private struct ShownList: Equatable {
+        var rows: [LeoChangesRowModel]
+        var selected: String?
+        var isBusy: Bool
+    }
+
+    /// The rows and their selection, reloaded only when something they show changed.
+    private func syncList() {
+        let list = ShownList(rows: LeoChangesRowModel.rows(for: model), selected: model.selectedPath, isBusy: model.git.isBusy)
+        guard list != shownList else { return }
+        shownList = list
+        rows = list.rows
+        isSyncing = true
+        tableReloads += 1
+        table.reloadData()
+        if let selected = list.selected, let index = rows.firstIndex(where: { $0.path == selected }) {
+            table.selectRowIndexes([index], byExtendingSelection: false)
+        } else {
+            table.deselectAll(nil)
+        }
+        isSyncing = false
     }
 
     /// Uncommitted's header and commit form; hidden in every other scope.
