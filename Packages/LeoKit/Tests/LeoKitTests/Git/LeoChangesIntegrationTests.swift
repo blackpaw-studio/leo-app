@@ -5,8 +5,6 @@ import Testing
 @testable import LeoKit
 
 /// Scope loading against a real throwaway repository and the real git CLI.
-/// (`originChipsMatchGitBlame` and `stageOneOfThreeLeavesOnlyItInCached` arrive when the
-/// classifier and patch-builder steps merge.)
 @Suite(.enabled(if: LeoTestProcessRunner.gitIsInstalled))
 struct LeoChangesIntegrationTests {
     typealias Repo = LeoGitWorkspaceIntegrationTests.Repo
@@ -201,6 +199,119 @@ struct LeoChangesIntegrationTests {
         let set = try await Self.workspace(repo).changeList(in: .allChanges)
 
         #expect(set.base == "main" && set.fallback == nil, "falls through to the local main")
+    }
+
+    // MARK: Review actions against the real index
+
+    /// One full-hunk stage patch for each hunk, as the review's Stage button builds it.
+    private static func stagePatch(_ file: LeoFileDiff, hunk index: Int) throws -> Data {
+        try #require(LeoPatchBuilder.stagePatch(
+            indexToWorktree: file, within: LeoPatchBuilder.changedRange(of: file.hunks[index], side: .new)))
+    }
+
+    private static func parsed(_ diff: String) throws -> [LeoFileDiff] { try LeoUnifiedDiffParser.parse(Data(diff.utf8)) }
+
+    @Test func stageOneOfThreeLeavesOnlyItInCached() async throws {
+        let repo = try await Repo.make()
+        try repo.write("f.txt", Self.lines(40))
+        try await repo.commitAll("base")
+        let edited = Self.lines(40, edits: [2: "edit A", 20: "edit B", 38: "edit C"])
+        try repo.write("f.txt", edited)
+        let workspace = Self.workspace(repo)
+        let file = try #require(try await workspace.diff(from: nil, paths: ["f.txt"]).first)
+        #expect(file.hunks.count == 3)
+
+        try await workspace.stage(patch: try Self.stagePatch(file, hunk: 1))
+
+        let cached = try #require(try Self.parsed(try await repo.git("diff", "--cached")).first)
+        #expect(cached.hunks.count == 1)
+        let changed = cached.hunks.flatMap(\.lines).filter { $0.kind == .added || $0.kind == .removed }
+        #expect(changed.map(\.text) == ["line 20", "edit B"], "only the middle edit is in the index")
+        let unstaged = try #require(try Self.parsed(try await repo.git("diff")).first)
+        #expect(unstaged.hunks.count == 2, "A and C are still unstaged")
+        #expect(try repo.read("f.txt") == edited, "the working tree is untouched")
+
+        // And the same hunk comes back out: Unstage builds from HEAD and the index blobs.
+        let head = try #require(try await workspace.blob(rev: "HEAD", path: "f.txt").flatMap { String(data: $0, encoding: .utf8) })
+        let index = try #require(try await workspace.indexBlob(path: "f.txt").flatMap { String(data: $0, encoding: .utf8) })
+        let unstage = try #require(LeoPatchBuilder.unstagePatch(
+            path: "f.txt", head: head, index: index, within: LeoPatchBuilder.changedRange(of: cached.hunks[0], side: .old)))
+        try await workspace.unstage(patch: unstage)
+        #expect(try await repo.git("diff", "--cached").isEmpty)
+        #expect(try repo.read("f.txt") == edited)
+    }
+
+    @Test func stagingUntrackedFilesFromTheReviewKeepsTheirModesAndNeverStagesASymlinkTarget() async throws {
+        let repo = try await Self.featureRepo()
+        let secret = repo.temp.url.appendingPathComponent("credentials")
+        try "aws_secret=hunter2\n".write(to: secret, atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: repo.root.appendingPathComponent("notes"), withIntermediateDirectories: true)
+        try repo.write("notes/new.txt", Self.lines(5))
+        try repo.write("run.sh", "#!/bin/sh\necho hi\n")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: repo.root.appendingPathComponent("run.sh").path)
+        try FileManager.default.createSymbolicLink(
+            atPath: repo.root.appendingPathComponent("creds").path, withDestinationPath: secret.path)
+        let workspace = Self.workspace(repo)
+        let set = try await workspace.changes(in: .uncommitted)
+
+        for path in ["notes/new.txt", "run.sh", "creds"] {
+            let file = try #require(set.files.first { $0.path == path }?.diff, "\(path)")
+            try await workspace.stage(patch: try Self.stagePatch(file, hunk: 0))
+        }
+
+        let entries = try await repo.git("ls-files", "-s", "--", "notes/new.txt", "run.sh", "creds")
+        #expect(entries.contains("100644") && entries.contains("100755") && entries.contains("120000"))
+        func mode(of path: String) async throws -> String {
+            try await repo.git("ls-files", "-s", "--", path).split(separator: " ").first.map(String.init) ?? ""
+        }
+        #expect(try await mode(of: "notes/new.txt") == "100644")
+        #expect(try await mode(of: "run.sh") == "100755")
+        #expect(try await mode(of: "creds") == "120000", "staged as a symlink, not a regular file")
+        #expect(try await repo.git("show", ":creds") == secret.path, "the index holds the link text")
+        #expect(!(try await repo.git("show", ":creds")).contains("hunter2"))
+        #expect(try await repo.git("show", ":notes/new.txt") == Self.lines(5))
+        let status = try await workspace.status()
+        #expect(status.entries.filter { $0.index == "A" }.map(\.path).sorted() == ["creds", "notes/new.txt", "run.sh"])
+        #expect(try await workspace.status().entries.allSatisfy { $0.worktree == "." })
+    }
+
+    @Test func originChipsMatchGitBlame() async throws {
+        let repo = try await Self.featureRepo()  // a.txt: line 3 edited in a branch commit
+        try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "uncommitted edit"]))
+        let workspace = Self.workspace(repo)
+        let set = try await workspace.changes(in: .allChanges)
+        let file = try #require(set.files.first { $0.path == "a.txt" })
+        let versions = await workspace.versions(of: "a.txt", in: set)
+        let base = try #require(try await versions.mergeBase().text)
+        let head = try #require(try await versions.head().text)
+        let worktree = try repo.read("a.txt")
+        #expect(file.diff.hunks.count == 2)
+
+        for hunk in file.diff.hunks {
+            let origin = try LeoHunkClassifier.origin(hunk: hunk, mergeBase: base, head: head, worktree: worktree)
+            let range = LeoPatchBuilder.changedRange(of: hunk, side: .new)
+            // Blame of the working tree: a line git calls "Not Committed Yet" has an all-zero id.
+            let porcelain = try await repo.git("blame", "--porcelain", "-L", "\(range.lowerBound),\(range.upperBound - 1)", "--", "a.txt")
+            let ids = porcelain.split(separator: "\n").compactMap { line -> String? in
+                let parts = line.split(separator: " ")
+                guard parts.count >= 3, parts[0].count == 40, parts[0].allSatisfy(\.isHexDigit), Int(parts[1]) != nil else { return nil }
+                return String(parts[0])
+            }
+            let zero = String(repeating: "0", count: 40)
+            switch origin {
+            case .committed:
+                #expect(!ids.isEmpty && ids.allSatisfy { $0 != zero }, "blame says the lines are committed")
+                let lines = try #require(try LeoHunkClassifier.headRange(of: hunk, head: head, worktree: worktree))
+                #expect(try await workspace.newestCommit(path: "a.txt", lines: lines) == ids.first)
+            case .uncommitted:
+                #expect(!ids.isEmpty && ids.allSatisfy { $0 == zero }, "blame says Not Committed Yet")
+            case .mixed:
+                Issue.record("unexpected mixed hunk")
+            }
+        }
+        let origins = try file.diff.hunks.map { try LeoHunkClassifier.origin(hunk: $0, mergeBase: base, head: head, worktree: worktree) }
+        #expect(origins == [.committed, .uncommitted])
     }
 
     @Test func commitLeavesOnlyRemainder() async throws {
