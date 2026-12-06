@@ -25,6 +25,9 @@ struct LeoChangesRowModel: Equatable, Identifiable {
     /// False for a name git can't be asked about (a lossy decode): Viewed and Comment work; nothing that changes the file does.
     let isUsableWithGit: Bool
     let renamedFrom: String?
+    /// A submodule has no file to discard (it can still be staged and viewed).
+    let isSubmodule: Bool
+    var canDiscard: Bool { !isSubmodule }
     /// The Uncommitted scope's checkbox: how much of the file is staged; nil in other scopes.
     var stage: LeoFileStageState?
     /// "2 of 3 hunks staged" under a partly staged row.
@@ -38,6 +41,7 @@ struct LeoChangesRowModel: Equatable, Identifiable {
         folder = LeoSFTPServerText.sanitized(location.folder)
         statusLetter = isUntracked ? Self.untrackedLetter : Self.letter(for: file.diff.status)
         isBinary = file.diff.isBinary
+        isSubmodule = file.diff.isSubmodule
         additions = file.diff.isBinary ? nil : file.additions
         deletions = file.diff.isBinary ? nil : file.deletions
         areCountsProvisional = file.state == .listed

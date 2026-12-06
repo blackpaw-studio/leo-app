@@ -138,8 +138,11 @@ public enum LeoChangesOffline {
         }
     }
 
+    /// "Can't reach Dionysus.": the banner's title and the navigator's empty-state message.
+    public static func title(machine: String) -> String { "Can't reach \(machine)." }
+
     public static func banner(machine: String, age: String) -> (title: String, detail: String) {
-        ("Can't reach \(machine).", "Showing changes as of \(age). Stage, Revert and edits come back when it reconnects.")
+        (title(machine: machine), "Showing changes as of \(age). Stage, Revert and edits come back when it reconnects.")
     }
 }
 

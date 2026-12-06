@@ -1,0 +1,21 @@
+import Testing
+
+@testable import Ghostty
+
+/// A hunk header names the declaration on one short line, whatever the source line looks like.
+@MainActor
+struct LeoDiffSymbolsSignatureTests {
+    @Test func aVeryLongLineIsCutBeforeItIsCollapsed() {
+        let minified = "func " + String(repeating: "x", count: 5_000) + "(_ a: Int) {"
+
+        let signature = LeoDiffSymbols.signature(ofLine: minified)
+
+        #expect(signature.count <= LeoDiffSymbols.maxSignatureLength)
+        #expect(signature.hasPrefix("func xxx"))
+    }
+
+    @Test func whitespaceCollapsesWithinTheCut() {
+        let padded = String(repeating: " ", count: 150) + "func  a(\t_ b: Int) {"
+        #expect(LeoDiffSymbols.signature(ofLine: padded) == "func a(_ b: Int)", "indentation isn't spent on the cut")
+    }
+}

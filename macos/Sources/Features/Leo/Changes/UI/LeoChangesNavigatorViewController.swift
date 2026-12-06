@@ -101,7 +101,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
         case .failed(let message): return message
         case .idle, .loading:
             guard model.files.isEmpty else { return nil }
-            return model.isOffline ? LeoChangesOffline.banner(machine: model.git.machineName, age: "").title : "Loading\u{2026}"
+            return model.isOffline ? LeoChangesOffline.title(machine: model.git.machineName) : "Loading\u{2026}"
         case .ready: return model.files.isEmpty ? "No changes." : nil
         }
     }

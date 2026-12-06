@@ -43,12 +43,15 @@ enum LeoDiffSymbols {
         return await buffer.highlighting.outline()
     }
 
+    static let maxSignatureLength = 200
+
     /// A declaration's first line as a header shows it: one line, spaces collapsed, no opening brace.
     static func signature(ofLine line: String) -> String {
-        let collapsed = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // A minified or generated line can be megabytes: only what a header can show is worked on.
+        let collapsed = line.prefix(maxSignatureLength * 4).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .replacingOccurrences(of: "( ", with: "(").replacingOccurrences(of: " )", with: ")")
-        guard collapsed.hasSuffix("{") else { return collapsed }
-        return String(collapsed.dropLast()).trimmingCharacters(in: .whitespaces)
+        let trimmed = collapsed.hasSuffix("{") ? String(collapsed.dropLast()).trimmingCharacters(in: .whitespaces) : collapsed
+        return String(trimmed.prefix(maxSignatureLength))
     }
 
     static func isDecoration(_ line: String) -> Bool {

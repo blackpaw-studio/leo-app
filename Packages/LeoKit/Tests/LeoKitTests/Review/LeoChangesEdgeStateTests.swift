@@ -119,6 +119,11 @@ struct LeoChangesEdgeStateTests {
         #expect(banner.detail == "Showing changes as of 4 min ago. Stage, Revert and edits come back when it reconnects.")
     }
 
+    @Test func theOfflineTitleIsOneStringTheBannerAndTheNavigatorShare() {
+        #expect(LeoChangesOffline.title(machine: "Dionysus") == "Can't reach Dionysus.")
+        #expect(LeoChangesOffline.banner(machine: "Dionysus", age: "4 min ago").title == LeoChangesOffline.title(machine: "Dionysus"))
+    }
+
     @Test func editingIsReadOnlyOfflineWithTheMachineNamed() {
         let reason = LeoHunkActions.editReadOnlyReason(
             scope: .allChanges, isInline: false, hidesWhitespace: false, isLossyPath: false, offlineMachine: "Dionysus")

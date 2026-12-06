@@ -84,7 +84,7 @@ final class LeoChangesRowCell: NSTableCellView {
         stageBox.setAccessibilityLabel("Staged")
         let offers = stage != nil && isSelected
         openButton.isHidden = !offers
-        discardButton.isHidden = !offers
+        discardButton.isHidden = !offers || !row.canDiscard
         discardButton.isEnabled = lossy == nil && !isBusy
         discardButton.toolTip = lossy ?? "Discard changes\u{2026}"
     }
