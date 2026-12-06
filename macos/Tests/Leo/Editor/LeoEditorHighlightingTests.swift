@@ -40,18 +40,44 @@ struct LeoEditorHighlightingTests {
 
     /// Rendering attributes change nothing on screen by themselves: text already
     /// drawn (a late tree-sitter result, the regex fallback) stays plain until
-    /// the view is told to redraw.
-    @Test func committingColoursRedrawsTheView() {
+    /// the view draws again, and in the live window a dirty flag alone did not
+    /// get it drawn. Committing leaves nothing pending.
+    @Test func committingColoursDrawsTheViewNow() {
         let (window, textView) = hosted()
         defer { window.close() }
         textView.load(Self.source, keepingSelection: false)
-        textView.needsDisplay = false
+        window.orderFrontRegardless()
+        textView.displayIfNeeded()
 
         let sink = textView.highlightSink
         sink.paint(NSRange(location: 0, length: 3), token: .keyword)
         sink.commit(NSRange(location: 0, length: 3))
 
-        #expect(textView.needsDisplay)
+        #expect(!textView.needsDisplay)
+    }
+
+    /// What the view draws, not what the layout manager holds: text that was
+    /// already drawn changes colour when painted afterwards.
+    @Test func paintingAfterFirstDrawChangesThePixels() throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        textView.load(Self.source, keepingSelection: false)
+        textView.layoutSubtreeIfNeeded()
+        let before = try pixels(of: textView)
+
+        let sink = textView.highlightSink
+        let whole = NSRange(location: 0, length: textView.textLength)
+        sink.paint(whole, token: .keyword)
+        sink.commit(whole)
+        let after = try pixels(of: textView)
+
+        #expect(before != after)
+    }
+
+    private func pixels(of view: NSView) throws -> Data {
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return try #require(rep.representation(using: .tiff, properties: [:]))
     }
 
     @Test func swiftKeywordGetsKeywordColorAsRenderingAttribute() async throws {

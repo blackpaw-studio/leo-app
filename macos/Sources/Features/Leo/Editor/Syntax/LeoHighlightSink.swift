@@ -50,10 +50,13 @@ struct LeoRenderingAttributeSink: LeoHighlightSink {
     }
 
     /// Rendering attributes don't redraw text that is already on screen, and
-    /// `invalidateRenderingAttributes` would clear what was just set, so the
-    /// view is marked for display (only its visible part is redrawn).
+    /// `invalidateRenderingAttributes` would clear what was just set. Marking
+    /// the view dirty was not enough in the live window (colours stayed off
+    /// until something else forced a draw), so the visible part is drawn now.
     func commit(_ range: NSRange) {
-        view?.needsDisplay = true
+        guard let view else { return }
+        view.needsDisplay = true
+        view.displayIfNeeded()
     }
 
     /// `range` clamped to the document; nil when it is empty.
