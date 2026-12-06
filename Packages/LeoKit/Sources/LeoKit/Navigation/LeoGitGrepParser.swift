@@ -23,7 +23,9 @@ public struct LeoGitGrepParser {
     /// stream, so results are returned from `finish`.
     public mutating func consume(_ chunk: Data) throws -> [LeoSearchFileResult] {
         buffer.append(contentsOf: chunk)
-        while let record = try nextRecord() { add(record) }
+        var start = 0  // consumed bytes are dropped once at the end, not per record
+        defer { buffer.removeSubrange(..<start) }
+        while let record = try nextRecord(from: &start) { add(record) }
         return []
     }
 
@@ -46,20 +48,20 @@ public struct LeoGitGrepParser {
         let text: [UInt8]
     }
 
-    private mutating func nextRecord() throws -> Record? {
+    private func nextRecord(from start: inout Int) throws -> Record? {
         var nuls: [Int] = []
-        var index = 0
+        var index = start
         while index < buffer.count, nuls.count < 3 {
             if buffer[index] == 0 { nuls.append(index) }
             index += 1
         }
         guard nuls.count == 3, let end = buffer[(nuls[2] + 1)...].firstIndex(of: UInt8(ascii: "\n")) else { return nil }
-        let path = String(decoding: buffer[..<nuls[0]], as: UTF8.self)
+        let path = String(decoding: buffer[start..<nuls[0]], as: UTF8.self)
         guard let line = Int(String(decoding: buffer[(nuls[0] + 1)..<nuls[1]], as: UTF8.self)),
             let column = Int(String(decoding: buffer[(nuls[1] + 1)..<nuls[2]], as: UTF8.self))
         else { throw LeoGitParseError.malformed("git grep line or column is not a number") }
         let text = Array(buffer[(nuls[2] + 1)..<end])
-        buffer.removeSubrange(...end)
+        start = end + 1
         return Record(path: path, line: line, column: column, text: text)
     }
 

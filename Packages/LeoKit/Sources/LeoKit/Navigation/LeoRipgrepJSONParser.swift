@@ -47,9 +47,11 @@ public struct LeoRipgrepJSONParser {
     public mutating func consume(_ chunk: Data) throws -> [LeoSearchFileResult] {
         buffer.append(contentsOf: chunk)
         var finished: [LeoSearchFileResult] = []
-        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-            let line = Array(buffer[..<newline])
-            buffer.removeSubrange(...newline)
+        var start = 0  // consumed bytes are dropped once at the end, not per line
+        defer { buffer.removeSubrange(..<start) }
+        while let newline = buffer[start...].firstIndex(of: UInt8(ascii: "\n")) {
+            let line = Array(buffer[start..<newline])
+            start = newline + 1
             if line.isEmpty { continue }
             if let file = try handle(line) { finished.append(file) }
         }
