@@ -19,6 +19,8 @@ final class LeoChangesNavigatorViewController: NSViewController {
     private let table = NSTableView()
     private let scrollView = NSScrollView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
+    /// "and 37 more · narrow with Search": under the list past its limit.
+    private let moreLabel = NSTextField(labelWithString: "")
     private let footerDot = NSView()
     private let footerLabel = NSTextField(labelWithString: "")
     private let commitButton = NSButton(title: "Commit\u{2026}", target: nil, action: nil)
@@ -70,10 +72,16 @@ final class LeoChangesNavigatorViewController: NSViewController {
 
     var scopeTitle: String { LeoScopeCardModel(scope: model.scope, set: model.changeSet).title }
     var scopeSubtitle: String { LeoScopeCardModel(scope: model.scope, set: model.changeSet).subtitle }
+    /// The scope card's second line as it shows now: the cache's age while offline.
+    var scopeCachedSubtitle: String { model.cachedSubtitle ?? scopeSubtitle }
     var summaryText: String { LeoChangesSummary(model: model).text }
     var rowTitles: [String] { LeoChangesRowModel.rows(for: model).map(\.name) }
     var footerText: String? { footerContent }
     var emptyMessage: String? { emptyContent }
+    /// The line under a list that was cut at its limit; nil while hidden.
+    var moreText: String? { isViewLoaded && !moreLabel.isHidden ? moreLabel.stringValue : nil }
+    /// The summary line's words while diffs are still arriving ("Loading 6 files…"); nil otherwise.
+    var loadingSummaryText: String? { model.loadProgress.map { "Loading \($0.total) \($0.total == 1 ? "file" : "files")\u{2026}" } }
 
     private var footerContent: String? {
         guard model.scope == .allChanges, model.changeSet?.fallback == nil else { return nil }
@@ -82,9 +90,13 @@ final class LeoChangesNavigatorViewController: NSViewController {
 
     private var emptyContent: String? {
         switch model.phase {
-        case .notRepository: return "This folder isn\u{2019}t a git repository."
+        case .notRepository: return LeoChangesEmptyState.notARepository
+        case .unavailable(let message): return message
+        case .noWorkspace: return LeoChangesEmptyState.noWorkspace
         case .failed(let message): return message
-        case .idle, .loading: return model.files.isEmpty ? "Loading\u{2026}" : nil
+        case .idle, .loading:
+            guard model.files.isEmpty else { return nil }
+            return model.isOffline ? LeoChangesOffline.banner(machine: model.git.machineName, age: "").title : "Loading\u{2026}"
         case .ready: return model.files.isEmpty ? "No changes." : nil
         }
     }
@@ -211,6 +223,10 @@ final class LeoChangesNavigatorViewController: NSViewController {
         emptyLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         emptyLabel.textColor = .secondaryLabelColor
         emptyLabel.alignment = .center
+        moreLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        moreLabel.textColor = .secondaryLabelColor
+        moreLabel.alignment = .center
+        moreLabel.isHidden = true
 
         let separator = NSBox()
         separator.boxType = .separator
@@ -260,7 +276,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
         commitFormView.onDetailsChange = { [weak self] in self?.model.git.details = $0 }
         commitFormView.onCommit = { [weak self] in Task { await self?.commitClickedInForm() } }
 
-        let content = NSStackView(views: [scopeCard, summary, stagingHeader, scrollView, emptyLabel, separator, footer, commitFormView])
+        let content = NSStackView(views: [scopeCard, summary, stagingHeader, scrollView, moreLabel, emptyLabel, separator, footer, commitFormView])
         content.orientation = .vertical
         content.spacing = 0
         content.alignment = .width
@@ -275,15 +291,25 @@ final class LeoChangesNavigatorViewController: NSViewController {
     func sync() {
         guard isViewLoaded else { return }
         let card = LeoScopeCardModel(scope: model.scope, set: model.changeSet)
-        scopeCard.show(title: card.title, subtitle: card.subtitle)
+        scopeCard.show(title: card.title, subtitle: model.cachedSubtitle ?? card.subtitle)
         let summary = LeoChangesSummary(model: model)
-        let counts = NSMutableAttributedString(string: "\(summary.fileCount) \(summary.fileCount == 1 ? "file" : "files") ")
-        counts.append(NSAttributedString(string: "+\(summary.additions)", attributes: [.foregroundColor: NSColor.systemGreen]))
-        counts.append(NSAttributedString(string: " "))
-        counts.append(NSAttributedString(string: "\u{2212}\(summary.deletions)", attributes: [.foregroundColor: NSColor.systemRed]))
-        countsLabel.attributedStringValue = counts
-        countsLabel.setAccessibilityLabel(summary.countsText)
-        viewedLabel.stringValue = summary.viewedText
+        if let loading = loadingSummaryText {
+            // 08c: the totals aren't known until the diffs are in.
+            countsLabel.stringValue = loading
+            countsLabel.setAccessibilityLabel(loading)
+            viewedLabel.stringValue = ""
+        } else {
+            let counts = NSMutableAttributedString(string: "\(summary.fileCount) \(summary.fileCount == 1 ? "file" : "files") ")
+            counts.append(NSAttributedString(string: "+\(summary.additions)", attributes: [.foregroundColor: NSColor.systemGreen]))
+            counts.append(NSAttributedString(string: " "))
+            counts.append(NSAttributedString(string: "\u{2212}\(summary.deletions)", attributes: [.foregroundColor: NSColor.systemRed]))
+            countsLabel.attributedStringValue = counts
+            countsLabel.setAccessibilityLabel(summary.countsText)
+            viewedLabel.stringValue = summary.viewedText
+        }
+        let more = LeoChangesFileLimit.apply(model.files).moreText
+        moreLabel.stringValue = more ?? ""
+        moreLabel.isHidden = more == nil
 
         syncList()
 

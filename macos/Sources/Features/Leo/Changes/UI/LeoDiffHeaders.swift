@@ -276,10 +276,18 @@ final class LeoDiffFileHeaderView: NSView {
         button.action = action
     }
 
-    func show(path: String, additions: Int?, deletions: Int?) {
+    /// The path as shown: "old → new" for a rename, the new name in bold.
+    var titleText: String { pathLabel.stringValue }
+
+    func show(path: String, oldPath: String? = nil, additions: Int?, deletions: Int?) {
         let directory = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
         let text = NSMutableAttributedString()
+        if let oldPath, oldPath != path {
+            text.append(NSAttributedString(string: oldPath + " \u{2192} ", attributes: [
+                .foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+            ]))
+        }
         if !directory.isEmpty {
             text.append(NSAttributedString(string: directory + "/", attributes: [
                 .foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),

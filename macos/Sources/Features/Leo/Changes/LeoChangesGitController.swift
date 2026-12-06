@@ -49,6 +49,8 @@ import LeoKit
     private var modes: [String: LeoGitFileModes] = [:]
     private var untracked: Set<String> = []
     private var countTask: Task<Void, Never>?
+    /// The index revision the hunk counts were last worked out for.
+    private var countedRevision = -1
     /// HEAD and the status entries the last probe saw: any change may have moved the index.
     private var lastSignature: [String] = []
     /// The index's signature, read just before the probe the scope line counts; nil until read.
@@ -61,6 +63,9 @@ import LeoKit
     func attach(to model: LeoChangesModel) { self.model = model }
 
     var machineName: String { LeoAgentMachineID.name(for: dependencies.host) }
+
+    /// git status lists the file as untracked (its row says "?", not "A").
+    func isUntracked(_ path: String) -> Bool { untracked.contains(path) }
 
     // MARK: Inputs from the model
 
@@ -75,7 +80,10 @@ import LeoKit
         guard signature != lastSignature else { return }
         lastSignature = signature
         indexRevision += 1
-        if !hunkCounts.isEmpty { hunkCounts = [:] }
+        // The old counts stay until the new ones are in (the scope line would flicker between
+        // "part of 1 file" and "2 hunks" on every poll); a file no longer partly staged has none.
+        let partly = hunkCounts.filter { probe.stages[$0.key] == .partly }
+        if partly.count != hunkCounts.count { hunkCounts = partly }
     }
 
     /// Diffs landed (`paths` were loaded): the staged hunks of partly staged files are counted
@@ -85,9 +93,10 @@ import LeoKit
             let set = model.changeSet, let actions = actions()
         else { return }
         let reloaded = Set(paths)
+        let needsRecount = countedRevision != indexRevision
         let targets = set.files.filter { file in
             stages[file.path] == .partly && file.state == .loaded && !file.diff.hunks.isEmpty && file.diff.isValidUTF8
-                && !Self.isLossy(file.diff) && (reloaded.contains(file.path) || hunkCounts[file.path] == nil)
+                && !Self.isLossy(file.diff) && (needsRecount || reloaded.contains(file.path) || hunkCounts[file.path] == nil)
         }
         guard !targets.isEmpty else { return }
         countTask?.cancel()
@@ -99,6 +108,8 @@ import LeoKit
                 guard let self, !Task.isCancelled, revision == indexRevision else { return }
                 if let count { hunkCounts[file.path] = count }
             }
+            guard let self, !Task.isCancelled, revision == indexRevision else { return }
+            countedRevision = revision
         }
     }
 
@@ -434,7 +445,7 @@ import LeoKit
     }
 
     private func offlineReason() -> String? {
-        guard model?.isStale != true, actions() != nil else { return LeoHunkActions.offlineReason(machineName) }
+        guard model?.isOffline != true, actions() != nil else { return LeoHunkActions.offlineReason(machineName) }
         return nil
     }
 

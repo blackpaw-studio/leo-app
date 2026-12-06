@@ -81,7 +81,7 @@ extension LeoChangesModel {
     var reviewBar: LeoReviewBarModel {
         LeoReviewBarModel(
             commentCount: pendingComments.count, draftCount: draftCount, hasNote: draft.hasNote, agent: session.agent,
-            offlineMachine: isStale ? git.machineName : nil, status: sendStatus, isSendEnabled: isSendEnabled)
+            offlineMachine: isOffline ? git.machineName : nil, status: sendStatus, isSendEnabled: isSendEnabled)
     }
 
     /// The bar's Discard: asks first, and clears the comments, note and any queued send only on a yes.

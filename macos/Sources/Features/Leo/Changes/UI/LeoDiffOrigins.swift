@@ -53,7 +53,12 @@ final class LeoDiffOrigins {
     private let hunks: [LeoHunk]
     private let blame: Blame
     private let blames: LeoDiffBlameCache
-    private(set) var chips: [Int: Chip] = [:]
+    /// The chips this object worked out itself: the only ones an action may rely on.
+    private var resolved: [Int: Chip] = [:]
+    /// Chips carried over from the header this one replaces: shown, never acted on.
+    private var seeded: [Int: Chip] = [:]
+    /// What each header shows: what is worked out, else what the previous header said.
+    var chips: [Int: Chip] { seeded.merging(resolved) { _, own in own } }
     /// Hunks whose header has been in view (each is worked out once).
     private var seen: Set<Int> = []
     private var waiting: [(hunk: Int, lines: ClosedRange<Int>)] = []
@@ -83,6 +88,9 @@ final class LeoDiffOrigins {
             return .classify(mergeBase: content.oldText, head: head, worktree: newText)
         }
     }
+
+    /// Chips to show until this object works its own out (a rebuilt header keeps what it said).
+    func seed(chips: [Int: Chip]) { seeded = chips }
 
     /// The hunk's header came into view: its chip is worked out, once.
     func headerBecameVisible(_ hunk: Int) {
@@ -183,7 +191,7 @@ final class LeoDiffOrigins {
 
     /// What hunk `hunk`'s actions depend on, as far as it is known yet.
     func actionKind(of hunk: Int, scope: LeoDiffScope) -> LeoHunkActionContext.Kind {
-        let chip = chips[hunk]
+        let chip = resolved[hunk]
         switch scope {
         case .commit: return .commit
         case .allChanges:
@@ -207,9 +215,9 @@ final class LeoDiffOrigins {
     }
 
     private func set(_ chip: Chip, for hunk: Int) {
-        guard chips[hunk] != chip else { return }
-        chips[hunk] = chip
-        onChange(hunk)
+        let shown = chips[hunk]
+        resolved[hunk] = chip
+        if shown != chip { onChange(hunk) }
     }
 
     private func track(_ task: Task<Void, Never>) {

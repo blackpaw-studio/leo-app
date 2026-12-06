@@ -39,6 +39,8 @@ protocol LeoChangesSource: Sendable {
     func fileDiffs(_ files: [LeoChangedFile], in set: LeoChangeSet, hideWhitespace: Bool, includeLarge: Bool) async throws -> [LeoChangedFile]
     /// A file's size on disk, for a binary's Viewed key; nil when it can't be read.
     func binarySize(of path: String) async -> UInt64?
+    /// A binary file's size on each side it has (the "12 KB → 14 KB" row and the Viewed key).
+    func binarySizes(of file: LeoChangedFile, in set: LeoChangeSet) async -> LeoBinarySizes
     /// The commits in `mergeBase..HEAD`, newest first, for the scope menu's Commit submenu.
     func commits(from mergeBase: String) async throws -> [LeoGitCommit]
     func localBranches() async throws -> [String]
@@ -46,11 +48,20 @@ protocol LeoChangesSource: Sendable {
     func setBase(_ ref: String) async throws
 }
 
+extension LeoChangesSource {
+    /// A source with only disk sizes knows the new side.
+    func binarySizes(of file: LeoChangedFile, in set: LeoChangeSet) async -> LeoBinarySizes {
+        LeoBinarySizes(old: nil, new: await binarySize(of: file.path))
+    }
+}
+
 /// Everything a row's `LeoChangesModel` takes from outside, so a test can drive it with a fake
 /// source, a fake clock and its own streams.
 struct LeoChangesDependencies {
     /// How often the status poll runs while Changes is visible and the agent is Working.
     static let pollInterval: Duration = .seconds(3)
+    /// How often the cache's age is redrawn while the machine is offline.
+    static let ageInterval: Duration = .seconds(60)
 
     /// The agent's machine, for deciding which saves belong to this row.
     var host: LeoHostID
@@ -68,6 +79,14 @@ struct LeoChangesDependencies {
     var isDirty: @MainActor (LeoEditorFileID) -> Bool = { _ in false }
     /// Called when the model stops: releases what `source` built.
     var teardown: @MainActor () -> Void = {}
+    /// Whether the agent's machine is connected, as it changes. Nothing to say: always connected.
+    var connection: AnyPublisher<Bool, Never> = Just(true).eraseToAnyPublisher()
+    /// Whether the row has a folder to ask git about (an agent that hasn't reported a workspace has none).
+    var hasWorkspace: @MainActor () -> Bool = { true }
+    /// How many files' diffs one git call fetches.
+    var batchFiles = LeoChangesLoad.batchFiles
+    /// The clock the cache's age reads.
+    var now: @Sendable () -> Date = { Date() }
 }
 
 /// `LeoChangesSource` over a `LeoGitWorkspace` and the file access its untracked reads share.
@@ -142,6 +161,13 @@ struct LeoGitChangesSource: LeoChangesSource {
 
     func setBase(_ ref: String) async throws {
         try await guarded { try await workspace.setBaseRef(ref) }
+    }
+
+    func binarySizes(of file: LeoChangedFile, in set: LeoChangeSet) async -> LeoBinarySizes {
+        let git = await workspace.binarySizes(of: file.path, oldPath: file.diff.oldPath, in: set)
+        // A commit's new side is in git; every other scope's is the file on disk (a deleted file has none).
+        if case .commit = set.scope { return git }
+        return LeoBinarySizes(old: git.old, new: file.diff.status == .deleted ? nil : await binarySize(of: file.path))
     }
 
     func binarySize(of path: String) async -> UInt64? {

@@ -133,7 +133,7 @@ enum LeoDiffLoader {
         guard let set = model.changeSet, let file = set.files.first(where: { $0.path == path }) else {
             return (.message("This file has no changes in this scope"), nil)
         }
-        if let message = message(for: file) { return (.message(message), nil) }
+        if let message = message(for: file, sizes: model.binarySizes[path]) { return (.message(message), nil) }
         guard let texts = dependencies.texts(), let root = model.root else { return (.message("Git isn't reachable on this machine right now"), nil) }
         let versions = await texts.versions(of: file.diff, in: set)
         let scope = model.effectiveScope
@@ -160,8 +160,8 @@ enum LeoDiffLoader {
         }
     }
 
-    static let undecodable = "Can't show a diff for this encoding"
-    static let tooLargeMessage = "Large diff"
+    static let undecodable = LeoFileNote.undecodableMessage
+    static let tooLargeMessage = LeoFileNote.largeMessage
     static let binaryMessage = "Binary file changed"
 
     /// Why a working file that opened read-only gets no diff.
@@ -182,6 +182,11 @@ enum LeoDiffLoader {
         var old: String?
         var head: String?
         var index: String?
+
+        /// A version that couldn't be read this time stays what it was.
+        func keepingKnown(head knownHead: String?, index knownIndex: String?) -> GitTexts {
+            GitTexts(old: old, head: head ?? knownHead, index: index ?? knownIndex)
+        }
     }
 
     static func reloadGitTexts(
@@ -209,20 +214,10 @@ enum LeoDiffLoader {
         }
     }
 
-    /// Why a file has no texts to show side by side, if it has none.
-    static func message(for file: LeoChangedFile) -> String? {
-        switch file.state {
-        case .listed: return "Loading…"
-        case .large: return tooLargeMessage
-        case .failed(let reason): return reason
-        case .loaded: break
-        }
-        if file.diff.isBinary { return binaryMessage }
-        if !file.diff.isValidUTF8 { return undecodable }
-        if file.diff.isSubmodule { return "Submodule changed" }
-        if isLossy(file) { return lossyPathMessage }
-        if file.diff.hunks.isEmpty, file.diff.oldMode != file.diff.newMode { return "File mode changed" }
-        return nil
+    /// Why a file has no texts to show side by side, if it has none (`LeoFileNote` says what a
+    /// file with no diff shows, and what can be done about it).
+    static func message(for file: LeoChangedFile, sizes: LeoBinarySizes? = nil) -> String? {
+        LeoFileNote.describe(file, sizes: sizes)?.message
     }
 
     /// The scope's base text; "" for an added file; nil when it isn't text.

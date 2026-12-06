@@ -98,6 +98,7 @@ final class LeoChangesRowCell: NSTableCellView {
     private static func color(for letter: String) -> NSColor {
         switch letter {
         case "A": .systemGreen
+        case "?": .systemGray
         case "D": .systemRed
         case "R", "C": .systemPurple
         default: .systemOrange
@@ -117,6 +118,7 @@ final class LeoChangesRowCell: NSTableCellView {
     private static func status(_ letter: String) -> String {
         switch letter {
         case "A": "added"
+        case "?": "untracked"
         case "D": "deleted"
         case "R": "renamed"
         case "C": "copied"

@@ -23,6 +23,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         case ready
         /// Not a repository, or git is missing, too old or refuses the folder.
         case notRepository
+        /// git is missing or too old on the machine, or the row has no folder: the message says which.
+        case unavailable(String)
+        case noWorkspace
         case failed(String)
     }
 
@@ -39,6 +42,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     @Published private(set) var hideWhitespace = false
     /// The last refresh could not reach the machine; what is shown is the cache.
     @Published private(set) var isStale = false
+    /// The agent's machine is connected, as the machine registry says; false is offline whatever the last refresh did.
+    @Published private(set) var isConnected = true
     /// Diffs are being fetched.
     @Published private(set) var isLoading = false
     /// Git status per repo-relative path, from the last probe: the Files navigator's badges and the
@@ -64,7 +69,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// Where the row's folder sits inside the repository (`git rev-parse --show-prefix`): empty at the top, else ends in a slash.
     @Published private(set) var rootPrefix = ""
     /// Sizes of loaded binaries, for their Viewed keys.
-    private(set) var binarySizes: [String: UInt64] = [:]
+    private(set) var binarySizes: [String: LeoBinarySizes] = [:]
     /// The merge-base the last All changes load found; the Commit submenu lists `mergeBase..HEAD`.
     private(set) var knownMergeBase: String?
     /// The base the last All changes load compared against.
@@ -86,11 +91,16 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private var generation = 0
     private var loadTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
+    /// Redraws the cache's age while offline.
+    private var ageTask: Task<Void, Never>?
+    /// The clock the cache's age reads; a capture moves it.
+    var now: @Sendable () -> Date
     private var pendingTriggers = 0
     private var subscriptions: Set<AnyCancellable> = []
 
     init(_ dependencies: LeoChangesDependencies) {
         self.dependencies = dependencies
+        now = dependencies.now
         session = dependencies.session
         git = LeoChangesGitController(dependencies: dependencies)
         git.attach(to: self)
@@ -100,11 +110,13 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         git.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
         dependencies.agentWorking.sink { [weak self] in self?.agentWorkingChanged($0) }.store(in: &subscriptions)
         dependencies.documentSaves.sink { [weak self] in self?.documentSaved($0) }.store(in: &subscriptions)
+        dependencies.connection.removeDuplicates().sink { [weak self] in self?.connectionChanged($0) }.store(in: &subscriptions)
     }
 
     deinit {
         loadTask?.cancel()
         pollTask?.cancel()
+        ageTask?.cancel()
     }
 
     var viewed: LeoViewedSet { session.viewed }
@@ -116,6 +128,36 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     func dismissSendNotice() { session.dismissSendNotice() }
 
     var files: [LeoChangedFile] { changeSet?.files ?? [] }
+    /// The first `LeoChangesFileLimit.maxFiles` files: what the navigator lists.
+    var visibleFiles: [LeoChangedFile] { LeoChangesFileLimit.apply(files).shown }
+    /// Files left off the list for its limit; the scope line still counts them.
+    var hiddenFileCount: Int { LeoChangesFileLimit.apply(files).hidden }
+
+    // MARK: Offline
+
+    /// The machine can't be reached, by its connection state or because a command couldn't run: what
+    /// is shown is the cache, and nothing that writes works.
+    var isOffline: Bool { !isConnected || isStale }
+
+    /// "Can't reach Dionysus. Showing changes as of 4 min ago…"; nil while reachable or with nothing cached.
+    var offlineBanner: (title: String, detail: String)? {
+        guard isOffline, let set = changeSet else { return nil }
+        return LeoChangesOffline.banner(machine: git.machineName, age: LeoChangesOffline.ageText(capturedAt: set.capturedAt, now: now()))
+    }
+
+    /// "as of 4 min ago · cached": the scope card's second line while offline.
+    var cachedSubtitle: String? {
+        guard isOffline, let set = changeSet else { return nil }
+        return LeoChangesOffline.cachedText(capturedAt: set.capturedAt, now: now())
+    }
+
+    // MARK: Loading
+
+    /// How many diffs have arrived while the rest are still being fetched; nil when none are waiting.
+    var loadProgress: LeoChangesLoadProgress? {
+        guard isLoading, files.contains(where: { $0.state == .listed }) else { return nil }
+        return LeoChangesLoadProgress(done: files.filter { $0.state != .listed }.count, total: files.count)
+    }
     /// Files in the shown set that have uncommitted edits (a status entry for a file outside the set doesn't count).
     var uncommittedFileCount: Int { files.filter { gitBadges[$0.path] != nil }.count }
     var totals: LeoChangeTotals { changeSet?.totals ?? LeoChangeTotals(fileCount: 0, additions: 0, deletions: 0) }
@@ -220,8 +262,10 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         isStopped = true
         loadTask?.cancel()
         pollTask?.cancel()
+        ageTask?.cancel()
         loadTask = nil
         pollTask = nil
+        ageTask = nil
         subscriptions.removeAll()
         session.detach()
         dependencies.teardown()
@@ -235,6 +279,32 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         updatePolling()
         guard wasWorking, !working, isOpen else { return }
         trigger(.agentIdle)
+    }
+
+    /// The machine registry's word on the connection. Coming back refreshes: what was cached may have moved.
+    private func connectionChanged(_ connected: Bool) {
+        let wasConnected = isConnected
+        isConnected = connected
+        updateAgeTicker()
+        guard connected, !wasConnected, isOpen else { return }
+        trigger(.manual)
+    }
+
+    /// While offline the cache's age ("4 min ago") is redrawn once a minute.
+    private func updateAgeTicker() {
+        guard !isStopped, isOffline else {
+            ageTask?.cancel()
+            ageTask = nil
+            return
+        }
+        guard ageTask == nil else { return }
+        ageTask = Task { [weak self, sleep = dependencies.sleep] in
+            while !Task.isCancelled {
+                do { try await sleep(LeoChangesDependencies.ageInterval) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                objectWillChange.send()
+            }
+        }
     }
 
     private func documentSaved(_ file: LeoEditorFileID) {
@@ -291,8 +361,14 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     }
 
     private func perform(_ reason: RefreshReason, generation current: Int) async {
+        // A poll waits for the connection; opening, saving and Retry Now still try.
+        if reason == .poll, !isConnected { return }
         guard !isStopped, let source = dependencies.source() else {
-            isStale = true
+            if !dependencies.hasWorkspace() {
+                if changeSet == nil { phase = .noWorkspace }
+            } else {
+                setStale(true)
+            }
             return
         }
         if changeSet == nil { phase = .loading }
@@ -319,7 +395,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
             if gitBadges != probe.badges { gitBadges = probe.badges }
             git.receive(probe, indexSignature: shownIndex)
             if reason == .poll, probe == lastProbe, unloaded.isEmpty {
-                isStale = false
+                setStale(false)
                 return
             }
             let list = try await source.changeList(scope, hideWhitespace: hideWhitespace)
@@ -358,8 +434,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         publish(list, files: merged.display)
 
         var loaded: [LeoChangedFile] = []
-        for start in stride(from: 0, to: merged.toLoad.count, by: LeoChangesLoad.batchFiles) {
-            let batch = Array(merged.toLoad[start..<min(start + LeoChangesLoad.batchFiles, merged.toLoad.count)])
+        let batchFiles = max(1, dependencies.batchFiles)
+        for start in stride(from: 0, to: merged.toLoad.count, by: batchFiles) {
+            let batch = Array(merged.toLoad[start..<min(start + batchFiles, merged.toLoad.count)])
             let result = try await loadBatch(batch, in: list, source: source)
             guard current == generation, let shown = changeSet else { return false }
             replace(result, in: shown)
@@ -406,7 +483,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         if let base = list.base { knownBase = base }
         if list.scope == .allChanges, list.fallback == nil { allChangesCount = files.count }
         phase = .ready
-        isStale = false
+        setStale(false)
     }
 
     private func replace(_ updated: [LeoChangedFile], in set: LeoChangeSet) {
@@ -418,7 +495,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// only while its content matches, and another window may still show the content it was made at.
     private func finish(loaded: [LeoChangedFile], source: any LeoChangesSource) async {
         for file in loaded where file.state == .loaded && file.diff.isBinary {
-            binarySizes[file.path] = await source.binarySize(of: file.path)
+            if let set = changeSet { binarySizes[file.path] = await source.binarySizes(of: file, in: set) }
         }
         reanchorComments()
         git.diffsLoaded(loaded.map(\.path))
@@ -427,18 +504,31 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private func handle(_ error: Error, generation current: Int) {
         guard current == generation else { return }
         guard changeSet == nil else {
-            isStale = true
+            setStale(true)
             return
         }
-        switch error as? LeoGitError {
-        case .notARepository, .unsafeRepository, .gitMissing, .gitTooOld:
+        guard let gitError = error as? LeoGitError else {
+            phase = .failed(Self.describe(error))
+            return
+        }
+        switch gitError {
+        case .notARepository, .unsafeRepository:
             phase = .notRepository
+        case .gitMissing, .gitTooOld:
+            phase = .unavailable(LeoChangesEmptyState.message(for: gitError, machine: git.machineName) ?? "git is unavailable")
         case .command:
             phase = .idle
-            isStale = true
+            setStale(true)
         default:
             phase = .failed(Self.describe(error))
         }
+    }
+
+    /// Stale means the last command couldn't reach the machine; the age ticker follows offline.
+    private func setStale(_ stale: Bool) {
+        guard stale != isStale else { return }
+        isStale = stale
+        updateAgeTicker()
     }
 
     static func describe(_ error: Error) -> String {
@@ -457,4 +547,10 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         default: "Review drafts couldn't be saved or read: \(error.localizedDescription)"
         }
     }
+}
+
+/// How many of a change set's diffs have arrived.
+struct LeoChangesLoadProgress: Equatable {
+    var done: Int
+    var total: Int
 }

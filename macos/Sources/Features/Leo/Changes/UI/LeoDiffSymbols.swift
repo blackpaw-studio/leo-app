@@ -43,6 +43,14 @@ enum LeoDiffSymbols {
         return await buffer.highlighting.outline()
     }
 
+    /// A declaration's first line as a header shows it: one line, spaces collapsed, no opening brace.
+    static func signature(ofLine line: String) -> String {
+        let collapsed = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .replacingOccurrences(of: "( ", with: "(").replacingOccurrences(of: " )", with: ")")
+        guard collapsed.hasSuffix("{") else { return collapsed }
+        return String(collapsed.dropLast()).trimmingCharacters(in: .whitespaces)
+    }
+
     static func isDecoration(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         return decorationPrefixes.contains { trimmed.hasPrefix($0) }
@@ -54,26 +62,35 @@ enum LeoDiffSymbols {
         let buffer: LeoEditorBuffer
         let outline: LeoTreeSitterDocument.Outline
         /// The declaration starting on each line (the outermost, when several do).
-        let starts: [Int: String]
+        let starts: [Int: LeoTreeSitterDocument.Symbol]
 
         init(buffer: LeoEditorBuffer, outline: LeoTreeSitterDocument.Outline) {
             self.buffer = buffer
             self.outline = outline
-            starts = Dictionary(outline.symbols.map { ($0.line, $0.name) }, uniquingKeysWith: { first, _ in first })
+            starts = Dictionary(outline.symbols.map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first })
         }
 
         func symbol(atLine line: Int) -> String? {
             guard let offset = buffer.lineIndex.range(ofLine: line)?.lowerBound else { return nil }
-            return declaration(decoratedFrom: line) ?? outline.enclosing(at: offset).last?.name ?? ""
+            let found = declaration(decoratedFrom: line) ?? outline.enclosing(at: offset).last
+            return found.map(signature(of:)) ?? ""
+        }
+
+        /// The declaration's own first line, as a header shows it; its name when that line can't be read.
+        private func signature(of symbol: LeoTreeSitterDocument.Symbol) -> String {
+            guard let range = buffer.lineIndex.range(ofLine: symbol.line) else { return symbol.name }
+            let text = (buffer.textStorage.string as NSString).substring(with: NSRange(location: range.lowerBound, length: range.count))
+            let signature = LeoDiffSymbols.signature(ofLine: text)
+            return signature.isEmpty ? symbol.name : signature
         }
 
         /// When `line` is a doc comment or attribute, the declaration it
         /// belongs to: the first one starting on it or below it, past more
         /// doc comments and attributes.
-        private func declaration(decoratedFrom line: Int) -> String? {
+        private func declaration(decoratedFrom line: Int) -> LeoTreeSitterDocument.Symbol? {
             guard isDecoration(atLine: line) else { return nil }
             for current in line..<(line + LeoDiffSymbols.maxDecorationLines) {
-                if let name = starts[current] { return name }
+                if let symbol = starts[current] { return symbol }
                 guard isDecoration(atLine: current) else { return nil }
             }
             return nil

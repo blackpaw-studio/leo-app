@@ -10,6 +10,8 @@ final class LeoChangesPaneViewController: NSViewController {
     private let headerTopInset: LeoToolbarInset?
     private var topSpacer: NSView?
     private var insetSubscription: AnyCancellable?
+    private let offlineBanner = LeoChangesOfflineBannerView()
+    private var bannerSubscription: AnyCancellable?
 
     /// Binds right away: a collapsed split item's view isn't loaded until it is shown.
     init(model: LeoChangesModel, content: NSViewController, headerTopInset: LeoToolbarInset? = nil) {
@@ -28,6 +30,13 @@ final class LeoChangesPaneViewController: NSViewController {
         root.spacing = 0
         root.alignment = .width
         root.setAccessibilityLabel("Changes")
+        offlineBanner.onRetry = { [model] in Task { await model.refresh(.manual) } }
+        root.addArrangedSubview(offlineBanner)
+        offlineBanner.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
+        offlineBanner.show(model.offlineBanner)
+        // A published value arrives before the model stores it: the hop reads the stored state.
+        bannerSubscription = model.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.offlineBanner.show(self?.model.offlineBanner) }
         let body = content.view
         body.setContentHuggingPriority(.defaultLow, for: .vertical)
         body.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
@@ -49,6 +58,15 @@ final class LeoChangesPaneViewController: NSViewController {
         view = root
         view.widthAnchor.constraint(greaterThanOrEqualToConstant: LeoEditorPaneViewController.minimumWidth).isActive = true
     }
+
+    /// The offline strip's words while it shows (08b); nil while the machine is reachable.
+    var offlineBannerText: String? {
+        _ = view
+        return offlineBanner.isHidden ? nil : offlineBanner.text
+    }
+
+    /// Retry Now, pressed.
+    func retryOffline() { offlineBanner.retryButton.performClick(nil) }
 
     /// Puts the row pane's tab strip at the top of the pane.
     func install(tabBar: NSView) {

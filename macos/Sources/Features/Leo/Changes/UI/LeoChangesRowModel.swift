@@ -9,7 +9,7 @@ struct LeoChangesRowModel: Equatable, Identifiable {
     let name: String
     /// The folder, repo-relative; empty for a file at the top.
     let folder: String
-    /// A, M, D, R or C.
+    /// A, M, D, R or C; ? for a file git doesn't track yet.
     let statusLetter: String
     /// Numstat counts; nil for a binary file.
     let additions: Int?
@@ -30,13 +30,13 @@ struct LeoChangesRowModel: Equatable, Identifiable {
     /// "2 of 3 hunks staged" under a partly staged row.
     var stageSubtitle: String?
 
-    init(file: LeoChangedFile, hasUncommittedEdits: Bool, commentCount: Int, isViewed: Bool) {
+    init(file: LeoChangedFile, hasUncommittedEdits: Bool, commentCount: Int, isViewed: Bool, isUntracked: Bool = false) {
         let path = file.path
         self.path = path
         let location = Self.split(path)
         name = LeoSFTPServerText.sanitized(location.name)
         folder = LeoSFTPServerText.sanitized(location.folder)
-        statusLetter = Self.letter(for: file.diff.status)
+        statusLetter = isUntracked ? Self.untrackedLetter : Self.letter(for: file.diff.status)
         isBinary = file.diff.isBinary
         additions = file.diff.isBinary ? nil : file.additions
         deletions = file.diff.isBinary ? nil : file.deletions
@@ -48,6 +48,8 @@ struct LeoChangesRowModel: Equatable, Identifiable {
         isUsableWithGit = !path.unicodeScalars.contains("\u{FFFD}")
         renamedFrom = file.diff.oldPath
     }
+
+    static let untrackedLetter = "?"
 
     static func letter(for status: LeoFileChangeStatus) -> String {
         switch status {
@@ -68,10 +70,10 @@ struct LeoChangesRowModel: Equatable, Identifiable {
     @MainActor static func rows(for model: LeoChangesModel) -> [LeoChangesRowModel] {
         let comments = Dictionary(grouping: model.pendingComments, by: \.path).mapValues(\.count)
         let showsStages = model.scope == .uncommitted
-        return model.files.map { file in
+        return model.visibleFiles.map { file in
             var row = LeoChangesRowModel(
                 file: file, hasUncommittedEdits: model.gitBadges[file.path] != nil, commentCount: comments[file.path] ?? 0,
-                isViewed: model.isViewed(file.path))
+                isViewed: model.isViewed(file.path), isUntracked: model.git.isUntracked(file.path))
             if showsStages {
                 let stage = model.git.stages[file.path] ?? .unstaged
                 let count = model.git.hunkCounts[file.path]

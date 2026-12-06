@@ -19,7 +19,7 @@ struct LeoScopeCardModel: Equatable {
             subtitle = Self.rangeText(set)
         case .uncommitted:
             title = "Uncommitted"
-            subtitle = "Staged and unstaged"
+            subtitle = Self.uncommittedText(set)
         case .commit(let sha):
             title = "Commit \(Self.short(sha))"
             subtitle = ""
@@ -42,6 +42,13 @@ struct LeoScopeCardModel: Equatable {
         case .detached(let sha): short(sha)
         case .unborn: nil
         }
+    }
+
+    /// "feat/reopen-tab · 4 files"; "Staged and unstaged" while no set is loaded or HEAD has no name.
+    private static func uncommittedText(_ set: LeoChangeSet?) -> String {
+        guard let set, set.scope == .uncommitted, let head = headName(set.head) else { return "Staged and unstaged" }
+        let count = set.files.count
+        return "\(head) \u{00B7} \(count) \(count == 1 ? "file" : "files")"
     }
 
     private static func rangeText(_ set: LeoChangeSet?) -> String {
