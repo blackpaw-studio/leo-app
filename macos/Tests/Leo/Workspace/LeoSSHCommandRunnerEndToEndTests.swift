@@ -1,0 +1,105 @@
+import Foundation
+import LeoKit
+import Testing
+
+@testable import Ghostty
+
+/// Opt-in: runs the real exec transport (`LeoSSHCommandRunner` over a real ControlMaster
+/// built from the app's own argv) against sshd on this machine. Not part of the default suite.
+///
+///     TEST_RUNNER_LEO_SSH_E2E_HOST=localhost xcodebuild test-without-building … \
+///       -only-testing:GhosttyTests/LeoSSHCommandRunnerEndToEndTests
+///
+/// Not covered: `.toolMissing` through ssh. The fixed remote script extends `PATH`, so a tool
+/// can only be missing on a host without it; that mapping is covered by `LeoSSHCommandRunnerTests`.
+@Suite(.hostOnly, .serialized, .enabled(if: LeoSSHEndToEnd.isEnabled), LeoSSHEndToEnd.trait)
+struct LeoSSHCommandRunnerEndToEndTests {
+    static let hostileNames = [
+        "-rf", "--force", "$(touch pwned)", "a\"b", "a'b", "new\nline", ":(top)x", "*", "sp ace", "back\\slash",
+        "tab\there", "ünï",
+    ]
+
+    struct Scratch {
+        let url: URL
+        let runner: LeoSSHCommandRunner
+        let workspace: LeoGitWorkspace
+
+        static func make(_ connection: LeoSSHEndToEndConnection) throws -> Scratch {
+            let url = URL(fileURLWithPath: connection.remoteDirectory).appendingPathComponent("repo-\(UUID().uuidString.prefix(6)) q")
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            let runner = connection.makeCommandRunner()
+            let workspace = LeoGitWorkspace(runner: runner, directory: url.path, versionCache: LeoGitVersionCache(), sleep: { try? await Task.sleep(for: $0) })
+            return Scratch(url: url, runner: runner, workspace: workspace)
+        }
+
+        @discardableResult
+        func git(_ arguments: String...) async throws -> LeoCommandResult {
+            try await runner.run(LeoExecTestSupport.command(["git"] + arguments, directory: url.path))
+        }
+    }
+
+    static func connection() throws -> LeoSSHEndToEndConnection {
+        try #require(LeoSSHEndToEnd.current, "the suite trait should have started a connection")
+    }
+
+    @Test func gitStagesCommitsAndDiscardsHostileNamesOverSSH() async throws {
+        let scratch = try Scratch.make(try Self.connection())
+        try await scratch.git("init", "-q")
+        try await scratch.git("symbolic-ref", "HEAD", "refs/heads/main")
+        for (key, value) in [("user.name", "E2E"), ("user.email", "e2e@example.com"), ("commit.gpgsign", "false")] {
+            try await scratch.git("config", key, value)
+        }
+        try "base\n".write(to: scratch.url.appendingPathComponent("base.txt"), atomically: true, encoding: .utf8)
+        try await scratch.workspace.stageFile("base.txt")
+        try await scratch.workspace.commit(message: "base")
+
+        for name in Self.hostileNames { try "one\n".write(to: scratch.url.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        for name in Self.hostileNames { try await scratch.workspace.stageFile(name) }
+        #expect(Set(try await scratch.workspace.status().entries.map(\.path)) == Set(Self.hostileNames))
+        try await scratch.workspace.commit(message: "#1 hostile")
+        #expect(Set(try await scratch.workspace.listFiles().paths) == Set(Self.hostileNames + ["base.txt"]))
+
+        for name in Self.hostileNames { try "two\n".write(to: scratch.url.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        #expect(Set(try await scratch.workspace.diff(from: "HEAD").map(\.path)) == Set(Self.hostileNames))
+        for name in Self.hostileNames {
+            try await scratch.workspace.discard(path: name)
+            #expect(try String(contentsOf: scratch.url.appendingPathComponent(name), encoding: .utf8) == "one\n")
+        }
+        let leaked = (FileManager.default.enumerator(atPath: try Self.connection().remoteDirectory)?.allObjects as? [String] ?? [])
+            .filter { $0.hasSuffix("pwned") }
+        #expect(leaked.isEmpty)
+        #expect(try await scratch.workspace.status().entries.isEmpty)
+    }
+
+    @Test func ripgrepFindsAPatternThatStartsWithADash() async throws {
+        let scratch = try Scratch.make(try Self.connection())
+        try "a line with -needle inside\nnothing here\n".write(to: scratch.url.appendingPathComponent("f.txt"), atomically: true, encoding: .utf8)
+        // Needs rg on the E2E host (the not-a-repository search path); a missing rg fails with `.toolMissing`.
+        let results = try await scratch.workspace.search(LeoSearchQuery(pattern: "-needle"))
+        #expect(results.files.map(\.path) == ["f.txt"])
+        #expect(results.files.first?.matches.first?.ranges == [12..<19])
+    }
+
+    @Test func aMissingDirectoryMapsToTheMissingFolderError() async throws {
+        let runner = try Self.connection().makeCommandRunner()
+        let missing = try Self.connection().remoteDirectory + "/does-not-exist"
+        let result = await LeoExecTestSupport.capture { () async throws(LeoCommandError) -> LeoCommandResult in
+            try await runner.run(LeoExecTestSupport.command(["git", "status"], directory: missing))
+        }
+        #expect(result.failure == .launchFailed("workspace folder is missing"))
+    }
+
+    @Test func killingTheConnectionGivesDisconnectedWithoutDialling() async throws {
+        let own = try await LeoSSHEndToEndConnection.start(host: LeoSSHEndToEnd.allowedHost)
+        let runner = own.makeCommandRunner()
+        let request = LeoExecTestSupport.command(["git", "--version"], directory: own.remoteDirectory)
+        let before = await LeoExecTestSupport.capture { () async throws(LeoCommandError) -> LeoCommandResult in try await runner.run(request) }
+        #expect(before.success?.status == 0)
+
+        own.endConnection()
+        let after = await LeoExecTestSupport.capture { () async throws(LeoCommandError) -> LeoCommandResult in try await runner.run(request) }
+        #expect(after.failure == .disconnected)
+        #expect(own.controlSocketState != .live, "the runner must not have opened a connection of its own")
+        await own.stop()
+    }
+}
