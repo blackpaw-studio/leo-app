@@ -16,9 +16,14 @@ final class LeoEditorTabBar: NSView {
         var isBrowser = false
         /// A leading item standing for a plugin view, drawn with the view's own symbol.
         var pluginSymbol: String?
+        /// The pinned Changes tab: always first, and it has no close button.
+        var isChanges = false
+        /// A count after the title (Changes' file count).
+        var badge: String?
 
-        /// A leading item that isn't a file: the browser, or a plugin view.
-        var isPinned: Bool { isBrowser || pluginSymbol != nil }
+        /// A leading item that isn't a file: Changes, the browser, or a plugin view.
+        var isPinned: Bool { isChanges || isBrowser || pluginSymbol != nil }
+        var canClose: Bool { !isChanges }
         var closeLabel: String { isBrowser ? "Close Browser" : pluginSymbol != nil ? "Close View" : "Close Tab" }
     }
 
@@ -235,6 +240,7 @@ final class LeoEditorTabButton: NSView {
 
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
+    private let badgeLabel = NSTextField(labelWithString: "")
     let closeButton = NSButton()
     private var isHovered = false {
         didSet { refresh() }
@@ -312,7 +318,12 @@ final class LeoEditorTabButton: NSView {
         titleLabel.textColor = item.isSelected ? .labelColor : .secondaryLabelColor
         toolTip = item.toolTip
         iconView.isHidden = !item.isPinned
-        if let symbol = item.pluginSymbol {
+        badgeLabel.stringValue = item.badge ?? ""
+        badgeLabel.isHidden = item.badge == nil
+        closeButton.isHidden = !item.canClose
+        if item.isChanges {
+            iconView.image = NSImage(systemSymbolName: "plusminus", accessibilityDescription: nil)
+        } else if let symbol = item.pluginSymbol {
             iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         } else {
             iconView.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
@@ -326,7 +337,8 @@ final class LeoEditorTabButton: NSView {
         )
         closeButton.symbolConfiguration = .init(pointSize: showsDot ? 7 : NSFont.smallSystemFontSize - 1, weight: .semibold)
         closeButton.alphaValue = item.isSelected || isHovered || item.isDirty ? 1 : 0
-        setAccessibilityLabel(item.isDirty ? "\(item.title), edited" : item.title)
+        let named = item.badge.map { "\(item.title) \($0)" } ?? item.title
+        setAccessibilityLabel(item.isDirty ? "\(named), edited" : named)
         setAccessibilityValue(item.isSelected)
         needsDisplay = true
     }
@@ -347,6 +359,11 @@ final class LeoEditorTabButton: NSView {
         titleLabel.lineBreakMode = .byTruncatingMiddle
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         titleLabel.setAccessibilityElement(false)
+        badgeLabel.font = .systemFont(ofSize: style.fontSize - 1, weight: .medium)
+        badgeLabel.textColor = .secondaryLabelColor
+        badgeLabel.isHidden = true
+        badgeLabel.setContentHuggingPriority(.required, for: .horizontal)
+        badgeLabel.setAccessibilityElement(false)
 
         closeButton.isBordered = false
         closeButton.bezelStyle = .accessoryBarAction
@@ -357,7 +374,7 @@ final class LeoEditorTabButton: NSView {
         closeButton.refusesFirstResponder = true
         closeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let stack = NSStackView(views: [iconView, titleLabel, closeButton])
+        let stack = NSStackView(views: [iconView, titleLabel, badgeLabel, closeButton])
         stack.orientation = .horizontal
         stack.spacing = 4
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 6)

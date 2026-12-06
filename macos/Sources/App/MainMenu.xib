@@ -456,6 +456,12 @@
                                     <action selector="browseLeoAgentFiles:" target="-1" id="Leo-Agents-BrowseFiles-Action"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Show Changes" id="Leo-Changes-Toggle">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="toggleLeoChangesTab:" target="-1" id="Leo-Changes-Toggle-Action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Show Agent Browser" id="Leo-AgentBrowser-Toggle">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>

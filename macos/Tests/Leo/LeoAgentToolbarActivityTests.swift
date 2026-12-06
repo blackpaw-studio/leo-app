@@ -179,7 +179,7 @@ struct LeoAgentToolbarActivityTests {
         fixture.zoomed.send(true)
         await fixture.settle()
         let shown = fixture.identifiers
-        #expect(shown.firstIndex(of: .leoResetZoom).map { $0 + 1 } == shown.firstIndex(of: .leoFiles), "\(shown.map(\.rawValue))")
+        #expect(shown.firstIndex(of: .leoResetZoom).map { $0 + 1 } == shown.firstIndex(of: .leoChanges), "\(shown.map(\.rawValue))")
 
         fixture.zoomed.send(false)
         await fixture.settle()
@@ -199,7 +199,7 @@ struct LeoAgentToolbarActivityTests {
         let container = try #require(fixture.itemView, "the toolbar never built the capsule item")
 
         let ids = fixture.identifiers
-        #expect(ids.firstIndex(of: .leoUpdate) == ids.firstIndex(of: .leoFiles).map { $0 - 1 }, "\(ids.map(\.rawValue))")
+        #expect(ids.firstIndex(of: .leoUpdate) == ids.firstIndex(of: .leoChanges).map { $0 - 1 }, "\(ids.map(\.rawValue))")
         #expect(!item.isHidden)
         let pill = fixture.windowFrame(of: fixture.pill)
         let capsule = fixture.windowFrame(of: container)
@@ -246,7 +246,7 @@ struct LeoAgentToolbarActivityTests {
         fixture.updateVisible.send(true)
         await fixture.settle()
         let shown = fixture.identifiers
-        #expect(shown.firstIndex(of: .leoUpdate) == shown.firstIndex(of: .leoFiles).map { $0 - 1 }, "\(shown.map(\.rawValue))")
+        #expect(shown.firstIndex(of: .leoUpdate) == shown.firstIndex(of: .leoChanges).map { $0 - 1 }, "\(shown.map(\.rawValue))")
 
         fixture.updateVisible.send(false)
         await fixture.settle()

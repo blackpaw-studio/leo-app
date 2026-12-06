@@ -19,7 +19,13 @@ extension TerminalController {
             hasAgent: hasAgent, browserSettingOn: leoRuntime.agentBrowsers.setting.isEnabled, filesOpen: pane.browser.isOpen,
             browserFront: pane.content == .agentBrowser, editorHasTabs: pane.hasOpenEditors,
             paneShown: leoSession.agentPane?.isShown ?? false, paneExpanded: leoSession.agentPane?.isExpanded ?? false,
-            layout: leoSession.ideLayout.layout)
+            layout: leoSession.ideLayout.layout, changes: hasAgent ? changesInfo(of: pane) : nil)
+    }
+
+    /// The Changes button's data: absent until the row's folder is known to be a repository.
+    private func changesInfo(of pane: LeoRowPane) -> LeoToolbarToolState.ChangesInfo? {
+        guard let changes = pane.changes, changes.phase != .notRepository else { return nil }
+        return LeoToolbarToolState.ChangesInfo(totals: changes.totals, isFront: pane.content == .changes)
     }
 
     /// The toggles' state, re-read (next turn) whenever any panel it folds
@@ -33,7 +39,9 @@ extension TerminalController {
         }
         let activePane = leoSession.panes.$active
             .map { pane in
-                Publishers.MergeMany(void(pane.objectWillChange), void(pane.browser.objectWillChange), void(pane.tabs.objectWillChange))
+                Publishers.MergeMany(
+                    void(pane.objectWillChange), void(pane.browser.objectWillChange), void(pane.tabs.objectWillChange),
+                    pane.changes.map { void($0.objectWillChange) } ?? Empty().eraseToAnyPublisher())
             }
             .switchToLatest()
         let agentPane = leoSession.$agentPane
@@ -69,6 +77,17 @@ extension TerminalController {
         session.ideLayout.toggle()
     }
 
+    /// The Changes toolbar button and View ▸ Show/Hide Changes: opens the pinned tab (making it the
+    /// first time), and with it in front shows the editor again.
+    @IBAction func toggleLeoChangesTab(_ sender: Any?) {
+        guard let pane = leoSession?.panes.active, leoToolState.changes.isEnabled else { return NSSound.beep() }
+        if pane.content == .changes {
+            pane.showEditor()
+        } else {
+            pane.showChanges()
+        }
+    }
+
     /// View ▸ Show/Hide Agent Browser and the Browser toggle. Hiding keeps
     /// the browser open behind the editor when files are open; otherwise it
     /// closes, as the browser's own Close does.
@@ -89,6 +108,11 @@ extension TerminalController {
             item.title = state.browserMenuTitle
             item.isHidden = !state.browser.isPresent
             return state.browser.isEnabled
+        case #selector(toggleLeoChangesTab(_:)):
+            let state = leoToolState
+            item.title = state.changesMenuTitle
+            item.isHidden = !state.changes.isPresent
+            return state.changes.isEnabled
         case #selector(toggleLeoIDELayout(_:)):
             let state = leoToolState
             item.title = state.ideLayoutMenuTitle

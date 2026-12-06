@@ -18,6 +18,9 @@ import Combine
 /// A plugin view the user opened on the row's agent (`rowPane.pluginView`)
 /// is a second leading item and, in front, takes the pane's content the same way.
 ///
+/// The row's pinned Changes tab (`rowPane.isChangesOpen`) is the first item and, in front, takes the
+/// pane's content the same way. It has no close button and Close All leaves it.
+///
 /// Docked (B-439), a strip shows only the panes on its edge (`dock`): the
 /// Browser item, or the Files items (plugin view and files), or both.
 final class LeoEditorTabsViewController: NSViewController {
@@ -29,6 +32,9 @@ final class LeoEditorTabsViewController: NSViewController {
     private(set) var shownBrowser: LeoAgentBrowserPaneViewController?
     /// The row's plugin view, while it is the pane's content.
     private(set) var shownPlugin: LeoPluginPaneViewController?
+    /// The row's Changes tab, while it is the pane's content.
+    private(set) var shownChanges: LeoChangesPaneViewController?
+    private var changesView: LeoChangesPaneViewController?
     private let rowPane: LeoRowPane?
     private let headerTopInset: LeoToolbarInset?
     /// Which panes this strip shows and how its tabs move them; nil shows
@@ -113,7 +119,7 @@ final class LeoEditorTabsViewController: NSViewController {
         ])
         groupSplit.addArrangedSubview(primaryHost)
         groupSplit.setHoldingPriority(Self.groupHoldingPriority, forSubviewAt: 0)
-        if let shownPlugin { embed(shownPlugin) } else if let shownBrowser { embed(shownBrowser) } else if let shown { embed(shown) }
+        if let shownChanges { embed(shownChanges) } else if let shownPlugin { embed(shownPlugin) } else if let shownBrowser { embed(shownBrowser) } else if let shown { embed(shown) }
         if let secondaryStrip { arrange(secondaryStrip) }
     }
 
@@ -187,6 +193,11 @@ final class LeoEditorTabsViewController: NSViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.refresh() }
             .store(in: &subscriptions)
+        // The Changes tab shows the changed-file count.
+        rowPane?.changes?.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.refreshStrip() }
+            .store(in: &subscriptions)
     }
 
     /// The panes this strip shows now.
@@ -207,6 +218,16 @@ final class LeoEditorTabsViewController: NSViewController {
     }
 
     private var showsPlugin: Bool { frontPluginRef != nil }
+    private var showsChanges: Bool { content == .changes }
+
+    /// The Changes tab's pane, made the first time it's asked for and kept while another content is in front.
+    private func changesPane(for model: LeoChangesModel) -> LeoChangesPaneViewController {
+        if let changesView, changesView.model === model { return changesView }
+        let content = rowPane?.makeChangesContent(model) ?? LeoChangesPlaceholderViewController(model: model)
+        let view = LeoChangesPaneViewController(model: model, content: content, headerTopInset: headerTopInset)
+        changesView = view
+        return view
+    }
 
     /// The plugin view's pane, made the first time it's asked for.
     private func pluginPane(for ref: LeoPluginViewRef) -> LeoPluginPaneViewController? {
@@ -239,8 +260,10 @@ final class LeoEditorTabsViewController: NSViewController {
         let nextPlugin = frontPluginRef.flatMap(pluginPane(for:))
         let nextBrowser = showsBrowser ? browserSource.map(browserView(for:)) : nil
         let next = content != .editor ? nil : tabs.selected.map(view(for:))
-        if next !== shown || nextBrowser !== shownBrowser || nextPlugin !== shownPlugin {
-            swap(to: next, browser: nextBrowser, plugin: nextPlugin)
+        let nextChanges = showsChanges ? rowPane?.changes.map(changesPane(for:)) : nil
+        if rowPane?.changes == nil { changesView = nil }
+        if next !== shown || nextBrowser !== shownBrowser || nextPlugin !== shownPlugin || nextChanges !== shownChanges {
+            swap(to: next, browser: nextBrowser, plugin: nextPlugin, changes: nextChanges)
         }
         shown?.refreshChrome()
         observeDocuments(of: current)
@@ -346,6 +369,11 @@ final class LeoEditorTabsViewController: NSViewController {
                 isDirty: tab.document?.isDirty == true, isSelected: tab === selected
             )
         }
+        let changes = hasChangesItem
+            ? [LeoEditorTabBar.Item(
+                title: "Changes", toolTip: "Changes", isDirty: false, isSelected: showsChanges, isChanges: true,
+                badge: (rowPane?.changes?.totals.fileCount).flatMap { $0 > 0 ? "\($0)" : nil })]
+            : []
         let browser = hasBrowserItem
             ? [LeoEditorTabBar.Item(title: "Browser", toolTip: "Agent browser", isDirty: false, isSelected: showsBrowser, isBrowser: true)]
             : []
@@ -353,7 +381,7 @@ final class LeoEditorTabsViewController: NSViewController {
             [LeoEditorTabBar.Item(
                 title: $0.title, toolTip: "\($0.title), \($0.pluginName)", isDirty: false, isSelected: showsPlugin, pluginSymbol: $0.sfSymbol)]
         } ?? []
-        let items = browser + plugin + files
+        let items = changes + browser + plugin + files
         tabBar.update(items)
         // A lone Browser or plugin item still shows: its close is the view's only one.
         tabBar.isHidden = items.count < 2 && pinnedCount == 0
@@ -363,7 +391,7 @@ final class LeoEditorTabsViewController: NSViewController {
 
     private func swap(
         to next: LeoEditorPaneViewController?, browser nextBrowser: LeoAgentBrowserPaneViewController?,
-        plugin nextPlugin: LeoPluginPaneViewController?
+        plugin nextPlugin: LeoPluginPaneViewController?, changes nextChanges: LeoChangesPaneViewController?
     ) {
         let hadFocus = ownHasFocus
         let window = isViewLoaded ? view.window : nil
@@ -379,9 +407,20 @@ final class LeoEditorTabsViewController: NSViewController {
             if shownPlugin.isViewLoaded { shownPlugin.view.removeFromSuperview() }
             shownPlugin.removeFromParent()
         }
+        if let shownChanges {
+            if shownChanges.isViewLoaded { shownChanges.view.removeFromSuperview() }
+            shownChanges.removeFromParent()
+        }
         shown = next
         shownBrowser = nextBrowser
         shownPlugin = nextPlugin
+        shownChanges = nextChanges
+        if let nextChanges {
+            addChild(nextChanges)
+            if hadFocus { focusTerminal(in: window) }
+            if isViewLoaded { embed(nextChanges) }
+            return
+        }
         if let nextPlugin {
             addChild(nextPlugin)
             if hadFocus { focusTerminal(in: window) }
@@ -408,6 +447,10 @@ final class LeoEditorTabsViewController: NSViewController {
 
     private func embed(_ browser: LeoAgentBrowserPaneViewController) {
         embedAuxiliary(browser, installTabBar: browser.install(tabBar:))
+    }
+
+    private func embed(_ changes: LeoChangesPaneViewController) {
+        embedAuxiliary(changes, installTabBar: changes.install(tabBar:))
     }
 
     private func embed(_ plugin: LeoPluginPaneViewController) {
@@ -444,6 +487,8 @@ final class LeoEditorTabsViewController: NSViewController {
 
     /// Close Editor Tab: the selected tab, as its close button does.
     func closeSelectedTab() {
+        // The Changes tab is pinned: there is nothing to close.
+        if showsChanges { return }
         if showsPlugin {
             rowPane?.closePluginView()
             return
@@ -456,12 +501,13 @@ final class LeoEditorTabsViewController: NSViewController {
         close(selected)
     }
 
+    private var hasChangesItem: Bool { hostedPanes.contains(.files) && rowPane?.isChangesOpen == true }
     private var hasBrowserItem: Bool { hostedPanes.contains(.browser) && rowPane?.isAgentBrowserOpen == true }
     private var hasPluginItem: Bool { hostedPanes.contains(.files) && rowPane?.isPluginViewOpen == true }
 
-    /// The leading strip items that aren't files: the Browser, then the plugin view.
-    private enum Pinned { case browser, plugin }
-    private var pinned: [Pinned] { (hasBrowserItem ? [.browser] : []) + (hasPluginItem ? [.plugin] : []) }
+    /// The leading strip items that aren't files: Changes first, then the Browser, then the plugin view.
+    private enum Pinned { case changes, browser, plugin }
+    private var pinned: [Pinned] { (hasChangesItem ? [.changes] : []) + (hasBrowserItem ? [.browser] : []) + (hasPluginItem ? [.plugin] : []) }
     private var pinnedCount: Int { pinned.count }
 
     /// The strip's index for a file tab: the pinned items come first.
@@ -479,6 +525,7 @@ final class LeoEditorTabsViewController: NSViewController {
             switch pinned[index] {
             // Alone in its strip it's already shown: putting it in front of the
             // row's content would take the plugin view out of the Files strip.
+            case .changes: rowPane?.showChanges()
             case .browser: if hostedPanes.contains(.files) { rowPane?.showAgentBrowser() }
             case .plugin: rowPane?.frontPluginView()
             }
@@ -493,6 +540,8 @@ final class LeoEditorTabsViewController: NSViewController {
     private func closeTab(at index: Int) {
         if pinned.indices.contains(index) {
             switch pinned[index] {
+            // Changes is pinned: it has no close.
+            case .changes: break
             case .browser: rowPane?.closeAgentBrowser()
             case .plugin: rowPane?.closePluginView()
             }
@@ -535,7 +584,7 @@ final class LeoEditorTabsViewController: NSViewController {
 
 extension LeoEditorTabsViewController: LeoRowPaneChild {
     var isPaneOpen: Bool {
-        (hostedPanes.contains(.files) && (rowPane?.hasOpenEditors ?? tabs.isOpen)) || hasBrowserItem || hasPluginItem
+        (hostedPanes.contains(.files) && (rowPane?.hasOpenEditors ?? tabs.isOpen)) || hasChangesItem || hasBrowserItem || hasPluginItem
     }
 
     /// Back on screen (B-274): the selected tab's file may have changed.

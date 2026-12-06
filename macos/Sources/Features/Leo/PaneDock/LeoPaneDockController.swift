@@ -52,7 +52,7 @@ import Combine
         let filesInset = makeInset()
         let browserInset = makeInset()
         outline = hasOutline ? LeoRowPaneContainerViewController(role: .browser, panes: panes) {
-            LeoWorkspaceBrowserViewController(model: $0.browser, headerTopInset: outlineInset)
+            LeoWorkspaceBrowserViewController(model: $0.browser, rowPane: $0, headerTopInset: outlineInset)
         } : nil
         filesStrip = hasStrip ? LeoRowPaneContainerViewController(role: .editor, panes: panes) { pane in
             LeoEditorTabsViewController(
