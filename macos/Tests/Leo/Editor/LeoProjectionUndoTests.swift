@@ -54,6 +54,66 @@ struct LeoProjectionUndoTests {
         #expect(a.hiddenText == hidden && b.hiddenText == hidden)
     }
 
+    /// Whatever TextKit settles on a turn after the undo or redo (a selection
+    /// put down mid-edit is looked at again on the next main-queue turn) must
+    /// not open the fold either, and the caret stays out of hidden text.
+    @Test func theFoldStaysShutOnTheTurnsAfterAnUndoAndARedo() async {
+        let (buffer, a, b) = Self.folded()
+        defer { a.close(); b.close() }
+        let hidden = Self.lines(5..<50)
+
+        Self.step(buffer) {
+            a.selectLine(4)
+            a.textView.deleteBackward(nil)
+        }
+
+        a.textView.undo(nil)
+        await Self.mainQueueTurns()
+        #expect(a.hiddenText == hidden && b.hiddenText == hidden)
+        #expect(a.stack.snappedOutOfHiddenText(a.textView.selectedRange()) == a.textView.selectedRange())
+
+        a.textView.redo(nil)
+        await Self.mainQueueTurns()
+        #expect(a.hiddenText == hidden && b.hiddenText == hidden)
+        #expect(a.stack.snappedOutOfHiddenText(a.textView.selectedRange()) == a.textView.selectedRange())
+    }
+
+    /// The other view's caret rests on the fold's row (its owner keeps the
+    /// fold shut): the editing view's undo and redo move that caret with the
+    /// text, and the fold stays shut there too once the queue has turned.
+    @Test func theOtherViewsFoldStaysShutWithItsCaretOnTheRow() async {
+        let (buffer, a, b) = Self.folded()
+        defer { a.close(); b.close() }
+        b.stack.onRevealHidden = { _ in }
+        let hidden = Self.lines(5..<50)
+        b.textView.setSelectedRange(NSRange(location: b.start(ofLine: 5), length: 0))
+
+        Self.step(buffer) {
+            a.selectLine(4)
+            a.textView.deleteBackward(nil)
+        }
+        await Self.mainQueueTurns()
+        #expect(a.hiddenText == hidden && b.hiddenText == hidden)
+
+        a.textView.undo(nil)
+        await Self.mainQueueTurns()
+        #expect(a.hiddenText == hidden && b.hiddenText == hidden)
+        #expect(b.stack.snappedOutOfHiddenText(b.textView.selectedRange()) == b.textView.selectedRange())
+
+        a.textView.redo(nil)
+        await Self.mainQueueTurns()
+        #expect(a.hiddenText == hidden && b.hiddenText == hidden)
+        #expect(b.stack.snappedOutOfHiddenText(b.textView.selectedRange()) == b.textView.selectedRange())
+    }
+
+    /// Lets everything already queued on the main queue run, and what that
+    /// queues in turn.
+    private static func mainQueueTurns(_ count: Int = 3) async {
+        for _ in 0..<count {
+            await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        }
+    }
+
     /// The fold's first line, deleted from a view without the fold: the rest
     /// stays hidden, and undo puts the line back outside it.
     @Test func undoAndRedoOfDeletingAFoldsFirstLineFromTheOtherView() {
