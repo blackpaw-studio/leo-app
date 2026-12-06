@@ -23,7 +23,7 @@ public enum LeoReviewMessage {
             (lhs.path, lhs.line, lhs.createdAt.timeIntervalSince1970) < (rhs.path, rhs.line, rhs.createdAt.timeIntervalSince1970)
         }
         let fileCount = Set(ordered.map(\.path)).count
-        let header = "Review of your changes (\(scopePhrase(scope, base: base)), \(fileCount) files, \(ordered.count) comments):"
+        let header = "Review of your changes (\(scopePhrase(scope, base: base)), \(count(fileCount, "file")), \(count(ordered.count, "comment"))):"
 
         // Drop quotes from the last comment backwards until the message fits.
         for dropped in 0...ordered.count {
@@ -31,6 +31,10 @@ public enum LeoReviewMessage {
             if text.utf8.count <= limitBytes { return .ok(text) }
         }
         return .tooLong
+    }
+
+    private static func count(_ n: Int, _ noun: String) -> String {
+        "\(n) \(noun)\(n == 1 ? "" : "s")"
     }
 
     private static func scopePhrase(_ scope: LeoDiffScope, base: String?) -> String {

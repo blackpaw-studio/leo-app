@@ -61,7 +61,7 @@ struct LeoReviewMessageTests {
                         body: "Name this recentlyClosed? On its own `closed` reads like a Bool.")
         let out = ok(format([c], note: "<overall note>"))
         let specBlock = "## macos/…/LeoEditorTabs.swift\n- L36 (new):\n  ```swift\n  closed.push(tab, index: index)\n  ```\n  Name this recentlyClosed? On its own `closed` reads like a Bool."
-        #expect(out.hasPrefix("Review of your changes (All changes vs main, 1 files, 1 comments):\n\n<overall note>\n\n"))
+        #expect(out.hasPrefix("Review of your changes (All changes vs main, 1 file, 1 comment):\n\n<overall note>\n\n"))
         #expect(out.hasSuffix(specBlock))
     }
 
