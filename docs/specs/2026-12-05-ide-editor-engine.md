@@ -103,6 +103,8 @@ Each spike is a throwaway branch with a scratch window and a written result in `
 
 If a spike fails, its feature is cut from M2 and the failure goes back to Evan with the alternative (for folding: storage-level fold with an undo-transparent replace). The diff and merge views in specs 3 and 5 depend on the projection spike. If it fails, those specs fall back to a stacked layout with one text view per hunk, and that change needs Evan's approval.
 
+**Spike results (2026-12-05):** both spikes passed every automated check in a standalone harness on macOS 27 ([projection](../plans/2026-12-05-ide-spike-projection.md): hook A, content-storage `shouldEnumerate` + custom pill fragment + `paragraphSpacingBefore` gaps; [multi-cursor](../plans/2026-12-05-ide-spike-multicursor.md): model-owned carets drawn with `NSTextInsertionIndicator`). The checks that need a person (Kotoeri, VoiceOver speech, real keyboard/trackpad) and the macOS 26 debug-app run on a local and a Dionysus file move to the production acceptance of M2 and of Changes review, instead of being run on the throwaway harnesses. The diff and merge views proceed on hook A.
+
 ## Error and edge cases
 
 - **Huge files:** over 5 MB, read-only and plain (no tree-sitter, no change bars). Lines over 4,096 characters stay plain (the existing `longLineLimit`).

@@ -123,7 +123,7 @@ final class LeoSSHEndToEndConnection: @unchecked Sendable {
             }
             return connection
         } catch {
-            terminate(process)
+            await terminate(process)
             try? FileManager.default.removeItem(at: localDirectory)
             throw error
         }
@@ -164,16 +164,34 @@ final class LeoSSHEndToEndConnection: @unchecked Sendable {
         await permits.release()
     }
 
+    /// A `LeoSSHCommandRunner` over this connection's master: the app's own exec transport.
+    func makeCommandRunner() -> LeoSSHCommandRunner {
+        LeoSSHCommandRunner(sshExecutable: Self.ssh, command: command, controlPath: controlPath)
+    }
+
+    /// Ends the master only, leaving the remote directory, so a test can see what a command
+    /// does once the connection is gone.
+    func endConnection() async {
+        await Self.terminate(process)
+    }
+
+    var controlSocketState: LeoControlSocketState { LeoControlSocket.inspect(controlPath) }
+
     /// Removes the remote temp directory over the master, then the master
     /// and its local directory. Best effort: a failure is recorded, never
-    /// thrown past the suite.
+    /// thrown past the suite. With the master already stopped, the directory is removed
+    /// directly (the host is always this machine).
     func stop() async {
-        do {
-            _ = try await Self.run(["rm", "-rf", "--", remoteDirectory], controlPath: controlPath, host: host)
-        } catch {
-            Issue.record("could not remove \(remoteDirectory): \(error)")
+        if process.isRunning {
+            do {
+                _ = try await Self.run(["rm", "-rf", "--", remoteDirectory], controlPath: controlPath, host: host)
+            } catch {
+                Issue.record("could not remove \(remoteDirectory): \(error)")
+            }
+        } else {
+            try? FileManager.default.removeItem(atPath: remoteDirectory)
         }
-        Self.terminate(process)
+        await Self.terminate(process)
         try? FileManager.default.removeItem(at: localDirectory)
     }
 
@@ -215,10 +233,25 @@ final class LeoSSHEndToEndConnection: @unchecked Sendable {
         return String(data: result.stdout, encoding: .utf8) ?? ""
     }
 
-    private static func terminate(_ process: Process) {
-        if process.isRunning { process.terminate() }
-        process.waitUntilExit()
+    /// Stops the master with a direct SIGTERM (then SIGKILL) and waits for it to be gone with a
+    /// bounded poll. `Process.waitUntilExit()` is not used: in a process running suites
+    /// concurrently it was seen to wait for ever on a master that had been signalled, so the
+    /// helper could hang a whole opt-in run.
+    private static func terminate(_ process: Process) async {
+        let pid = process.processIdentifier
+        func isGone() -> Bool { !process.isRunning || kill(pid, 0) != 0 }
+        guard pid > 0, !isGone() else { return }
+        kill(pid, SIGTERM)
+        for attempt in 0..<exitPollAttempts {
+            if isGone() { return }
+            if attempt == exitPollAttempts / 2 { kill(pid, SIGKILL) }
+            try? await Task.sleep(for: exitPollInterval)
+        }
+        Issue.record("the ssh master (pid \(pid)) is still there after SIGKILL")
     }
+
+    private static let exitPollInterval = Duration.milliseconds(50)
+    private static let exitPollAttempts = 100
 }
 
 /// A counting semaphore for async code.
