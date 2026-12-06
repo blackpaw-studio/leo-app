@@ -221,8 +221,11 @@ enum LeoSplitViewControllerFactory {
                 dock: dock, placements: LeoIDEPlacementFeed.placements(panes: panes, layout: ideLayout),
                 toolbarInset: sidePaneHeaderTopInset)
         }()
-        let detailController: NSViewController = agentPane.map {
-            LeoDetailColumnController(detail: terminalColumn, model: $0, ide: ide)
+        let detailController: NSViewController = agentPane.map { model in
+            let column = LeoDetailColumnController(detail: terminalColumn, model: model, ide: ide)
+            // The IDE layouts put Files' outline beside the column, at its full height.
+            guard ide != nil, let outline = dock?.ideOutline else { return column }
+            return LeoDetailFrameController(column: column, outline: outline)
         } ?? terminalColumn
         let detailItem = NSSplitViewItem(viewController: detailController)
         detailItem.holdingPriority = LeoSidebarSplitMetrics.detailHoldingPriority
@@ -283,6 +286,11 @@ final class LeoSplitViewController: NSSplitViewController {
     var sidebarItem: NSSplitViewItem?
     /// The terminal's item.
     var detailItem: NSSplitViewItem?
+    /// The terminal over the agent pane, inside the IDE frame when Files is there.
+    var detailColumn: LeoDetailColumnController? {
+        let detail = detailItem?.viewController
+        return (detail as? LeoDetailFrameController)?.column ?? detail as? LeoDetailColumnController
+    }
     /// The window's docks (B-439); nil without side panes.
     var paneDock: LeoPaneDockController?
     var onDividerWidthChange: ((CGFloat) -> Void)?
@@ -848,9 +856,11 @@ extension NSViewController {
         if let bottom = parent as? LeoBottomDockViewController, let item = bottom.splitViewItem(for: self) {
             return bottom.setItem(item, collapsed: collapsed)
         }
-        if let area = parent as? LeoIDEAreaViewController, let item = area.splitViewItem(for: self) {
-            return area.setItem(item, collapsed: collapsed)
+        if let frame = parent as? LeoDetailFrameController, let item = frame.splitViewItem(for: self) {
+            return frame.setItem(item, collapsed: collapsed)
         }
+        // Files' tabs in the terminal's place (an IDE layout) never collapse.
+        if let terminalDock = parent as? LeoTerminalDockController, terminalDock.isShowingMainArea(self) { return }
         guard let split = parent as? NSSplitViewController, let item = split.splitViewItem(for: self), item.isCollapsed != collapsed else { return }
         let leoSplit = split as? LeoSplitViewController
         if !collapsed { leoSplit?.makeRoom(forShowing: item) }

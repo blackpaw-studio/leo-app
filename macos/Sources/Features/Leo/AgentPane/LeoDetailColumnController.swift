@@ -7,10 +7,10 @@ import Combine
 /// column expanded. With no agent or no tab the pane item is collapsed away.
 ///
 /// In the IDE layouts (engine spec 1a/1b, step 13b) the column's top hosts
-/// Files' outline and editor groups instead, and the agent's own terminal
-/// column moves into the pane as its Agent tab: in 1b the split turns side
-/// by side, the pane on the right at full height. See
-/// `LeoDetailColumnController+IDE`.
+/// Files' editor groups instead, its outline joins the enclosing
+/// `LeoDetailFrameController` beside the column at full height, and the
+/// agent's own terminal column moves into the pane as its Agent tab: in 1b
+/// the split turns side by side, the pane on the right at full height.
 ///
 /// Like `LeoSplitViewController`, it implements none of the legacy
 /// `NSSplitViewDelegate` sizing methods, which opt the split view out of the
@@ -138,26 +138,30 @@ import Combine
 
     // MARK: The IDE layouts
 
-    /// Puts the row in `next` (step 13b). Entering an IDE layout, Files'
-    /// containers move to the main area, the main area takes the terminal
-    /// column's place, and that same terminal column becomes the pane's
-    /// Agent tab body; leaving puts each back where it was. The keyboard
-    /// stays in the agent's terminal if it was there.
+    /// Puts the row in `next` (step 13b). Entering an IDE layout, the
+    /// outline's item joins the frame beside the column, Files' tabs take
+    /// the terminal column's place, Files' containers move into those two
+    /// slots, and that same terminal column becomes the pane's Agent tab
+    /// body; leaving undoes each in reverse. The slots are in place before
+    /// Files moves, so each can show or hide its item. The keyboard stays
+    /// in the agent's terminal if it was there.
     private func applyPlacement(_ next: LeoIDEPlacement) {
-        guard next != placement, let ide, let area = ide.dock.ideArea else { return }
+        guard next != placement, let ide, let strip = ide.dock.ideStrip else { return }
         let previous = placement
         let agentColumn = ide.dock.terminalDock.dropHost
         let focus = LeoIDEFocusMemo(keyboardIn: agentColumn.view)
         placement = next
         if !previous.isIDE {
+            frame?.showOutline(true)
+            ide.dock.terminalDock.showMainArea(strip)
             ide.dock.setIDE(true)
-            ide.dock.terminalDock.showMainArea(area)
             model.setPlacement(next)
             paneViewController.agentBody = agentColumn
         } else if !next.isIDE {
             paneViewController.agentBody = nil
-            ide.dock.terminalDock.showMainArea(nil)
             ide.dock.setIDE(false)
+            ide.dock.terminalDock.showMainArea(nil)
+            frame?.showOutline(false)
             model.setPlacement(next)
         } else {
             model.setPlacement(next)
@@ -181,6 +185,9 @@ import Combine
     private func updatePaneTopInset(toolbarHeight: CGFloat) {
         paneViewController.setTopInset(isSideBySide ? toolbarHeight : 0)
     }
+
+    /// The detail item around the column when Files is there: it holds the outline.
+    private var frame: LeoDetailFrameController? { parent as? LeoDetailFrameController }
 
     /// 1b collapses the agents sidebar; leaving it brings back only a sidebar it collapsed.
     private func updateSidebar(from previous: LeoIDEPlacement, to next: LeoIDEPlacement) {

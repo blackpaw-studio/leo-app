@@ -57,7 +57,7 @@ import Testing
     var rightStripWidth: CGFloat { LeoSplitViewController.paneWidth(of: rightStripView, in: split.splitView) }
     var rightOutlineItem: NSSplitViewItem? { dock.rightOutline.flatMap(split.splitViewItem(for:)) }
     var rightOutlineWidth: CGFloat { LeoSplitViewController.paneWidth(of: dock.rightOutline!.view, in: split.splitView) }
-    var drawerView: NSView? { (split.detailItem?.viewController as? LeoDetailColumnController)?.paneItem.viewController.view }
+    var drawerView: NSView? { split.detailColumn?.paneItem.viewController.view }
 
     func strip(_ container: LeoRowPaneContainerViewController?) -> LeoEditorTabsViewController? {
         container?.activeChild as? LeoEditorTabsViewController

@@ -51,6 +51,30 @@ struct LeoIDEReparentTests {
         }
     }
 
+    /// Mockups 01a and 01b: Files' outline runs the column's full height
+    /// beside the editor, and the drawer never reaches under it (1a: below
+    /// the editor only; 1b: on the right).
+    @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
+    func theOutlineRunsFullHeightAndTheDrawerNeverSitsUnderIt() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make()
+            defer { harness.close() }
+            await harness.openFiles(in: sandbox)
+            for layout in [LeoIDELayout.dock, .split] {
+                harness.ideLayout.set(layout)
+                await harness.settle()
+                let outline = try #require(harness.dock.outline).view
+                let drawer = harness.column.paneViewController.view
+                let outlineFrame = outline.convert(outline.bounds, to: nil)
+                let drawerFrame = drawer.convert(drawer.bounds, to: nil)
+                try #require(!outlineFrame.isEmpty && outline.window === harness.window, "\(layout): the outline isn't showing")
+                try #require(!drawerFrame.isEmpty && drawer.window === harness.window, "\(layout): the drawer isn't showing")
+                #expect(drawerFrame.minX >= outlineFrame.maxX, "\(layout): the drawer reaches under the outline")
+                #expect(outlineFrame.minY <= drawerFrame.minY, "\(layout): the outline stops above the drawer")
+            }
+        }
+    }
+
     @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
     func surfaceIsNeverDeallocatedOrRecreated() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in
@@ -181,7 +205,7 @@ struct LeoIDEReparentTests {
 
     var dock: LeoPaneDockController { split.paneDock! }
     var terminalDock: LeoTerminalDockController { dock.terminalDock }
-    var column: LeoDetailColumnController { (split.detailItem?.viewController as? LeoDetailColumnController)! }
+    var column: LeoDetailColumnController { split.detailColumn! }
     private var pane: LeoRowPane { panes.active }
 
     func openFiles(in sandbox: LeoFileSandbox) async {

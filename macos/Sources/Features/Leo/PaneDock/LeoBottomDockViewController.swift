@@ -128,6 +128,11 @@ final class LeoTerminalDockController: NSSplitViewController {
         }
     }
 
+    /// `controller` is in the terminal's place (an IDE layout's main area).
+    func isShowingMainArea(_ controller: NSViewController) -> Bool {
+        mainAreaItem?.viewController === controller
+    }
+
     private var columnHeight: CGFloat { splitView.bounds.height }
     private var isReadyToPosition: Bool { view.window != nil && columnHeight > 0 }
 
