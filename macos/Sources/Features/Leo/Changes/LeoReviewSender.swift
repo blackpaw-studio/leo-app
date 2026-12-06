@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import LeoKit
+import os
 
 /// What a review says, as the model holds it at the moment of sending.
 struct LeoReviewPayload: Equatable, Sendable {
@@ -35,6 +36,10 @@ struct LeoReviewPayload: Equatable, Sendable {
     private let didSend: @MainActor ([LeoReviewComment], String) -> Void
     private let queuedChanged: @MainActor (Bool) -> Void
     private var subscription: AnyCancellable?
+    /// Connections seen (counted as they arrive) and handled (counted when their send attempt ends),
+    /// so a test can wait for every attempt to finish and then say what did or didn't happen.
+    private let connectionsSeen = OSAllocatedUnfairLock(initialState: 0)
+    private(set) var connectionsHandled = 0
     /// Cancel was pressed while a send was in flight: an unreachable result must not queue.
     private var cancelRequested = false
 
@@ -61,9 +66,12 @@ struct LeoReviewPayload: Equatable, Sendable {
         self.queuedChanged = queuedChanged
         status = isQueued ? .queued : .idle
         subscription = connection.removeDuplicates().sink { [weak self] isConnected in
-            guard isConnected else { return }
+            guard isConnected, let self else { return }
+            connectionsSeen.withLock { $0 += 1 }
             Task { @MainActor [weak self] in
-                guard let self, status == .queued else { return }
+                guard let self else { return }
+                defer { connectionsHandled += 1 }
+                guard status == .queued else { return }
                 await submit()
             }
         }
@@ -96,6 +104,11 @@ struct LeoReviewPayload: Equatable, Sendable {
         case .sent, .agentMissing, .tooLong: status = .idle
         case .idle, .sending, .queued: break
         }
+    }
+
+    /// Waits until every connection that has arrived was acted on or ignored.
+    func settle() async {
+        while connectionsHandled < connectionsSeen.withLock({ $0 }) { await Task.yield() }
     }
 
     /// Ends the connection subscription (the model is going away).

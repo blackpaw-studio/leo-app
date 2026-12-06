@@ -88,9 +88,12 @@ struct LeoReviewSenderTests {
         let rig = Rig(results: [.unreachable(target, text: "t")], payload: payload("one"))
 
         await rig.sender.sendReview()
+        await rig.sender.settle()
+        let connections = rig.sender.connectionsHandled
         rig.connection.send(true)  // the same value again: no new connection
-        await Task.yield()
+        await rig.sender.settle()
 
+        #expect(rig.sender.connectionsHandled == connections, "a repeated 'connected' is not a connection")
         #expect(rig.texts.count == 1)
         #expect(rig.sender.status == .queued)
     }
@@ -117,9 +120,12 @@ struct LeoReviewSenderTests {
         await rig.sender.sendReview()
 
         rig.sender.cancelQueue()
+        await rig.sender.settle()
+        let connections = rig.sender.connectionsHandled
         rig.connection.send(true)
-        await Task.yield()
+        await rig.sender.settle()
 
+        #expect(rig.sender.connectionsHandled == connections + 1, "the machine did connect; the cancelled review was left alone")
         #expect(rig.sender.status == .idle)
         #expect(rig.texts.count == 1)
         #expect(rig.queuedChanges == [true, false])

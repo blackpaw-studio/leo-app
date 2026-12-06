@@ -173,7 +173,7 @@ struct LeoChangesModelTests {
         source.clearCalls()
 
         rig.working.send(true)
-        await Task.yield()
+        await rig.model.settle()
 
         #expect(source.calls.isEmpty)
     }
@@ -184,7 +184,7 @@ struct LeoChangesModelTests {
 
         rig.working.send(true)
         rig.working.send(false)
-        await Task.yield()
+        await rig.model.settle()
 
         #expect(source.calls.isEmpty)
     }
@@ -212,7 +212,7 @@ struct LeoChangesModelTests {
         rig.saves.send(LeoEditorFileID(host: .local, path: "/elsewhere/a.swift"))
         rig.saves.send(LeoEditorFileID(host: .remote("box"), path: "/repo/a.swift"))
         rig.saves.send(LeoEditorFileID(host: .local, path: "/repo-two/a.swift"))
-        await Task.yield()
+        await rig.model.settle()
 
         #expect(source.calls.isEmpty)
     }
@@ -237,24 +237,23 @@ struct LeoChangesModelTests {
 
         // Visible but idle, and working but hidden: no poll.
         rig.model.setVisible(true)
-        await Task.yield()
-        #expect(rig.sleeper.pending == 0)
+        #expect(!rig.model.isPolling)
         rig.model.setVisible(false)
         rig.working.send(true)
-        await Task.yield()
+        #expect(!rig.model.isPolling)
         #expect(rig.sleeper.pending == 0)
 
         // Both: it parks on the 3 s clock.
         rig.model.setVisible(true)
+        #expect(rig.model.isPolling)
         await leoWaitUntil { rig.sleeper.pending == 1 }
         #expect(rig.sleepDurations == [.seconds(3)])
 
         // Hiding stops it; no sleeper is left behind.
         rig.model.setVisible(false)
+        #expect(!rig.model.isPolling)
         await leoWaitUntil { rig.sleeper.pending == 0 }
         #expect(rig.sleeper.pending == 0)
-        rig.sleeper.fire()
-        await Task.yield()
         #expect(rig.sleepDurations == [.seconds(3)])
     }
 

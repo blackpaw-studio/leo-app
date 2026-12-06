@@ -66,6 +66,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private var generation = 0
     private var loadTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
+    private var pendingTriggers = 0
     private var subscriptions: Set<AnyCancellable> = []
 
     init(_ dependencies: LeoChangesDependencies) {
@@ -171,14 +172,32 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         isAgentWorking = working
         updatePolling()
         guard wasWorking, !working, isOpen else { return }
-        Task { @MainActor [weak self] in await self?.refresh(.agentIdle) }
+        trigger(.agentIdle)
     }
 
     private func documentSaved(_ file: LeoEditorFileID) {
         guard isOpen, file.host == dependencies.host, let root,
             let path = LeoGitHeadBlobSource.relativePath(of: file.path, root: root, isLocal: file.host == .local)
         else { return }
-        Task { @MainActor [weak self] in await self?.refresh(.save(path: path)) }
+        trigger(.save(path: path))
+    }
+
+    /// Starts a refresh a notification asked for.
+    private func trigger(_ reason: RefreshReason) {
+        pendingTriggers += 1
+        Task { @MainActor [weak self] in
+            defer { self?.pendingTriggers -= 1 }
+            await self?.refresh(reason)
+        }
+    }
+
+    /// Whether the status poll is running.
+    var isPolling: Bool { pollTask != nil }
+
+    /// Waits for every refresh a save or the agent going idle started, and the load in flight, so a
+    /// test can say that something did not happen without guessing how long to wait.
+    func settle() async {
+        while pendingTriggers > 0 || loadTask != nil { await Task.yield() }
     }
 
     private func updatePolling() {
