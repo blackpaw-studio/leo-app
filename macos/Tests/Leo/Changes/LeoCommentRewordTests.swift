@@ -56,4 +56,34 @@ struct LeoCommentRewordTests {
         #expect(rig.model.draftCount == 1)
         #expect(rig.model.reviewBar.draftSuffix == "+ 1 draft")
     }
+
+    @Test func anEditBoxLeftUnchangedLeavesNoDraftWhenSent() async throws {
+        let rig = await rig()
+        let comment = try #require(rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "first"))
+        _ = try #require(rig.model.editComposer(for: comment.id))
+
+        await rig.model.sendReview()
+
+        #expect(rig.sentTexts.count == 1)
+        #expect(rig.model.composers.isEmpty, "the words already went to the agent")
+        #expect(rig.model.draftCount == 0)
+        #expect(rig.model.draft.comments.isEmpty)
+    }
+
+    @Test func anEditBoxLeftUnchangedOrBlankLeavesNoDraftWhenDeleted() async throws {
+        let rig = await rig()
+        let other = rig.makeModel()
+        await other.open()
+        let unchanged = try #require(rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "first"))
+        _ = try #require(rig.model.editComposer(for: unchanged.id))
+        other.removeComment(unchanged.id)
+        #expect(rig.model.draft.comments.isEmpty)
+
+        let blank = try #require(rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "second"))
+        let box = try #require(rig.model.editComposer(for: blank.id))
+        rig.model.setComposerText(box.id, "  \n")
+        other.removeComment(blank.id)
+        #expect(rig.model.draft.comments.isEmpty)
+        #expect(rig.model.composers.isEmpty)
+    }
 }

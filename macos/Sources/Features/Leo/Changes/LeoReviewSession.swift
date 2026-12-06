@@ -240,9 +240,12 @@ import LeoKit
 
 private extension LeoReviewComment {
     /// What is left of a comment that leaves the review while its Edit box is open: a draft box with
-    /// the words typed so far. Nil when no box is open (it just goes).
+    /// the words typed so far. Nil when there is nothing to keep: no box is open, the box is blank, or
+    /// its words are the comment's own (they are what was just sent, or deleted), so it just goes.
     func turnedIntoDraft() -> LeoReviewComment? {
-        guard state == .pending, let words = pendingBody else { return nil }
+        guard state == .pending, let words = pendingBody, words != body,
+            !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
         var out = self
         out.state = .draft
         out.body = words
