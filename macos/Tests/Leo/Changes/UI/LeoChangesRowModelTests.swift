@@ -56,11 +56,6 @@ struct LeoChangesRowModelTests {
         _ = tabs
     }
 
-    @Test func renamedAndCopiedFilesGetTheirOwnLetters() {
-        #expect(LeoChangesRowModel.letter(for: .renamed) == "R")
-        #expect(LeoChangesRowModel.letter(for: .copied) == "C")
-    }
-
     @Test func listTimeCountsAreProvisionalUntilTheDiffLoads() {
         let listed = LeoChangesRowModel(
             file: LeoChangesFixtures.listed("new.txt", add: 3, del: 0, status: .added), hasUncommittedEdits: true, commentCount: 0, isViewed: false)

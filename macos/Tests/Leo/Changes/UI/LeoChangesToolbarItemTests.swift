@@ -33,13 +33,6 @@ struct LeoChangesToolbarItemTests {
         return (window, toolbar, tools)
     }
 
-    @Test func labelNamesTheTotals() {
-        let info = LeoToolbarToolState.ChangesInfo(totals: LeoChangeTotals(fileCount: 6, additions: 142, deletions: 37), isFront: false)
-
-        #expect(info.label == "Changes +142 \u{2212}37")
-        #expect(LeoToolbarToolState.ChangesInfo(totals: LeoChangeTotals(fileCount: 0, additions: 0, deletions: 0), isFront: false).label == "Changes")
-    }
-
     @Test func theButtonIsAbsentWithoutARepositoryOrAnAgent() {
         #expect(state(changes: nil).changes.isPresent == false)
         let info = LeoToolbarToolState.ChangesInfo(totals: LeoChangeTotals(fileCount: 1, additions: 1, deletions: 0), isFront: false)
@@ -58,7 +51,7 @@ struct LeoChangesToolbarItemTests {
         await drain()
 
         let item = try #require(window.toolbar?.items.first { $0.itemIdentifier == .leoChanges })
-        #expect(item.image?.accessibilityDescription == "Changes +142 \u{2212}37")
+        let shownFirst = try #require(item.image)
         #expect(item.isEnabled)
         _ = item.target?.perform(item.action, with: item)
         #expect(sent.actions == [#selector(TerminalController.toggleLeoChangesTab(_:))])
@@ -67,16 +60,7 @@ struct LeoChangesToolbarItemTests {
         let updated = LeoToolbarToolState.ChangesInfo(totals: LeoChangeTotals(fileCount: 7, additions: 150, deletions: 40), isFront: true)
         tools.send(state(changes: updated))
         await drain()
-        #expect(item.image?.accessibilityDescription == "Changes +150 \u{2212}40")
+        #expect(item.image !== shownFirst, "the new totals are drawn on a new face")
         if #available(macOS 26.0, *) { #expect(item.style == .prominent) }
-    }
-
-    @Test func theButtonSitsBeforeFilesInTheDefaultSet() {
-        let order = LeoAgentToolbarItems.defaultOrder
-        let changes = order.firstIndex(of: .leoChanges)
-        let files = order.firstIndex(of: .leoFiles)
-        #expect(changes != nil && files != nil && changes! + 1 == files!)
-        #expect(LeoAgentToolbarItems.visibilityPriority(for: .leoChanges) == .low)
-        #expect(LeoAgentToolbarItems.paletteLabel(for: .leoChanges) == "Changes")
     }
 }

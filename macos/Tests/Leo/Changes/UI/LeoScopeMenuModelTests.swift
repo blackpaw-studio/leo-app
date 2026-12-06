@@ -109,8 +109,10 @@ struct LeoScopeMenuModelTests {
     }
 
     @Test func detachedShowsShortSha() {
+        // A full object id, as a source that didn't shorten it would hand over.
         let set = LeoChangeSet(
-            scope: .allChanges, base: "main", mergeBase: "mb", head: .detached("a1b2c3d"), files: [], capturedAt: .distantPast)
+            scope: .allChanges, base: "main", mergeBase: "mb", head: .detached("a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"), files: [],
+            capturedAt: .distantPast)
         let card = LeoScopeCardModel(scope: .allChanges, set: set)
 
         #expect(card.subtitle == "main\u{2026}a1b2c3d + uncommitted")

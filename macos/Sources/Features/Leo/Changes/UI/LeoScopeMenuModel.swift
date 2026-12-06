@@ -39,7 +39,7 @@ struct LeoScopeCardModel: Equatable {
     static func headName(_ head: LeoChangeHeadState) -> String? {
         switch head {
         case .branch(let name): name
-        case .detached(let sha): sha
+        case .detached(let sha): short(sha)
         case .unborn: nil
         }
     }
