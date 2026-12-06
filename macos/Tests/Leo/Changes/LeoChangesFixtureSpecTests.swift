@@ -46,6 +46,16 @@ struct LeoChangesFixtureSpecTests {
         #expect(try !#require(LeoChangesFixtureSpec("/tmp/repo?comments=0")).showsComments)
     }
 
+    @Test func offlineAndLoadingOptionsAskForTheEdgeStates() throws {
+        let spec = try #require(LeoChangesFixtureSpec("/tmp/repo?offline=4&loading=2.5"))
+
+        #expect(spec.offlineCacheMinutes == 4)
+        #expect(spec.loadingDelaySeconds == 2.5)
+        let plain = try #require(LeoChangesFixtureSpec("/tmp/repo"))
+        #expect(plain.offlineCacheMinutes == nil)
+        #expect(plain.loadingDelaySeconds == nil)
+    }
+
     @Test func unknownOrMalformedOptionsAreIgnoredNotFatal() throws {
         let spec = try #require(LeoChangesFixtureSpec("/tmp/repo?scope=bogus&nope=1&menu=none&tab&commit:"))
 

@@ -29,6 +29,8 @@ extension LeoRuntime {
             documentSaves: pane.tabs.store.didSave.eraseToAnyPublisher(),
             teardown: { provider.invalidate() })
         dependencies.isDirty = { [weak pane] in pane?.tabs.store.document(for: $0)?.isDirty == true }
+        dependencies.connection = Self.connectionFeed(machines.connectionStates, host: host)
+        dependencies.hasWorkspace = { [weak pane] in pane?.browser.root?.path != nil }
         return LeoChangesModel(dependencies)
     }
 

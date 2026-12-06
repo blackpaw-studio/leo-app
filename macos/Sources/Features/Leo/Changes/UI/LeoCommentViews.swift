@@ -125,6 +125,8 @@ final class LeoCommentBoxView: NSView {
         textView.onCancel = { [weak self] in self?.onCancel() }
         scroll.documentView = textView
         scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
         scroll.drawsBackground = false
         scroll.wantsLayer = true
         scroll.layer?.cornerRadius = 6

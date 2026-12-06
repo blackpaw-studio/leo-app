@@ -95,6 +95,17 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private var ageTask: Task<Void, Never>?
     /// The clock the cache's age reads; a capture moves it.
     var now: @Sendable () -> Date
+    #if DEBUG
+    /// Capture fixtures only: each diff batch (one file) waits this long, so a capture can catch the list loading.
+    var debugBatchDelay: Duration?
+
+    /// Capture fixtures only: the machine drops, and the cache reads as `minutes` old.
+    func debugSimulateOffline(cacheAgeMinutes minutes: Double) {
+        let offset = minutes * 60
+        now = { Date().addingTimeInterval(offset) }
+        connectionChanged(false)
+    }
+    #endif
     private var pendingTriggers = 0
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -434,9 +445,16 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         publish(list, files: merged.display)
 
         var loaded: [LeoChangedFile] = []
+        #if DEBUG
+        let batchFiles = debugBatchDelay == nil ? max(1, dependencies.batchFiles) : 1
+        #else
         let batchFiles = max(1, dependencies.batchFiles)
+        #endif
         for start in stride(from: 0, to: merged.toLoad.count, by: batchFiles) {
             let batch = Array(merged.toLoad[start..<min(start + batchFiles, merged.toLoad.count)])
+            #if DEBUG
+            if let delay = debugBatchDelay { try await Task.sleep(for: delay) }
+            #endif
             let result = try await loadBatch(batch, in: list, source: source)
             guard current == generation, let shown = changeSet else { return false }
             replace(result, in: shown)

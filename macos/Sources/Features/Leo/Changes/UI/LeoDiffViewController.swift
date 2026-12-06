@@ -821,8 +821,7 @@ final class LeoDiffViewController: NSViewController {
     private func positionComments(old: LeoDiffSide, new: LeoDiffSide) {
         guard viewMode == .sideBySide else { return }
         let gaps = (old: old.gapFrames(in: headerLayer), new: new.gapFrames(in: headerLayer))
-        let containers = (
-            old: old.container.convert(old.container.bounds, to: headerLayer), new: new.container.convert(new.container.bounds, to: headerLayer))
+        let containers = (old: old.commentContainer(in: headerLayer), new: new.commentContainer(in: headerLayer))
         let sides = Dictionary(commentItems.placed.map { ($0.id, $0.side) }, uniquingKeysWith: { first, _ in first })
         commentOverlays.position { id in
             guard let side = sides[id] else { return nil }

@@ -8,11 +8,14 @@ import OSLog
 /// with the Changes review in a chosen state, so GUI captures of the navigator, the pinned tab and
 /// the Compare menu needn't click through.
 ///
-///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit|discard&comments=1
+///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit|discard&comments=1&offline=<minutes>&loading=<seconds>
 ///
 /// `menu=discard` puts up the selected row's Discard sheet; its buttons only close it.
 /// `comments=1` clears the fake agent's review and fills it for the capture: two pending comments, and a
 /// comment box open with words in it. Nothing is sent.
+///
+/// `offline=4` drops the machine and ages the cache four minutes (08b); `loading=2` loads one diff every
+/// two seconds, and the view comes up while it does (08c).
 ///
 /// Everything after the path is optional; `mode` defaults to `changes`.
 struct LeoChangesFixtureSpec: Equatable {
@@ -29,6 +32,10 @@ struct LeoChangesFixtureSpec: Equatable {
     var selectedPath: String?
     var menu: Menu?
     var showsComments = false
+    /// `offline=<minutes>`: the machine reads as unreachable and the cache as that old.
+    var offlineCacheMinutes: Double?
+    /// `loading=<seconds>`: each file's diff arrives that much later than the last.
+    var loadingDelaySeconds: Double?
 
     /// Nil for a missing, relative or empty path; an unknown option is ignored, not fatal.
     init?(_ value: String?) {
@@ -53,6 +60,8 @@ struct LeoChangesFixtureSpec: Equatable {
         case "select": selectedPath = value.isEmpty ? nil : value
         case "menu": menu = Menu(rawValue: value)
         case "comments": showsComments = value == "1"
+        case "offline": offlineCacheMinutes = Double(value)
+        case "loading": loadingDelaySeconds = Double(value)
         default: break
         }
     }
@@ -99,9 +108,17 @@ struct LeoChangesFixtureSpec: Equatable {
             Self.logger.error("LEO_CHANGES_FIXTURE: the row has no Changes model")
             return
         }
-        await changes.open()
+        if let seconds = spec.loadingDelaySeconds {
+            changes.debugBatchDelay = .milliseconds(Int(seconds * 1_000))
+            Task { await changes.open() }
+            // The list is in and the diffs are still arriving.
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        } else {
+            await changes.open()
+        }
         if spec.scope != .allChanges { await changes.setScope(spec.scope) }
         changes.selectedPath = spec.selectedPath
+        if let minutes = spec.offlineCacheMinutes { changes.debugSimulateOffline(cacheAgeMinutes: minutes) }
         if spec.showsComments { Self.seedComments(in: changes, preferring: spec.selectedPath) }
         pane.setNavigatorMode(spec.mode)
         if spec.opensTab { pane.showChanges() }
