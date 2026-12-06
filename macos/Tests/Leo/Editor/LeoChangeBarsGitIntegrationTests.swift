@@ -1,0 +1,87 @@
+import Foundation
+import Testing
+
+@testable import Ghostty
+@testable import LeoKit
+
+/// Acceptance criterion 1: the bars match `git diff -U0 HEAD`, on a real repository, with
+/// edits made on disk.
+@MainActor
+struct LeoChangeBarsGitIntegrationTests {
+    private func git(_ args: [String], in directory: String) async throws -> String {
+        let runner = LeoLocalCommandRunner()
+        let result = try await runner.run(LeoExecTestSupport.command(["git"] + args, directory: directory))
+        #expect(result.status == 0, "git \(args) failed: \(result.stderr)")
+        return String(decoding: result.stdout, as: UTF8.self)
+    }
+
+    /// The bars `git diff -U0` implies for each hunk header.
+    private func expectedChanges(fromDiff diff: String) -> [LeoLineChange] {
+        var result: [LeoLineChange] = []
+        for line in diff.split(separator: "\n") where line.hasPrefix("@@") {
+            let parts = line.split(separator: " ")  // @@ -a,b +c,d @@
+            func range(_ token: Substring) -> (start: Int, count: Int) {
+                let fields = token.dropFirst().split(separator: ",")
+                return (Int(fields[0]) ?? 0, fields.count > 1 ? Int(fields[1]) ?? 0 : 1)
+            }
+            let old = range(parts[1]), new = range(parts[2])
+            let start = new.count > 0 ? new.start - 1 : new.start
+            let paired = min(old.count, new.count)
+            if paired > 0 { result.append(.modified(lines: start..<(start + paired))) }
+            if new.count > paired { result.append(.added(lines: (start + paired)..<(start + new.count))) }
+            if old.count > paired { result.append(.deleted(afterLine: start + paired - 1)) }
+        }
+        return result
+    }
+
+    @Test func barsMatchGitDiffHEAD() async throws {
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = LeoExecTestSupport.realPath(directory)
+        _ = try await git(["init", "-q"], in: root)
+        _ = try await git(["config", "user.email", "t@example.com"], in: root)
+        _ = try await git(["config", "user.name", "T"], in: root)
+        let path = root + "/a.swift"
+        let original = (1...14).map { "let value\($0) = \($0)" }
+        try original.joined(separator: "\n").appending("\n").write(toFile: path, atomically: true, encoding: .utf8)
+        _ = try await git(["add", "a.swift"], in: root)
+        _ = try await git(["commit", "-q", "-m", "init"], in: root)
+
+        var edited = original
+        edited[2] = "let value3 = 333"
+        edited.insert(contentsOf: ["let extraA = 1", "let extraB = 2"], at: 7)
+        edited.remove(at: 13)
+        try edited.joined(separator: "\n").appending("\n").write(toFile: path, atomically: true, encoding: .utf8)
+
+        let workspace = LeoGitWorkspace(runner: LeoLocalCommandRunner(), directory: root, versionCache: LeoGitVersionCache(), sleep: { _ in })
+        let source = LeoGitHeadBlobSource(scope: { (.local, root) }, makeWorkspace: { _, _ in workspace })
+        let file = LeoEditorFileID(host: .local, path: path)
+        let model = LeoChangeBarsModel(source: source)
+        model.open(file) { (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" }
+        for _ in 0..<2000 where model.changes(for: file).isEmpty { await Task.yield() }
+
+        let diff = try await git(["diff", "-U0", "HEAD"], in: root)
+        let expected = expectedChanges(fromDiff: diff)
+        #expect(!expected.isEmpty)
+        #expect(model.changes(for: file) == expected)
+    }
+
+    @Test func untrackedFileInARepositoryIsAllAdded() async throws {
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = LeoExecTestSupport.realPath(directory)
+        _ = try await git(["init", "-q"], in: root)
+        let path = root + "/new.swift"
+        try "a\nb\n".write(toFile: path, atomically: true, encoding: .utf8)
+        let workspace = LeoGitWorkspace(runner: LeoLocalCommandRunner(), directory: root, versionCache: LeoGitVersionCache(), sleep: { _ in })
+        let source = LeoGitHeadBlobSource(scope: { (.local, root) }, makeWorkspace: { _, _ in workspace })
+        #expect(await source.head(for: LeoEditorFileID(host: .local, path: path)) == .untracked)
+    }
+
+    @Test func aFileOutsideTheWorkspaceHasNoBars() async throws {
+        let source = LeoGitHeadBlobSource(scope: { (.local, "/repo") }, makeWorkspace: { _, _ in nil })
+        #expect(await source.head(for: LeoEditorFileID(host: .local, path: "/elsewhere/a.swift")) == .unavailable)
+        let none = LeoGitHeadBlobSource(scope: { nil }, makeWorkspace: { _, _ in nil })
+        #expect(await none.head(for: LeoEditorFileID(host: .local, path: "/repo/a.swift")) == .unavailable)
+    }
+}
