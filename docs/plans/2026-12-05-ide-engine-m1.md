@@ -273,3 +273,11 @@ The orchestrator should confirm it (Q2). The alternative is twelve remote `XCRem
     - `LeoEditorBuffer` owns, for the life of the content storage: the `NSTextContentStorageDelegate` (the paragraph decorator composition), the syntax decorator and its span model, the highlighting driver, and the edit observer. A view attaches a layout manager and reads; it never assigns the delegate or starts a highlighter.
     - Step 10 builds this and starts from a failing test: two views on one buffer, close one, the other keeps its colour and keeps highlighting new edits.
     - Per-view projection (folds, diff gaps) differs between views of one buffer; whether it is a second decorator per view or a buffer-level one is an open orchestrator item, not part of M1.
+13. **Shared buffer = one `NSTextStorage`, a content storage per view** (2026-12-05, from the shared-buffer spike, `docs/plans/2026-12-05-ide-spike-shared-buffer.md` design (b); supersedes decision 12's delegate ownership and step 10's `textLayoutManager.replace(_:)`).
+    - `LeoEditorBuffer` owns one `NSTextStorage`, and with it: the `UndoManager`, the shared colour span model and highlighting, the line index, the dirty state, and a `hasMarkedText` gate.
+    - Each view gets its own `NSTextContentStorage`, paragraph-decorations delegate and `NSTextLayoutManager` from `buffer.makeViewStack()`.
+    - A strongly held fan-out `NSTextStorageObserving`, owned by the buffer, is the storage's only observer and forwards every edit to each registered content storage, after updating the line index and spans (spike Gotcha 5). `makeViewStack` re-claims the observer slot after every attach (Gotcha 2).
+    - `LeoEditorViewStack.close()` unregisters, because a content storage outlives its text view (Gotcha 4).
+    - Per-view projection (folds, gaps) is M2. The per-view delegate is where it will go; M1 does not build projection.
+    - External edits (load/reload) wait while `hasMarkedText` is set, and apply when composition ends (Gotcha 6).
+    - Performance guard (Gotcha 1): never walk a view's paragraphs (use the buffer's line index), keep refresh ranges narrow, and a deterministic test asserts the paragraphs a keystroke regenerates per view stay bounded with two views on a 1 MB buffer (counts, not times).

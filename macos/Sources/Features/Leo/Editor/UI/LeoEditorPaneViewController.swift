@@ -157,6 +157,8 @@ final class LeoEditorPaneViewController: NSViewController {
         documentSubscriptions.removeAll()
         guard let document else {
             shownDocument = nil
+            // Let go of the old buffer (its document is closing).
+            textView.show(LeoEditorBuffer())
             observePreview(of: nil)
             // Its preview may delete its folder any moment now.
             contentHost.clear()
@@ -166,11 +168,13 @@ final class LeoEditorPaneViewController: NSViewController {
         if document !== shownDocument {
             shownDocument = document
             shownRevision = document.contentRevision
-            textView.documentUndoManager = UndoManager()
-            textView.language = document.language
-            textView.fileExtension = (document.fileID.path as NSString).pathExtension
             textView.isEditable = isEditable(document)
-            textView.load(document.text, keepingSelection: false)
+            // The document's buffer, shared with any other view of it: its
+            // text, undo and colours come along.
+            textView.show(document.buffer)
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+            textView.scrollToBeginningOfDocument(nil)
+            textView.assertTextKit2()
             presentation = LeoEditorPresentation()
             observePreview(of: document)
             appliedReveal = nil
@@ -194,9 +198,10 @@ final class LeoEditorPaneViewController: NSViewController {
         }
         if document.contentRevision != shownRevision {
             shownRevision = document.contentRevision
-            textView.documentUndoManager.removeAllActions()
+            // The buffer took the new text (once, for every view); each view
+            // keeps its own caret, inside it.
             textView.isEditable = isEditable(document)
-            textView.load(document.text, keepingSelection: true)
+            textView.clampSelection()
             refreshContent(rerender: true)
         }
         refreshChrome()
@@ -329,8 +334,22 @@ extension LeoEditorPaneViewController: LeoRowPaneChild {
 }
 
 extension LeoEditorPaneViewController: NSTextViewDelegate {
+    /// Once a close is decided, typing is refused before it lands -- before
+    /// the text view registers its undo on the document's shared stack, so
+    /// nothing stale is left to undo if the close is called off.
+    func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        guard model.acceptsEdits else {
+            if let document = shownDocument { self.textView.isEditable = isEditable(document) }
+            return false
+        }
+        return true
+    }
+
+    /// The buffer has the edit already (and the document its dirty state);
+    /// this re-highlights. A change that bypassed `shouldChangeText` once a
+    /// close is decided is put back.
     func textDidChange(_ notification: Notification) {
-        guard model.edit(textView.string, revision: shownRevision) else {
+        guard model.acceptsEdits else {
             // A close is decided and the lock hadn't landed yet: put the
             // document's text back and lock now.
             guard let document = shownDocument else { return }

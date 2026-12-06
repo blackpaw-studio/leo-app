@@ -51,9 +51,11 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
 @MainActor final class LeoEditorDocument: ObservableObject {
     let fileID: LeoEditorFileID
     let language: LeoEditorLanguage
-    /// The buffer as of the last `edit` (the view owns the live text, so
-    /// keystrokes publish nothing unless the dirty state flips).
-    private(set) var text: String
+    /// The text, its undo and colours, shared by every view of the document
+    /// (decision 13). Keystrokes publish nothing unless the dirty state flips.
+    let buffer: LeoEditorBuffer
+    /// The text: the buffer's, or what it was when edits were locked.
+    var text: String { lockedText ?? buffer.text }
     @Published private(set) var isDirty = false
     @Published private(set) var diskState = LeoEditorDiskState.inSync
     @Published private(set) var readOnlyReason: LeoEditorReadOnlyReason?
@@ -77,9 +79,12 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     private let evaluate: Evaluate
     private let cache: LeoFilePreviewCache
     private let queue = LeoEditorSerialQueue()
-    /// The on-disk text the buffer matches when clean; nil after Keep Mine,
-    /// when nothing on disk matches it.
-    private var savedText: String?
+    /// Set while edits are locked (a close is decided): the text then.
+    private var lockedText: String?
+    /// The closes holding the lock; only a holder releases its own.
+    private var editLocks: Set<ObjectIdentifier> = []
+    /// While a close is decided and view edits are locked.
+    var isEditLocked: Bool { !editLocks.isEmpty }
     /// The disk version the buffer is based on (or that Keep Mine accepted
     /// overwriting); saving expects exactly this.
     private var base: DiskVersion
@@ -112,10 +117,14 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         self.cache = cache
         kind = LeoFilePreviewKind(path: fileID.path)
         language = LeoEditorLanguage(path: fileID.path)
-        text = ""
+        buffer = LeoEditorBuffer(language: language, fileExtension: (fileID.path as NSString).pathExtension)
         readOnlyReason = nil
         base = .version(version)
         show(content)
+        buffer.onDirtyChange = { [weak self] dirty in
+            guard let self, lockedText == nil, dirty != isDirty else { return }
+            isDirty = dirty
+        }
     }
 
     /// Reads the file (failing for folders, missing files and files over
@@ -148,15 +157,41 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         )
     }
 
-    /// The view's buffer changed. `revision` is the `contentRevision` the
-    /// view shows: an edit of text a reload has since replaced (the view
-    /// catches up a run-loop turn later) is ignored, so it can't mark the
-    /// buffer dirty with stale text. Ignored for read-only documents too.
+    /// Replaces the text from outside the views (no undo: the history is
+    /// forgotten). `revision` is the `contentRevision` the caller saw: an
+    /// edit of text a reload has since replaced is ignored, so it can't mark
+    /// the buffer dirty with stale text. Ignored for read-only documents.
+    /// It goes through while view edits are locked, and is what `text` is
+    /// locked to from then on.
     func edit(_ newText: String, revision: Int) {
         guard !isReadOnly, revision == contentRevision else { return }
-        text = newText
-        let dirty = savedText != newText
-        if dirty != isDirty { isDirty = dirty }
+        buffer.setText(newText)
+        buffer.undoManager.removeAllActions()
+        guard lockedText != nil else { return }
+        lockedText = newText
+        if isDirty != buffer.isDirty { isDirty = buffer.isDirty }
+    }
+
+    /// Locks view edits while a close is decided: `text` and `isDirty` stay
+    /// as they are now, whatever a view puts in the buffer, until the lock
+    /// is released -- by its holder only.
+    func lockEdits() -> LeoEditorEditLock {
+        let lock = LeoEditorEditLock(document: self)
+        if editLocks.isEmpty { lockedText = buffer.text }
+        editLocks.insert(ObjectIdentifier(lock))
+        return lock
+    }
+
+    /// Releases `lock`. The last release keeps the buffer as it is -- edits
+    /// another view of the document made meanwhile included, never reverted
+    /// -- and its dirty state follows the buffer again. `true` when the
+    /// buffer then differs from the text the close decided about.
+    @discardableResult
+    func release(_ lock: LeoEditorEditLock) -> Bool {
+        guard editLocks.remove(ObjectIdentifier(lock)) != nil, editLocks.isEmpty, let decided = lockedText else { return false }
+        lockedText = nil
+        if isDirty != buffer.isDirty { isDirty = buffer.isDirty }
+        return buffer.text != decided
     }
 
     /// Compares the disk with the buffer's base: a clean buffer reloads
@@ -184,8 +219,7 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         guard !isPreview, diskState != .inSync, let observed else { return }
         base = observed
         self.observed = nil
-        savedText = nil
-        isDirty = true
+        buffer.markSaved(nil)
         diskState = .inSync
     }
 
@@ -205,6 +239,7 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     /// A preview's fetch is cancelled first, never waited for, and its
     /// folder is deleted once the fetch has stopped.
     func close() async {
+        buffer.detachAllViews()
         preview?.cancel()
         await queue.drain()
         await access.close()
@@ -214,6 +249,7 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     /// Releases the file access without waiting for what's in flight (which
     /// then fails): the user chose to leave while it wasn't coming back.
     func abandon() async {
+        buffer.detachAllViews()
         preview?.cancel()
         await access.close()
         await preview?.close()
@@ -289,8 +325,9 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         do {
             let written = try await access.write(Data(snapshot.utf8), to: fileID.path, expecting: expected)
             base = .version(written.version)
-            savedText = snapshot
-            isDirty = text != snapshot
+            buffer.markSaved(snapshot)
+            // Locked edits don't follow the buffer: the text then was saved.
+            if lockedText != nil { isDirty = text != snapshot }
             errorMessage = nil
             return .saved
         } catch LeoFileAccessError.conflict {
@@ -324,10 +361,10 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
                 flag(.version(contents.stat.version))
                 return .keptEdits
             }
-            show(content)
-            base = .version(contents.stat.version)
+            // The new base lands with the text: while a composition holds the
+            // reload back, saving still expects the old version (and conflicts).
+            show(content, version: contents.stat.version)
             observed = nil
-            isDirty = false
             diskState = .inSync
             errorMessage = nil
             contentRevision += 1
@@ -344,11 +381,16 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     // MARK: - Previews
 
     /// Shows `content` as text, or -- binary by sniff -- as Can't Preview
-    /// (B-278), never as garbled text.
-    private func show(_ content: LeoEditorContent) {
+    /// (B-278), never as garbled text. The buffer takes it once, after any
+    /// input-method composition in a view of it; only then does it count as
+    /// saved, and `version` (if given) become the base.
+    private func show(_ content: LeoEditorContent, version: LeoFileVersion? = nil) {
         let isBinary = content.readOnlyReason == .binary
-        text = isBinary ? "" : content.text
-        savedText = text
+        let text = isBinary ? "" : content.text
+        buffer.applyExternalText(text) { [weak self] in
+            self?.buffer.markSaved(text)
+            if let version { self?.base = .version(version) }
+        }
         readOnlyReason = content.readOnlyReason
         if !isBinary {
             if preview != nil { preview = nil }
@@ -429,5 +471,21 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         let message = error.localizedDescription
         errorMessage = message
         return .failed(message)
+    }
+}
+
+/// A close's hold on a document's view edits (`LeoEditorDocument.lockEdits`):
+/// only its holder can release it.
+@MainActor final class LeoEditorEditLock {
+    private weak var document: LeoEditorDocument?
+
+    fileprivate init(document: LeoEditorDocument) {
+        self.document = document
+    }
+
+    /// See `LeoEditorDocument.release(_:)`; false once the document is gone.
+    @discardableResult
+    func release() -> Bool {
+        document?.release(self) ?? false
     }
 }

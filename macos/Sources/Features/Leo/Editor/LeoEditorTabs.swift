@@ -26,7 +26,9 @@ enum LeoEditorOpenMode: Sendable {
 /// and the gate sees every tab (`tabs`). Every open adds a tab or selects
 /// the file's own; nothing replaces a document. A tab whose document goes
 /// (closed, abandoned, released) drops out on its own, the selection
-/// moving to its right-hand neighbour, else its left.
+/// moving to its right-hand neighbour, else its left. Documents come from
+/// the row's `store`, so a file shown elsewhere in the row (another group,
+/// later a diff) is one buffer.
 @MainActor final class LeoEditorTabs: ObservableObject {
     /// Tabs past this close the least recently selected clean one.
     static let tabLimit = LeoEditorPaneModel.recentsLimit
@@ -44,6 +46,8 @@ enum LeoEditorOpenMode: Sendable {
 
     private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let policy: LeoEditorContentPolicy
+    /// The row's documents, one per file, shared by every view of it.
+    let store: LeoEditorDocumentStore
     /// Each user selection bumps it: a background open asked for before
     /// then leaves the selection alone.
     private var userSelectionEpoch = 0
@@ -58,9 +62,13 @@ enum LeoEditorOpenMode: Sendable {
     private var pendingShown: [@MainActor () -> Void] = []
     private var isReleased = false
 
-    init(makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess, policy: LeoEditorContentPolicy = .default) {
+    init(
+        makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess, policy: LeoEditorContentPolicy = .default,
+        store: LeoEditorDocumentStore? = nil
+    ) {
         self.makeAccess = makeAccess
         self.policy = policy
+        self.store = store ?? LeoEditorDocumentStore()
     }
 
     var isOpen: Bool { !tabs.isEmpty }
@@ -106,7 +114,7 @@ enum LeoEditorOpenMode: Sendable {
                 fileID, line: line, column: column, request: request, access: access, readDeadline: readDeadline, isStillWanted: isStillWanted
             )
         }
-        let tab = LeoEditorPaneModel(makeAccess: makeAccess, policy: policy)
+        let tab = LeoEditorPaneModel(makeAccess: makeAccess, policy: policy, store: store)
         let outcome = try await tab.open(
             fileID, line: line, column: column, access: access, readDeadline: readDeadline, isStillWanted: wanted
         )

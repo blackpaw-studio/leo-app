@@ -1,0 +1,104 @@
+import Foundation
+
+/// A row's open documents (engine spec, "one buffer per file"): one
+/// `LeoEditorDocument` per file, shared by every view of it -- editor tabs,
+/// and later diff sides and the merge result -- and counted by them. The
+/// last release closes the document; until then it stays open, edits and
+/// all, whichever view let go.
+@MainActor final class LeoEditorDocumentStore {
+    typealias Open = @MainActor () async throws -> LeoEditorDocument
+
+    private struct Entry {
+        let document: LeoEditorDocument
+        var references: Int
+    }
+
+    /// An open in flight, and how many acquires wait on it.
+    private struct Pending {
+        let task: Task<LeoEditorDocument, Error>
+        var waiters: Int
+    }
+
+    private var entries: [LeoEditorFileID: Entry] = [:]
+    private var pending: [LeoEditorFileID: Pending] = [:]
+
+    init() {}
+
+    /// Every open document.
+    var documents: [LeoEditorDocument] {
+        entries.values.map(\.document).sorted { $0.fileID.path < $1.fileID.path }
+    }
+
+    /// The open documents with unsaved edits, each once however many views
+    /// show it.
+    var dirtyDocuments: [LeoEditorDocument] { documents.filter(\.isDirty) }
+
+    func document(for fileID: LeoEditorFileID) -> LeoEditorDocument? {
+        entries[fileID]?.document
+    }
+
+    /// How many views hold `document` (0 once it's gone from the store).
+    func referenceCount(of document: LeoEditorDocument) -> Int {
+        guard let entry = entries[document.fileID], entry.document === document else { return 0 }
+        return entry.references
+    }
+
+    /// The document for `fileID`, counted for the caller, who must
+    /// `release` it. An open document is shared as is; otherwise `open`
+    /// reads it, and acquires that arrive meanwhile share that one read
+    /// (and its failure).
+    func acquire(_ fileID: LeoEditorFileID, open: @escaping Open) async throws -> LeoEditorDocument {
+        if var entry = entries[fileID] {
+            entry.references += 1
+            entries[fileID] = entry
+            return entry.document
+        }
+        if var waiting = pending[fileID] {
+            waiting.waiters += 1
+            pending[fileID] = waiting
+            return try await waiting.task.value
+        }
+        // The references are counted where the open lands, all at once, so a
+        // release by one waiter can't close it under another.
+        let task = Task { @MainActor [weak self] () throws -> LeoEditorDocument in
+            do {
+                let document = try await open()
+                let waiters = self?.pending.removeValue(forKey: fileID)?.waiters ?? 1
+                self?.entries[fileID] = Entry(document: document, references: waiters)
+                return document
+            } catch {
+                self?.pending[fileID] = nil
+                throw error
+            }
+        }
+        pending[fileID] = Pending(task: task, waiters: 1)
+        return try await task.value
+    }
+
+    /// Drops one reference to `document`; the last one closes it (waiting
+    /// for what it has in flight, then releasing its file access).
+    func release(_ document: LeoEditorDocument) async {
+        guard takeLastReference(to: document) else { return }
+        await document.close()
+    }
+
+    /// Like `release`, but the last reference abandons the document: what
+    /// it has in flight isn't waited for (the user chose to leave).
+    func abandon(_ document: LeoEditorDocument) {
+        guard takeLastReference(to: document) else { return }
+        Task { await document.abandon() }
+    }
+
+    /// `true` when that was the last reference: the document is gone from
+    /// the store. A document the store doesn't hold counts as its own last.
+    private func takeLastReference(to document: LeoEditorDocument) -> Bool {
+        guard var entry = entries[document.fileID], entry.document === document else { return true }
+        entry.references -= 1
+        guard entry.references <= 0 else {
+            entries[document.fileID] = entry
+            return false
+        }
+        entries[document.fileID] = nil
+        return true
+    }
+}

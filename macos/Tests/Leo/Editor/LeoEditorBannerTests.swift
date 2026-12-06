@@ -333,6 +333,45 @@ struct LeoEditorBannerTests {
         }
     }
 
+    /// Review P2: a keystroke racing the lock is refused before it lands,
+    /// so it leaves nothing on the (shared) undo stack: after the save fails
+    /// and the close is called off, ⌘Z doesn't delete a real character at
+    /// the refused keystroke's range.
+    @Test(.timeLimit(.minutes(1)))
+    func aRefusedKeystrokeLeavesNothingToUndo() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let access = LeoHangingAccess(LeoFileAccessor.local())
+            let model = LeoEditorPaneModel(makeAccess: { _ in access })
+            let pane = LeoEditorPaneViewController(model: model)
+            let path = try sandbox.file("a.txt", "a")
+            try await model.open(LeoEditorFileID(host: .local, path: path))
+            model.document?.edit("bcd")
+            await nextTurn()
+            model.confirmUnsaved = { _ in .save }
+            access.hangsWrites = true
+            let closing = Task { await model.close() }
+            await access.waitUntilWriting()
+            #expect(model.isCommittedToClose)
+
+            // The view's lock hasn't landed yet.
+            pane.textView.isEditable = true
+            pane.textView.setSelectedRange(NSRange(location: 0, length: 0))
+            pane.textView.insertText("x", replacementRange: pane.textView.selectedRange())
+            #expect(pane.textView.string == "bcd")
+            // Someone else writes the file: the save conflicts, the close is off.
+            _ = try sandbox.file("a.txt", "changed elsewhere")
+            access.release()
+            #expect(await closing.value == false)
+
+            pane.textView.isEditable = true
+            pane.textView.undo(nil)
+
+            #expect(pane.textView.string == "bcd")
+            #expect(model.document?.text == "bcd")
+            await model.release()
+        }
+    }
+
     /// Before any close is decided, edits go through the model as ever.
     @Test func editsGoThroughWhileNoCloseIsDecided() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in

@@ -25,6 +25,11 @@ final class LeoSyntaxDecorator: LeoParagraphDecorator {
         spans.prune(keeping: window)
     }
 
+    /// Keeps colour for the painted `windows` only (one per view).
+    func prune(keeping windows: [NSRange]) {
+        spans.prune(keeping: windows)
+    }
+
     func removeAll() {
         spans.removeAll()
     }
