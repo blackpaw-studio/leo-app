@@ -79,6 +79,30 @@ struct LeoIDEReparentTests {
         }
     }
 
+    /// With a file open in the editor, the IDE layouts still open the navigator
+    /// at its own width: the editor's group split sits inside the frame's column
+    /// there, and its width pin once outvoted the outline's hold (the outline
+    /// opened ~880 pt wide, in the dock layout and before any toggle).
+    @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
+    func theOutlineOpensAtItsWidthWithAFileOpenInTheEditor() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make()
+            defer { harness.close() }
+            await harness.openFiles(in: sandbox)
+            try await harness.openFile(sandbox.file("a.swift", "let a = 1"))
+            for layout in [LeoIDELayout.dock, .split] {
+                harness.ideLayout.set(layout)
+                await harness.settle()
+                let outline = try #require(harness.dock.outline).view
+                let outlineFrame = outline.convert(outline.bounds, to: nil)
+                try #require(!outlineFrame.isEmpty && outline.window === harness.window, "\(layout): the outline isn't showing")
+                #expect(
+                    abs(outlineFrame.width - LeoDetailFrameController.openingOutlineWidth) <= 0.5,
+                    "\(layout): the outline opened \(outlineFrame.width) wide")
+            }
+        }
+    }
+
     @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
     func surfaceIsNeverDeallocatedOrRecreated() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in
@@ -255,6 +279,11 @@ struct LeoIDEReparentTests {
 
     func openFiles(in sandbox: LeoFileSandbox) async {
         await pane.browser.open(LeoEditorAgentContext(host: .local, name: "alpha", workspace: sandbox.root))
+        await settle()
+    }
+
+    func openFile(_ path: String) async throws {
+        try await pane.tabs.open(LeoEditorFileID(host: .local, path: path))
         await settle()
     }
 
