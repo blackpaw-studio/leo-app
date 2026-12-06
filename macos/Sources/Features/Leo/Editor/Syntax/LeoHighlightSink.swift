@@ -27,12 +27,23 @@ struct LeoRenderingAttributeSink: LeoHighlightSink {
 
     func reset(_ range: NSRange) {
         guard let layoutManager, let textRange = textRange(for: range, in: layoutManager) else { return }
-        layoutManager.setRenderingAttributes([:], for: textRange)
+        layoutManager.removeRenderingAttribute(.foregroundColor, for: textRange)
     }
 
     func paint(_ range: NSRange, token: LeoSyntaxToken) {
         guard let layoutManager, let textRange = textRange(for: range, in: layoutManager) else { return }
-        layoutManager.setRenderingAttributes([.foregroundColor: theme.color(for: token)], for: textRange)
+        layoutManager.addRenderingAttribute(.foregroundColor, value: theme.color(for: token), for: textRange)
+    }
+
+    /// Find's match highlight: a background, independent of the syntax colour.
+    func paintBackground(_ range: NSRange, color: NSColor) {
+        guard let layoutManager, let textRange = textRange(for: range, in: layoutManager) else { return }
+        layoutManager.addRenderingAttribute(.backgroundColor, value: color, for: textRange)
+    }
+
+    func clearBackground(_ range: NSRange) {
+        guard let layoutManager, let textRange = textRange(for: range, in: layoutManager) else { return }
+        layoutManager.removeRenderingAttribute(.backgroundColor, for: textRange)
     }
 
     /// `setRenderingAttributes` redraws what it changes (as Neon relies on);

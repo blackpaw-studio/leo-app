@@ -266,6 +266,25 @@ final class LeoEditorTextView: LeoFindableTextView {
         highlighting.viewportMayHaveChanged()
     }
 
+    /// Replaces each of `ranges` (ascending, disjoint) with the matching
+    /// string, as one edit: one undo step, last to first so earlier ranges
+    /// stay valid.
+    func replace(_ ranges: [NSRange], with replacements: [String]) {
+        guard !ranges.isEmpty, ranges.count == replacements.count, let storage = textStorage else { return }
+        // The group opens before the edit is announced: that is when AppKit
+        // registers the undo.
+        documentUndoManager.beginUndoGrouping()
+        defer { documentUndoManager.endUndoGrouping() }
+        guard shouldChangeText(inRanges: ranges.map { NSValue(range: $0) }, replacementStrings: replacements) else { return }
+        storage.beginEditing()
+        for (range, replacement) in zip(ranges, replacements).reversed() {
+            storage.replaceCharacters(in: range, with: replacement)
+        }
+        storage.endEditing()
+        didChangeText()
+        assertTextKit2()
+    }
+
     /// At least as tall as the visible area, so a click below a short
     /// file's last line still lands in the text.
     func fillVisibleHeight() {

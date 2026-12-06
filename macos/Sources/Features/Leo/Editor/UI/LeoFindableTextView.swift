@@ -17,6 +17,10 @@ import AppKit
 /// through the bar and the scroll view, not through this text view, so the
 /// window controller asks `owner(of:)` first (`BaseTerminalController`).
 class LeoFindableTextView: NSTextView {
+    /// The editor's own find bar, when it has one: the Find menu drives it
+    /// instead of `NSTextFinder`'s.
+    weak var findInterface: LeoFindInterface?
+
     /// The find-capable text view whose find the Find menu should drive, given
     /// the window's first responder: the text view itself, or the field
     /// editor of the search field in its find bar. Nil for anything else
@@ -25,7 +29,7 @@ class LeoFindableTextView: NSTextView {
         if let textView = responder as? LeoFindableTextView { return textView }
         guard let editor = responder as? NSText, editor.isFieldEditor, let field = editor.delegate as? NSView else { return nil }
         return sequence(first: field, next: \.superview)
-            .compactMap { ($0 as? NSScrollView)?.documentView as? LeoFindableTextView }
+            .compactMap { ($0 as? LeoFindBar)?.textView ?? ($0 as? NSScrollView)?.documentView as? LeoFindableTextView }
             .first
     }
 
@@ -59,7 +63,7 @@ class LeoFindableTextView: NSTextView {
     @objc func findHide(_ sender: Any?) { perform(.hideFindInterface) }
 
     /// Hide Find Bar is only live while the bar is up.
-    var isFindBarShown: Bool { enclosingScrollView?.isFindBarVisible == true }
+    var isFindBarShown: Bool { findInterface?.isShown ?? (enclosingScrollView?.isFindBarVisible == true) }
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(findHide(_:)) { return isFindBarShown }
@@ -67,6 +71,17 @@ class LeoFindableTextView: NSTextView {
     }
 
     private func perform(_ action: NSTextFinder.Action) {
+        if let findInterface {
+            switch action {
+            case .showFindInterface: findInterface.show()
+            case .nextMatch: findInterface.findNext()
+            case .previousMatch: findInterface.findPrevious()
+            case .setSearchString: findInterface.useSelectionForFind()
+            case .hideFindInterface: findInterface.hide()
+            default: break
+            }
+            return
+        }
         let sender = NSMenuItem()
         sender.tag = action.rawValue
         performTextFinderAction(sender)

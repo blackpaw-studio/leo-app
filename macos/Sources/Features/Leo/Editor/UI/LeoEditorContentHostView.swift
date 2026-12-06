@@ -21,6 +21,9 @@ final class LeoEditorContentHostView: NSView {
     /// The gutter beside the text view (line numbers, change bars); nil for
     /// a host that shows plain text without one.
     let gutter: LeoEditorGutterView?
+    /// The find and replace bar over the text; nil where the system find bar
+    /// stays (the rendered Markdown view and the chat file viewer).
+    let findBar: LeoFindBar?
     /// What stands for the text in the row: the scroll view, or the gutter
     /// and scroll view side by side.
     private let textRow: NSView
@@ -49,10 +52,26 @@ final class LeoEditorContentHostView: NSView {
         (renderedScrollView, renderedTextView) = LeoRenderedTextView.make()
         let gutter = showsGutter ? LeoEditorGutterView(scrollView: textScrollView, textView: textView) : nil
         self.gutter = gutter
-        textRow = gutter.map { Self.sideBySide($0, textScrollView) } ?? textScrollView
+        let findBar = showsGutter ? LeoFindBar(textView: textView) : nil
+        self.findBar = findBar
+        textRow = gutter.flatMap { gutter in findBar.map { Self.stack($0, over: Self.sideBySide(gutter, textScrollView)) } } ?? textScrollView
+        if let findBar {
+            textView.findInterface = findBar
+            textView.usesFindBar = false
+        }
         current = textRow
         super.init(frame: .zero)
         embed(textRow)
+    }
+
+    /// The find bar above `body`; hidden, it takes no room.
+    private static func stack(_ findBar: LeoFindBar, over body: NSView) -> NSView {
+        let stack = NSStackView(views: [findBar, body])
+        stack.orientation = .vertical
+        stack.spacing = 0
+        stack.alignment = .width
+        body.setContentHuggingPriority(.init(1), for: .vertical)
+        return stack
     }
 
     /// The gutter on the leading edge of the text, sharing its top and bottom.
