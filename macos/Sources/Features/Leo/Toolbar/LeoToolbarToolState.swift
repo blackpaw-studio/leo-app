@@ -27,6 +27,9 @@ struct LeoToolbarToolState: Equatable {
     let files: Tool
     let browser: Tool
     let agentPane: Tool
+    /// The IDE layout button: present only while Files is open on an agent row; on while split (1b).
+    let ideLayout: Tool
+    let layout: LeoIDELayout
     let filesStep: FilesStep
     let browserStep: BrowserStep
 
@@ -37,12 +40,17 @@ struct LeoToolbarToolState: Equatable {
 
     init(
         hasAgent: Bool, browserSettingOn: Bool, filesOpen: Bool, browserFront: Bool, editorHasTabs: Bool, paneShown: Bool,
-        paneExpanded: Bool
+        paneExpanded: Bool, layout: LeoIDELayout = .dock
     ) {
         files = Tool(isPresent: true, isEnabled: hasAgent, isOn: hasAgent && filesOpen)
         browser = Tool(
             isPresent: browserSettingOn, isEnabled: hasAgent && browserSettingOn, isOn: hasAgent && browserSettingOn && browserFront)
-        agentPane = Tool(isPresent: true, isEnabled: hasAgent && paneShown, isOn: paneShown && paneExpanded)
+        let ideShown = hasAgent && filesOpen
+        // 1b's drawer is the agent's full-height column and never collapses.
+        let isSplit = ideShown && layout == .split
+        agentPane = Tool(isPresent: true, isEnabled: hasAgent && paneShown && !isSplit, isOn: paneShown && paneExpanded)
+        ideLayout = Tool(isPresent: ideShown, isEnabled: ideShown, isOn: ideShown && layout == .split)
+        self.layout = layout
         filesStep = filesOpen ? .close : .open
         browserStep = !browserFront ? .open : (editorHasTabs ? .showEditor : .close)
     }
@@ -54,5 +62,6 @@ struct LeoToolbarToolState: Equatable {
     }
 
     var browserMenuTitle: String { browser.isOn ? "Hide Agent Browser" : "Show Agent Browser" }
+    var ideLayoutMenuTitle: String { layout == .split ? "Move Agent Below Editor" : "Move Agent to the Side" }
     var agentPaneMenuTitle: String { agentPane.isOn ? "Hide Agent Pane" : "Show Agent Pane" }
 }

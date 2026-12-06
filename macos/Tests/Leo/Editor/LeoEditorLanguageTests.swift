@@ -29,6 +29,8 @@ struct LeoEditorLanguageTests {
         ("/Users/e/.zshrc", .shell),
         ("/Users/e/.bashrc", .shell),
         ("/Users/e/.profile", .shell),
+        ("/w/main.c", .c),
+        ("/w/util.h", .c),
         ("/w/ci.yml", .yaml),
         ("/w/ci.yaml", .yaml),
         ("/w/Cargo.toml", .toml),

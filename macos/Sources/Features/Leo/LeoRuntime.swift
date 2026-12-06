@@ -21,6 +21,8 @@ import LeoKit
     let builtInPanes: LeoBuiltInPaneSettings
     /// Where Browser and Files dock, shared by every window (B-439).
     let paneDock: LeoPaneDockStore
+    /// The IDE layout (1a dock / 1b split), shared by every window.
+    let ideLayout: LeoIDELayoutStore
     private var drawerSwitchSubscription: AnyCancellable?
     let registry: LeoWindowSessionRegistry
     let actions: LeoAgentActions
@@ -228,6 +230,7 @@ import LeoKit
         })
         builtInPanes = LeoBuiltInPaneSettings(defaults: defaults)
         paneDock = LeoPaneDockStore(defaults: defaults)
+        ideLayout = LeoIDELayoutStore(defaults: defaults)
         self.registry = registry
         drawerSwitchSubscription = LeoDrawerTerminalSwitch.closeShellsWhenTurnedOff(settings: builtInPanes) { [weak registry] in
             registry?.sessions.forEach { $0.drawerEnvironment?.pool.closeAll() }
@@ -733,7 +736,19 @@ import LeoKit
         let sessionID = session.id
         session.builtInPanes = builtInPanes
         session.paneDock = paneDock
+        session.ideLayout = ideLayout
+        session.agentActivity = { [weak model] in model?.activityLines(for: $0) ?? Just(nil).eraseToAnyPublisher() }
         session.pluginSurfaces = pluginSurfaces
+        session.isHostOffline = { [weak machines] host in
+            guard case .failed = machines?.connectionState(for: host) else { return false }
+            return true
+        }
+        session.gitWorkspace = { [weak machines] host, directory in
+            guard let machines, let runner = try? machines.makeCommandRunner(for: host) else { return nil }
+            return LeoGitWorkspace(
+                runner: runner, directory: directory, versionCache: machines.gitVersionCache(for: host),
+                sleep: { try? await Task.sleep(for: $0) })
+        }
         session.drawerEnvironment = LeoDrawerEnvironment(
             shells: LeoDrawerShells(app: { [weak controller] in controller?.ghostty.app }),
             launch: { [weak self] identity in

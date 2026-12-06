@@ -1,0 +1,52 @@
+import Foundation
+
+public struct LeoEditorStatus: Equatable, Sendable {
+    public var branch: String?
+    public var machine: String
+    public var line: Int
+    public var column: Int
+    public var indentation: LeoIndentation
+    public var lineEndings: LeoLineEndings.Style
+    public var language: String
+    public var cursorCount: Int
+
+    public init(
+        branch: String?, machine: String, line: Int, column: Int, indentation: LeoIndentation,
+        lineEndings: LeoLineEndings.Style, language: String, cursorCount: Int
+    ) {
+        self.branch = branch
+        self.machine = machine
+        self.line = line
+        self.column = column
+        self.indentation = indentation
+        self.lineEndings = lineEndings
+        self.language = language
+        self.cursorCount = cursorCount
+    }
+
+    /// Where the file lives: This Mac, or the machine and how it is reached.
+    public static func machineText(host: LeoHostID, isOffline: Bool) -> String {
+        switch host {
+        case .local: "This Mac"
+        case .remote(let name): "\(name) · \(isOffline ? "offline" : "SFTP")"
+        }
+    }
+
+    /// 1-based line and column (UTF-16 units from the line start) of `offset`, clamped to the text.
+    public static func position(of offset: Int, in index: LeoLineIndex) -> (line: Int, column: Int) {
+        let clamped = min(max(offset, 0), index.length)
+        let line = index.line(at: clamped)
+        let start = index.range(ofLine: line)?.lowerBound ?? 0
+        return (line + 1, clamped - start + 1)
+    }
+
+    /// What the status bar shows, left to right. The cursor count appears only above one.
+    public var segments: [String] {
+        var result: [String] = []
+        if let branch { result.append(branch) }
+        result.append(machine)
+        if cursorCount > 1 { result.append("\(cursorCount) cursors") }
+        result += ["Ln \(line), Col \(column)", indentation.label, "UTF-8", lineEndings.label, language]
+        return result
+    }
+}

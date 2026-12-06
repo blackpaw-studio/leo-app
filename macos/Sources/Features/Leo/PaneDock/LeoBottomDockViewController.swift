@@ -77,6 +77,8 @@ final class LeoTerminalDockController: NSSplitViewController {
     private var isApplying = false
     /// The dock was shown before the view could size it.
     private var pendingOpening = false
+    /// The IDE's main area's item while it's in the terminal's place (step 13b).
+    private var mainAreaItem: NSSplitViewItem?
 
     init(terminal: NSViewController, bottom: LeoBottomDockViewController, store: LeoPaneDockStore) {
         self.bottom = bottom
@@ -101,6 +103,35 @@ final class LeoTerminalDockController: NSSplitViewController {
     required init?(coder: NSCoder) { nil }
 
     var dropOverlay: LeoDockDropOverlay { dropHost.overlay }
+
+    /// Puts the IDE layout's main area in the terminal's place (step 13b),
+    /// or the terminal back with nil. The terminal's item leaves the split
+    /// whole, so `dropHost` (the same instance) is free to be hosted
+    /// elsewhere meanwhile, and the item comes back as it was. The bottom
+    /// dock stays, with its height.
+    func showMainArea(_ area: NSViewController?) {
+        isApplying = true
+        defer { DispatchQueue.main.async { [weak self] in self?.isApplying = false } }
+        if let area {
+            guard mainAreaItem == nil else { return }
+            let item = NSSplitViewItem(viewController: area)
+            item.holdingPriority = terminalItem.holdingPriority
+            item.minimumThickness = terminalItem.minimumThickness
+            removeSplitViewItem(terminalItem)
+            insertSplitViewItem(item, at: 0)
+            mainAreaItem = item
+        } else {
+            guard let item = mainAreaItem else { return }
+            removeSplitViewItem(item)
+            insertSplitViewItem(terminalItem, at: 0)
+            mainAreaItem = nil
+        }
+    }
+
+    /// `controller` is in the terminal's place (an IDE layout's main area).
+    func isShowingMainArea(_ controller: NSViewController) -> Bool {
+        mainAreaItem?.viewController === controller
+    }
 
     private var columnHeight: CGFloat { splitView.bounds.height }
     private var isReadyToPosition: Bool { view.window != nil && columnHeight > 0 }

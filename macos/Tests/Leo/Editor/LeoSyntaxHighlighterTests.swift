@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LeoSyntax
 import Testing
 
 @testable import Ghostty
@@ -256,16 +257,23 @@ struct LeoSyntaxHighlighterTests {
         #expect(snapshot("t = {a = 1, b = true}\n  c = 2", .toml) == ["key t", "key a", "number 1", "key b", "literal true", "key c", "number 2"])
     }
 
-    @MainActor @Test func applyColorsSpansAndResetsTheRest() throws {
-        let theme = LeoSyntaxTheme.system(fontSize: 12)
-        let storage = NSTextStorage(string: "let x = 1")
-        storage.addAttribute(.foregroundColor, value: NSColor.systemGreen, range: NSRange(location: 4, length: 1))
+    /// A sink that records what the highlighter asks of it.
+    private final class RecordingSink: LeoHighlightSink {
+        var events: [String] = []
+        func reset(_ range: NSRange) { events.append("reset \(range.location),\(range.length)") }
+        func paint(_ range: NSRange, token: LeoSyntaxToken) { events.append("\(token) \(range.location),\(range.length)") }
+        func commit(_ range: NSRange) { events.append("commit \(range.location),\(range.length)") }
+    }
 
-        LeoSyntaxHighlighter.apply(to: storage, language: .swift, theme: theme)
+    @Test func applyResetsTheRangeThenPaintsItsSpansThenCommits() {
+        let sink = RecordingSink()
+        LeoSyntaxHighlighter.apply(to: sink, text: "let x = 1", language: .swift)
+        #expect(sink.events == ["reset 0,9", "keyword 0,3", "number 8,1", "commit 0,9"])
+    }
 
-        #expect(storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == theme.color(for: .keyword))
-        #expect(storage.attribute(.foregroundColor, at: 4, effectiveRange: nil) as? NSColor == theme.plainColor)
-        #expect(storage.attribute(.foregroundColor, at: 8, effectiveRange: nil) as? NSColor == theme.color(for: .number))
-        #expect(storage.attribute(.font, at: 4, effectiveRange: nil) as? NSFont == theme.font)
+    @Test func applyToARangeLeavesTheRestAlone() {
+        let sink = RecordingSink()
+        LeoSyntaxHighlighter.apply(to: sink, text: "let x = 1\nlet y = 2", language: .swift, in: NSRange(location: 10, length: 9))
+        #expect(sink.events == ["reset 10,9", "keyword 10,3", "number 18,1", "commit 10,9"])
     }
 }

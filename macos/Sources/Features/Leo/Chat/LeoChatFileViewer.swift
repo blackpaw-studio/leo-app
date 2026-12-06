@@ -24,7 +24,7 @@ final class LeoChatFileViewerView: NSView {
     init(coversWindow: Bool = false, openExternally: @escaping (URL) -> Void, onBack: @escaping () -> Void) {
         let (scrollView, textView) = LeoEditorTextView.make()
         textView.isEditable = false
-        contentHost = LeoEditorContentHostView(textScrollView: scrollView, textView: textView)
+        contentHost = LeoEditorContentHostView(textScrollView: scrollView, textView: textView, showsGutter: false)
         self.openExternally = openExternally
         self.onBack = onBack
         self.coversWindow = coversWindow
@@ -55,6 +55,7 @@ final class LeoChatFileViewerView: NSView {
         if case let .text(body, _) = document.body {
             text = body
             contentHost.textView.language = LeoEditorLanguage(path: document.filename)
+            contentHost.textView.fileExtension = (document.filename as NSString).pathExtension
             contentHost.textView.load(body, keepingSelection: false)
         }
         contentHost.show(document.content, source: { text }, name: document.displayName, revealTitle: "Open in Default App")

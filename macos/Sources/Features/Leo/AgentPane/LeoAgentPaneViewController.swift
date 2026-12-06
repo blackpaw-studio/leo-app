@@ -18,6 +18,24 @@ import LeoKit
     private var summaryMounts: [String: LeoAgentPaneMount] = [:]
     private var tabViews: [String: LeoAgentPaneTabView] = [:]
     private var subscription: AnyCancellable?
+    private var tabBarTop: NSLayoutConstraint?
+    private var topInset: CGFloat = 0
+    /// How the lent body's view sat before it came here, to give it back as it was.
+    private var agentBodyTranslatesMask = true
+
+    /// The agent's own terminal column, lent by the IDE layout (step 13b):
+    /// the Agent tab's body, on screen while that tab is open. Only moved,
+    /// never recreated; nil gives it back (it leaves this controller).
+    var agentBody: NSViewController? {
+        didSet {
+            guard agentBody !== oldValue else { return }
+            if let oldValue { release(oldValue) }
+            if let agentBody { addChild(agentBody) }
+            // The whole pane, not just the body: the model may have opened
+            // the drawer on the Agent tab this same turn.
+            if isViewLoaded { sync() }
+        }
+    }
 
     init(model: LeoAgentPaneModel) {
         self.model = model
@@ -28,7 +46,16 @@ import LeoKit
 
     /// The tabs as drawn now (for tests and the visual check).
     var shownTabs: [LeoAgentPaneTab] { tabBar.tabViews.map(\.tab) }
-    var isBodyShown: Bool { (bodyHost != nil || terminalBody != nil) && !bodyContainer.isHidden }
+    var isChevronShown: Bool { tabBar.isChevronShown }
+    var isBodyShown: Bool { (bodyHost != nil || terminalBody != nil || isAgentBodyMounted) && !bodyContainer.isHidden }
+    private var isAgentBodyMounted: Bool { agentBody.map { $0.isViewLoaded && $0.view.superview === bodyContainer } ?? false }
+
+    /// The tab bar's distance from the pane's top: the toolbar's height
+    /// while the pane runs up to the window's top (IDE layout 1b), else 0.
+    func setTopInset(_ inset: CGFloat) {
+        topInset = inset
+        if tabBarTop?.constant != inset { tabBarTop?.constant = inset }
+    }
 
     deinit {
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
@@ -42,8 +69,10 @@ import LeoKit
         bodyContainer.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(tabBar)
         root.addSubview(bodyContainer)
+        let tabBarTop = tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: topInset)
+        self.tabBarTop = tabBarTop
         NSLayoutConstraint.activate([
-            tabBar.topAnchor.constraint(equalTo: root.topAnchor),
+            tabBarTop,
             tabBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             tabBar.heightAnchor.constraint(equalToConstant: LeoAgentPaneState.collapsedHeight),
@@ -71,10 +100,15 @@ import LeoKit
         // Read before the body is replaced: who held the keyboard, and whether the
         // terminal on screen is about to be another agent's.
         let hadFocus = terminalBody?.hasFocus ?? false
+        let agentBodyHadFocus = agentBody.map { $0.isViewLoaded && LeoIDEFocusMemo(keyboardIn: $0.view) != nil } ?? false
         syncTabs(summaries: mounts.summaries)
         let replacedTerminal = syncBody(mounts.body)
+        syncAgentBody()
         bodyContainer.isHidden = !model.isExpanded
         moveFocus(from: lastDrawer ?? drawer, to: drawer, hadFocus: hadFocus, replacedTerminal: replacedTerminal)
+        // The agent's column left the screen with the keyboard in it (the
+        // drawer collapsed, or another tab opened): the editor takes it.
+        if agentBodyHadFocus, !isAgentBodyMounted || bodyContainer.isHidden { model.focusMain() }
         lastDrawer = drawer
         updateOcclusion()
     }
@@ -82,7 +116,7 @@ import LeoKit
     private func moveFocus(from: LeoAgentPaneFocus.Drawer, to: LeoAgentPaneFocus.Drawer, hadFocus: Bool, replacedTerminal: Bool) {
         switch LeoAgentPaneFocus.transition(from: from, to: to, drawerHasFocus: hadFocus) {
         case .focusDrawer: terminalBody?.focusTerminal()
-        case .focusMain: model.drawer?.focusMain()
+        case .focusMain: model.focusMain()
         case .none:
             // Another agent's Terminal took the place of the one the keyboard was in.
             if hadFocus, replacedTerminal { terminalBody?.focusTerminal() }
@@ -123,7 +157,10 @@ import LeoKit
         }
         tabViews = next
         summaryMounts = Dictionary(uniqueKeysWithValues: zip(model.tabs.map(\.id), summaries))
-        tabBar.setTabs(model.tabs.compactMap { next[$0.id] }, selected: model.selectedTabID, isExpanded: model.isExpanded)
+        // 1b's drawer never collapses: no chevron to collapse it with.
+        tabBar.setTabs(
+            model.tabs.compactMap { next[$0.id] }, selected: model.selectedTabID, isExpanded: model.isExpanded,
+            showsChevron: model.placement != .split)
         // The drawer tip points at the Terminal tab, once it is in the window and laid out.
         for (tab, mount) in zip(model.tabs, summaries) {
             guard case .terminal = mount, let tabView = next[tab.id] else { continue }
@@ -142,6 +179,11 @@ import LeoKit
         case .terminal(let identity):
             guard let drawer = model.drawer else { return nil }
             let summary = LeoDrawerSummaryView(identity: identity, environment: drawer)
+            summary.onChange = { [weak self] in self?.tabBar.needsLayout = true }
+            return summary
+        case .agent(let identity):
+            guard let lines = model.agentActivity?(identity) else { return nil }
+            let summary = LeoAgentActivitySummaryView(lines: lines)
             summary.onChange = { [weak self] in self?.tabBar.needsLayout = true }
             return summary
         }
@@ -194,6 +236,40 @@ import LeoKit
         terminalBody?.stop()
         terminalBody?.removeFromSuperview()
         terminalBody = nil
+    }
+
+    // MARK: The Agent tab's body
+
+    /// Shows the lent agent column while the Agent tab's body is mounted,
+    /// and takes its view out otherwise. Reads the model now, not the last
+    /// sync, so a column lent with the tab already open shows at once.
+    private func syncAgentBody() {
+        guard isViewLoaded, let agentBody else { return }
+        let isMounted = if case .agent = model.mounts.body { true } else { false }
+        let view = agentBody.view
+        if isMounted, view.superview !== bodyContainer {
+            agentBodyTranslatesMask = view.translatesAutoresizingMaskIntoConstraints
+            view.translatesAutoresizingMaskIntoConstraints = false
+            bodyContainer.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: bodyContainer.topAnchor),
+                view.bottomAnchor.constraint(equalTo: bodyContainer.bottomAnchor),
+                view.leadingAnchor.constraint(equalTo: bodyContainer.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: bodyContainer.trailingAnchor),
+            ])
+        } else if !isMounted, view.superview === bodyContainer {
+            unembed(view)
+        }
+    }
+
+    private func release(_ body: NSViewController) {
+        if body.isViewLoaded, body.view.superview === bodyContainer { unembed(body.view) }
+        body.removeFromParent()
+    }
+
+    private func unembed(_ view: NSView) {
+        view.removeFromSuperview()
+        view.translatesAutoresizingMaskIntoConstraints = agentBodyTranslatesMask
     }
 }
 

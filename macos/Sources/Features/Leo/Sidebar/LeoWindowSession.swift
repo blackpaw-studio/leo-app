@@ -101,10 +101,14 @@ struct LeoWindowVisibilityState: Equatable {
     /// Each row's editor and browser in this window (B-274); the one on
     /// screen belongs to the row the window shows.
     let panes: LeoRowPanes
-    /// The editor pane on screen (B-004), beside the terminal: its tabs (B-273).
-    var editor: LeoEditorTabs { panes.active.tabs }
-    /// Its view, once the window's split view has built it (focus moves).
-    var editorPane: LeoEditorTabsViewController? { editorContainer?.activeChild as? LeoEditorTabsViewController }
+    /// The editor pane on screen (B-004), beside the terminal: its tabs
+    /// (B-273), in the editor group that has focus.
+    var editor: LeoEditorTabs { panes.active.focused }
+    /// The focused group's view, once the window's split view has built it
+    /// (focus moves).
+    var editorPane: LeoEditorTabsViewController? {
+        (editorContainer?.activeChild as? LeoEditorTabsViewController)?.focusedGroupController
+    }
     /// The workspace browser on screen (B-005), on the editor's leading
     /// edge; it opens files in its own row's editor.
     var browser: LeoWorkspaceBrowserModel { panes.active.browser }
@@ -117,6 +121,35 @@ struct LeoWindowVisibilityState: Equatable {
     /// Where Browser and Files dock, app-wide (wired by the runtime; a
     /// session without it reads its own defaults).
     var paneDock: LeoPaneDockStore
+    /// The IDE layout, app-wide (wired by the runtime like `paneDock`).
+    var ideLayout: LeoIDELayoutStore
+
+    /// Git for a row's change bars: a workspace on a host's folder (nil while that host has no
+    /// runner), and whether the host is offline (bars freeze). Unset in tests and previews.
+    var gitWorkspace: (@MainActor (LeoHostID, String) -> LeoGitWorkspace?)? {
+        didSet { installChangeBars() }
+    }
+    var isHostOffline: @MainActor (LeoHostID) -> Bool = { _ in false }
+
+    private func installChangeBars() {
+        guard let gitWorkspace else {
+            panes.makeChangeBars = nil
+            return
+        }
+        panes.makeChangeBars = { [weak self] pane in
+            let source = LeoGitHeadBlobSource(
+                scope: { [weak pane] in
+                    if let root = pane?.browser.root, let path = root.path { return (root.host, path) }
+                    #if DEBUG
+                    return LeoOpenFileFixture.workspace().map { (LeoHostID.local, $0) }
+                    #else
+                    return nil
+                    #endif
+                },
+                makeWorkspace: gitWorkspace)
+            return LeoChangeBarsModel(source: source, isFrozen: { [weak self] in self?.isHostOffline($0.host) ?? false })
+        }
+    }
 
     func adopt(_ container: LeoRowPaneContainerViewController) {
         switch container.role {
@@ -147,6 +180,10 @@ struct LeoWindowVisibilityState: Equatable {
     /// What the pane's Terminal tab runs on (its shells, launch rule and focus
     /// hand-back); wired by the runtime once the window has a controller.
     var drawerEnvironment: LeoDrawerEnvironment? { didSet { agentPane?.drawer = drawerEnvironment } }
+    /// The Agent tab's summary line (IDE layouts); wired by the runtime.
+    var agentActivity: ((LeoAgentIdentity) -> AnyPublisher<String?, Never>)? {
+        didSet { agentPane?.agentActivity = agentActivity }
+    }
 
     /// Whether a drawer shell is running something that closing the window would
     /// kill: the same per-surface check the window's own surfaces get. Drawer
@@ -160,6 +197,7 @@ struct LeoWindowVisibilityState: Equatable {
             surfaces: pluginSurfaces, settings: builtInPanes ?? LeoBuiltInPaneSettings(defaults: defaults),
             store: LeoAgentPaneStateStore(defaults: defaults))
         model.drawer = drawerEnvironment
+        model.agentActivity = agentActivity
         return model
     }
 
@@ -210,6 +248,7 @@ struct LeoWindowVisibilityState: Equatable {
         self.id = id
         self.defaults = defaults
         paneDock = LeoPaneDockStore(defaults: defaults)
+        ideLayout = LeoIDELayoutStore(defaults: defaults)
         let windowBox = LeoWeakWindow(window)
         panes = LeoRowPanes(
             makeAccess: makeFileAccess,

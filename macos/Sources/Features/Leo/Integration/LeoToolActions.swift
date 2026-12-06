@@ -17,8 +17,9 @@ extension TerminalController {
         if case .agent = panes.activeKey { hasAgent = true }
         return LeoToolbarToolState(
             hasAgent: hasAgent, browserSettingOn: leoRuntime.agentBrowsers.setting.isEnabled, filesOpen: pane.browser.isOpen,
-            browserFront: pane.content == .agentBrowser, editorHasTabs: !pane.tabs.tabs.isEmpty,
-            paneShown: leoSession.agentPane?.isShown ?? false, paneExpanded: leoSession.agentPane?.isExpanded ?? false)
+            browserFront: pane.content == .agentBrowser, editorHasTabs: pane.hasOpenEditors,
+            paneShown: leoSession.agentPane?.isShown ?? false, paneExpanded: leoSession.agentPane?.isExpanded ?? false,
+            layout: leoSession.ideLayout.layout)
     }
 
     /// The toggles' state, re-read (next turn) whenever any panel it folds
@@ -40,7 +41,7 @@ extension TerminalController {
             .switchToLatest()
         return Publishers.MergeMany(
             leoSelectionChanges, void(leoSession.panes.objectWillChange), void(activePane), void(agentPane),
-            void(leoRuntime.agentBrowsers.setting.objectWillChange)
+            void(leoRuntime.agentBrowsers.setting.objectWillChange), void(leoSession.ideLayout.changes)
         )
         .receive(on: DispatchQueue.main)
         .prepend(())
@@ -58,6 +59,14 @@ extension TerminalController {
         case .open: browseLeoFiles(for: agent)
         case .close: closeLeoBrowser()
         }
+    }
+
+    /// The Layout toolbar toggle: flips the IDE layout between 1a (dock) and
+    /// 1b (split). Step 13b re-parents the agent surface on the change; the
+    /// store's `changes` publisher is the seam it hooks.
+    @IBAction func toggleLeoIDELayout(_ sender: Any?) {
+        guard let session = leoSession, leoToolState.ideLayout.isEnabled else { return NSSound.beep() }
+        session.ideLayout.toggle()
     }
 
     /// View ▸ Show/Hide Agent Browser and the Browser toggle. Hiding keeps
@@ -80,6 +89,11 @@ extension TerminalController {
             item.title = state.browserMenuTitle
             item.isHidden = !state.browser.isPresent
             return state.browser.isEnabled
+        case #selector(toggleLeoIDELayout(_:)):
+            let state = leoToolState
+            item.title = state.ideLayoutMenuTitle
+            item.isHidden = !state.ideLayout.isPresent
+            return state.ideLayout.isEnabled
         default:
             return nil
         }

@@ -11,10 +11,18 @@ struct LeoAgentPaneTab: Equatable, Identifiable {
         case plugin(paneID: String)
         /// The built-in shell tab (the drawer Terminal).
         case terminal
+        /// The agent's own terminal or chat, moved into the drawer by the IDE layout.
+        case agent
     }
 
     /// The built-in Terminal tab's id, reserved: a plugin with this id gets no tab.
     static let terminalID = "leo.terminal"
+
+    /// The Agent tab's id, reserved like the Terminal's.
+    static let agentID = "leo.agent"
+
+    static let agent = LeoAgentPaneTab(
+        id: agentID, kind: .agent, title: "Agent", sfSymbol: "sparkles", hasWarning: false)
 
     static let terminal = LeoAgentPaneTab(
         id: terminalID, kind: .terminal, title: "Terminal", sfSymbol: "terminal", hasWarning: false)
@@ -47,16 +55,20 @@ struct LeoAgentPaneTab: Equatable, Identifiable {
 }
 
 enum LeoAgentPaneTabs {
-    /// The built-in Terminal tab first (when `showsTerminal`), then
+    /// In an IDE placement the Agent tab comes first of all. Then the
+    /// built-in Terminal tab (when `showsTerminal`), then
     /// first-party (bundled) plugins, then the rest, each group in the order
     /// given. Leaves out plugins the user turned off, panes the user hid, and
     /// plugins with no manifest or no pane. A plugin that claims the Terminal
     /// tab's id is dropped: the id is the tab's selection key.
-    static func make(from plugins: [LeoPluginInfo], showsTerminal: Bool = true) -> [LeoAgentPaneTab] {
-        let tabs = plugins.filter { $0.id != LeoAgentPaneTab.terminalID }.compactMap(tab(for:))
+    static func make(
+        from plugins: [LeoPluginInfo], showsTerminal: Bool = true, placement: LeoIDEPlacement = .classic
+    ) -> [LeoAgentPaneTab] {
+        let reserved: Set = [LeoAgentPaneTab.terminalID, LeoAgentPaneTab.agentID]
+        let tabs = plugins.filter { !reserved.contains($0.id) }.compactMap(tab(for:))
         let firstParty = Set(plugins.filter { $0.source == .bundled }.map(\.id))
         let ordered = tabs.filter { firstParty.contains($0.id) } + tabs.filter { !firstParty.contains($0.id) }
-        return (showsTerminal ? [LeoAgentPaneTab.terminal] : []) + ordered
+        return (placement.isIDE ? [LeoAgentPaneTab.agent] : []) + (showsTerminal ? [LeoAgentPaneTab.terminal] : []) + ordered
     }
 
     private static func tab(for plugin: LeoPluginInfo) -> LeoAgentPaneTab? {

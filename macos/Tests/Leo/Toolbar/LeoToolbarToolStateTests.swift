@@ -6,11 +6,30 @@ import Testing
 struct LeoToolbarToolStateTests {
     private func state(
         hasAgent: Bool = true, browserSettingOn: Bool = true, filesOpen: Bool = false, browserFront: Bool = false,
-        editorHasTabs: Bool = false, paneShown: Bool = true, paneExpanded: Bool = false
+        editorHasTabs: Bool = false, paneShown: Bool = true, paneExpanded: Bool = false, layout: LeoIDELayout = .dock
     ) -> LeoToolbarToolState {
         LeoToolbarToolState(
             hasAgent: hasAgent, browserSettingOn: browserSettingOn, filesOpen: filesOpen, browserFront: browserFront,
-            editorHasTabs: editorHasTabs, paneShown: paneShown, paneExpanded: paneExpanded)
+            editorHasTabs: editorHasTabs, paneShown: paneShown, paneExpanded: paneExpanded, layout: layout)
+    }
+
+    @Test func theLayoutToggleIsPresentOnlyWhileFilesIsOpenOnAnAgent() {
+        #expect(!state(filesOpen: false).ideLayout.isPresent)
+        #expect(!state(hasAgent: false, filesOpen: true).ideLayout.isPresent)
+        let open = state(filesOpen: true)
+        #expect(open.ideLayout.isPresent && open.ideLayout.isEnabled)
+    }
+
+    @Test func theLayoutToggleIsLitInTheSplitLayoutOnly() {
+        #expect(!state(filesOpen: true, layout: .dock).ideLayout.isOn)
+        #expect(state(filesOpen: true, layout: .split).ideLayout.isOn)
+    }
+
+    /// 1b's drawer is the agent's full-height column: it never collapses, so there is nothing to toggle.
+    @Test func theAgentPaneToggleIsDisabledInTheSplitLayoutOnly() {
+        #expect(!state(filesOpen: true, paneShown: true, paneExpanded: true, layout: .split).agentPane.isEnabled)
+        #expect(state(filesOpen: true, paneShown: true, layout: .dock).agentPane.isEnabled)
+        #expect(state(filesOpen: false, paneShown: true, layout: .split).agentPane.isEnabled, "no Files, no IDE layout")
     }
 
     @Test func withNoAgentEveryToggleIsDisabledAndOff() {

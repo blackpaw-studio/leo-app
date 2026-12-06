@@ -186,21 +186,12 @@ private struct LaunchWindowFixture {
 
     var session: LeoWindowSession { controller.leoSession! }
 
-    /// The window's split controller, found from its split view.
-    var splitController: LeoSplitViewController? {
-        window.contentView.flatMap(Self.findSplitView).flatMap { $0.delegate as? LeoSplitViewController }
-    }
-
-    var browserPaneItem: NSSplitViewItem? {
-        splitController?.splitViewItems.first {
-            $0.leoPaneContainer?.role == .browser
-        }
-    }
-
     /// The browser pane's outline, once its view exists (looking it up
-    /// never loads the view).
+    /// never loads the view). Found through its container, wherever that's
+    /// docked: an agent row with Files open shows it in the IDE layout's
+    /// main area (step 13b), not in the split's browser item.
     var browserOutline: NSView? {
-        browserPaneItem.flatMap { $0.viewController.isViewLoaded ? $0 : nil }.flatMap { Self.findView(in: $0.viewController.view) { $0 is LeoWorkspaceOutlineView } }
+        session.browserContainer.flatMap { $0.isViewLoaded ? $0.view : nil }.flatMap { Self.findView(in: $0) { $0 is LeoWorkspaceOutlineView } }
     }
 
     /// True if Tab from the window's own first responder -- the start
@@ -280,10 +271,6 @@ private struct LaunchWindowFixture {
             if let found = findView(in: subview, where: matches) { return found }
         }
         return nil
-    }
-
-    private static func findSplitView(_ view: NSView) -> NSSplitView? {
-        findView(in: view) { ($0 as? NSSplitView)?.delegate is LeoSplitViewController } as? NSSplitView
     }
 
     private static func findSearchField(_ view: NSView) -> NSTextField? {

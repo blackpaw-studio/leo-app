@@ -10,7 +10,7 @@ on:
         description: >-
           Run only these macOS unit tests (comma-separated Suite or
           Suite/test(), e.g. LeoSidebarContentMinimumTests) and skip CI script
-          tests, LeoKit tests and SwiftLint. Empty runs everything.
+          tests, LeoKit and LeoSyntax tests and SwiftLint. Empty runs everything.
         type: string
         default: ""
   workflow_call:
@@ -19,7 +19,7 @@ on:
         description: >-
           Run only these macOS unit tests (comma-separated Suite or
           Suite/test(), e.g. LeoSidebarContentMinimumTests) and skip CI script
-          tests, LeoKit tests and SwiftLint. Empty runs everything.
+          tests, LeoKit and LeoSyntax tests and SwiftLint. Empty runs everything.
         type: string
         default: ""
 
@@ -181,6 +181,14 @@ jobs:
           key: leokit-${{ env.CACHE_SALT }}-${{ runner.os }}-${{ runner.environment }}-${{ hashFiles('Packages/LeoKit/Package.swift', 'Packages/LeoKit/Sources/**', 'Packages/LeoKit/Tests/**') }}
           restore-keys: leokit-${{ env.CACHE_SALT }}-${{ runner.os }}-${{ runner.environment }}-
 
+      - name: Cache LeoSyntax .build
+        id: cache-leosyntax
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Packages/LeoSyntax/.build
+          key: leosyntax-${{ env.CACHE_SALT }}-${{ runner.os }}-${{ runner.environment }}-${{ hashFiles('Packages/LeoSyntax/Package.swift', 'Packages/LeoSyntax/Package.resolved', 'Packages/LeoSyntax/Sources/**', 'Packages/LeoSyntax/Tests/**') }}
+          restore-keys: leosyntax-${{ env.CACHE_SALT }}-${{ runner.os }}-${{ runner.environment }}-
+
       - name: Cache DerivedData (incl. SourcePackages)
         id: cache-dd
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -202,6 +210,12 @@ jobs:
         run: |
           swiftlint lint --strict
           swift test
+
+      - name: LeoSyntax tests
+        id: leosyntax-tests
+        if: inputs.test_filter == ''
+        working-directory: Packages/LeoSyntax
+        run: swift test
 
       - name: SwiftLint
         if: inputs.test_filter == ''
@@ -282,6 +296,13 @@ jobs:
         with:
           path: Packages/LeoKit/.build
           key: ${{ steps.cache-leokit.outputs.cache-primary-key }}
+
+      - name: Save LeoSyntax .build
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.cache-leosyntax.outputs.cache-hit != 'true' && steps.leosyntax-tests.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Packages/LeoSyntax/.build
+          key: ${{ steps.cache-leosyntax.outputs.cache-primary-key }}
 
       - name: Save DerivedData
         if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.cache-dd.outputs.cache-hit != 'true' && steps.unit.outputs.built == 'true' }}

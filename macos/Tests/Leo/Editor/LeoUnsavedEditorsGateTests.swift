@@ -59,6 +59,35 @@ struct LeoUnsavedEditorsGateTests {
         return condition()
     }
 
+    /// Two views of one dirty document (one store): a quit asks about it
+    /// once, and both views let go of it.
+    @Test(.timeLimit(.minutes(1)))
+    func aDocumentInTwoViewsIsAskedAboutOnce() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let log = Log()
+            let store = LeoEditorDocumentStore()
+            let views = (0..<2).map { _ in
+                let view = LeoEditorPaneModel(makeAccess: { _ in LeoFileAccessor.local() }, store: store)
+                view.confirmUnsaved = { document in
+                    log.asked.append(document.displayName)
+                    return .discard
+                }
+                return view
+            }
+            let path = try sandbox.file("a.txt", "a")
+            try await open(views[0], path, editing: true)
+            try await open(views[1], path, editing: false)
+            #expect(views[1].document?.isDirty == true)
+
+            let goesAhead = await gate(log: log).resolve([entry(views[0], "1", log), entry(views[1], "2", log)])
+
+            #expect(goesAhead)
+            #expect(log.asked == ["a.txt"])
+            #expect(views.allSatisfy { $0.document == nil })
+            #expect(store.documents.isEmpty)
+        }
+    }
+
     @Test func withoutUnsavedEditsTheCloseGoesAheadUnasked() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in
             let log = Log()

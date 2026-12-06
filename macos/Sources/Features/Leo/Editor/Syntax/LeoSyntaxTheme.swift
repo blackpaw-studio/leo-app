@@ -1,4 +1,5 @@
 import AppKit
+import LeoSyntax
 
 /// The editor's font and token colours: the monospaced system font and
 /// system semantic colours, so light and dark mode (and Increase Contrast)

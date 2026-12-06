@@ -1,0 +1,160 @@
+import AppKit
+import LeoKit
+
+/// The editor's gutter: a sibling of the scroll view that follows its clip
+/// view's bounds (not an `NSRulerView`, which forces TextKit 1). Rows come
+/// from a `LeoGutterRowSource`, drawn by its lanes, left to right.
+@MainActor
+final class LeoEditorGutterView: NSView {
+    let lineNumbers: LeoLineNumberLane
+    let changeBars = LeoChangeBarLane()
+    private(set) var lanes: [LeoGutterLane]
+    private weak var scrollView: NSScrollView?
+    private weak var textView: LeoEditorTextView?
+    private let rowSource: LeoGutterRowSource
+    private var observers: [NSObjectProtocol] = []
+    private var widthConstraint: NSLayoutConstraint?
+
+    init(scrollView: NSScrollView, textView: LeoEditorTextView, rowSource: LeoGutterRowSource? = nil) {
+        self.scrollView = scrollView
+        self.textView = textView
+        self.rowSource = rowSource ?? LeoTextKit2GutterRowSource(textView: textView)
+        lineNumbers = LeoLineNumberLane(font: textView.theme.font)
+        lanes = [changeBars, lineNumbers]
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+        clipsToBounds = true
+        widthConstraint = widthAnchor.constraint(equalToConstant: 0)
+        widthConstraint?.isActive = true
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.needsDisplay = true } })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: textView, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.needsDisplay = true } })
+        textView.onLineIndexChange = { [weak self] in self?.contentChanged() }
+        contentChanged()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    override var isFlipped: Bool { true }
+
+    /// The text changed (or a new one loaded): the width may change with
+    /// the line count.
+    func contentChanged() {
+        guard let textView else { return }
+        lineNumbers.lineCount = textView.lineIndex.lineCount
+        updateWidth()
+        needsDisplay = true
+    }
+
+    /// Replaces the bars (an empty list draws none).
+    func setChanges(_ changes: [LeoLineChange]) {
+        changeBars.changes = changes
+        needsDisplay = true
+    }
+
+    /// The gutter's width: its lanes side by side.
+    var fittingWidth: CGFloat { lanes.reduce(0) { $0 + $1.width } }
+
+    private func updateWidth() {
+        let target = fittingWidth
+        guard widthConstraint?.constant != target else { return }
+        widthConstraint?.constant = target
+        invalidateIntrinsicContentSize()
+    }
+
+    /// The rows in view, in gutter coordinates: the text view's, moved by
+    /// where its origin lands in the gutter (the two share a top edge, so
+    /// this is how far the clip view has scrolled).
+    var visibleRows: [LeoGutterRow] {
+        guard let textView else { return [] }
+        let offset = convert(NSPoint.zero, from: textView).y
+        return rowSource.rows(in: textView.visibleRect).map { $0.shifted(by: offset) }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // AppKit may pass a dirty rect larger than the view (`clipsToBounds`
+        // is off by default): fill only the gutter, never what is above it.
+        NSColor.textBackgroundColor.setFill()
+        dirtyRect.intersection(bounds).fill()
+        let rows = visibleRows
+        var originX: CGFloat = 0
+        for lane in lanes {
+            lane.draw(rows, originX: originX)
+            originX += lane.width
+        }
+    }
+}
+
+/// The M1 row source: the layout fragments TextKit 2 has for the visible
+/// text, each mapped to its line through the text view's `LeoLineIndex`.
+@MainActor
+final class LeoTextKit2GutterRowSource: LeoGutterRowSource {
+    private weak var textView: LeoEditorTextView?
+
+    init(textView: LeoEditorTextView) {
+        self.textView = textView
+    }
+
+    func rows(in rect: NSRect) -> [LeoGutterRow] {
+        guard let textView, let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager else { return [] }
+        let origin = textView.textContainerOrigin
+        let index = textView.lineIndex
+        let document = layoutManager.documentRange
+        // Start at the fragment under the top edge; else where the viewport
+        // starts (never the document's start: `ensuresLayout` would lay out
+        // everything before the visible text in a big file).
+        let topPoint = CGPoint(x: origin.x, y: max(rect.minY - origin.y, 0))
+        let startLocation = layoutManager.textLayoutFragment(for: topPoint)?.rangeInElement.location
+            ?? layoutManager.textViewportLayoutController.viewportRange?.location
+            ?? document.location
+        var rows: [LeoGutterRow] = []
+        var lastLine = -1
+        var reachedEnd = true
+        layoutManager.enumerateTextLayoutFragments(from: startLocation, options: [.ensuresLayout]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            let minY = frame.minY + origin.y
+            if minY >= rect.maxY {
+                reachedEnd = false
+                return false
+            }
+            let offset = content.offset(from: document.location, to: fragment.rangeInElement.location)
+            let line = index.line(at: offset)
+            // A lone CR splits paragraphs but isn't a line break here.
+            if line != lastLine {
+                let firstLine = fragment.textLineFragments.first?.typographicBounds.height ?? frame.height
+                rows.append(LeoGutterRow(line: line, minY: minY, height: frame.height, firstLineHeight: firstLine))
+                lastLine = line
+            }
+            return true
+        }
+        if reachedEnd, let extra = trailingEmptyLineRow(after: lastLine, in: layoutManager, index: index, origin: origin), extra.minY < rect.maxY {
+            rows.append(extra)
+        }
+        return rows
+    }
+
+    /// TextKit 2 lays out no fragment for the empty line a trailing newline
+    /// opens; its row sits where the caret would, at the end of the text.
+    private func trailingEmptyLineRow(
+        after lastLine: Int, in layoutManager: NSTextLayoutManager, index: LeoLineIndex, origin: NSPoint
+    ) -> LeoGutterRow? {
+        let line = index.lineCount - 1
+        guard line > lastLine, line > 0 else { return nil }
+        let end = layoutManager.documentRange.endLocation
+        guard let caretRange = NSTextRange(location: end, end: end) else { return nil }
+        var row: LeoGutterRow?
+        layoutManager.enumerateTextSegments(in: caretRange, type: .standard, options: [.rangeNotRequired]) { _, frame, _, _ in
+            row = LeoGutterRow(line: line, minY: frame.minY + origin.y, height: frame.height, firstLineHeight: frame.height)
+            return false
+        }
+        return row
+    }
+}

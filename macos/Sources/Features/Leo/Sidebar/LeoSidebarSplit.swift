@@ -247,6 +247,7 @@ struct LeoSidebarSplit<Terminal: View>: View {
             paneDock: session.paneDock,
             agentPane: session.agentPane,
             agentPaneAgent: LeoSidebarSelection.shownPaneAgent(model: model, terminals: terminals),
+            ideLayout: session.ideLayout,
             onSplitViewReady: { [weak session] in session?.onSplitViewReady($0) },
             // Not `setSidebarVisible`: an automatic collapse isn't the
             // user's preference for new windows.

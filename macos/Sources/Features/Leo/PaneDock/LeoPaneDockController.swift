@@ -21,9 +21,16 @@ import Combine
     let rightStrip: LeoDockSlotViewController?
     let belowOutline: LeoDockSlotViewController?
     let belowStrip: LeoDockSlotViewController?
+    /// Where Files sits in the IDE layouts (step 13b): its outline beside
+    /// the detail column at full height (`LeoDetailFrameController`), its
+    /// tabs in the terminal's place. Nil unless the window has both.
+    let ideOutline: LeoDockSlotViewController?
+    let ideStrip: LeoDockSlotViewController?
     let bottom: LeoBottomDockViewController
     /// The terminal over the bottom dock: the window split's detail.
     let terminalDock: LeoTerminalDockController
+    /// Files is in the IDE layout's slots (step 13b) rather than at its edge.
+    private(set) var isIDE = false
 
     private let windowInset: LeoToolbarInset?
     /// Each container's header inset: the window's on the right, under the
@@ -62,6 +69,10 @@ import Combine
         rightStrip = hasStrip ? LeoDockSlotViewController(edge: .right, column: .strip) : nil
         belowStrip = hasStrip ? LeoDockSlotViewController(edge: .below, column: .strip) : nil
         bottom = LeoBottomDockViewController(outline: belowOutline, strip: belowStrip)
+        let ideSlots = hasOutline && hasStrip
+            ? (LeoDockSlotViewController(edge: .right, column: .outline), LeoDockSlotViewController(edge: .right, column: .strip)) : nil
+        ideOutline = ideSlots?.0
+        ideStrip = ideSlots?.1
         terminalDock = LeoTerminalDockController(terminal: terminal, bottom: bottom, store: store)
         for (container, inset) in [(outline, outlineInset), (filesStrip, filesInset), (browserStrip, browserInset)] {
             if let container, let inset { insets[ObjectIdentifier(container)] = inset }
@@ -83,6 +94,16 @@ import Combine
     /// The window split's trailing slots, in order.
     var rightSlots: [LeoDockSlotViewController] { [rightOutline, rightStrip].compactMap { $0 } }
     private var belowSlots: [LeoDockSlotViewController] { [belowOutline, belowStrip].compactMap { $0 } }
+    private var ideSlots: [LeoDockSlotViewController] { [ideOutline, ideStrip].compactMap { $0 } }
+
+    /// Moves Files into the IDE layout's slots, or back to its edge (step 13b).
+    /// The Browser keeps its own edge apart from Files; sharing Files' edge,
+    /// it goes along in Files' strip. The edges' slots Files leaves close.
+    func setIDE(_ isIDE: Bool) {
+        guard isIDE != self.isIDE, ideOutline != nil, ideStrip != nil else { return }
+        self.isIDE = isIDE
+        apply(store.layout)
+    }
 
     /// Moves `pane` to `edge` in every window (the one way a pane moves),
     /// then gives it focus here. Its own edge changes nothing.
@@ -95,6 +116,8 @@ import Combine
     /// A tab of `pane` is being dragged (B-440): the terminal shows the one
     /// zone it can land in, until `endDrag`.
     func beginDrag(_ pane: LeoDockPane) {
+        // The IDE layout has no edges to drop on: the terminal is in the drawer.
+        guard !isIDE else { return }
         terminalDock.dropOverlay.begin(pane: pane, edge: LeoDockDropZone.target(for: pane, layout: store.layout))
     }
 
@@ -143,9 +166,13 @@ import Combine
     /// leaves the docks while it shares Files' edge.
     private func place(_ layout: LeoPaneDockLayout) {
         let files = layout.edge(of: .files)
+        // In the IDE layout Files' containers sit in the IDE slots, and its edge's slots stay empty.
+        let edgeOutline = isIDE ? nil : outline
+        let edgeStrip = isIDE ? nil : filesStrip
         let wanted: [(LeoDockSlotViewController?, LeoRowPaneContainerViewController?)] = [
-            (outlineSlot(on: files), outline), (outlineSlot(on: files.opposite), nil),
-            (stripSlot(on: files), filesStrip), (stripSlot(on: files.opposite), layout.isShared ? nil : browserStrip),
+            (outlineSlot(on: files), edgeOutline), (outlineSlot(on: files.opposite), nil),
+            (stripSlot(on: files), edgeStrip), (stripSlot(on: files.opposite), layout.isShared ? nil : browserStrip),
+            (ideOutline, isIDE ? outline : nil), (ideStrip, isIDE ? filesStrip : nil),
         ]
         // First every slot lets go of a container that moves, then each takes its own.
         for case let (slot?, container) in wanted where slot.hosted !== container { slot.host(nil) }
@@ -157,6 +184,7 @@ import Combine
     private func reconcile() {
         for slot in rightSlots { slot.setLeoSplitItemCollapsed(!slot.isPaneOpen, openingAtHalfWidth: slot.column == .strip) }
         for slot in belowSlots { slot.setLeoSplitItemCollapsed(!slot.isPaneOpen) }
+        for slot in ideSlots { slot.setLeoSplitItemCollapsed(!slot.isPaneOpen) }
     }
 
     private func outlineSlot(on edge: LeoDockEdge) -> LeoDockSlotViewController? { edge == .right ? rightOutline : belowOutline }
@@ -166,11 +194,18 @@ import Combine
         store.layout.edge(of: container === browserStrip ? .browser : .files)
     }
 
+    /// Whether `container` sits at the window's top, under the toolbar: on
+    /// the right edge, or in an IDE slot.
+    private func isUnderToolbar(_ container: LeoRowPaneContainerViewController) -> Bool {
+        if isIDE, container === outline || container === filesStrip { return true }
+        return edge(of: container) == .right
+    }
+
     private func updateInsets(windowHeight: CGFloat? = nil) {
         guard let windowInset else { return }
         let height = windowHeight ?? windowInset.height
         for container in containers {
-            insets[ObjectIdentifier(container)]?.setHeight(edge(of: container) == .right ? height : 0)
+            insets[ObjectIdentifier(container)]?.setHeight(isUnderToolbar(container) ? height : 0)
         }
     }
 }

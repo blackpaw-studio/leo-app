@@ -102,6 +102,35 @@ struct LeoAgentPaneTabsTests {
         #expect(LeoAgentPaneTabs.make(from: [info("leo.terminal")], showsTerminal: false).isEmpty)
     }
 
+    // MARK: Agent tab (IDE placements)
+
+    @Test(arguments: [LeoIDEPlacement.dock, .split])
+    func theAgentTabComesFirstInAnIDEPlacement(_ placement: LeoIDEPlacement) {
+        let tabs = LeoAgentPaneTabs.make(from: [info("b")], placement: placement)
+        #expect(tabs.map(\.id) == ["leo.agent", "leo.terminal", "b"])
+        #expect(tabs.first?.kind == .agent)
+        #expect(tabs.first?.title == "Agent")
+    }
+
+    @Test
+    func theAgentTabComesFirstEvenWithTheTerminalTabOff() {
+        let tabs = LeoAgentPaneTabs.make(from: [info("b")], showsTerminal: false, placement: .dock)
+        #expect(tabs.map(\.id) == ["leo.agent", "b"])
+    }
+
+    @Test
+    func theClassicPlacementHasNoAgentTab() {
+        #expect(!LeoAgentPaneTabs.make(from: [info("b")], placement: .classic).contains { $0.kind == .agent })
+        #expect(!LeoAgentPaneTabs.make(from: [info("b")]).contains { $0.kind == .agent })
+    }
+
+    @Test
+    func aPluginClaimingTheAgentIdGetsNoTab() {
+        let tabs = LeoAgentPaneTabs.make(from: [info("leo.agent"), info("b")], placement: .dock)
+        #expect(tabs.map(\.id) == ["leo.agent", "leo.terminal", "b"])
+        #expect(tabs.first?.kind == .agent)
+    }
+
     // MARK: Tab icon
 
     private func tab(symbol: String?, warning: Bool = false) -> LeoAgentPaneTab {

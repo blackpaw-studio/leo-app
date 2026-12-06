@@ -33,6 +33,19 @@ final class LeoEditorPaneViewController: NSViewController {
     private var previewState: LeoFilePreview.State?
     private var modelSubscriptions: Set<AnyCancellable> = []
     private var documentSubscriptions: Set<AnyCancellable> = []
+    var changeBarsSubscription: AnyCancellable?
+    var shownDocumentID: LeoEditorFileID? { shownDocument?.fileID }
+    let jumpBar = LeoJumpBarView()
+    let statusBar = LeoEditorStatusBar()
+    var statusTask: Task<Void, Never>?
+    var branchTask: Task<Void, Never>?
+    var outlineTask: Task<Void, Never>?
+    var statusDetails = LeoPaneStatusDetails()
+    /// The file `statusDetails` was read for.
+    var statusFile: LeoEditorFileID?
+    var outlinePopover: NSPopover?
+    var symbolsObserver: NSObjectProtocol?
+    var shownDirty = false
     private var keyWindowObserver: NSObjectProtocol?
     private weak var shownDocument: LeoEditorDocument?
     private var shownRevision = 0
@@ -43,6 +56,11 @@ final class LeoEditorPaneViewController: NSViewController {
     var onSelectRecent: ((LeoEditorFileID) -> Void)?
     /// Closes this tab (the header's button, ⌘W); closes the document by default.
     var onCloseRequest: (() -> Void)?
+    /// This tab's text took focus.
+    var onFocus: (() -> Void)? {
+        get { textView.onBecomeFirstResponder }
+        set { textView.onBecomeFirstResponder = newValue }
+    }
 
     /// Binds to the model right away: a collapsed split item's view isn't
     /// loaded until it is shown, so binding in `loadView` would never show it.
@@ -60,6 +78,7 @@ final class LeoEditorPaneViewController: NSViewController {
         header.onToggleRaw = { [weak self] in self?.toggleRawPresentation() }
         header.onToggleZoom = { [weak self] in self?.toggleImageZoom() }
         contentHost.onZoomChange = { [weak self] in self?.refreshChrome() }
+        jumpBar.onOpenOutline = { [weak self] anchor in self?.openOutline(from: anchor) }
         contentHost.onUnavailableAction = { [weak self] action in self?.perform(action) }
         banner.onAction = { [weak self] action in self?.perform(action) }
         bindModel()
@@ -70,11 +89,12 @@ final class LeoEditorPaneViewController: NSViewController {
 
     deinit {
         if let keyWindowObserver { NotificationCenter.default.removeObserver(keyWindowObserver) }
+        if let symbolsObserver { NotificationCenter.default.removeObserver(symbolsObserver) }
     }
 
     override func loadView() {
         separator.boxType = .separator
-        let rows = [header, separator, banner, contentHost]
+        let rows = [header, separator, jumpBar, banner, contentHost, statusBar]
         let stack = NSStackView(views: rows)
         stack.orientation = .vertical
         stack.spacing = 0
@@ -157,6 +177,10 @@ final class LeoEditorPaneViewController: NSViewController {
         documentSubscriptions.removeAll()
         guard let document else {
             shownDocument = nil
+            // Let go of the old buffer (its document is closing).
+            textView.show(LeoEditorBuffer())
+            unbindChangeBars()
+            refreshStatus(for: nil)
             observePreview(of: nil)
             // Its preview may delete its folder any moment now.
             contentHost.clear()
@@ -166,15 +190,20 @@ final class LeoEditorPaneViewController: NSViewController {
         if document !== shownDocument {
             shownDocument = document
             shownRevision = document.contentRevision
-            textView.documentUndoManager = UndoManager()
-            textView.language = document.language
             textView.isEditable = isEditable(document)
-            textView.load(document.text, keepingSelection: false)
+            // The document's buffer, shared with any other view of it: its
+            // text, undo and colours come along.
+            textView.show(document.buffer)
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+            textView.scrollToBeginningOfDocument(nil)
+            textView.assertTextKit2()
             presentation = LeoEditorPresentation()
             observePreview(of: document)
+            bindChangeBars(for: document)
             appliedReveal = nil
             apply(model.reveal)
             refreshContent(rerender: true)
+            refreshStatus(for: document)
         }
         // Chrome follows every published change (the next run-loop turn,
         // after the value has landed).
@@ -191,12 +220,16 @@ final class LeoEditorPaneViewController: NSViewController {
             observePreview(of: document)
             refreshContent()
         }
-        if document.contentRevision != shownRevision {
+        let textReplaced = document.contentRevision != shownRevision
+        updateChangeBars(for: document, textReplaced: textReplaced)
+        if textReplaced {
             shownRevision = document.contentRevision
-            textView.documentUndoManager.removeAllActions()
+            // The buffer took the new text (once, for every view); each view
+            // keeps its own caret, inside it.
             textView.isEditable = isEditable(document)
-            textView.load(document.text, keepingSelection: true)
+            textView.clampSelection()
             refreshContent(rerender: true)
+            refreshStatus(for: document)
         }
         refreshChrome()
     }
@@ -273,6 +306,8 @@ final class LeoEditorPaneViewController: NSViewController {
             MainActor.assumeIsolated {
                 guard let self, self.isViewLoaded, let window = self.view.window, notification.object as? NSWindow === window,
                       let document = self.model.document else { return }
+                self.refreshChangeBarsHead(for: document)
+                self.refreshStatus(for: document)
                 Task { await document.checkDisk() }
             }
         }
@@ -328,8 +363,22 @@ extension LeoEditorPaneViewController: LeoRowPaneChild {
 }
 
 extension LeoEditorPaneViewController: NSTextViewDelegate {
+    /// Once a close is decided, typing is refused before it lands -- before
+    /// the text view registers its undo on the document's shared stack, so
+    /// nothing stale is left to undo if the close is called off.
+    func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        guard model.acceptsEdits else {
+            if let document = shownDocument { self.textView.isEditable = isEditable(document) }
+            return false
+        }
+        return true
+    }
+
+    /// The buffer has the edit already (and the document its dirty state);
+    /// this re-highlights. A change that bypassed `shouldChangeText` once a
+    /// close is decided is put back.
     func textDidChange(_ notification: Notification) {
-        guard model.edit(textView.string, revision: shownRevision) else {
+        guard model.acceptsEdits else {
             // A close is decided and the lock hadn't landed yet: put the
             // document's text back and lock now.
             guard let document = shownDocument else { return }
@@ -338,5 +387,11 @@ extension LeoEditorPaneViewController: NSTextViewDelegate {
             return
         }
         textView.highlightEdits()
+        changeBarsTextDidChange()
+        scheduleStatusRescan()
+    }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        updateCaretStatus()
     }
 }
