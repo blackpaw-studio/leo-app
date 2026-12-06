@@ -80,7 +80,7 @@ struct LeoRuntimeChangesWiringTests {
     @Test func connectedIsTrueOnlyForThatMachinesConnectedState() {
         let subject = CurrentValueSubject<[LeoHostID: LeoHostConnectionState], Never>([:])
         var seen: [Bool] = []
-        let subscription = LeoRuntime.connectionFeed(subject.eraseToAnyPublisher(), host: .remote("box")).sink { seen.append($0) }
+        let subscription = LeoRuntime.reachabilityFeed(subject.eraseToAnyPublisher(), host: .remote("box")).sink { seen.append($0) }
         defer { subscription.cancel() }
 
         subject.send([.remote("box"): .connecting])
@@ -93,7 +93,7 @@ struct LeoRuntimeChangesWiringTests {
     @Test func aLocalAgentIsAlwaysConnectedWhateverTheDaemonConnectionDoes() {
         let subject = CurrentValueSubject<[LeoHostID: LeoHostConnectionState], Never>([:])
         var seen: [Bool] = []
-        let subscription = LeoRuntime.connectionFeed(subject.eraseToAnyPublisher(), host: .local).sink { seen.append($0) }
+        let subscription = LeoRuntime.reachabilityFeed(subject.eraseToAnyPublisher(), host: .local).sink { seen.append($0) }
         defer { subscription.cancel() }
 
         subject.send([.local: .connecting])

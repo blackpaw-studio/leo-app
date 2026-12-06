@@ -182,6 +182,7 @@ extension LeoRuntime {
         unread.bind(client, host: host)
         chat.bind(client, host: host)
         inbox.bind(client, host: host)
+        daemonReadiness.value.insert(host)
         guard !hasEventStream else { return }
         chatRelay.send(LeoChatFeedDelivery(host: host, signal: .resync))
     }
@@ -192,6 +193,7 @@ extension LeoRuntime {
         unread.unbind(host)
         chat.unbind(host)
         inbox.unbind(host)
+        daemonReadiness.value.remove(host)
     }
 
     /// The production `LeoRemoteDaemonFactory`: a socket client over the
