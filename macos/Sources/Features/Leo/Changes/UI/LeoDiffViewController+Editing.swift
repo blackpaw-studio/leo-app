@@ -71,27 +71,52 @@ extension LeoDiffViewController {
     // MARK: - Revert
 
     /// Reverts hunk `index` (the header's Revert). Uncommitted waits for the
-    /// stage states; All changes tells a committed hunk (back to the merge-base)
-    /// from an uncommitted or mixed one (back to HEAD only).
+    /// stage states, then reads the index again (it may have been staged since
+    /// the last refresh); All changes tells a committed hunk (back to the
+    /// merge-base) from an uncommitted or mixed one (back to HEAD only).
     func revertHunk(at index: Int) async {
         guard let content, let document = content.document, let shown = shownText, hunks.indices.contains(index) else { return }
         let hunk = hunks[index]
         if content.scope == .uncommitted { await stageTask?.value }
         // The diff may have moved on while the stage states were worked out.
-        guard self.content?.document === document, hunks.indices.contains(index), hunks[index] == hunk,
-            revertAvailability(at: index) == .enabled
-        else { return }
+        guard isShowing(hunk, at: index, of: document), revertAvailability(at: index) == .enabled else { return }
         revertNoticeLine = max(1, LeoPatchBuilder.changedRange(of: hunk, side: .new).lowerBound)
         var head: String?
-        if content.scope == .allChanges {
+        switch content.scope {
+        case .uncommitted:
+            let state = await currentStageState(of: hunk, in: content, shown: shown)
+            guard isShowing(hunk, at: index, of: document) else { return }
+            guard state == .unstaged else {
+                return reverter.fail(state == nil ? LeoDiffEditRule.stageUnknownReason : LeoDiffEditRule.unstageFirstReason)
+            }
+        case .allChanges:
             guard let headText = content.headText else { return reverter.fail(Self.headUnreadableMessage) }
             let base = content.oldText
             let origin = await Task.detached(priority: .userInitiated) {
                 (try? LeoHunkClassifier.origin(hunk: hunk, mergeBase: base, head: headText, worktree: shown)) ?? .mixed
             }.value
             head = origin == .committed ? nil : headText
+        case .commit:
+            return
         }
         await reverter.revert(LeoHunkReverter.Request(hunk: hunk, base: content.oldText, head: head, shown: shown), in: document)
+    }
+
+    private func isShowing(_ hunk: LeoHunk, at index: Int, of document: LeoEditorDocument) -> Bool {
+        content?.document === document && hunks.indices.contains(index) && hunks[index] == hunk
+    }
+
+    /// The hunk's stage state from the index as it is now (a fresh read, which
+    /// every header then follows); nil when it can't be told.
+    private func currentStageState(of hunk: LeoHunk, in content: LeoDiffContent, shown: String) async -> LeoHunkStageState? {
+        guard let texts = dependencies.texts() else { return nil }
+        let index = LeoDiffLoader.classifiable(try? await texts.index(of: content.file.diff))
+        if self.content?.document === content.document { setGitTexts(head: self.content?.headText, index: index) }
+        guard let index else { return nil }
+        let head = content.oldText
+        return await Task.detached(priority: .userInitiated) {
+            try? LeoHunkClassifier.stageState(hunk: hunk, head: head, index: index, worktree: shown)
+        }.value
     }
 
     /// The notice's Undo.

@@ -31,6 +31,8 @@ struct LeoDiffContent {
 /// blame for the committed chip. `LeoGitChangesSource` is the real one.
 protocol LeoDiffTextSource: Sendable {
     func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions
+    /// The file's index version, read now (never a cached one): what Revert checks before it acts.
+    func index(of file: LeoFileDiff) async throws -> LeoFileBlob
     /// The newest commit among HEAD's `lines` (1-based) of `path`.
     func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String?
 }
@@ -38,6 +40,10 @@ protocol LeoDiffTextSource: Sendable {
 extension LeoGitChangesSource: LeoDiffTextSource {
     func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions {
         await workspace.versions(of: file.path, oldPath: file.oldPath, in: set)
+    }
+
+    func index(of file: LeoFileDiff) async throws -> LeoFileBlob {
+        LeoFileBlob(try await workspace.indexBlob(path: file.path))
     }
 
     func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String? {
@@ -165,12 +171,13 @@ enum LeoDiffLoader {
         }
     }
 
-    /// HEAD's text for telling origins apart: a file HEAD doesn't have is empty there.
-    private static func classifiable(_ blob: LeoFileBlob) -> String? {
+    /// A version's text for telling origins and stage states apart: a file the version
+    /// doesn't have is empty there; nil when it isn't text or couldn't be read.
+    static func classifiable(_ blob: LeoFileBlob?) -> String? {
         switch blob {
-        case .absent: ""
-        case .text(let text): text
-        case .undecodable: nil
+        case .absent?: ""
+        case .text(let text)?: text
+        case .undecodable?, nil: nil
         }
     }
 

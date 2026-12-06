@@ -213,6 +213,20 @@ final class LeoDiffViewController: NSViewController {
         messageLabel.isHidden = false
     }
 
+    /// HEAD's and the index's texts, read again: origins follow a new HEAD, stage states a new index.
+    func setGitTexts(head: String?, index: String?) {
+        guard var content, content.headText != head || content.indexText != index else { return }
+        let headChanged = content.headText != head
+        content.headText = head
+        content.indexText = index
+        self.content = content
+        if headChanged, let shownText {
+            rebuildHeaders(content: content, newText: shownText)
+        } else {
+            refreshStageStates()
+        }
+    }
+
     /// Lets go of everything shown: the tab is closing.
     func close() async {
         loadTask?.cancel()
