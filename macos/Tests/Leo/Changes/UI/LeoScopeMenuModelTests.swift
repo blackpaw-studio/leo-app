@@ -39,9 +39,11 @@ struct LeoScopeMenuModelTests {
     }
 
     @Test func commitsNewestFirst() {
+        // `commits(from:)` is newest first by branch order. A rebase keeps old author dates on newer
+        // commits, so the author times here disagree with that order and must not re-sort it.
         let menu = LeoScopeMenuModel(input(commits: [
-            commit("9b1e044", "Second", ageSeconds: 2_400), commit("3f2a91c", "Newest", ageSeconds: 100),
-            commit("e5f1b38", "Oldest", ageSeconds: 4_000),
+            commit("3f2a91c", "Newest", ageSeconds: 4_000), commit("9b1e044", "Second", ageSeconds: 100),
+            commit("e5f1b38", "Oldest", ageSeconds: 2_400),
         ]))
 
         #expect(menu.commits.map(\.subject) == ["Newest", "Second", "Oldest"])

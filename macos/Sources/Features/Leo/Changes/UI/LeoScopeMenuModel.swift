@@ -95,7 +95,7 @@ struct LeoScopeMenuModel: Equatable {
     let allChanges: Entry
     let uncommitted: Entry
     let lastTurn: Entry
-    /// Newest first.
+    /// In the order `commits(from:)` gives them: newest first by branch, not by author date (a rebase keeps old author dates).
     let commits: [CommitEntry]
     /// Commits need a merge-base to list `mergeBase..HEAD`.
     let commitsEnabled: Bool
@@ -129,7 +129,7 @@ struct LeoScopeMenuModel: Equatable {
         lastTurn = Entry(title: "Last turn", subtitle: "What the agent changed since your last message", isEnabled: false, badge: "LATER PHASE")
 
         let selectedSha: String? = if case .commit(let sha) = scope { sha } else { nil }
-        commits = input.commits.sorted { $0.authorTime > $1.authorTime }.map { commit in
+        commits = input.commits.map { commit in
             CommitEntry(
                 sha: commit.sha, shortSha: commit.shortSha, subject: commit.subject, author: commit.author, authorTime: commit.authorTime,
                 isSelected: selectedSha.map { commit.sha.hasPrefix($0) || $0.hasPrefix(commit.sha) } ?? false)
