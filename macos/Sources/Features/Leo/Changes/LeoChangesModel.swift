@@ -56,6 +56,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private(set) var binarySizes: [String: UInt64] = [:]
     private var lastProbe: LeoChangesProbe?
     private var lastHead: String?
+    /// Paths whose diffs were listed but not fetched yet (a fetch failed or was overtaken): the next
+    /// refresh fetches them whatever the list says.
+    private var unloaded: Set<String> = []
     private var listSignatures: [String: LeoChangesMerge.Signature] = [:]
     private var isOpen = false
     private var isVisible = false
@@ -206,6 +209,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private func restart() async {
         changeSet = nil
         listSignatures = [:]
+        unloaded = []
         lastProbe = nil
         await refresh(.scope)
     }
@@ -230,14 +234,17 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
             }
             let probe = try await source.probe()
             guard current == generation else { return }
-            if reason == .poll, probe == lastProbe {
+            if reason == .poll, probe == lastProbe, unloaded.isEmpty {
                 isStale = false
                 return
             }
             let list = try await source.changeList(scope, hideWhitespace: hideWhitespace)
             guard current == generation else { return }
+            // The probe and head count as seen only once every diff they promised has landed, so a
+            // failed or overtaken load is retried by the next poll even if status stays put.
+            let completed = try await load(list, reason: reason, headMoved: lastHead != probe.head, source: source, generation: current)
+            guard completed, current == generation else { return }
             lastProbe = probe
-            try await load(list, reason: reason, headMoved: lastHead != probe.head, source: source, generation: current)
             lastHead = probe.head
         } catch {
             handle(error, generation: current)
@@ -246,31 +253,34 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     private func load(
         _ list: LeoChangeSet, reason: RefreshReason, headMoved: Bool, source: any LeoChangesSource, generation current: Int
-    ) async throws {
+    ) async throws -> Bool {
         let forceAll: Bool
-        var forced: Set<String> = []
+        var forced: Set<String> = unloaded
         switch reason {
         case .poll: forceAll = headMoved
         case .save(let path):
             forceAll = headMoved
-            forced = [path]
+            forced.insert(path)
         case .open, .agentIdle, .manual, .scope: forceAll = true
         }
         let merged = LeoChangesMerge.merge(
             list: list.files, previous: files, previousSignatures: listSignatures, forceAll: forceAll, forced: forced)
         listSignatures = merged.signatures
+        unloaded = Set(merged.toLoad.map(\.path))
         publish(list, files: merged.display)
 
         var loaded: [LeoChangedFile] = []
         for start in stride(from: 0, to: merged.toLoad.count, by: LeoChangesLoad.batchFiles) {
             let batch = Array(merged.toLoad[start..<min(start + LeoChangesLoad.batchFiles, merged.toLoad.count)])
             let result = try await loadBatch(batch, in: list, source: source)
-            guard current == generation, let shown = changeSet else { return }
+            guard current == generation, let shown = changeSet else { return false }
             replace(result, in: shown)
+            unloaded.subtract(result.map(\.path))
             loaded += result
         }
-        guard current == generation else { return }
+        guard current == generation else { return false }
         await finish(loaded: loaded, source: source)
+        return true
     }
 
     /// One `git diff` for the batch; when git can't produce it, file by file, so one bad file

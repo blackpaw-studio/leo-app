@@ -1,0 +1,49 @@
+import Combine
+import Foundation
+import Testing
+
+@testable import Ghostty
+@testable import LeoKit
+
+@MainActor
+struct LeoChangesModelRetryTests {
+    private typealias Fx = LeoChangesFixtures
+
+    /// A model that is open, visible and polling, parked in its first sleep.
+    private func polling(_ source: LeoFakeChangesSource) async -> LeoChangesRig {
+        let rig = LeoChangesRig(source)
+        await rig.model.open()
+        rig.model.setVisible(true)
+        rig.working.send(true)
+        await leoWaitUntil { rig.sleeper.pending == 1 }
+        return rig
+    }
+
+    @Test func aPollWhoseDiffsFailedIsRetriedByTheNextPollEvenWhenStatusStayedPut() async {
+        let source = LeoFakeChangesSource { state in
+            state.lists[.allChanges] = Fx.set([Fx.listed("a.swift"), Fx.listed("b.swift")])
+            state.loaded["a.swift"] = Fx.loaded("a.swift")
+            state.loaded["b.swift"] = Fx.loaded("b.swift")
+        }
+        let rig = await polling(source)
+        // b changes, but its diff can't be fetched this time.
+        source.update { state in
+            state.lists[.allChanges] = Fx.set([Fx.listed("a.swift"), Fx.listed("b.swift", add: 3, del: 1)])
+            state.probe = LeoChangesProbe(head: "h1", entries: ["b changed"])
+            state.loaded["b.swift"] = Fx.loaded("b.swift", new: ["a", "edited", "c"], add: 3, del: 1)
+            state.diffFailures[["b.swift"]] = LeoGitError.command(.disconnected)
+        }
+        rig.sleeper.fire()
+        await leoWaitUntil { rig.sleeper.pending == 1 && rig.model.isStale }
+        #expect(rig.model.isStale)
+
+        // The machine is back and status is exactly what it was: the failed file is still owed.
+        source.update { $0.diffFailures = [:] }
+        source.clearCalls()
+        rig.sleeper.fire()
+        await leoWaitUntil { rig.sleeper.pending == 1 && !rig.model.isStale }
+
+        #expect(source.diffCalls == [["b.swift"]])
+        #expect(rig.model.files.first { $0.path == "b.swift" }?.diff.hunks.first?.lines.contains { $0.text == "edited" } == true)
+    }
+}
