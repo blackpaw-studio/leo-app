@@ -3,7 +3,7 @@ import Foundation
 /// The languages the built-in highlighter knows, picked from a file's
 /// extension (or, for extensionless dotfiles, its name).
 enum LeoEditorLanguage: String, CaseIterable, Sendable {
-    case swift, zig, go, python, javascript, typescript, json, markdown, shell, yaml, toml, plainText
+    case swift, zig, go, python, javascript, typescript, json, markdown, shell, yaml, toml, c, plainText
 
     init(path: String) {
         let name = (path as NSString).lastPathComponent
@@ -24,6 +24,7 @@ enum LeoEditorLanguage: String, CaseIterable, Sendable {
         case .shell: "Shell"
         case .yaml: "YAML"
         case .toml: "TOML"
+        case .c: "C"
         case .plainText: "Plain Text"
         }
     }
@@ -40,6 +41,7 @@ enum LeoEditorLanguage: String, CaseIterable, Sendable {
         "sh": .shell, "bash": .shell, "zsh": .shell, "ksh": .shell,
         "yaml": .yaml, "yml": .yaml,
         "toml": .toml,
+        "c": .c, "h": .c,
     ]
 
     /// Shell dotfiles have no extension (`pathExtension` of `.zshrc` is empty).

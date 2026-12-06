@@ -27,6 +27,7 @@
 		FC5218FA2D10FFCE004C93E0 /* zsh in Resources */ = {isa = PBXBuildFile; fileRef = FC5218F92D10FFC7004C93E0 /* zsh */; };
 		FC9ABA9C2D0F53F80020D4C8 /* bash-completion in Resources */ = {isa = PBXBuildFile; fileRef = FC9ABA9B2D0F538D0020D4C8 /* bash-completion */; };
 		1E0C17B12EA0000000000001 /* LeoKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1E0C17B12EA0000000000002 /* LeoKit */; };
+		1E0C17C12EA0000000000001 /* LeoSyntax in Frameworks */ = {isa = PBXBuildFile; productRef = 1E0C17C12EA0000000000002 /* LeoSyntax */; };
 		1E0C17B12EA0000000000003 /* LeoPluginHost in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 1E0C17B12EA0000000000004 /* LeoPluginHost */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -182,6 +183,7 @@
 			files = (
 				A51BFC272B30F1B800E92F16 /* Sparkle in Frameworks */,
 				1E0C17A12EA0000000000001 /* LeoKit in Frameworks */,
+				1E0C17C12EA0000000000001 /* LeoSyntax in Frameworks */,
 				A56B880B2A840447007A0E29 /* Carbon.framework in Frameworks */,
 				A571AB1D2A206FCF00248498 /* GhosttyKit.xcframework in Frameworks */,
 			);
@@ -353,6 +355,7 @@
 			packageProductDependencies = (
 				A51BFC262B30F1B800E92F16 /* Sparkle */,
 				1E0C17A12EA0000000000002 /* LeoKit */,
+				1E0C17C12EA0000000000002 /* LeoSyntax */,
 			);
 			productName = Ghostty;
 			productReference = A5B30531299BEAAA0047F10C /* Ghostty.app */;
@@ -422,6 +425,7 @@
 			packageReferences = (
 				A51BFC252B30F1B700E92F16 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				1E0C17A12EA0000000000003 /* XCLocalSwiftPackageReference "../Packages/LeoKit" */,
+				1E0C17C12EA0000000000003 /* XCLocalSwiftPackageReference "../Packages/LeoSyntax" */,
 			);
 			productRefGroup = A5B30532299BEAAA0047F10C /* Products */;
 			projectDirPath = "";
@@ -1388,6 +1392,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Packages/LeoKit;
 		};
+		1E0C17C12EA0000000000003 /* XCLocalSwiftPackageReference "../Packages/LeoSyntax" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Packages/LeoSyntax;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -1414,6 +1422,10 @@
 		1E0C17B12EA0000000000002 /* LeoKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LeoKit;
+		};
+		1E0C17C12EA0000000000002 /* LeoSyntax */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LeoSyntax;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

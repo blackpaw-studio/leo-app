@@ -157,6 +157,8 @@ struct LeoSyntaxGrammar: Sendable {
         case .shell: .shell
         case .yaml: .yaml
         case .toml: .toml
+        // C has a tree-sitter grammar only; the regex fallback leaves it plain.
+        case .c: LeoSyntaxGrammar(rules: [])
         case .plainText: LeoSyntaxGrammar(rules: [])
         }
     }
