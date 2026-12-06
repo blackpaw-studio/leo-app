@@ -136,6 +136,38 @@ struct LeoChangesIntegrationTests {
         #expect(origins == [.committed, .uncommitted], "the branch's line-3 edit is not mislabelled uncommitted")
     }
 
+    @Test func blobsAreNilOnlyWhenTheFileIsReallyAbsent() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("fresh.txt", "untracked\n")
+        let workspace = Self.workspace(repo)
+
+        #expect(try await workspace.blob(rev: "HEAD", path: "nope.txt") == nil)
+        #expect(try await workspace.blob(rev: "HEAD", path: "fresh.txt") == nil, "on disk, but not in HEAD")
+        #expect(try await workspace.indexBlob(path: "fresh.txt") == nil, "on disk, but not in the index")
+        await #expect(throws: LeoGitError.self) { try await workspace.blob(rev: "no-such-ref", path: "a.txt") }
+        await #expect(throws: LeoGitError.self) { try await workspace.blob(rev: "HEAD~99", path: "a.txt") }
+    }
+
+    @Test func aRootCommitHasNoParentVersionAndAnUnbornRepoNoHeadVersion() async throws {
+        let repo = try await Repo.make()
+        let workspace = Self.workspace(repo)
+        try repo.write("first.txt", "one\n")
+        try await workspace.stageFile("first.txt")
+
+        let unborn = try await workspace.changeList(in: .uncommitted)
+        let staged = await workspace.versions(of: "first.txt", in: unborn)
+        #expect(try await staged.head() == .absent && unborn.head == .unborn)
+        #expect(try await staged.mergeBase() == .absent)
+        #expect(try await staged.index() == .text("one\n"))
+
+        try await workspace.commit(message: "root")
+        let root = try await repo.git("rev-parse", "HEAD").trimmingCharacters(in: .newlines)
+        let set = try await workspace.changeList(in: .commit(root))
+        let versions = await workspace.versions(of: "first.txt", in: set)
+        #expect(try await versions.mergeBase() == .absent, "the root commit has no parent")
+        #expect(try await versions.head() == .text("one\n"))
+    }
+
     @Test func commitLeavesOnlyRemainder() async throws {
         let repo = try await Self.featureRepo()
         try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))

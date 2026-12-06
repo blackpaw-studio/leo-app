@@ -215,24 +215,26 @@ public actor LeoGitWorkspace {
         return try parsing { try LeoUnifiedDiffParser.parse(result.stdout) }
     }
 
-    /// A file's bytes at `rev`; nil when it doesn't exist there.
+    /// A file's bytes at `rev`; nil when the path isn't in that revision. A revision that
+    /// doesn't exist, or any other failure, throws.
     public func blob(rev: String, path: String) async throws(LeoGitError) -> Data? {
         let result = try await runGit(revision: rev) { $0.showBlob(rev: rev, path: path) }
-        switch result.status {
-        case 0: return result.stdout
-        case 128: return nil
-        default: throw .failed(status: result.status, stderr: result.stderr)
-        }
+        return try Self.blobOrAbsent(result)
     }
 
     /// A file's bytes in the index; nil when it isn't staged.
     public func indexBlob(path: String) async throws(LeoGitError) -> Data? {
         let result = try await runGit { $0.showIndexBlob(path: path) }
-        switch result.status {
-        case 0: return result.stdout
-        case 128: return nil
-        default: throw .failed(status: result.status, stderr: result.stderr)
-        }
+        return try Self.blobOrAbsent(result)
+    }
+
+    /// git says a missing path in a known revision or index in three ways, all exit 128; a bad
+    /// revision exits 128 too (`invalid object name`) and must not read as "the file is absent".
+    private static func blobOrAbsent(_ result: LeoCommandResult) throws(LeoGitError) -> Data? {
+        if result.status == 0 { return result.stdout }
+        let absentMarkers = ["does not exist in ", "exists on disk, but not in ", "does not exist (neither on disk nor in the index)"]
+        if result.status == 128, absentMarkers.contains(where: result.stderr.contains) { return nil }
+        throw .failed(status: result.status, stderr: result.stderr)
     }
 
     /// The newest commit that touched `lines` of `path` at HEAD; nil when blame has nothing

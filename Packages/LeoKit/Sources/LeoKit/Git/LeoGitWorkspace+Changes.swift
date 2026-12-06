@@ -233,6 +233,7 @@ extension LeoGitWorkspace {
     public func versions(of path: String, oldPath: String? = nil, in set: LeoChangeSet) -> LeoFileVersions {
         let basePath = oldPath ?? path
         let isCommit = if case .commit = set.scope { true } else { false }
+        let unborn = set.head == .unborn
         let (old, head, index): (String?, String, String?) =
             switch set.scope {
             case .commit(let sha): ("\(sha)^", sha, sha)
@@ -241,9 +242,12 @@ extension LeoGitWorkspace {
         return LeoFileVersions(
             mergeBase: { [self] in
                 guard let old else { return nil }
+                // A root commit has no parent: that is "absent", not a bad revision.
+                if isCommit, try await self.runGit({ $0.verify(old) }).status != 0 { return nil }
                 return try await self.blob(rev: old, path: basePath)
             },
             head: { [self] in
+                if unborn { return nil }  // no HEAD to read
                 if let found = try await self.blob(rev: head, path: path) { return found }
                 // An uncommitted rename: HEAD still has the file under its old name.
                 guard !isCommit, let oldPath, oldPath != path else { return nil }

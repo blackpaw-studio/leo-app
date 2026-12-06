@@ -247,10 +247,25 @@ struct LeoGitWorkspaceTests {
     }
 
     @Test func blobOfAMissingPathIsNil() async throws {
-        let fake = Self.host(["show": .ok(status: 128, stderr: "fatal: path does not exist")])
-        #expect(try await Self.workspace(fake).blob(rev: "HEAD", path: "gone.txt") == nil)
-        #expect(try await Self.workspace(fake).indexBlob(path: "gone.txt") == nil)
+        let missing = Self.host(["show": .ok(status: 128, stderr: "fatal: path 'gone.txt' does not exist in 'HEAD'\n")])
+        #expect(try await Self.workspace(missing).blob(rev: "HEAD", path: "gone.txt") == nil)
+        let onDisk = Self.host(["show": .ok(status: 128, stderr: "fatal: path 'new.txt' exists on disk, but not in 'HEAD'\n")])
+        #expect(try await Self.workspace(onDisk).blob(rev: "HEAD", path: "new.txt") == nil)
+        let unstaged = Self.host(["show": .ok(status: 128, stderr: "fatal: path 'gone.txt' does not exist (neither on disk nor in the index)\n")])
+        #expect(try await Self.workspace(unstaged).indexBlob(path: "gone.txt") == nil)
+        let notIndexed = Self.host(["show": .ok(status: 128, stderr: "fatal: path 'new.txt' exists on disk, but not in the index\n")])
+        #expect(try await Self.workspace(notIndexed).indexBlob(path: "new.txt") == nil)
     }
+
+    @Test func blobOfAnUnknownRevisionThrowsInsteadOfReadingAsAbsent() async throws {
+        let fake = Self.host(["show": .ok(status: 128, stderr: "fatal: invalid object name 'zzzz'.\n")])
+        let workspace = Self.workspace(fake)
+        await #expect(throws: LeoGitError.failed(status: 128, stderr: "fatal: invalid object name 'zzzz'.\n")) {
+            try await workspace.blob(rev: "zzzz", path: "a.txt")
+        }
+        await #expect(throws: LeoGitError.self) { try await workspace.indexBlob(path: "a.txt") }
+    }
+
 
     @Test func commitsAreRequestedAsMergeBaseToHeadCappedAt500() async throws {
         let fake = Self.host()

@@ -103,7 +103,7 @@ struct LeoGitChangesTests {
                 case "show":
                     if let blob = host.blobs[command.argv.last ?? ""] { return .ok(blob) }
                     if command.argv.contains("--format=") { return .ok(host.commitPatch) }
-                    return .ok(status: 128)
+                    return .ok(status: 128, stderr: "fatal: path '\(command.argv.last ?? "")' does not exist in 'HEAD'\n")
                 case "diff":
                     if command.argv.contains("--no-index") {
                         let path = command.argv.last ?? ""
