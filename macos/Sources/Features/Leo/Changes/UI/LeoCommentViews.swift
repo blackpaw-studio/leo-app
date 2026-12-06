@@ -26,13 +26,40 @@ final class LeoCommentTextView: NSTextView {
     override func cancelOperation(_ sender: Any?) { onCancel() }
 }
 
+/// A filled call to action: accent fill, white title, room around it. (A bezel colour only shows
+/// on a default button, which Return owns.)
+final class LeoProminentButton: NSButton {
+    private static let padding = NSSize(width: 14, height: 6)
+
+    func style(title: String) {
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        attributedTitle = NSAttributedString(
+            string: title, attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12, weight: .medium)])
+        invalidateIntrinsicContentSize()
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        return NSSize(width: size.width + 2 * Self.padding.width, height: size.height + 2 * Self.padding.height)
+    }
+
+    /// The fill follows the appearance (an accent colour is resolved per appearance).
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = NSColor.controlAccentColor.cgColor }
+    }
+}
+
 /// The open comment box (05a): "Comment on line 36 · to leo-app", the text, Cancel and Add to Review ⌘↩.
 final class LeoCommentBoxView: NSView {
     static let height: CGFloat = 168
 
     let textView = LeoCommentTextView()
     let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
-    let addButton = NSButton(title: "Add to Review", target: nil, action: nil)
+    let addButton = LeoProminentButton(title: "Add to Review", target: nil, action: nil)
     private let titleLabel = NSTextField(labelWithString: "")
     private let targetLabel = NSTextField(labelWithString: "")
     private let scroll = NSScrollView()
@@ -61,8 +88,9 @@ final class LeoCommentBoxView: NSView {
         titleLabel.stringValue = (rewording ? "Edit comment on line " : "Comment on line ") + "\(composer.line)"
             + (composer.isOutdated ? " (outdated)" : "")
         targetLabel.stringValue = "to \(agent)"
-        addButton.title = rewording ? "Save" : "Add to Review"
-        addButton.toolTip = "\(addButton.title) (\u{2318}\u{21A9})"
+        addButton.style(title: (rewording ? "Save" : "Add to Review") + "  \u{2318}\u{21A9}")
+        addButton.setAccessibilityLabel(rewording ? "Save" : "Add to Review")
+        addButton.toolTip = "\(rewording ? "Save" : "Add to Review") (\u{2318}\u{21A9})"
         if textView.string != composer.text { textView.string = composer.text }
         setAccessibilityLabel(titleLabel.stringValue + ", to \(agent)")
     }
@@ -107,9 +135,8 @@ final class LeoCommentBoxView: NSView {
         cancelButton.controlSize = .small
         cancelButton.target = self
         cancelButton.action = #selector(cancel)
-        addButton.bezelStyle = .rounded
         addButton.controlSize = .small
-        addButton.bezelColor = .controlAccentColor
+        addButton.style(title: "Add to Review  \u{2318}\u{21A9}")
         addButton.target = self
         addButton.action = #selector(add)
 

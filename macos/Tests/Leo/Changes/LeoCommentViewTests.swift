@@ -41,10 +41,10 @@ struct LeoCommentViewTests {
         box.configure(composer(), agent: "leo-app")
         #expect(box.accessibilityLabel() == "Comment on line 36, to leo-app")
         #expect(box.textView.accessibilityLabel() == "Comment text")
-        #expect(box.addButton.title == "Add to Review")
+        #expect(box.addButton.accessibilityLabel() == "Add to Review")
 
         box.configure(composer(.editing(UUID()), text: "words"), agent: "leo-app")
-        #expect(box.addButton.title == "Save")
+        #expect(box.addButton.accessibilityLabel() == "Save")
         #expect(box.text == "words")
     }
 

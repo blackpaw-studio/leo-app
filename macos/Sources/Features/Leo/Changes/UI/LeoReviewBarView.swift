@@ -8,7 +8,7 @@ final class LeoReviewBarView: NSVisualEffectView, NSTextFieldDelegate {
     let draftLabel = NSTextField(labelWithString: "")
     let noteField = NSTextField()
     let discardButton = NSButton(title: "Discard", target: nil, action: nil)
-    let sendButton = NSButton(title: "Send Review", target: nil, action: nil)
+    let sendButton = LeoProminentButton(title: "Send Review", target: nil, action: nil)
     let cancelQueueButton = NSButton(title: "Cancel", target: nil, action: nil)
     let dismissButton = NSButton()
     let statusLabel = NSTextField(labelWithString: "")
@@ -37,7 +37,8 @@ final class LeoReviewBarView: NSVisualEffectView, NSTextFieldDelegate {
         draftLabel.isHidden = bar.draftSuffix == nil
         noteField.placeholderString = "Add an overall note for \(agent)\u{2026}"
         if noteField.currentEditor() == nil, noteField.stringValue != note { noteField.stringValue = note }
-        sendButton.title = bar.sendTitle
+        // The shortcut is shown while Send owns it; a box that is open has it.
+        sendButton.style(title: bar.sendTitle + (hasOpenBox ? "" : "  \u{2318}\u{21A9}"))
         sendButton.isEnabled = bar.isSendEnabled
         sendButton.keyEquivalent = hasOpenBox ? "" : "\r"
         sendButton.keyEquivalentModifierMask = hasOpenBox ? [] : [.command]
@@ -76,8 +77,7 @@ final class LeoReviewBarView: NSVisualEffectView, NSTextFieldDelegate {
         discardButton.bezelStyle = .rounded
         discardButton.target = self
         discardButton.action = #selector(discard)
-        sendButton.bezelStyle = .rounded
-        sendButton.bezelColor = .controlAccentColor
+        sendButton.style(title: "Send Review")
         sendButton.target = self
         sendButton.action = #selector(send)
         cancelQueueButton.bezelStyle = .rounded

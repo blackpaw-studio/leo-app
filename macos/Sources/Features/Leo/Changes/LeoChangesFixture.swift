@@ -116,7 +116,7 @@ extension LeoChangesFixture {
     static let sampleBoxText = "Name this recentlyClosed? On its own `closed` reads like a Bool."
     static let sampleCardText = "If the file was deleted after it was closed, this reopens a tab on a missing file. Skip entries whose file is gone and try the next one."
 
-    /// An empty review, then two pending comments (the last changed line of the last hunk of the
+    /// An empty review, then two pending comments (the first changed line of the first hunk of the
     /// shown file, and the first of another file's) and a box below the first hunk's last changed line.
     static func seedComments(in changes: LeoChangesModel, preferring path: String?) {
         changes.discardDrafts()
@@ -128,8 +128,9 @@ extension LeoChangesFixture {
             return last ? numbers.last : numbers.first
         }
         let hunks = shown.diff.hunks
+        // Both in the first hunk, one above the other, so one capture holds the card and the box.
         let boxLine = hunks.first.flatMap { added($0, last: true) }
-        let cardLine = hunks.last.flatMap { added($0, last: hunks.count == 1 ? false : true) }
+        let cardLine = hunks.first.flatMap { added($0, last: false) }.flatMap { $0 == boxLine ? nil : $0 }
         if let cardLine { changes.addComment(path: shown.path, side: .new, line: cardLine, body: sampleCardText) }
         if let other = candidates.first(where: { $0.path != shown.path }), let line = other.diff.hunks.first.flatMap({ added($0, last: false) }) {
             changes.addComment(path: other.path, side: .new, line: line, body: "Same question as in the other file.")
