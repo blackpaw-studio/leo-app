@@ -37,7 +37,7 @@ public enum LeoGitBlameParser {
                 pending = nil
                 continue
             }
-            let line = String(decoding: raw, as: UTF8.self)
+            let line = String(lossyUTF8: raw)
             if let header = entryHeader(line) {
                 pending = header
             } else if let pending, line.hasPrefix("committer-time ") {

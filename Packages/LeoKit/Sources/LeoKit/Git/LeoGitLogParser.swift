@@ -18,7 +18,7 @@ public enum LeoGitLogParser {
 
     public static func parse(_ data: Data) throws -> [LeoGitCommit] {
         let records = data.split(separator: 0, omittingEmptySubsequences: false)
-            .map { String(decoding: $0, as: UTF8.self) }
+            .map { String(lossyUTF8: $0) }
         var commits: [LeoGitCommit] = []
         var index = 0
         while index < records.count {

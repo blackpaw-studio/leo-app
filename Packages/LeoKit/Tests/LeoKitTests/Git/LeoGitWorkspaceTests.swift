@@ -23,8 +23,7 @@ struct LeoGitWorkspaceTests {
 
     /// A fake host: answers each command kind from a table, else exit 0 with no output.
     static func host(_ table: [String: LeoCommandResult] = [:], extra: @escaping @Sendable (LeoCommand) async -> LeoCommandResult? = { _ in nil })
-        -> LeoFakeCommandRunner
-    {
+        -> LeoFakeCommandRunner {
         var answers: [String: LeoCommandResult] = [
             "version": .ok(version), "rev-parse": .ok("\(root)\n"),
         ]
@@ -168,7 +167,7 @@ struct LeoGitWorkspaceTests {
 
     // MARK: Base branch and merge-base
 
-    @Test func baseRefPrefersOriginHeadThenMainThenMaster() async throws {
+    @Test func baseRefPrefersOriginHeadThenMainThenLegacyDefault() async throws {
         // origin/HEAD wins.
         let origin = Self.host(["symbolic-ref": .ok("origin/trunk\n")])
         #expect(try await Self.workspace(origin).baseRef() == "origin/trunk")
@@ -180,11 +179,11 @@ struct LeoGitWorkspaceTests {
         #expect(try await Self.workspace(main).baseRef() == "main")
 
         // Neither: master.
-        let master = Self.host(["symbolic-ref": .ok(status: 1)]) { command in
+        let legacyDefault = Self.host(["symbolic-ref": .ok(status: 1)]) { command in
             guard command.argv.contains("--verify") else { return nil }
             return command.argv.contains("refs/heads/master") ? .ok("abc\n") : .ok(status: 1)
         }
-        #expect(try await Self.workspace(master).baseRef() == "master")
+        #expect(try await Self.workspace(legacyDefault).baseRef() == "master")
 
         // None at all.
         let none = Self.host(["symbolic-ref": .ok(status: 1)]) { command in

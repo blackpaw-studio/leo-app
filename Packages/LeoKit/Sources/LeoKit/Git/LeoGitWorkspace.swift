@@ -56,7 +56,7 @@ public actor LeoGitWorkspace {
         let result = try await execute(LeoGitCommand(directory: directory).showToplevel())
         switch result.status {
         case 0:
-            var root = String(decoding: result.stdout, as: UTF8.self)
+            var root = String(lossyUTF8: result.stdout)
             if root.hasSuffix("\n") { root.removeLast() }
             guard !root.isEmpty else { throw .parse(.malformed("empty repository root")) }
             cachedRoot = root
@@ -123,7 +123,7 @@ public actor LeoGitWorkspace {
     }
 
     private func text(_ result: LeoCommandResult) -> String {
-        var text = String(decoding: result.stdout, as: UTF8.self)
+        var text = String(lossyUTF8: result.stdout)
         if text.hasSuffix("\n") { text.removeLast() }
         return text
     }

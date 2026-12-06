@@ -25,7 +25,7 @@ struct LeoGitQuotedPathTests {
     @Test func scansOneTokenAndReportsWhereItEnded() throws {
         let bytes = Array(#""a\"b" "b/a\"b""#.utf8)
         let token = try #require(LeoGitQuotedPath.scanQuoted(bytes, from: 0))
-        #expect(String(decoding: token.decoded, as: UTF8.self) == "a\"b")
+        #expect(String(lossyUTF8: token.decoded) == "a\"b")
         #expect(token.end == 6)
     }
 }

@@ -37,7 +37,7 @@ public actor LeoGitVersionCache {
         do throws(LeoCommandError) {
             let result = try await runner.run(LeoGitCommand(directory: directory).version())
             guard result.status == 0 else { return .success(nil) }
-            return .success(LeoGitVersion.parse(String(decoding: result.stdout, as: UTF8.self)))
+            return .success(LeoGitVersion.parse(String(lossyUTF8: result.stdout)))
         } catch {
             if case .toolMissing = error { return .success(nil) }
             return .failure(error)

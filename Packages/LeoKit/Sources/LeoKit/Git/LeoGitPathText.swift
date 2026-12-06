@@ -11,7 +11,7 @@ enum LeoGitPathText {
     static func decode(_ bytes: some Sequence<UInt8>) -> (text: String, isLossy: Bool) {
         let array = Array(bytes)
         if let exact = String(bytes: array, encoding: .utf8) { return (exact, false) }
-        return (String(decoding: array, as: UTF8.self), true)
+        return (String(lossyUTF8: array), true)
     }
 
     /// False for any path containing U+FFFD: it may be a lossy decode, and even a genuine

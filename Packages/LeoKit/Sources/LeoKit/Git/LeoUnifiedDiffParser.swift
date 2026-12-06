@@ -68,19 +68,35 @@ public enum LeoUnifiedDiffParser {
 
     private static func apply(_ line: String, to header: inout Header) {
         func value(after prefix: String) -> String? { line.hasPrefix(prefix) ? String(line.dropFirst(prefix.count)) : nil }
-        if let mode = value(after: "old mode ") { header.oldMode = mode }
-        else if let mode = value(after: "new mode ") { header.newMode = mode }
-        else if let mode = value(after: "deleted file mode ") { header.isDeleted = true; header.oldMode = mode }
-        else if let mode = value(after: "new file mode ") { header.isNew = true; header.newMode = mode }
-        else if let score = value(after: "similarity index ") { header.similarity = Int(score.dropLast()) }
-        else if let path = value(after: "rename from ") { header.renameFrom = unquoted(path) }
-        else if let path = value(after: "rename to ") { header.renameTo = unquoted(path) }
-        else if let path = value(after: "copy from ") { header.copyFrom = unquoted(path) }
-        else if let path = value(after: "copy to ") { header.copyTo = unquoted(path) }
-        else if let rest = value(after: "index ") { applyIndex(rest, to: &header) }
-        else if let path = value(after: "--- ") { header.oldPath = diffPath(path, prefix: "a/") }
-        else if let path = value(after: "+++ ") { header.newPath = diffPath(path, prefix: "b/") }
-        else if line.hasPrefix("Binary files ") || line == "GIT binary patch" { header.isBinary = true }
+        if let mode = value(after: "old mode ") {
+            header.oldMode = mode
+        } else if let mode = value(after: "new mode ") {
+            header.newMode = mode
+        } else if let mode = value(after: "deleted file mode ") {
+            header.isDeleted = true
+            header.oldMode = mode
+        } else if let mode = value(after: "new file mode ") {
+            header.isNew = true
+            header.newMode = mode
+        } else if let score = value(after: "similarity index ") {
+            header.similarity = Int(score.dropLast())
+        } else if let path = value(after: "rename from ") {
+            header.renameFrom = unquoted(path)
+        } else if let path = value(after: "rename to ") {
+            header.renameTo = unquoted(path)
+        } else if let path = value(after: "copy from ") {
+            header.copyFrom = unquoted(path)
+        } else if let path = value(after: "copy to ") {
+            header.copyTo = unquoted(path)
+        } else if let rest = value(after: "index ") {
+            applyIndex(rest, to: &header)
+        } else if let path = value(after: "--- ") {
+            header.oldPath = diffPath(path, prefix: "a/")
+        } else if let path = value(after: "+++ ") {
+            header.newPath = diffPath(path, prefix: "b/")
+        } else if line.hasPrefix("Binary files ") || line == "GIT binary patch" {
+            header.isBinary = true
+        }
     }
 
     private static func applyIndex(_ rest: String, to header: inout Header) {
@@ -114,15 +130,15 @@ public enum LeoUnifiedDiffParser {
         let bytes = Array(line.dropFirst("diff --git ".count).utf8)
         if bytes.first == UInt8(ascii: "\"") {
             guard let first = LeoGitQuotedPath.scanQuoted(bytes, from: 0) else { return (nil, nil) }
-            let old = strip(String(decoding: first.decoded, as: UTF8.self), "a/")
+            let old = strip(String(lossyUTF8: first.decoded), "a/")
             var next = first.end
             while next < bytes.count, bytes[next] == UInt8(ascii: " ") { next += 1 }
             if let second = LeoGitQuotedPath.scanQuoted(bytes, from: next) {
-                return (old, strip(String(decoding: second.decoded, as: UTF8.self), "b/"))
+                return (old, strip(String(lossyUTF8: second.decoded), "b/"))
             }
-            return (old, strip(String(decoding: bytes[next...], as: UTF8.self), "b/"))
+            return (old, strip(String(lossyUTF8: bytes[next...]), "b/"))
         }
-        let rest = String(decoding: bytes, as: UTF8.self)
+        let rest = String(lossyUTF8: bytes)
         guard rest.hasPrefix("a/") else { return (nil, nil) }
         let body = rest.dropFirst(2)
         // "<P> b/<P>" has length 2|P| + 3 when both sides are the same path.
@@ -174,7 +190,7 @@ public enum LeoUnifiedDiffParser {
             case UInt8(ascii: "\\"):
                 parsed.append(markerLine(raw))
             default:
-                throw LeoGitParseError.malformed("unexpected line inside hunk: \(String(decoding: raw.prefix(40), as: UTF8.self))")
+                throw LeoGitParseError.malformed("unexpected line inside hunk: \(String(lossyUTF8: raw.prefix(40)))")
             }
             if oldRemaining < 0 || newRemaining < 0 { throw LeoGitParseError.malformed("hunk longer than its header: \(header)") }
         }
@@ -237,7 +253,7 @@ struct LeoDiffLineCursor {
         return line
     }
 
-    func peek() -> String? { peekRaw().map { String(decoding: $0, as: UTF8.self) } }
-    mutating func next() -> String? { nextRaw().map { String(decoding: $0, as: UTF8.self) } }
+    func peek() -> String? { peekRaw().map { String(lossyUTF8: $0) } }
+    mutating func next() -> String? { nextRaw().map { String(lossyUTF8: $0) } }
     mutating func advance() { _ = nextRaw() }
 }

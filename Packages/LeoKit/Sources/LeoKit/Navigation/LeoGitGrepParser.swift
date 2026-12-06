@@ -69,7 +69,7 @@ public struct LeoGitGrepParser {
     // MARK: Ranges
 
     private func match(for pending: PendingLine, path: [UInt8]) -> LeoSearchMatch {
-        let text = LeoSearchText.strippingLineEnding(String(decoding: pending.text, as: UTF8.self))
+        let text = LeoSearchText.strippingLineEnding(String(lossyUTF8: pending.text))
         let verified = firstMatchText[LineKey(path: path, line: pending.line)].flatMap { range(of: $0, in: pending) }
         return LeoSearchMatch(line: pending.line, ranges: verified.map { [$0] } ?? [], lineText: text)
     }
@@ -81,6 +81,6 @@ public struct LeoGitGrepParser {
             pending.text[start..<start + matchText.count].elementsEqual(matchText)
         else { return nil }
         let lower = LeoSearchText.utf16Offset(ofByte: start, in: pending.text)
-        return lower..<lower + String(decoding: matchText, as: UTF8.self).utf16.count
+        return lower..<lower + String(lossyUTF8: matchText).utf16.count
     }
 }

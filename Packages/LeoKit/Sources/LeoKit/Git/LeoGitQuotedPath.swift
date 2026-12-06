@@ -10,7 +10,7 @@ public enum LeoGitQuotedPath {
     public static func unquote(_ text: String) -> String? {
         let bytes = Array(text.utf8)
         guard let token = scanQuoted(bytes, from: 0), token.end == bytes.count else { return nil }
-        return String(decoding: token.decoded, as: UTF8.self)
+        return String(lossyUTF8: token.decoded)
     }
 
     /// Reads one quoted token starting at `start` (which must be a `"`). Returns the decoded

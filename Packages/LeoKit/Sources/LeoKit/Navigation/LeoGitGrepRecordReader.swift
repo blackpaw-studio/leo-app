@@ -32,8 +32,8 @@ struct LeoGitGrepRecordReader {
             index += 1
         }
         guard nuls.count == 3, let end = buffer[(nuls[2] + 1)...].firstIndex(of: UInt8(ascii: "\n")) else { return nil }
-        guard let line = Int(String(decoding: buffer[(nuls[0] + 1)..<nuls[1]], as: UTF8.self)),
-            let column = Int(String(decoding: buffer[(nuls[1] + 1)..<nuls[2]], as: UTF8.self))
+        guard let line = Int(String(lossyUTF8: buffer[(nuls[0] + 1)..<nuls[1]])),
+            let column = Int(String(lossyUTF8: buffer[(nuls[1] + 1)..<nuls[2]]))
         else { throw LeoGitParseError.malformed("git grep line or column is not a number") }
         let record = LeoGitGrepRecord(
             path: Array(buffer[start..<nuls[0]]), line: line, column: column, text: Array(buffer[(nuls[2] + 1)..<end]))
