@@ -22,10 +22,16 @@ extension LeoEditorPaneViewController {
     func refreshStatus(for document: LeoEditorDocument?) {
         statusTask?.cancel()
         branchTask?.cancel()
+        outlineTask?.cancel()
         guard let document, !document.isPreview else {
             statusBar.update(nil)
             jumpBar.update(nil, hasOutline: false)
             return
+        }
+        // Another file's branch, symbols and caret context don't carry over.
+        if statusFile != document.fileID {
+            statusFile = document.fileID
+            statusDetails = LeoPaneStatusDetails()
         }
         rescanStatusDetails(for: document)
         updateStatus()
@@ -63,15 +69,26 @@ extension LeoEditorPaneViewController {
 
     private func rescanStatusDetails(for document: LeoEditorDocument) {
         let buffer = document.buffer
-        let caret = textView.selectedRange().location
         if buffer.textStorage.length <= Self.statusRescanLimit {
             let text = buffer.text
             statusDetails.indentation = LeoIndentationGuess.guess(text)
             statusDetails.lineEndings = LeoLineEndings.detect(text)
+        } else {
+            // Too big to read on a pause: show the defaults, never the previous file's.
+            let unscanned = LeoPaneStatusDetails()
+            statusDetails.indentation = unscanned.indentation
+            statusDetails.lineEndings = unscanned.lineEndings
         }
-        let symbols = buffer.highlighting.symbols()
-        statusDetails.outline = symbols.map { .init(name: $0.name, kind: $0.kind, line: $0.line) }
-        statusDetails.enclosing = buffer.highlighting.enclosingSymbols(at: caret).map(\.name)
+        // The symbols come from a parse off the main actor, cached per revision: a caret move
+        // answers from the cache, and a result an edit overtook is dropped (the next pause asks again).
+        outlineTask?.cancel()
+        outlineTask = Task { [weak self] in
+            guard let outline = await buffer.highlighting.outline(), !Task.isCancelled, let self,
+                  self.model.document === document else { return }
+            self.statusDetails.outline = outline.symbols.map { .init(name: $0.name, kind: $0.kind, line: $0.line) }
+            self.statusDetails.enclosing = outline.enclosing(at: self.textView.selectedRange().location).map(\.name)
+            self.updateStatus()
+        }
     }
 
     private func updateStatus() {

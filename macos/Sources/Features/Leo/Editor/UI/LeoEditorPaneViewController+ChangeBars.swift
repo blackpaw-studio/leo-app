@@ -6,7 +6,8 @@ extension LeoEditorPaneViewController {
     /// Starts following `document`'s bars (the model fetches `HEAD` and diffs at once).
     func bindChangeBars(for document: LeoEditorDocument) {
         changeBarsSubscription = nil
-        guard let bars = model.store.changeBars, !document.isPreview else {
+        // Past the editable limit (5 MB) a file gets no bars: the diff would only give up.
+        guard let bars = model.store.changeBars, !document.isPreview, !document.isTooLarge else {
             contentHost.gutter?.setChanges([])
             return
         }

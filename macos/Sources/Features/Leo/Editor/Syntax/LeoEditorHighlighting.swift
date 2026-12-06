@@ -96,16 +96,11 @@ final class LeoEditorHighlighting {
     /// Parsing for symbols reads the whole text, so past this a file lists none.
     static let symbolsLimit = 1_000_000
 
-    /// The file's declarations; empty when tree-sitter isn't colouring it or it is big.
-    func symbols() -> [LeoTreeSitterDocument.Symbol] {
-        guard engine == .treeSitter, (buffer?.textStorage.length ?? 0) <= Self.symbolsLimit else { return [] }
-        return document?.symbols() ?? []
-    }
-
-    /// The declarations around `offset`, outermost first.
-    func enclosingSymbols(at offset: Int) -> [LeoTreeSitterDocument.Symbol] {
-        guard engine == .treeSitter, (buffer?.textStorage.length ?? 0) <= Self.symbolsLimit else { return [] }
-        return document?.enclosingSymbols(at: offset) ?? []
+    /// The file's declarations (parsed off the main actor, once per revision); empty when
+    /// tree-sitter isn't colouring it or it is big, nil when an edit overtook the parse.
+    func outline() async -> LeoTreeSitterDocument.Outline? {
+        guard engine == .treeSitter, (buffer?.textStorage.length ?? 0) <= Self.symbolsLimit, let document else { return .empty }
+        return await document.outline()
     }
 
     // MARK: - Events from the buffer and its views

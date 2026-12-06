@@ -26,9 +26,13 @@ struct LeoTreeSitterDocumentSymbolsTests {
             language: .swift, fileExtension: "swift", content: { Self.source }, onInvalidate: { _ in }))
     }
 
+    private func outline() async throws -> LeoTreeSitterDocument.Outline {
+        try #require(await document().outline())
+    }
+
     @Test("symbols come back with kinds and 0-based lines")
-    func kindsAndLines() throws {
-        let symbols = try document().symbols()
+    func kindsAndLines() async throws {
+        let symbols = try await outline().symbols
         func has(_ name: String, _ kind: String, _ line: Int) -> Bool {
             symbols.contains { $0.name == name && $0.kind == kind && $0.line == line }
         }
@@ -41,34 +45,34 @@ struct LeoTreeSitterDocumentSymbolsTests {
     }
 
     @Test("a method matched as method and function is listed once, as a method")
-    func methodIsNotAlsoAFunction() throws {
-        let symbols = try document().symbols()
+    func methodIsNotAlsoAFunction() async throws {
+        let symbols = try await outline().symbols
         #expect(symbols.filter { $0.name == "method" }.map(\.kind) == ["method"])
     }
 
     @Test("symbols are in source order")
-    func sourceOrder() throws {
-        let lines = try document().symbols().map(\.line)
+    func sourceOrder() async throws {
+        let lines = try await outline().symbols.map(\.line)
         #expect(lines == lines.sorted())
     }
 
     @Test("enclosing symbols run outermost first")
-    func enclosing() throws {
+    func enclosing() async throws {
         let offset = (Self.source as NSString).range(of: "let inner").location
-        let names = try document().enclosingSymbols(at: offset).map(\.name)
+        let names = try await outline().enclosing(at: offset).map(\.name)
         #expect(names == ["Outer", "method"])
     }
 
     @Test("outside any declaration there is no enclosing symbol")
-    func noEnclosing() throws {
+    func noEnclosing() async throws {
         let offset = (Self.source as NSString).range(of: "\n\nprotocol").location + 1
-        #expect(try document().enclosingSymbols(at: offset).isEmpty)
+        #expect(try await outline().enclosing(at: offset).isEmpty)
     }
 
     @Test("a language without a tags query has no symbols")
-    func noTagsQuery() throws {
+    func noTagsQuery() async throws {
         let json = try #require(LeoTreeSitterDocument(
             language: .json, fileExtension: "json", content: { "{\"a\": 1}" }, onInvalidate: { _ in }))
-        #expect(json.symbols().isEmpty)
+        #expect(try #require(await json.outline()).symbols.isEmpty)
     }
 }

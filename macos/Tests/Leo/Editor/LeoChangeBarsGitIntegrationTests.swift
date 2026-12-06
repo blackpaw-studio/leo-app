@@ -1,8 +1,23 @@
+import Combine
 import Foundation
 import Testing
 
 @testable import Ghostty
 @testable import LeoKit
+
+/// Records every command it runs, then runs it for real.
+private final class LeoRecordingCommandRunner: LeoCommandRunner, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [[String]] = []
+    private let base = LeoLocalCommandRunner()
+
+    var argvs: [[String]] { lock.withLock { recorded } }
+
+    func run(_ command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult {
+        lock.withLock { recorded.append(command.argv) }
+        return try await base.run(command)
+    }
+}
 
 /// Acceptance criterion 1: the bars match `git diff -U0 HEAD`, on a real repository, with
 /// edits made on disk.
@@ -13,6 +28,24 @@ struct LeoChangeBarsGitIntegrationTests {
         let result = try await runner.run(LeoExecTestSupport.command(["git"] + args, directory: directory))
         #expect(result.status == 0, "git \(args) failed: \(result.stderr)")
         return String(bytes: result.stdout, encoding: .utf8) ?? ""
+    }
+
+    /// The first non-empty bars `model` publishes for `file` after `start` runs (subscribed first,
+    /// so none is missed). Real git decides how long that takes, so the only deadline is a hang
+    /// guard; an empty result means it passed.
+    private func firstBars(of model: LeoChangeBarsModel, for file: LeoEditorFileID, after start: () -> Void) async -> [LeoLineChange] {
+        var subscription: AnyCancellable?
+        let changes = await withCheckedContinuation { (continuation: CheckedContinuation<[LeoLineChange], Never>) in
+            subscription = model.updates
+                .first { $0.file == file && !$0.changes.isEmpty }
+                .map(\.changes)
+                .timeout(.seconds(LeoExecTestSupport.hangGuard), scheduler: DispatchQueue.main)
+                .replaceEmpty(with: [])
+                .sink { continuation.resume(returning: $0) }
+            start()
+        }
+        subscription?.cancel()
+        return changes
     }
 
     /// The bars `git diff -U0` implies for each hunk header.
@@ -57,13 +90,14 @@ struct LeoChangeBarsGitIntegrationTests {
         let source = LeoGitHeadBlobSource(scope: { (.local, root) }, makeWorkspace: { _, _ in workspace })
         let file = LeoEditorFileID(host: .local, path: path)
         let model = LeoChangeBarsModel(source: source)
-        model.open(file) { (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" }
-        for _ in 0..<2000 where model.changes(for: file).isEmpty { await Task.yield() }
+        let changes = await firstBars(of: model, for: file) {
+            model.open(file) { (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" }
+        }
 
         let diff = try await git(["diff", "-U0", "HEAD"], in: root)
         let expected = expectedChanges(fromDiff: diff)
         #expect(!expected.isEmpty)
-        #expect(model.changes(for: file) == expected)
+        #expect(changes == expected)
     }
 
     @Test func untrackedFileInARepositoryIsAllAdded() async throws {
@@ -83,5 +117,21 @@ struct LeoChangeBarsGitIntegrationTests {
         #expect(await source.head(for: LeoEditorFileID(host: .local, path: "/elsewhere/a.swift")) == .unavailable)
         let none = LeoGitHeadBlobSource(scope: { nil }, makeWorkspace: { _, _ in nil })
         #expect(await none.head(for: LeoEditorFileID(host: .local, path: "/repo/a.swift")) == .unavailable)
+    }
+
+    @Test func theBranchQueryDoesNotRunStatus() async throws {
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = LeoExecTestSupport.realPath(directory)
+        _ = try await git(["init", "-q", "-b", "gate-fixes"], in: root)
+        try "a\n".write(toFile: root + "/untracked.swift", atomically: true, encoding: .utf8)
+        let runner = LeoRecordingCommandRunner()
+        let workspace = LeoGitWorkspace(runner: runner, directory: root, versionCache: LeoGitVersionCache(), sleep: { _ in })
+        let source = LeoGitHeadBlobSource(scope: { (.local, root) }, makeWorkspace: { _, _ in workspace })
+
+        let branch = await source.branch(for: LeoEditorFileID(host: .local, path: root + "/untracked.swift"))
+
+        #expect(branch == "gate-fixes")
+        #expect(!runner.argvs.contains { $0.contains("status") }, "status walks the tree for untracked files")
     }
 }

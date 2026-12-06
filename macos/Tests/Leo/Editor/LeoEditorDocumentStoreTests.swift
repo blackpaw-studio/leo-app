@@ -249,4 +249,41 @@ struct LeoEditorDocumentStoreTests {
             await other.release()
         }
     }
+
+    /// The row's change bars hold a file's `HEAD` text; the last view letting go frees it.
+    @Test
+    func theLastReleaseClosesTheFilesChangeBars() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let store = LeoEditorDocumentStore()
+            let bars = LeoChangeBarsModel(source: LeoFakeHeadSource(.untracked))
+            store.changeBars = bars
+            let a = LeoEditorPaneModel(makeAccess: { _ in LeoFileAccessor.local() }, store: store)
+            let b = LeoEditorPaneModel(makeAccess: { _ in LeoFileAccessor.local() }, store: store)
+            let id = file(try sandbox.file("a.txt", "a"))
+            try await a.open(id)
+            try await b.open(id)
+            bars.open(id) { "a" }
+
+            await a.release()
+            #expect(bars.isTracking(id), "another view still shows it")
+            await b.release()
+            #expect(!bars.isTracking(id))
+        }
+    }
+
+    @Test
+    func abandoningTheLastReferenceClosesTheFilesChangeBarsToo() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let store = LeoEditorDocumentStore()
+            let bars = LeoChangeBarsModel(source: LeoFakeHeadSource(.untracked))
+            store.changeBars = bars
+            let id = file(try sandbox.file("a.txt", "a"))
+            let document = try await store.acquire(id) {
+                try await LeoEditorDocument.open(id, access: LeoFileAccessor.local(), policy: .default)
+            }
+            bars.open(id) { "a" }
+            store.abandon(document)
+            #expect(!bars.isTracking(id))
+        }
+    }
 }

@@ -193,6 +193,27 @@ struct LeoGitWorkspaceTests {
         #expect(try await Self.workspace(none).baseRef() == nil)
     }
 
+    @Test func currentBranchAsksSymbolicRefAndNeverWalksStatus() async throws {
+        let fake = Self.host(["symbolic-ref": .ok("feature/x\n")])
+        #expect(try await Self.workspace(fake).currentBranch() == "feature/x")
+        let kinds = await fake.commands.map(\.kind)
+        #expect(kinds.contains("symbolic-ref"))
+        #expect(!kinds.contains("status"), "status walks the tree for untracked files")
+        let query = try #require(await fake.commands.first { $0.kind == "symbolic-ref" })
+        #expect(query.argv.suffix(1) == ["HEAD"])
+    }
+
+    @Test func detachedHeadHasNoCurrentBranch() async throws {
+        let fake = Self.host(["symbolic-ref": .ok(status: 1)])
+        #expect(try await Self.workspace(fake).currentBranch() == nil)
+    }
+
+    @Test func currentBranchOutsideARepositoryIsNil() async throws {
+        let fake = Self.host(["rev-parse": .ok(status: 128)])
+        #expect(try await Self.workspace(fake).currentBranch() == nil)
+        #expect(await !fake.commands.contains { $0.kind == "symbolic-ref" })
+    }
+
     @Test func baseRefIsCachedAndOverridable() async throws {
         let fake = Self.host(["symbolic-ref": .ok("origin/main\n")])
         let workspace = Self.workspace(fake)
