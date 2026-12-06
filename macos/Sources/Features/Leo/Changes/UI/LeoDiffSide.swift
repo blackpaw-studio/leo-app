@@ -21,6 +21,7 @@ final class LeoDiffSide {
     private let decorator: LeoDiffSideDecorator
     private let markers: LeoDiffMarkerLane
     private var padOverlayIDs: Set<String> = []
+    private var scrollerStyleObservation: NSKeyValueObservation?
 
     var stack: LeoEditorViewStack { textView.viewStack! }
 
@@ -55,7 +56,22 @@ final class LeoDiffSide {
         textView.isVerticallyResizable = false
         textView.autoresizingMask = []
         textView.textContainer?.widthTracksTextView = false
+        // Set before the first layout, so no scroller draws for a frame it
+        // no longer has. The sides scroll together: one vertical scroller
+        // (the new side's) drives both.
         scrollView.hasHorizontalScroller = true
+        scrollView.hasVerticalScroller = side == .new
+        // A scroller style change (the style settling just after launch, a
+        // mouse plugged in, the setting changed) swaps in new scrollers, and
+        // AppKit lays a scroller's track and knob out only when a knob value
+        // changes. The old side's horizontal knob keeps its value (no vertical
+        // scroller narrows its clip), so it would stay where the replaced
+        // scroller drew it.
+        scrollerStyleObservation = scrollView.observe(\.scrollerStyle) { scrollView, _ in
+            MainActor.assumeIsolated {
+                for scroller in [scrollView.horizontalScroller, scrollView.verticalScroller] { scroller?.layOutKnobAgain() }
+            }
+        }
         // No automatic insets: AppKit insets one side's clip (window corners,
         // safe areas) and not the other, and the two then scroll different
         // distances. Both sides keep the same, explicit, zero insets.
@@ -201,10 +217,21 @@ final class LeoDiffSide {
 
     /// Stops showing the buffer: a shared document's other views keep it.
     func close() {
+        scrollerStyleObservation = nil
         stack.onRevealHidden = nil
         stack.onOverlaysLaidOut = nil
         stack.close()
         container.removeFromSuperview()
+    }
+}
+
+private extension NSScroller {
+    /// Lays the track and knob out again for the scroller's frame, which
+    /// AppKit does only when a knob value changes.
+    func layOutKnobAgain() {
+        let proportion = knobProportion
+        knobProportion = proportion == 0 ? 1 : 0
+        knobProportion = proportion
     }
 }
 
