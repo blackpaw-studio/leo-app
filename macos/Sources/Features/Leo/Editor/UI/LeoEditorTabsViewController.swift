@@ -132,9 +132,9 @@ final class LeoEditorTabsViewController: NSViewController {
     }
 
     /// The group that has focus: the second one's strip while the row's
-    /// pane says so, else this one.
+    /// pane says so (and the window shows it), else this one.
     var focusedGroupController: LeoEditorTabsViewController {
-        rowPane?.focusedGroup == .secondary ? secondaryStrip ?? self : self
+        rowPane?.effectiveFocusedGroup == .secondary ? secondaryStrip ?? self : self
     }
 
     /// Focuses the agent browser's page, while the strip shows it (B-439).
@@ -258,6 +258,9 @@ final class LeoEditorTabsViewController: NSViewController {
     /// Catches the second group's strip up with the row's.
     private func syncSecondary() {
         let wanted = secondaryTabs
+        if group == .primary, hostedPanes.contains(.files) {
+            rowPane?.setSecondaryHidden(wanted == nil && rowPane?.secondary?.isOpen == true)
+        }
         guard secondaryStrip?.tabs !== wanted else { return }
         if let strip = secondaryStrip {
             groupSplit.removeArrangedSubview(strip.view)
