@@ -29,7 +29,7 @@ extension LeoRuntime {
             documentSaves: pane.tabs.store.didSave.eraseToAnyPublisher(),
             teardown: { provider.invalidate() })
         dependencies.isDirty = { [weak pane] in pane?.tabs.store.document(for: $0)?.isDirty == true }
-        dependencies.connection = Self.connectionFeed(machines.connectionStates, host: host)
+        dependencies.connection = Self.reachabilityFeed(machines.connectionStates, host: host)
         dependencies.hasWorkspace = { [weak pane] in pane?.browser.root?.path != nil }
         return LeoChangesModel(dependencies)
     }
@@ -51,7 +51,7 @@ extension LeoRuntime {
         return LeoReviewSession(
             hostKey: hostKey, agent: agent, drafts: reviewDrafts,
             send: { text in await sender.send(target, text: text) },
-            connection: Self.connectionFeed(machines.connectionStates, host: host))
+            connection: Self.daemonDeliveryFeed(daemonReadiness.eraseToAnyPublisher(), host: host))
     }
 
     /// Whether `name` on `host` is Working, as the sidebar's snapshots change.
@@ -63,12 +63,20 @@ extension LeoRuntime {
             .removeDuplicates().eraseToAnyPublisher()
     }
 
-    /// Whether `host` is connected, as machine states change. This Mac is always connected: its files and
-    /// git run in this process, so the daemon connection dropping says nothing about them.
-    static func connectionFeed(
+    /// Whether `host` is reachable, as machine states change: what git and editing need. This Mac is always
+    /// reachable: its files and git run in this process, so its daemon dropping says nothing about them.
+    static func reachabilityFeed(
         _ states: AnyPublisher<[LeoHostID: LeoHostConnectionState], Never>, host: LeoHostID
     ) -> AnyPublisher<Bool, Never> {
         if host == .local { return Just(true).eraseToAnyPublisher() }
         return states.map { states in if case .connected? = states[host] { true } else { false } }.eraseToAnyPublisher()
+    }
+
+    /// Whether the daemon a review goes through for `host` is connected and bound, as it changes: what the
+    /// review sender and the queued-review keeper retry on. Unlike `reachabilityFeed` it follows This Mac's
+    /// daemon too, and it turns true only once the daemon's clients are bound (the registry's own
+    /// `.connected` comes before that), so an attempt at that edge can actually send.
+    static func daemonDeliveryFeed(_ ready: AnyPublisher<Set<LeoHostID>, Never>, host: LeoHostID) -> AnyPublisher<Bool, Never> {
+        ready.map { $0.contains(host) }.removeDuplicates().eraseToAnyPublisher()
     }
 }

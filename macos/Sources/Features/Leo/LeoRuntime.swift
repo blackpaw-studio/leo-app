@@ -112,6 +112,9 @@ import LeoKit
     let reviewSessions = LeoReviewSessions()
     /// Where review drafts are kept (a test points it at a scratch folder).
     var reviewDrafts = LeoReviewDraftStore.live(bundleID: Bundle.main.bundleIdentifier ?? "studio.blackpaw.leo.macos")
+    /// The machines whose daemon is connected with its clients bound: what a review's send needs
+    /// (set when a connection binds, cleared when it drops).
+    let daemonReadiness = CurrentValueSubject<Set<LeoHostID>, Never>([])
     /// Keeps every queued review alive until its machine connects, with no window needed. Made on
     /// first use, after a test has pointed `reviewDrafts` somewhere.
     private(set) lazy var queuedReviews = LeoQueuedReviewKeeper(drafts: reviewDrafts, sessions: reviewSessions) { [weak self] hostKey, agent in

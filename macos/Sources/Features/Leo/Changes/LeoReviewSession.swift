@@ -191,6 +191,10 @@ import LeoKit
 
     var sendStatus: LeoReviewSender.Status { sender.status }
 
+    /// Waits until every connection that has arrived was acted on (a test's way to say the first
+    /// attempt is over before the next event).
+    func settle() async { await sender.settle() }
+
     /// Whether a review is in flight or waiting for its machine, as it changes: the session has to
     /// stay alive (and listening for the connection) while it is.
     var hasPendingDelivery: AnyPublisher<Bool, Never> {
