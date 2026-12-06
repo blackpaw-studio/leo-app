@@ -24,7 +24,7 @@ final class LeoChatFileViewerView: NSView {
     init(coversWindow: Bool = false, openExternally: @escaping (URL) -> Void, onBack: @escaping () -> Void) {
         let (scrollView, textView) = LeoEditorTextView.make()
         textView.isEditable = false
-        contentHost = LeoEditorContentHostView(textScrollView: scrollView, textView: textView)
+        contentHost = LeoEditorContentHostView(textScrollView: scrollView, textView: textView, showsGutter: false)
         self.openExternally = openExternally
         self.onBack = onBack
         self.coversWindow = coversWindow

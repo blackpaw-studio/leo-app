@@ -18,6 +18,12 @@ final class LeoEditorContentHostView: NSView {
 
     let textScrollView: NSScrollView
     let textView: LeoEditorTextView
+    /// The gutter beside the text view (line numbers, change bars); nil for
+    /// a host that shows plain text without one.
+    let gutter: LeoEditorGutterView?
+    /// What stands for the text in the row: the scroll view, or the gutter
+    /// and scroll view side by side.
+    private let textRow: NSView
     let renderedScrollView: NSScrollView
     let renderedTextView: LeoRenderedTextView
     private(set) var content = LeoEditorPaneContent.text
@@ -33,7 +39,7 @@ final class LeoEditorContentHostView: NSView {
     var onZoomChange: () -> Void = {}
 
     init(
-        textScrollView: NSScrollView, textView: LeoEditorTextView,
+        textScrollView: NSScrollView, textView: LeoEditorTextView, showsGutter: Bool = true,
         render: @escaping Render = LeoEditorContentHostView.render, syncRenderLimit: Int = LeoEditorContentHostView.defaultSyncRenderLimit
     ) {
         self.textScrollView = textScrollView
@@ -41,9 +47,31 @@ final class LeoEditorContentHostView: NSView {
         renderOffMain = render
         self.syncRenderLimit = syncRenderLimit
         (renderedScrollView, renderedTextView) = LeoRenderedTextView.make()
-        current = textScrollView
+        let gutter = showsGutter ? LeoEditorGutterView(scrollView: textScrollView, textView: textView) : nil
+        self.gutter = gutter
+        textRow = gutter.map { Self.sideBySide($0, textScrollView) } ?? textScrollView
+        current = textRow
         super.init(frame: .zero)
-        embed(textScrollView)
+        embed(textRow)
+    }
+
+    /// The gutter on the leading edge of the text, sharing its top and bottom.
+    private static func sideBySide(_ gutter: LeoEditorGutterView, _ scrollView: NSScrollView) -> NSView {
+        let row = NSView()
+        for view in [gutter, scrollView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            row.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            gutter.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            gutter.topAnchor.constraint(equalTo: row.topAnchor),
+            gutter.bottomAnchor.constraint(equalTo: row.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: gutter.trailingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: row.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: row.bottomAnchor),
+        ])
+        return row
     }
 
     required init?(coder: NSCoder) { nil }
@@ -54,7 +82,7 @@ final class LeoEditorContentHostView: NSView {
     /// What focusing the pane focuses.
     var focusTarget: NSView {
         switch current {
-        case textScrollView: textView
+        case textRow: textView
         case renderedScrollView: renderedTextView
         case let movie as LeoMoviePreviewView: movie.focusTarget
         default: current
@@ -91,7 +119,7 @@ final class LeoEditorContentHostView: NSView {
     private func makeView(for content: LeoEditorPaneContent, source: () -> String, name: String, revealTitle: String) -> NSView {
         switch content {
         case .text:
-            return textScrollView
+            return textRow
         case .markdown:
             render(source())
             return renderedScrollView

@@ -1,4 +1,5 @@
 import AppKit
+import LeoKit
 
 /// The editor's text view: plain monospaced text with the built-in
 /// highlighter, and its own undo stack (the window's undo manager is the
@@ -25,6 +26,13 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// Shared by the highlighters: a storage has one delegate.
     private(set) var editObserver: LeoTextEditObserver?
     private var cancelEditTracking: (() -> Void)?
+    /// Line starts of the text, kept current by the edit observer: the gutter,
+    /// and later the status bar, ask it which line an offset is on.
+    private(set) var lineIndex = LeoLineIndex("") {
+        didSet { if lineIndex != oldValue { onLineIndexChange?() } }
+    }
+    /// Called after `lineIndex` changed (the gutter's width follows it).
+    var onLineIndexChange: (() -> Void)?
     /// Picks and drives the highlighter (tree-sitter, regex, or none).
     private(set) lazy var highlighting = LeoEditorHighlighting(textView: self)
 
@@ -81,12 +89,29 @@ final class LeoEditorTextView: LeoFindableTextView {
         let observer = LeoTextEditObserver { [weak self] in self?.textContentStorage?.textStorage }
         editObserver = observer
         cancelEditTracking = observer.observe { [weak self] edit in
-            MainActor.assumeIsolated { self?.highlighting.textEdited(edit) }
+            MainActor.assumeIsolated {
+                self?.apply(edit)
+                self?.highlighting.textEdited(edit)
+            }
         }
         setAccessibilityLabel("Editor")
     }
 
     deinit { cancelEditTracking?() }
+
+    /// Brings `lineIndex` up to date with an edit just made, rescanning only
+    /// the replacement; rebuilds it if the two have drifted apart.
+    private func apply(_ edit: LeoTextEditObserver.Edit) {
+        let text = string as NSString
+        let replaced = edit.range.length - edit.delta
+        guard replaced >= 0, lineIndex.length - replaced + edit.range.length == text.length else {
+            lineIndex = LeoLineIndex(string)
+            return
+        }
+        lineIndex = lineIndex.applying(LeoLineEdit(
+            range: edit.range.location..<(edit.range.location + replaced), replacement: text.substring(with: edit.range)
+        ))
+    }
 
     /// Whether the view still runs on TextKit 2. Anything that touches
     /// `layoutManager` silently drops a view to TextKit 1, so this reads
