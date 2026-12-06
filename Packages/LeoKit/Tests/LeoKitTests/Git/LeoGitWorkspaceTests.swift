@@ -281,7 +281,7 @@ struct LeoGitWorkspaceTests {
         }
         let results = try await Self.workspace(fake, directory: "/repo/sub").search(LeoSearchQuery(pattern: "needle"))
         #expect(results.files.map(\.path) == ["f.txt"])
-        #expect(results.files[0].matches[0].ranges == [5..<11, 16..<22], "positions come from git's two runs, not a regex re-run")
+        #expect(results.files[0].matches[0].ranges == [5..<11], "the first match, from git's two runs, verified against the line")
         let greps = await fake.commands.filter { $0.kind == "grep" }
         #expect(greps.count == 2)
         #expect(greps.map { $0.argv.contains("-o") } == [false, true])

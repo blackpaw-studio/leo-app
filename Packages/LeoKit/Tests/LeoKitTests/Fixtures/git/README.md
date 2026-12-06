@@ -24,4 +24,5 @@ path-byte order, not creation order.
 `git grep -o --column` (`grep-only`, `grep-regex-only`) reports the second and later matches
 of a line at a drifting column (previous column plus the earlier matches' end offsets; 44
 instead of 30 for `text.txt` line 1, on both captured versions). The parser trusts only the
-text of each match and the first column of the plain run.
+first column of the plain run and the first `-o` text of each line, and only when that text
+equals the line's bytes at that column.

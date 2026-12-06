@@ -124,7 +124,7 @@ struct LeoGitGrepParserTests {
 
     /// `lines` is `git grep -n --column -z`, `matches` is the same query with `-o`.
     static func parseAll(lines: Data, matches: Data, query: LeoSearchQuery, chunkSize: Int? = nil) throws -> [LeoSearchFileResult] {
-        var parser = LeoGitGrepParser(query: query)
+        var parser = LeoGitGrepParser()
         for (data, isMatches) in [(lines, false), (matches, true)] {
             let size = chunkSize ?? max(data.count, 1)
             var offset = 0
@@ -148,15 +148,15 @@ struct LeoGitGrepParserTests {
     }
 
     @Test(arguments: versions)
-    func rangesComeFromGitsOwnMatchesNotFromTheReportedColumnsOfLaterOnes(version: String) throws {
+    func eachLineGetsOnlyItsFirstMatchVerifiedAgainstTheLineBytes(version: String) throws {
         let results = try Self.fixture(version, "grep.grep", "grep.grep-only", query: Self.literal)
         let byPath = Dictionary(uniqueKeysWithValues: results.map { ($0.path, $0) })
         let text = try #require(byPath["text.txt"]?.matches.first)
         #expect(text.line == 1)
         #expect(text.lineText == "héllo wörld 😀 match and match")
-        // git reports the second match of this line at column 44 (its -o columns drift by the
-        // earlier matches' end offsets); the real one is byte 30, UTF-16 offset 25.
-        #expect(text.ranges == [15..<20, 25..<30])
+        // git reports a second match on this line at column 44 (its -o columns drift by the
+        // earlier matches' end offsets; the real one is byte 30), so only the first is kept.
+        #expect(text.ranges == [15..<20])
         let spaced = try #require(byPath["sp ace.txt"]?.matches.first)
         #expect(spaced.ranges == [0..<5])
         #expect(byPath["text.txt"]?.matches.map(\.line) == [1, 2])
@@ -167,7 +167,7 @@ struct LeoGitGrepParserTests {
         let query = LeoSearchQuery(pattern: "mat[c]h", isRegex: true)
         let results = try Self.fixture(version, "grep.grep-regex", "grep.grep-regex-only", query: query)
         let text = try #require(results.first { $0.path == "text.txt" }?.matches.first)
-        #expect(text.ranges == [15..<20, 25..<30])
+        #expect(text.ranges == [15..<20])
     }
 
     @Test(arguments: versions)
@@ -179,20 +179,41 @@ struct LeoGitGrepParserTests {
         #expect(try Self.parseAll(lines: lines, matches: matches, query: Self.literal, chunkSize: 1) == whole)
     }
 
-    @Test func eachMatchKeepsThePrintedCaseAndWholeWordChoicesGitMade() throws {
+    @Test func wholeWordKeepsOnlyTheFirstMatchNotALiteralSearchHit() throws {
+        // `git grep -w match` on this line reports the first word at column 1; a literal search
+        // for the second printed "match" would land inside "matches" (6..<11), which -w excludes.
+        let line = "match matches match\n"
+        let results = try Self.parseAll(
+            "f.txt\u{0}1\u{0}1\u{0}\(line)", "f.txt\u{0}1\u{0}1\u{0}match\nf.txt\u{0}1\u{0}14\u{0}match\n",
+            query: LeoSearchQuery(pattern: "match", wholeWord: true))
+        #expect(try #require(results.first).matches[0].ranges == [0..<5])
+    }
+
+    @Test func theFirstMatchKeepsItsPrintedCaseAndColumn() throws {
         let line = "Match matches MATCH match\n"
-        // -w -i: git printed three matches ("matches" is not a whole word); its columns for the
-        // 2nd and 3rd are meaningless here and must not be trusted.
-        let all = try #require(Self.parseAll("f.txt\u{0}7\u{0}1\u{0}\(line)", "f.txt\u{0}7\u{0}1\u{0}Match\nf.txt\u{0}7\u{0}999\u{0}MATCH\nf.txt\u{0}7\u{0}999\u{0}match\n", query: LeoSearchQuery(pattern: "match", wholeWord: true)).first)
-        #expect(all.matches[0].ranges == [0..<5, 14..<19, 20..<25])
-        // -w with case: only the last word matches, at git's reported column 21.
         let one = try #require(Self.parseAll("f.txt\u{0}7\u{0}21\u{0}\(line)", "f.txt\u{0}7\u{0}21\u{0}match\n", query: LeoSearchQuery(pattern: "match", matchCase: true, wholeWord: true)).first)
         #expect(one.matches[0].ranges == [20..<25])
+        let insensitive = try #require(Self.parseAll("f.txt\u{0}7\u{0}1\u{0}\(line)", "f.txt\u{0}7\u{0}1\u{0}Match\n", query: LeoSearchQuery(pattern: "match", wholeWord: true)).first)
+        #expect(insensitive.matches[0].ranges == [0..<5])
+    }
+
+    @Test func aSecondRunThatDisagreesWithTheLineYieldsNoRangeButKeepsTheLine() throws {
+        // The -o run says "other" is at column 3, but the line holds "match" there.
+        let changed = try #require(Self.parseAll("f.txt\u{0}1\u{0}3\u{0}xxmatch here\n", "f.txt\u{0}1\u{0}3\u{0}other\n", query: Self.literal).first)
+        #expect(changed.matches.count == 1)
+        #expect(changed.matches[0].lineText == "xxmatch here")
+        #expect(changed.matches[0].ranges.isEmpty)
+        // A reported match that would run past the end of the line is not a range either.
+        let overrun = try #require(Self.parseAll("f.txt\u{0}1\u{0}5\u{0}abcdma\n", "f.txt\u{0}1\u{0}5\u{0}match\n", query: Self.literal).first)
+        #expect(overrun.matches[0].ranges.isEmpty)
+        // A column of zero or beyond the line is rejected too.
+        let wild = try #require(Self.parseAll("f.txt\u{0}1\u{0}99\u{0}match\n", "f.txt\u{0}1\u{0}99\u{0}match\n", query: Self.literal).first)
+        #expect(wild.matches[0].ranges.isEmpty)
     }
 
     @Test func noRegexRunsOverAgentControlledText() throws {
         // git says the match is "a!" at byte 30. An ICU run of `(a+)+!` over this line would
-        // report 0..<31 (and, for `(a+)+$`, would backtrack for ever); the ranges here can only
+        // report 0..<31 (and, for `(a+)+$`, would backtrack for ever); the range here can only
         // have come from git's own output.
         let line = String(repeating: "a", count: 30) + "!"
         let query = LeoSearchQuery(pattern: "(a+)+!", isRegex: true)
@@ -201,13 +222,7 @@ struct LeoGitGrepParserTests {
 
         let hostile = LeoSearchQuery(pattern: "(a+)+$", isRegex: true)
         let none = try #require(Self.parseAll("f.txt\u{0}1\u{0}1\u{0}\(line)\n", "", query: hostile).first)
-        #expect(none.matches[0].ranges.count == 1, "no git matches for the line: one fallback range at the reported column")
-        #expect(none.matches[0].ranges[0].lowerBound == 0)
-    }
-
-    @Test func aLineWithoutMatchRecordsFallsBackToTheReportedColumn() throws {
-        let result = try #require(Self.parseAll("f.txt\u{0}1\u{0}3\u{0}ab[cd match\n", "", query: Self.literal).first)
-        #expect(result.matches[0].ranges == [2..<7], "a literal query's length is the pattern's")
+        #expect(none.matches[0].ranges.isEmpty, "no second-run record for the line: nothing to verify, so no range")
     }
 
     @Test func aPathContainingANewlineIsReadAcrossToItsNul() throws {
@@ -218,16 +233,16 @@ struct LeoGitGrepParserTests {
     }
 
     @Test func aTruncatedRecordThrowsFromFinish() throws {
-        var parser = LeoGitGrepParser(query: Self.literal)
+        var parser = LeoGitGrepParser()
         try parser.consumeLines(Data("f.txt\u{0}1\u{0}1\u{0}no newline yet".utf8))
         #expect(throws: LeoGitParseError.self) { try parser.finish() }
-        var matches = LeoGitGrepParser(query: Self.literal)
+        var matches = LeoGitGrepParser()
         try matches.consumeMatches(Data("f.txt\u{0}1\u{0}1\u{0}mat".utf8))
         #expect(throws: LeoGitParseError.self) { try matches.finish() }
     }
 
     @Test func nonNumericLineNumberThrows() {
-        var parser = LeoGitGrepParser(query: Self.literal)
+        var parser = LeoGitGrepParser()
         #expect(throws: LeoGitParseError.self) { try parser.consumeLines(Data("f.txt\u{0}x\u{0}1\u{0}t\n".utf8)) }
     }
 

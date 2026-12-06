@@ -270,7 +270,7 @@ public actor LeoGitWorkspace {
         // Two runs: the lines with their first column, then every match's text (`-o`).
         let lines = try await execute(LeoSearchCommand.gitGrep(query, directory: directory))
         guard lines.status == 0 || lines.status == 1 else { throw .failed(status: lines.status, stderr: lines.stderr) }
-        var parser = LeoGitGrepParser(query: query)
+        var parser = LeoGitGrepParser()
         try parsing { try parser.consumeLines(lines.stdout) }
         if lines.status == 0 {
             let matches = try await execute(LeoSearchCommand.gitGrep(query, directory: directory, onlyMatching: true))

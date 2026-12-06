@@ -4,13 +4,14 @@ import Foundation
 /// line (its text and the column of its first match), and the same query with `-o` gives the
 /// text of every match, one record each.
 ///
-/// Positions come from git, and no regular expression is ever run here: re-running the user's
-/// pattern over file content would let a pattern like `(a+)+$` burn CPU after git's own
-/// timeout has passed. Git's `-o --column` is not trusted past the first match of a line (git
-/// derives the later columns by adding up end offsets, so they drift), so the first range
-/// starts at the column of the plain run, and each later one is found by a literal byte search
-/// for the text git printed, after the end of the previous match. A line without match records
-/// keeps one range at its reported column.
+/// Only what git reports reliably is used, and no regular expression is ever run here:
+/// re-running the user's pattern over file content would let `(a+)+$` burn CPU after git's own
+/// timeout has passed. Git's `-o --column` drifts after the first match of a line, and a
+/// literal search for a later match would lose `-w` and regex constraints (`-w match` finding
+/// the one inside "matches"), so a line gets at most one range: its first match, starting at
+/// the plain run's column and as long as the first `-o` text for that line, accepted only when
+/// those bytes equal the line's content at that column. A line whose second run is missing or
+/// disagrees is still listed, with no range. The ripgrep path is exact and unaffected.
 public struct LeoGitGrepParser {
     private struct LineKey: Hashable {
         let path: [UInt8]
@@ -23,17 +24,15 @@ public struct LeoGitGrepParser {
         let text: [UInt8]
     }
 
-    private let query: LeoSearchQuery
     private var lineReader = LeoGitGrepRecordReader()
     private var matchReader = LeoGitGrepRecordReader()
     // Keyed by the raw name bytes: two names that decode to the same text are different files.
     private var order: [[UInt8]] = []
     private var linesByPath: [[UInt8]: [PendingLine]] = [:]
-    private var matchTexts: [LineKey: [[UInt8]]] = [:]
+    /// The first `-o` text per line: the only second-run record that is used.
+    private var firstMatchText: [LineKey: [UInt8]] = [:]
 
-    public init(query: LeoSearchQuery) {
-        self.query = query
-    }
+    public init() {}
 
     /// Feeds the plain run (`git grep -n --column -z`).
     public mutating func consumeLines(_ chunk: Data) throws {
@@ -46,7 +45,8 @@ public struct LeoGitGrepParser {
     /// Feeds the `-o` run: each record's text is one match.
     public mutating func consumeMatches(_ chunk: Data) throws {
         for record in try matchReader.consume(chunk) {
-            matchTexts[LineKey(path: record.path, line: record.line), default: []].append(record.text)
+            let key = LineKey(path: record.path, line: record.line)
+            if firstMatchText[key] == nil { firstMatchText[key] = record.text }
         }
     }
 
@@ -62,7 +62,7 @@ public struct LeoGitGrepParser {
         }
         order = []
         linesByPath = [:]
-        matchTexts = [:]
+        firstMatchText = [:]
         return results
     }
 
@@ -70,40 +70,17 @@ public struct LeoGitGrepParser {
 
     private func match(for pending: PendingLine, path: [UInt8]) -> LeoSearchMatch {
         let text = LeoSearchText.strippingLineEnding(String(decoding: pending.text, as: UTF8.self))
-        let printed = matchTexts[LineKey(path: path, line: pending.line)] ?? []
-        let ranges = printed.isEmpty ? [fallbackRange(pending, text: text)] : ranges(of: printed, in: pending)
-        return LeoSearchMatch(line: pending.line, ranges: ranges, lineText: text)
+        let verified = firstMatchText[LineKey(path: path, line: pending.line)].flatMap { range(of: $0, in: pending) }
+        return LeoSearchMatch(line: pending.line, ranges: verified.map { [$0] } ?? [], lineText: text)
     }
 
-    private func fallbackRange(_ pending: PendingLine, text: String) -> Range<Int> {
-        let start = LeoSearchText.utf16Offset(ofByte: pending.column - 1, in: pending.text)
-        let length = query.isRegex ? 1 : max(1, query.pattern.utf16.count)
-        return start..<min(start + length, max(text.utf16.count, start + 1))
-    }
-
-    /// The first match starts at git's column, the rest where their printed text next occurs.
-    private func ranges(of printed: [[UInt8]], in pending: PendingLine) -> [Range<Int>] {
-        let bytes = Data(pending.text)
-        var ranges: [Range<Int>] = []
-        var byteCursor = max(0, min(pending.column - 1, bytes.count))
-        var utf16Cursor = LeoSearchText.utf16Offset(ofByte: byteCursor, in: pending.text)
-        for (index, matchBytes) in printed.enumerated() where !matchBytes.isEmpty {
-            var start = byteCursor
-            if index > 0 {
-                guard let found = bytes.range(of: Data(matchBytes), in: byteCursor..<bytes.count) else { break }
-                start = found.lowerBound
-                utf16Cursor += Self.utf16Count(of: bytes[byteCursor..<start])
-            }
-            let end = min(start + matchBytes.count, bytes.count)
-            let width = Self.utf16Count(of: bytes[start..<end])
-            ranges.append(utf16Cursor..<utf16Cursor + width)
-            utf16Cursor += width
-            byteCursor = end
-        }
-        return ranges
-    }
-
-    private static func utf16Count(of bytes: Data.SubSequence) -> Int {
-        String(decoding: bytes, as: UTF8.self).utf16.count
+    /// The UTF-16 range of `matchText` at git's column, if the line really holds those bytes there.
+    private func range(of matchText: [UInt8], in pending: PendingLine) -> Range<Int>? {
+        let start = pending.column - 1
+        guard !matchText.isEmpty, start >= 0, start + matchText.count <= pending.text.count,
+            pending.text[start..<start + matchText.count].elementsEqual(matchText)
+        else { return nil }
+        let lower = LeoSearchText.utf16Offset(ofByte: start, in: pending.text)
+        return lower..<lower + String(decoding: matchText, as: UTF8.self).utf16.count
     }
 }
