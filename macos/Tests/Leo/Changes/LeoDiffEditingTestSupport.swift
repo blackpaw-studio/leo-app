@@ -27,6 +27,7 @@ final class LeoDiffDocumentRig {
     /// The file holds `new`; the index holds `old` (nothing staged). `access` reads and writes the file.
     init(
         old: String = LeoDiffFixtures.old, new: String = LeoDiffFixtures.new,
+        source: LeoFakeChangesSource = LeoFakeChangesSource(),
         access: @escaping @Sendable () -> any LeoFileAccess = { LeoFileAccessor.local() }
     ) throws {
         self.old = old
@@ -41,7 +42,7 @@ final class LeoDiffDocumentRig {
         var opens: (String, Int?) -> Void = { _, _ in }
         var paused: (Duration) -> Void = { _ in }
         rig = LeoDiffViewRig(
-            texts: LeoFakeDiffTextSource(old: old, head: new, index: old),
+            texts: LeoFakeDiffTextSource(old: old, head: new, index: old), source: source,
             documents: .store(store, makeAccess: { _ in access() })
         ) {
             $0.sleep = { duration in

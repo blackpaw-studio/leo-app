@@ -86,11 +86,6 @@ extension LeoChangesModel {
         }
         // A box rewording a comment sits where the comment is now.
         let boxItems = boxes.map { LeoCommentItem(content: .composer($0), side: $0.side, line: $0.line, isOutdated: $0.isOutdated) }
-        let all = cards + boxItems
-        // Stable: boxes come after the cards on their line, in the order they were added.
-        let placed = all.filter { !$0.isOutdated }.enumerated().sorted { lhs, rhs in
-            (lhs.element.line, lhs.element.side == .new ? 1 : 0, lhs.offset) < (rhs.element.line, rhs.element.side == .new ? 1 : 0, rhs.offset)
-        }.map(\.element)
-        return LeoCommentItems(placed: placed, outdated: all.filter(\.isOutdated))
+        return .arranged(cards + boxItems)
     }
 }
