@@ -38,6 +38,8 @@ final class LeoFindBar: NSView, LeoFindInterface, NSTextFieldDelegate {
     private var result = LeoEditorFindResult.empty
     private var currentIndex: Int?
     private var searchTask: Task<Void, Never>?
+    /// The jump to the next match after a Replace (`settled()` waits for it).
+    private var stepAfterReplace: Task<Void, Never>?
     private var cancelEditTracking: (() -> Void)?
 
     var isShown: Bool { !isHidden }
@@ -114,7 +116,10 @@ final class LeoFindBar: NSView, LeoFindInterface, NSTextFieldDelegate {
     }
 
     /// Waits for the search in flight (tests).
-    func settled() async { await searchTask?.value }
+    func settled() async {
+        await searchTask?.value
+        await stepAfterReplace?.value
+    }
 
     private func apply(_ result: LeoEditorFindResult) {
         self.result = result
@@ -187,8 +192,8 @@ final class LeoFindBar: NSView, LeoFindInterface, NSTextFieldDelegate {
               ) else { return findNext() }
         textView.replace([matches[index]], with: [replacement])
         refresh()
-        Task { [weak self] in
-            await self?.settled()
+        stepAfterReplace = Task { [weak self] in
+            await self?.searchTask?.value
             self?.findNext()
         }
     }

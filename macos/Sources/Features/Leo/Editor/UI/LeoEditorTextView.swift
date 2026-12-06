@@ -299,6 +299,13 @@ final class LeoEditorTextView: LeoFindableTextView {
             storage.replaceCharacters(in: range, with: replacement)
         }
         storage.endEditing()
+        // The caret goes after the last replacement, so a "next" search
+        // starts past what was just inserted rather than inside it.
+        if let last = zip(ranges, replacements).max(by: { $0.0.location < $1.0.location }) {
+            let shift = zip(ranges, replacements).filter { $0.0.location < last.0.location }
+                .reduce(0) { $0 + ($1.1 as NSString).length - $1.0.length }
+            setSelectedRange(NSRange(location: last.0.location + shift + (last.1 as NSString).length, length: 0))
+        }
         didChangeText()
         assertTextKit2()
     }

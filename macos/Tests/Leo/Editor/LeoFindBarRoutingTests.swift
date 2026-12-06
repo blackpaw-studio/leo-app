@@ -138,6 +138,32 @@ struct LeoFindBarRoutingTests {
         #expect(rig.textView.selectedRange() == NSRange(location: 2, length: 0))
     }
 
+    @Test func nextAfterAReplaceSkipsTheReplacementItself() async throws {
+        let rig = try rig(text: "a b a")
+        defer { rig.window.close() }
+        rig.textView.find(nil)
+        await search("a", in: rig)
+        rig.bar.replaceField.stringValue = "aa"
+        rig.textView.setSelectedRange(NSRange(location: 0, length: 1))
+
+        rig.bar.replaceCurrent(nil)
+        // It steps on to the next match by itself, once the new search lands.
+        await rig.bar.settled()
+
+        #expect(rig.textView.string == "aa b a")
+        // The next match is the old second "a", not the second half of "aa".
+        #expect(rig.textView.selectedRange() == NSRange(location: 5, length: 1))
+    }
+
+    @Test func theCaretSitsAfterAReplacement() async throws {
+        let rig = try rig(text: "xay")
+        defer { rig.window.close() }
+
+        rig.textView.replace([NSRange(location: 1, length: 1)], with: ["QQQ"])
+
+        #expect(rig.textView.selectedRange() == NSRange(location: 4, length: 0))
+    }
+
     @Test func regexReplacementUsesCaptureGroups() async throws {
         let rig = try rig(text: "a1 b2")
         defer { rig.window.close() }
