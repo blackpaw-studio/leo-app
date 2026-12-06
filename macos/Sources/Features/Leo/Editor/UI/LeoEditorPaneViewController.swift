@@ -334,8 +334,20 @@ extension LeoEditorPaneViewController: LeoRowPaneChild {
 }
 
 extension LeoEditorPaneViewController: NSTextViewDelegate {
+    /// Once a close is decided, typing is refused before it lands -- before
+    /// the text view registers its undo on the document's shared stack, so
+    /// nothing stale is left to undo if the close is called off.
+    func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        guard model.acceptsEdits else {
+            if let document = shownDocument { self.textView.isEditable = isEditable(document) }
+            return false
+        }
+        return true
+    }
+
     /// The buffer has the edit already (and the document its dirty state);
-    /// this refuses it once a close is decided, and re-highlights.
+    /// this re-highlights. A change that bypassed `shouldChangeText` once a
+    /// close is decided is put back.
     func textDidChange(_ notification: Notification) {
         guard model.acceptsEdits else {
             // A close is decided and the lock hadn't landed yet: put the
