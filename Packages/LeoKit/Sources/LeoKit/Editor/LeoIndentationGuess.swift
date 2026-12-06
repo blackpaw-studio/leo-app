@@ -24,15 +24,17 @@ public enum LeoIndentationGuess {
         var tabLines = 0, spaceLines = 0
         var steps: [Int: Int] = [:]
         var previousWidth = 0
-        for line in text.split(separator: "\n", maxSplits: linesRead, omittingEmptySubsequences: false).prefix(linesRead) {
-            guard let first = line.utf8.first, first == 0x09 || first == 0x20 else {
+        // Split the UTF-8 bytes: as Characters, "\r\n" is one grapheme and never equals "\n".
+        for rawLine in text.utf8.split(separator: 0x0A, maxSplits: linesRead, omittingEmptySubsequences: false).prefix(linesRead) {
+            let line = rawLine.last == 0x0D ? rawLine.dropLast() : rawLine
+            guard let first = line.first, first == 0x09 || first == 0x20 else {
                 if !line.isEmpty { previousWidth = 0 }
                 continue
             }
             if first == 0x09 { tabLines += 1; continue }
-            let width = line.utf8.prefix { $0 == 0x20 }.count
+            let width = line.prefix { $0 == 0x20 }.count
             // A line of only spaces says nothing.
-            guard width < line.utf8.count else { continue }
+            guard width < line.count else { continue }
             spaceLines += 1
             let step = abs(width - previousWidth)
             if stepWidths.contains(step) { steps[step, default: 0] += 1 }

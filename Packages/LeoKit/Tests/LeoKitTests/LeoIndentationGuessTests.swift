@@ -18,6 +18,14 @@ struct LeoIndentationGuessTests {
         #expect(LeoIndentationGuess.guess(text) == .tabs)
     }
 
+    @Test func aCRLFFileIsGuessedLikeItsLFTwin() {
+        // Swift reads "\r\n" as one Character, so a split on "\n" never sees these breaks.
+        let tabs = "func a() {\r\n\tif x {\r\n\t\ty()\r\n\t}\r\n}\r\n"
+        #expect(LeoIndentation.tabs == LeoIndentationGuess.guess(tabs))
+        let spaces = "a:\r\n  b:\r\n    c: 1\r\n\r\n  d: 2\r\n"
+        #expect(LeoIndentationGuess.guess(spaces) == .spaces(2))
+    }
+
     @Test func noIndentationFallsBackToTheDefault() {
         #expect(LeoIndentationGuess.guess("a\nb\n") == .spaces(4))
         #expect(LeoIndentationGuess.guess("a\nb\n", fallback: .tabs) == .tabs)
