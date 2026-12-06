@@ -85,7 +85,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         sender = LeoReviewSender(
             agent: dependencies.agent, send: dependencies.send,
             payload: { owner.model?.reviewPayload() },
-            didSend: { ids, note in owner.model?.didSend(commentIDs: ids, note: note) },
+            didSend: { comments, note in owner.model?.didSend(comments: comments, note: note) },
             queuedChanged: { owner.model?.setQueued($0) },
             connection: dependencies.connection, isQueued: loaded.queued)
         draft = loaded

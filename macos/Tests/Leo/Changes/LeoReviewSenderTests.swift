@@ -25,7 +25,7 @@ struct LeoReviewSenderTests {
                 agent: "alfred",
                 send: { [unowned self] text in await self.send(text) },
                 payload: { [unowned self] in self.payload },
-                didSend: { [unowned self] ids, _ in self.sentIDs.append(ids) },
+                didSend: { [unowned self] comments, _ in self.sentIDs.append(Set(comments.map(\.id))) },
                 queuedChanged: { [unowned self] in self.queuedChanges.append($0) },
                 connection: connection.eraseToAnyPublisher(), isQueued: queued)
         }

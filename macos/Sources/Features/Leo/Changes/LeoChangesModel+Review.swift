@@ -91,9 +91,10 @@ extension LeoChangesModel {
         return LeoReviewPayload(comments: draft.comments, note: draft.note, scope: effectiveScope, base: changeSet?.base)
     }
 
-    /// Clears what a delivered message held; comments and notes typed while it was in flight stay.
-    func didSend(commentIDs: Set<UUID>, note: String) {
-        draft.comments.removeAll { commentIDs.contains($0.id) }
+    /// Clears what a delivered message held. A comment edited since it was sent stays, as it now
+    /// reads, and so does a note changed meanwhile; moving to another line is not an edit.
+    func didSend(comments sent: [LeoReviewComment], note: String) {
+        draft.comments.removeAll { current in sent.contains { $0.isSameWords(as: current) } }
         if draft.note == note { draft.note = "" }
         saveDraft()
     }
@@ -109,5 +110,12 @@ extension LeoChangesModel {
         } catch {
             draftIssue = Self.describe(draftError: error)
         }
+    }
+}
+
+private extension LeoReviewComment {
+    /// The same comment with the same words on the same code, wherever the diff has moved it.
+    func isSameWords(as other: LeoReviewComment) -> Bool {
+        id == other.id && body == other.body && path == other.path && side == other.side && lineText == other.lineText
     }
 }

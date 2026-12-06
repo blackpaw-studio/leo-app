@@ -32,7 +32,7 @@ struct LeoReviewPayload: Equatable, Sendable {
     private let agent: String
     private let send: @Sendable (String) async -> LeoAgentSendResult
     private let payload: @MainActor () -> LeoReviewPayload?
-    private let didSend: @MainActor (Set<UUID>, String) -> Void
+    private let didSend: @MainActor ([LeoReviewComment], String) -> Void
     private let queuedChanged: @MainActor (Bool) -> Void
     private var subscription: AnyCancellable?
     /// Cancel was pressed while a send was in flight: an unreachable result must not queue.
@@ -40,8 +40,8 @@ struct LeoReviewPayload: Equatable, Sendable {
 
     /// - Parameters:
     ///   - payload: the review as it is now; nil when there is nothing to send.
-    ///   - didSend: called after a send landed, with what that message held, so the model clears
-    ///     only that and keeps anything typed meanwhile.
+    ///   - didSend: called after a send landed, with the comments and note that message held, so the
+    ///     model clears only what is still exactly that and keeps anything typed or edited meanwhile.
     ///   - queuedChanged: the queue was set or cleared; the model saves it with the drafts.
     ///   - connection: whether the agent's machine is connected, as it changes. The first value is
     ///     the state now; a queued review restored from disk goes out at once if that is `true`.
@@ -49,7 +49,7 @@ struct LeoReviewPayload: Equatable, Sendable {
         agent: String,
         send: @escaping @Sendable (String) async -> LeoAgentSendResult,
         payload: @escaping @MainActor () -> LeoReviewPayload?,
-        didSend: @escaping @MainActor (_ commentIDs: Set<UUID>, _ note: String) -> Void,
+        didSend: @escaping @MainActor (_ comments: [LeoReviewComment], _ note: String) -> Void,
         queuedChanged: @escaping @MainActor (Bool) -> Void,
         connection: AnyPublisher<Bool, Never>,
         isQueued: Bool
@@ -129,7 +129,7 @@ struct LeoReviewPayload: Equatable, Sendable {
         case .sent:
             status = .sent(agent: agent)
             if wasQueued { queuedChanged(false) }
-            didSend(Set(payload.comments.map(\.id)), payload.note)
+            didSend(payload.comments, payload.note)
         case .unreachable, .unauthorized:
             if cancelled {
                 status = .idle
