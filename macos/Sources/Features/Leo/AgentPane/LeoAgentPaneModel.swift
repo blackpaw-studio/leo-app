@@ -102,8 +102,18 @@ import LeoKit
     private func apply(_ next: LeoAgentPaneState, persisting: Bool = true) {
         guard next != state else { return }
         state = next
-        if persisting { store.save(next) }
+        if persisting { remember(next) }
         openSlots()
+    }
+
+    /// What is saved for every window. An IDE placement's drawer (the Agent
+    /// tab, open) is not the user's choice for the classic one, so there only
+    /// the height is: folded into the classic state, which is what comes back.
+    private func remember(_ next: LeoAgentPaneState) {
+        guard placement.isIDE, let classic = classicState else { return store.save(next) }
+        let folded = LeoAgentPaneState(isExpanded: classic.isExpanded, selectedTabID: classic.selectedTabID, height: next.height)
+        classicState = folded
+        store.save(folded)
     }
 
     private func refreshTabs(showsTerminal: Bool? = nil) {
