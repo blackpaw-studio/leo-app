@@ -98,8 +98,12 @@ final class LeoEditorHighlighting {
 
     /// The file's declarations (parsed off the main actor, once per revision); empty when
     /// tree-sitter isn't colouring it or it is big, nil when an edit overtook the parse.
+    /// Runs when the text has been snapshotted for a parse, before it lands: lets a test edit mid-parse.
+    var onOutlineSnapshot: (@MainActor () -> Void)?
+
     func outline() async -> LeoTreeSitterDocument.Outline? {
         guard engine == .treeSitter, (buffer?.textStorage.length ?? 0) <= Self.symbolsLimit, let document else { return .empty }
+        document.didSnapshot = onOutlineSnapshot
         return await document.outline()
     }
 

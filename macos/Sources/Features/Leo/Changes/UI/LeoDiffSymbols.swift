@@ -21,12 +21,18 @@ enum LeoDiffSymbols {
     /// big to parse), so the header keeps git's symbol.
     /// Nil entries make the header fall back to git's symbol, and an edit that
     /// overtook the parse drops the whole result (it describes text no longer shown).
-    static func symbols(for hunks: [LeoHunk], old: LeoEditorBuffer, new: LeoEditorBuffer) async -> [String?]? {
+    /// `parsed` runs once both parses have landed, before the result is checked (tests).
+    static func symbols(
+        for hunks: [LeoHunk], old: LeoEditorBuffer, new: LeoEditorBuffer, parsed: @MainActor () -> Void = {}
+    ) async -> [String?]? {
         let (oldText, newText) = (old.textStorage.string, new.textStorage.string)
         await new.highlighting.settled()
         await old.highlighting.settled()
         let newSide = await outline(of: new).map { Side(buffer: new, outline: $0) }
         let oldSide = await outline(of: old).map { Side(buffer: old, outline: $0) }
+        parsed()
+        // A grammar-coloured side with no outline was overtaken by an edit, even one since undone.
+        guard newSide != nil || !expectsOutline(of: new), oldSide != nil || !expectsOutline(of: old) else { return nil }
         guard old.textStorage.string == oldText, new.textStorage.string == newText else { return nil }
         return hunks.map { hunk in
             if let line = hunk.lines.first(where: { $0.kind == .added })?.newNumber {
@@ -37,6 +43,24 @@ enum LeoDiffSymbols {
             }
             return nil
         }
+    }
+
+    /// How many times a result overtaken by an edit is asked for again before the headers keep git's symbol.
+    static let maxAttempts = 3
+
+    /// `symbols`, asked again when an edit overtook it, up to `maxAttempts`; nil when the text never held still.
+    static func symbolsSettled(
+        for hunks: [LeoHunk], old: LeoEditorBuffer, new: LeoEditorBuffer, parsed: @MainActor () -> Void = {}
+    ) async -> [String?]? {
+        for _ in 0..<maxAttempts {
+            if Task.isCancelled { return nil }
+            if let result = await symbols(for: hunks, old: old, new: new, parsed: parsed) { return result }
+        }
+        return nil
+    }
+
+    private static func expectsOutline(of buffer: LeoEditorBuffer) -> Bool {
+        buffer.highlighting.engine == .treeSitter && buffer.textStorage.length <= LeoEditorHighlighting.symbolsLimit
     }
 
     /// The buffer's declarations; nil without a grammar, past the parse

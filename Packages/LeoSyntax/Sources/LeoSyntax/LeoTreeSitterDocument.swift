@@ -50,7 +50,7 @@ public final class LeoTreeSitterDocument {
     /// How many outline parses started (a test counts them).
     private(set) var parseCount = 0
     /// Test hook: runs on the main actor right after the outline's text snapshot is taken.
-    var didSnapshot: (@MainActor () -> Void)?
+    public var didSnapshot: (@MainActor () -> Void)?
 
     /// nil when the grammar or its queries can't be loaded or the parser
     /// refuses the language. `content` returns the document's current text.
