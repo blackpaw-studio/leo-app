@@ -278,6 +278,10 @@ printf 'match at start\n' >"sp ace.txt"
 commit grep
 capture grep grep -z -n --column -I -F -e match -- .
 capture grep-regex grep -z -n --column -I -E -e 'mat[c]h' -- .
+# -o: one record per match, each with its own column. Leo asks git for every match position
+# rather than re-running the user's regex in Swift.
+capture grep-only grep -z -n --column -I -F -o -e match -- .
+capture grep-regex-only grep -z -n --column -I -E -o -e 'mat[c]h' -- .
 
 # --- version -------------------------------------------------------------------------
 "$GIT_BIN" version >"$OUT/version.out"

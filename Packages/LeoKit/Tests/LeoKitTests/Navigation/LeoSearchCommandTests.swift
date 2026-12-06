@@ -79,6 +79,13 @@ struct LeoSearchCommandTests {
         #expect(command.invalidReason == nil)
     }
 
+    @Test func gitGrepOnlyMatchingAddsOAndNothingElse() {
+        let plain = LeoSearchCommand.gitGrep(Self.query("x", include: ["a/**"]), directory: Self.dir).argv
+        let only = LeoSearchCommand.gitGrep(Self.query("x", include: ["a/**"]), directory: Self.dir, onlyMatching: true).argv
+        #expect(only.filter { !plain.contains($0) } == ["-o"])
+        #expect(only.filter { $0 != "-o" } == plain)
+    }
+
     @Test func gitGrepRegexUsesExtendedAndMatchCaseDropsI() {
         let argv = LeoSearchCommand.gitGrep(Self.query(regex: true, matchCase: true, wholeWord: true), directory: Self.dir).argv
         #expect(argv.contains("-E"))

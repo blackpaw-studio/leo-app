@@ -20,3 +20,8 @@ Facts the fixtures pin: with `core.quotepath=off`, git quotes only control chara
 `"` and `\` in diff paths (C-style, octal for raw bytes); `---`/`+++` lines get a
 trailing TAB when the path contains a space; `status --porcelain=v2` lists entries in
 path-byte order, not creation order.
+
+`git grep -o --column` (`grep-only`, `grep-regex-only`) reports the second and later matches
+of a line at a drifting column (previous column plus the earlier matches' end offsets; 44
+instead of 30 for `text.txt` line 1, on both captured versions). The parser trusts only the
+text of each match and the first column of the plain run.

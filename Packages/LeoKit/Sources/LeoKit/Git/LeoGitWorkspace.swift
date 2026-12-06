@@ -267,10 +267,17 @@ public actor LeoGitWorkspace {
     }
 
     private func gitGrep(_ query: LeoSearchQuery) async throws(LeoGitError) -> LeoSearchResults {
-        let result = try await execute(LeoSearchCommand.gitGrep(query, directory: directory))
-        guard result.status == 0 || result.status == 1 else { throw .failed(status: result.status, stderr: result.stderr) }
+        // Two runs: the lines with their first column, then every match's text (`-o`).
+        let lines = try await execute(LeoSearchCommand.gitGrep(query, directory: directory))
+        guard lines.status == 0 || lines.status == 1 else { throw .failed(status: lines.status, stderr: lines.stderr) }
         var parser = LeoGitGrepParser(query: query)
-        let files = try parsing { try parser.consume(result.stdout) + parser.finish() }
+        try parsing { try parser.consumeLines(lines.stdout) }
+        if lines.status == 0 {
+            let matches = try await execute(LeoSearchCommand.gitGrep(query, directory: directory, onlyMatching: true))
+            guard matches.status == 0 || matches.status == 1 else { throw .failed(status: matches.status, stderr: matches.stderr) }
+            try parsing { try parser.consumeMatches(matches.stdout) }
+        }
+        let files = try parsing { try parser.finish() }
         return Self.capped(files)
     }
 

@@ -269,21 +269,23 @@ struct LeoGitWorkspaceTests {
     }
 
     @Test func missingRgFallsBackToGitGrepInRepo() async throws {
-        let grep = "f.txt\u{0}3\u{0}6\u{0}some needle here\n"
+        let grep = "f.txt\u{0}3\u{0}6\u{0}some needle and needle here\n"
+        let only = "f.txt\u{0}3\u{0}6\u{0}needle\nf.txt\u{0}3\u{0}99\u{0}needle\n"
         let fake = LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
             switch command.kind {
             case "version": return .ok(Self.version)
             case "rev-parse": return .ok("/repo\n")
             case "rg": throw .toolMissing("rg")
-            default: return .ok(grep)
+            default: return .ok(command.argv.contains("-o") ? only : grep)
             }
         }
         let results = try await Self.workspace(fake, directory: "/repo/sub").search(LeoSearchQuery(pattern: "needle"))
         #expect(results.files.map(\.path) == ["f.txt"])
-        #expect(results.files[0].matches[0].ranges == [5..<11])
-        let last = try #require(await fake.commands.last)
-        #expect(last.kind == "grep")
-        #expect(last.directory == "/repo/sub", "the fallback searches the workspace folder, not the whole repo")
+        #expect(results.files[0].matches[0].ranges == [5..<11, 16..<22], "positions come from git's two runs, not a regex re-run")
+        let greps = await fake.commands.filter { $0.kind == "grep" }
+        #expect(greps.count == 2)
+        #expect(greps.map { $0.argv.contains("-o") } == [false, true])
+        #expect(greps.allSatisfy { $0.directory == "/repo/sub" }, "the fallback searches the workspace folder, not the whole repo")
     }
 
     @Test func missingRgOutsideARepoSaysSo() async throws {

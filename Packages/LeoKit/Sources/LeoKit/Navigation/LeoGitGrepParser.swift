@@ -1,117 +1,109 @@
 import Foundation
 
-/// Incremental parser for `git grep -n --column -z`: records of `path NUL line NUL column NUL text LF`.
+/// Parser for the two `git grep` runs behind a search: `-n --column -z` gives each matching
+/// line (its text and the column of its first match), and the same query with `-o` gives the
+/// text of every match, one record each.
 ///
-/// git reports only the first match's column per line, so the other ranges are recomputed on
-/// the line text, with a literal search for `-F` queries and `NSRegularExpression` otherwise.
-/// ICU and git's regex dialect can disagree. If recomputing fails or doesn't start at the column
-/// git reported, the result falls back to one range at that column (so highlighting may be
-/// short, but replace is unaffected: the replace planner decides what changes).
+/// Positions come from git, and no regular expression is ever run here: re-running the user's
+/// pattern over file content would let a pattern like `(a+)+$` burn CPU after git's own
+/// timeout has passed. Git's `-o --column` is not trusted past the first match of a line (git
+/// derives the later columns by adding up end offsets, so they drift), so the first range
+/// starts at the column of the plain run, and each later one is found by a literal byte search
+/// for the text git printed, after the end of the previous match. A line without match records
+/// keeps one range at its reported column.
 public struct LeoGitGrepParser {
-    private let query: LeoSearchQuery
-    private let expression: NSRegularExpression?
-    private var buffer: [UInt8] = []
-    // Keyed by the raw name bytes: two names that decode to the same text are different files.
-    private var order: [[UInt8]] = []
-    private var matchesByPath: [[UInt8]: [LeoSearchMatch]] = [:]
-
-    public init(query: LeoSearchQuery) {
-        self.query = query
-        self.expression = query.isRegex ? Self.compile(query) : nil
-    }
-
-    /// Records complete as they arrive, but a file's matches are only final at the end of the
-    /// stream, so results are returned from `finish`.
-    public mutating func consume(_ chunk: Data) throws -> [LeoSearchFileResult] {
-        buffer.append(contentsOf: chunk)
-        var start = 0  // consumed bytes are dropped once at the end, not per record
-        defer { buffer.removeSubrange(..<start) }
-        while let record = try nextRecord(from: &start) { add(record) }
-        return []
-    }
-
-    public mutating func finish() throws -> [LeoSearchFileResult] {
-        if !buffer.isEmpty { throw LeoGitParseError.truncated("git grep output ends mid-record") }
-        let results = order.map { rawPath in
-            let name = LeoGitPathText.decode(rawPath)
-            return LeoSearchFileResult(path: name.text, pathIsLossy: name.isLossy, matches: matchesByPath[rawPath] ?? [])
-        }
-        order = []
-        matchesByPath = [:]
-        return results
-    }
-
-    // MARK: Records
-
-    private struct Record {
+    private struct LineKey: Hashable {
         let path: [UInt8]
+        let line: Int
+    }
+
+    private struct PendingLine {
         let line: Int
         let column: Int
         let text: [UInt8]
     }
 
-    private func nextRecord(from start: inout Int) throws -> Record? {
-        var nuls: [Int] = []
-        var index = start
-        while index < buffer.count, nuls.count < 3 {
-            if buffer[index] == 0 { nuls.append(index) }
-            index += 1
-        }
-        guard nuls.count == 3, let end = buffer[(nuls[2] + 1)...].firstIndex(of: UInt8(ascii: "\n")) else { return nil }
-        let path = Array(buffer[start..<nuls[0]])
-        guard let line = Int(String(decoding: buffer[(nuls[0] + 1)..<nuls[1]], as: UTF8.self)),
-            let column = Int(String(decoding: buffer[(nuls[1] + 1)..<nuls[2]], as: UTF8.self))
-        else { throw LeoGitParseError.malformed("git grep line or column is not a number") }
-        let text = Array(buffer[(nuls[2] + 1)..<end])
-        start = end + 1
-        return Record(path: path, line: line, column: column, text: text)
+    private let query: LeoSearchQuery
+    private var lineReader = LeoGitGrepRecordReader()
+    private var matchReader = LeoGitGrepRecordReader()
+    // Keyed by the raw name bytes: two names that decode to the same text are different files.
+    private var order: [[UInt8]] = []
+    private var linesByPath: [[UInt8]: [PendingLine]] = [:]
+    private var matchTexts: [LineKey: [[UInt8]]] = [:]
+
+    public init(query: LeoSearchQuery) {
+        self.query = query
     }
 
-    private mutating func add(_ record: Record) {
-        let text = LeoSearchText.strippingLineEnding(String(decoding: record.text, as: UTF8.self))
-        let reported = LeoSearchText.utf16Offset(ofByte: record.column - 1, in: record.text)
-        var ranges = recompute(in: text)
-        if ranges.first?.lowerBound != reported {
-            ranges = [reported..<min(reported + max(1, fallbackLength), text.utf16.count)]
+    /// Feeds the plain run (`git grep -n --column -z`).
+    public mutating func consumeLines(_ chunk: Data) throws {
+        for record in try lineReader.consume(chunk) {
+            if linesByPath[record.path] == nil { order.append(record.path) }
+            linesByPath[record.path, default: []].append(PendingLine(line: record.line, column: record.column, text: record.text))
         }
-        if matchesByPath[record.path] == nil { order.append(record.path) }
-        matchesByPath[record.path, default: []].append(LeoSearchMatch(line: record.line, ranges: ranges, lineText: text))
     }
 
-    private var fallbackLength: Int { query.isRegex ? 1 : query.pattern.utf16.count }
-
-    // MARK: Recomputing ranges
-
-    private static func compile(_ query: LeoSearchQuery) -> NSRegularExpression? {
-        let pattern = query.wholeWord ? "\\b(?:\(query.pattern))\\b" : query.pattern
-        return try? NSRegularExpression(pattern: pattern, options: query.matchCase ? [] : [.caseInsensitive])
+    /// Feeds the `-o` run: each record's text is one match.
+    public mutating func consumeMatches(_ chunk: Data) throws {
+        for record in try matchReader.consume(chunk) {
+            matchTexts[LineKey(path: record.path, line: record.line), default: []].append(record.text)
+        }
     }
 
-    private func recompute(in text: String) -> [Range<Int>] {
-        let nsText = text as NSString
-        let full = NSRange(location: 0, length: nsText.length)
-        if query.isRegex {
-            guard let expression else { return [] }
-            return expression.matches(in: text, range: full).filter { $0.range.length > 0 }.map { $0.range.lowerBound..<$0.range.upperBound }
+    /// A line's matches are only known once both runs are in, so results come from here.
+    public mutating func finish() throws -> [LeoSearchFileResult] {
+        if lineReader.hasPartialRecord || matchReader.hasPartialRecord {
+            throw LeoGitParseError.truncated("git grep output ends mid-record")
         }
-        guard !query.pattern.isEmpty else { return [] }
+        let results = order.map { rawPath in
+            let name = LeoGitPathText.decode(rawPath)
+            let matches = (linesByPath[rawPath] ?? []).map { match(for: $0, path: rawPath) }
+            return LeoSearchFileResult(path: name.text, pathIsLossy: name.isLossy, matches: matches)
+        }
+        order = []
+        linesByPath = [:]
+        matchTexts = [:]
+        return results
+    }
+
+    // MARK: Ranges
+
+    private func match(for pending: PendingLine, path: [UInt8]) -> LeoSearchMatch {
+        let text = LeoSearchText.strippingLineEnding(String(decoding: pending.text, as: UTF8.self))
+        let printed = matchTexts[LineKey(path: path, line: pending.line)] ?? []
+        let ranges = printed.isEmpty ? [fallbackRange(pending, text: text)] : ranges(of: printed, in: pending)
+        return LeoSearchMatch(line: pending.line, ranges: ranges, lineText: text)
+    }
+
+    private func fallbackRange(_ pending: PendingLine, text: String) -> Range<Int> {
+        let start = LeoSearchText.utf16Offset(ofByte: pending.column - 1, in: pending.text)
+        let length = query.isRegex ? 1 : max(1, query.pattern.utf16.count)
+        return start..<min(start + length, max(text.utf16.count, start + 1))
+    }
+
+    /// The first match starts at git's column, the rest where their printed text next occurs.
+    private func ranges(of printed: [[UInt8]], in pending: PendingLine) -> [Range<Int>] {
+        let bytes = Data(pending.text)
         var ranges: [Range<Int>] = []
-        var cursor = 0
-        let options: NSString.CompareOptions = query.matchCase ? [.literal] : [.literal, .caseInsensitive]
-        while cursor < nsText.length {
-            let found = nsText.range(of: query.pattern, options: options, range: NSRange(location: cursor, length: nsText.length - cursor))
-            if found.location == NSNotFound { break }
-            if !query.wholeWord || isWholeWord(found, in: nsText) { ranges.append(found.lowerBound..<found.upperBound) }
-            cursor = found.location + max(found.length, 1)
+        var byteCursor = max(0, min(pending.column - 1, bytes.count))
+        var utf16Cursor = LeoSearchText.utf16Offset(ofByte: byteCursor, in: pending.text)
+        for (index, matchBytes) in printed.enumerated() where !matchBytes.isEmpty {
+            var start = byteCursor
+            if index > 0 {
+                guard let found = bytes.range(of: Data(matchBytes), in: byteCursor..<bytes.count) else { break }
+                start = found.lowerBound
+                utf16Cursor += Self.utf16Count(of: bytes[byteCursor..<start])
+            }
+            let end = min(start + matchBytes.count, bytes.count)
+            let width = Self.utf16Count(of: bytes[start..<end])
+            ranges.append(utf16Cursor..<utf16Cursor + width)
+            utf16Cursor += width
+            byteCursor = end
         }
         return ranges
     }
 
-    private func isWholeWord(_ range: NSRange, in text: NSString) -> Bool {
-        func isWordCharacter(at index: Int) -> Bool {
-            guard index >= 0, index < text.length, let scalar = Unicode.Scalar(text.character(at: index)) else { return false }
-            return scalar == "_" || CharacterSet.alphanumerics.contains(scalar)
-        }
-        return !isWordCharacter(at: range.location - 1) && !isWordCharacter(at: range.location + range.length)
+    private static func utf16Count(of bytes: Data.SubSequence) -> Int {
+        String(decoding: bytes, as: UTF8.self).utf16.count
     }
 }
