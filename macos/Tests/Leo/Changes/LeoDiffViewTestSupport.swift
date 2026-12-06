@@ -63,22 +63,40 @@ enum LeoDiffFixtures {
 
 /// The diff view's git, scripted: one file's versions, and blame that records what it was asked.
 final class LeoFakeDiffTextSource: LeoDiffTextSource, @unchecked Sendable {
+    struct UnreadableIndex: Error {}
+
     private let lock = NSLock()
     private var blames: [ClosedRange<Int>] = []
+    /// What the index holds now (`git add` changes it); nil: it can't be read.
+    private var indexText: String?
     let oldText: String
     let headText: String?
 
-    init(old: String = LeoDiffFixtures.old, head: String? = LeoDiffFixtures.new) {
+    /// The index defaults to HEAD (`head`).
+    init(old: String = LeoDiffFixtures.old, head: String? = LeoDiffFixtures.new, index: String?? = nil) {
         oldText = old
         headText = head
+        indexText = index ?? head
     }
 
     var blameCalls: [ClosedRange<Int>] { lock.withLock { blames } }
 
+    /// Stages (or unstages) behind the diff's back; nil makes the index unreadable.
+    func setIndex(_ text: String?) { lock.withLock { indexText = text } }
+
+    private func indexData() throws -> Data {
+        guard let text = lock.withLock({ indexText }) else { throw UnreadableIndex() }
+        return Data(text.utf8)
+    }
+
     func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions {
         let old = Data(oldText.utf8)
         let head = headText.map { Data($0.utf8) }
-        return LeoFileVersions(mergeBase: { old }, head: { head }, index: { head })
+        return LeoFileVersions(mergeBase: { old }, head: { head }, index: { [self] in try indexData() })
+    }
+
+    func index(of file: LeoFileDiff) async throws -> LeoFileBlob {
+        LeoFileBlob(try indexData())
     }
 
     func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String? {
@@ -100,10 +118,11 @@ final class LeoDiffViewRig {
     init(
         size: NSSize = NSSize(width: 1000, height: 320), texts: LeoFakeDiffTextSource = LeoFakeDiffTextSource(),
         source: LeoFakeChangesSource = LeoFakeChangesSource(), documents: LeoDiffDocuments = .unavailable,
-        changes: LeoChangesRig? = nil, configure: (inout LeoDiffViewDependencies) -> Void = { _ in }
+        changes: LeoChangesRig? = nil, changesConfigure: (inout LeoChangesDependencies) -> Void = { _ in },
+        configure: (inout LeoDiffViewDependencies) -> Void = { _ in }
     ) {
         self.texts = texts
-        self.changes = changes ?? LeoChangesRig(source)
+        self.changes = changes ?? LeoChangesRig(source, configure: changesConfigure)
         var dependencies = LeoDiffViewDependencies(model: self.changes.model, texts: { [texts] in texts }, documents: documents)
         configure(&dependencies)
         controller = LeoDiffViewController(dependencies: dependencies)
@@ -201,4 +220,19 @@ extension LeoDiffDocuments {
     /// No documents: a test that shows texts directly never opens one.
     static let unavailable = LeoDiffDocuments(
         acquire: { _ in throw CocoaError(.fileNoSuchFile) }, release: { _ in })
+}
+
+/// Revert's state in a hunk's header, as the one hunk-action table gives it (tests read it here).
+enum LeoRevertState: Equatable {
+    case hidden
+    case disabled(String)
+    case enabled
+}
+
+extension LeoDiffViewController {
+    func revertAvailability(at index: Int) -> LeoRevertState {
+        let state = revertState(at: index)
+        guard state.isShown else { return .hidden }
+        return state.reason.map { .disabled($0) } ?? .enabled
+    }
 }

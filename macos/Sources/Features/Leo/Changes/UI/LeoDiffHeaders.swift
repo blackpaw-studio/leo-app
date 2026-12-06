@@ -306,6 +306,8 @@ final class LeoDiffFileHeaderView: NSView {
     }
 
     var noticeText: String? { noticeLabel.isHidden ? nil : noticeLabel.stringValue }
+
+    var isEditedShown: Bool { !editedChip.isHidden }
     func setViewed(_ viewed: Bool) { viewedButton.state = viewed ? .on : .off }
 
     @objc private func previous() { onPrevious() }

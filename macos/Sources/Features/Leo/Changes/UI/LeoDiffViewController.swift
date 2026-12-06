@@ -19,7 +19,7 @@ final class LeoDiffViewController: NSViewController {
         var dividerWidth: CGFloat = 1
     }
 
-    private let dependencies: LeoDiffViewDependencies
+    let dependencies: LeoDiffViewDependencies
     private let metrics: Metrics
     private(set) var content: LeoDiffContent?
     private(set) var oldSide: LeoDiffSide?
@@ -40,17 +40,17 @@ final class LeoDiffViewController: NSViewController {
             expandRegion: { [weak self] in self?.expandRegion($0) },
             makeOrigins: { [weak self] in self?.currentOrigins(for: $0) }),
         headerHeight: metrics.headerHeight)
-    private let fileHeader = LeoDiffFileHeaderView()
+    let fileHeader = LeoDiffFileHeaderView()
     private let body = NSView()
     private let divider = NSBox()
     private let headerLayer = LeoDiffHeaderLayer()
     /// Holds the header layer above the horizontal scrollers' row.
     private var headerLayerBottom: NSLayoutConstraint?
     private let messageLabel = NSTextField(labelWithString: "")
-    private var headerViews: [LeoDiffHunkHeaderView] = []
+    private(set) var headerViews: [LeoDiffHunkHeaderView] = []
     /// One row per collapsed unchanged run, over both sides' placeholder rows.
     private var regionRows: [(region: LeoSideBySideLayout.Region, view: LeoDiffRegionRowView)] = []
-    private var origins: LeoDiffOrigins?
+    var origins: LeoDiffOrigins?
     private var commentGaps: [LeoSideBySideLayout.Comment] = []
     private var scrollSync: LeoDiffScrollSync?
     /// Blame answers kept across header rebuilds (a re-diff after an edit).
@@ -63,11 +63,19 @@ final class LeoDiffViewController: NSViewController {
     private var longestLines = (old: 0, new: 0)
     private var loadGeneration = 0
     private var loadTask: Task<Void, Never>?
-    /// Re-reading the index (and HEAD) after a git action or a status change.
-    private var indexTask: Task<Void, Never>?
     /// A hunk action that was pressed and is running.
     private var actionTask: Task<Void, Never>?
     private var isRelayoutScheduled = false
+    /// Reverts hunks into the document, and the notice it shows.
+    let reverter = LeoHunkReverter()
+    let noticeView = LeoDiffNoticeView()
+    /// The worktree text the shown hunks were computed from (Revert's `shown`).
+    private(set) var shownText: String?
+    /// Reads HEAD and the index again after a git action, a commit or a refresh of the review:
+    /// the one off-main refresh (a newer trigger drops the one in flight).
+    var gitTextsTask: Task<Void, Never>?
+    /// The line Open in Editor goes to from the notice.
+    var revertNoticeLine: Int?
 
     init(dependencies: LeoDiffViewDependencies, metrics: Metrics = .standard) {
         self.dependencies = dependencies
@@ -138,6 +146,17 @@ final class LeoDiffViewController: NSViewController {
             inline.view.leadingAnchor.constraint(equalTo: body.leadingAnchor),
             inline.view.trailingAnchor.constraint(equalTo: body.trailingAnchor),
         ])
+        noticeView.isHidden = true
+        noticeView.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(noticeView)
+        NSLayoutConstraint.activate([
+            noticeView.topAnchor.constraint(equalTo: fileHeader.bottomAnchor, constant: 8),
+            noticeView.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            noticeView.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -32),
+        ])
+        noticeView.onAction = { [weak self] in self?.noticeAction() }
+        noticeView.onClose = { [weak self] in self?.reverter.dismiss() }
+        reverter.onNoticeChange = { [weak self] in self?.showNotice($0) }
         view = root
     }
 
@@ -178,7 +197,10 @@ final class LeoDiffViewController: NSViewController {
         _ = view
         let previousDocument = self.content?.document
         // Another file's blame answers aren't this one's.
-        if content.file.path != self.content?.file.path { blames = LeoDiffBlameCache() }
+        if content.file.path != self.content?.file.path {
+            blames = LeoDiffBlameCache()
+            reverter.dismiss()
+        }
         tearDownSides()
         if let previousDocument { releaseLater(previousDocument) }
         self.content = content
@@ -193,8 +215,7 @@ final class LeoDiffViewController: NSViewController {
         case .text(let text): LeoEditorBuffer(text: text, language: language, fileExtension: fileExtension)
         }
         let old = LeoDiffSide(side: .old, buffer: oldBuffer, isEditable: false)
-        // Editing in the diff arrives with its own step; until then both sides read.
-        let new = LeoDiffSide(side: .new, buffer: newBuffer, isEditable: false)
+        let new = LeoDiffSide(side: .new, buffer: newBuffer, isEditable: isNewSideEditable())
         install(old: old, new: new)
         subscribe(to: content)
         relayout(rebuildingHeaders: true)
@@ -216,6 +237,16 @@ final class LeoDiffViewController: NSViewController {
         messageLabel.isHidden = false
     }
 
+    /// HEAD's and the index's texts, read again: origins follow a new HEAD, stage states a new index.
+    func setGitTexts(head: String?, index: String?) {
+        guard var content, content.headText != head || content.indexText != index else { return }
+        content.headText = head
+        content.indexText = index
+        self.content = content
+        // Origins and stage chips follow: the headers are rebuilt and the visible ones worked out again.
+        relayout(rebuildingHeaders: true)
+    }
+
     /// Lets go of everything shown: the tab is closing.
     func close() async {
         loadTask?.cancel()
@@ -229,8 +260,8 @@ final class LeoDiffViewController: NSViewController {
     func settle() async {
         await loadTask?.value
         await actionTask?.value
-        await indexTask?.value
         await recomputeTask?.value
+        await gitTextsTask?.value
         await origins?.settle()
         await symbolsTask?.value
     }
@@ -285,12 +316,13 @@ final class LeoDiffViewController: NSViewController {
 
     private func tearDownSides() {
         contentSubscriptions = []
-        indexTask?.cancel()
-        indexTask = nil
         scrollSync = nil
         recomputeTask?.cancel()
         recomputeTask = nil
         needsRecompute = false
+        gitTextsTask?.cancel()
+        gitTextsTask = nil
+        shownText = nil
         symbolsTask?.cancel()
         symbolsTask = nil
         origins?.cancel()
@@ -318,10 +350,12 @@ final class LeoDiffViewController: NSViewController {
                 Task { await self.load(path: path) }
                 return
             }
-            guard let file = set?.files.first(where: { $0.path == path }), file.state == .loaded else { return }
+            guard let set, let file = set.files.first(where: { $0.path == path }), file.state == .loaded else { return }
             let changed = file != self.content?.file
             self.content?.file = file
             relayout(rebuildingHeaders: changed)
+            // A stage, an unstage or a commit since the load: Revert's state and origins follow.
+            refreshGitTexts(in: set)
         }.store(in: &contentSubscriptions)
         newSide?.buffer.textEdits.sink { [weak self] _ in self?.textDidChange() }.store(in: &contentSubscriptions)
         // Published values arrive before they are stored: the hop reads the stored state.
@@ -329,8 +363,12 @@ final class LeoDiffViewController: NSViewController {
             .sink { [weak self] _ in self?.updateHeaderActions() }.store(in: &contentSubscriptions)
         model.git.$actionError.receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.fileHeader.setNotice($0) }.store(in: &contentSubscriptions)
+        // The index (or HEAD) may have moved: the same off-main refresh the review's own refresh runs.
         model.git.$indexRevision.dropFirst().receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.reloadIndex() }.store(in: &contentSubscriptions)
+            .sink { [weak self] _ in self?.refreshGitTexts() }.store(in: &contentSubscriptions)
+        // The value arrives before the model stores it: the rule reads the one passed.
+        model.$hideWhitespace.dropFirst().sink { [weak self] in self?.updateEditability(hidesWhitespace: $0) }
+            .store(in: &contentSubscriptions)
         guard let document = content.document else { return }
         document.$isDirty.sink { [weak self] in self?.fileHeader.setEdited($0) }.store(in: &contentSubscriptions)
         document.$isDirty.dropFirst().receive(on: DispatchQueue.main)
@@ -358,7 +396,7 @@ final class LeoDiffViewController: NSViewController {
     /// Lays the file out again from the texts as they are now, on the main
     /// actor (a load, a diff refresh, an option); a recompute in flight is
     /// older than this and is dropped.
-    private func relayout(rebuildingHeaders: Bool = false) {
+    func relayout(rebuildingHeaders: Bool = false) {
         guard let input = diffInput() else { return }
         editGeneration += 1
         recomputeTask?.cancel()
@@ -390,6 +428,7 @@ final class LeoDiffViewController: NSViewController {
         }
         let hunksChanged = result.hunks != hunks
         hunks = result.hunks
+        shownText = input.newText
         layout = result.layout
         old.show(result.layout.old, styles: result.layout.oldStyles, tokens: result.oldTokens)
         new.show(result.layout.new, styles: result.layout.newStyles, tokens: result.newTokens)
@@ -696,72 +735,49 @@ final class LeoDiffViewController: NSViewController {
 
     // MARK: - Hunk actions
 
-    static let revertPendingReason = "Revert isn\u{2019}t available in this build yet"
-
     /// Each header's actions as `LeoHunkActions` decides from what is known now; one header
     /// (a chip just changed) or all.
-    private func updateHeaderActions(_ only: Int? = nil) {
+    func updateHeaderActions(_ only: Int? = nil, hidesWhitespace: Bool? = nil) {
         guard let content else { return }
         let indices = only.map { [$0] } ?? Array(headerViews.indices)
         for index in indices where headerViews.indices.contains(index) {
-            headerViews[index].setActions(actionItems(for: index, content: content), isBusy: model.git.isBusy)
+            headerViews[index].setActions(
+                actionItems(for: index, content: content, hidesWhitespace: hidesWhitespace), isBusy: model.git.isBusy)
         }
     }
 
-    /// What hunk `index`'s header offers. Lossy paths never get this far (the loader shows why).
-    func actionItems(for index: Int, content: LeoDiffContent) -> [LeoHunkActionItem] {
+    /// What hunk `index`'s header offers: `LeoHunkActions` is the one table (Revert, Stage, Unstage
+    /// and Comment, and why one is disabled). `hidesWhitespace` overrides the model's while its
+    /// change is still being published.
+    func actionItems(for index: Int, content: LeoDiffContent, hidesWhitespace: Bool? = nil) -> [LeoHunkActionItem] {
         let context = LeoHunkActionContext(
             kind: origins?.actionKind(of: index, scope: content.scope) ?? LeoDiffOrigins.unknownKind(content.scope),
             offlineMachine: model.isStale ? model.git.machineName : nil,
-            isLossyPath: LeoDiffLoader.message(for: content.file) == LeoDiffLoader.lossyPathMessage,
-            isBufferDirty: content.document?.isDirty == true, hidesWhitespace: model.hideWhitespace,
-            hasWorkingFile: content.document != nil)
-        let items = LeoHunkActions.actions(for: context)
-        guard dependencies.revertHunk == nil else { return items }
-        return items.map { item in
-            item.action == .revert && item.isEnabled ? LeoHunkActionItem(action: .revert, disabledReason: Self.revertPendingReason) : item
-        }
+            isLossyPath: LeoDiffLoader.isLossy(content.file),
+            isBufferDirty: content.document?.isDirty == true, hidesWhitespace: hidesWhitespace ?? model.hideWhitespace,
+            hasWorkingFile: content.document != nil, isInline: viewMode == .inline,
+            isStageStateUnavailable: content.scope == .uncommitted && content.indexText == nil)
+        return LeoHunkActions.actions(for: context)
     }
 
-    /// A header's Revert, Stage or Unstage, on the hunk as shown. The model re-reads git and
-    /// refuses a hunk the file moved out from; the action's state is checked again first.
+    /// A header's Revert, Stage or Unstage, on the hunk as shown. Stage and Unstage go through
+    /// the model, Revert through `revertHunk`; each re-reads git and refuses (through
+    /// `LeoHunkGuard`) a hunk the file moved out from. The action's state is checked again first.
     func perform(_ action: LeoHunkAction, hunk index: Int) {
         guard let content, hunks.indices.contains(index), actionTask == nil,
             actionItems(for: index, content: content).first(where: { $0.action == action })?.isEnabled == true
         else { return }
         let hunk = hunks[index]
         let path = content.file.path
-        let kind = origins?.actionKind(of: index, scope: content.scope) ?? LeoDiffOrigins.unknownKind(content.scope)
         actionTask = Task { [weak self] in
             defer { self?.actionTask = nil }
             guard let self else { return }
             switch action {
             case .stage: await model.git.stageHunk(hunk, path: path)
             case .unstage: await model.git.unstageHunk(hunk, path: path)
-            case .revert: await dependencies.revertHunk?(LeoHunkRevertRequest(path: path, hunkIndex: index, hunk: hunk, kind: kind))
+            case .revert: await revertHunk(at: index)
             case .comment: break
             }
-        }
-    }
-
-    /// The index (or HEAD) may have moved: Uncommitted's chips are worked out again from a fresh
-    /// read, and a moved HEAD (a commit) loads the file again, since its old side changed.
-    private func reloadIndex() {
-        guard let content, content.scope == .uncommitted, let texts = dependencies.texts(), let set = model.changeSet,
-            let file = set.files.first(where: { $0.path == content.file.path }), file.state == .loaded
-        else { return }
-        indexTask?.cancel()
-        let path = file.path
-        indexTask = Task { [weak self] in
-            guard let fresh = await LeoDiffLoader.reloadIndex(of: file, in: set, texts: texts) else { return }
-            guard let self, !Task.isCancelled, self.content?.file.path == path else { return }
-            guard fresh.old == self.content?.oldText else {
-                await load(path: path)
-                return
-            }
-            guard fresh.index != self.content?.indexText else { return }
-            self.content?.indexText = fresh.index
-            relayout(rebuildingHeaders: true)
         }
     }
 
@@ -771,6 +787,13 @@ final class LeoDiffViewController: NSViewController {
     }
 
     var noticeText: String? { fileHeader.noticeText }
+
+    /// ⌘S reaches the diff only while it shows a working file; otherwise it
+    /// goes on to the window's editor.
+    override func responds(to selector: Selector!) -> Bool {
+        if selector == #selector(saveDocument(_:)) { return content?.document != nil }
+        return super.responds(to: selector)
+    }
 
     // MARK: - File actions
 

@@ -159,4 +159,25 @@ struct LeoHunkGuardTests {
         let shown = try #require(try Self.hunks("", "a\nb\n").first)
         #expect(LeoHunkGuard.oldSideMatches(shown, text: ""))
     }
+
+    // MARK: Revert (a fresh index read)
+
+    static let edited = head.replacingOccurrences(of: "line 6\n", with: "line 6 edited\n")
+
+    @Test func revertIsAllowedWhenTheFreshIndexHasNothingOfTheHunk() throws {
+        let shown = try #require(try Self.hunks(Self.head, Self.edited).first)
+        #expect(LeoHunkGuard.revertRefusal(hunk: shown, head: Self.head, freshIndex: Self.head, worktree: Self.edited) == nil)
+    }
+
+    @Test func revertIsRefusedWhenTheFreshIndexAlreadyHasTheHunk() throws {
+        let shown = try #require(try Self.hunks(Self.head, Self.edited).first)
+        let refusal = LeoHunkGuard.revertRefusal(hunk: shown, head: Self.head, freshIndex: Self.edited, worktree: Self.edited)
+        #expect(refusal == LeoHunkActions.unstageFirstReason)
+    }
+
+    @Test func revertIsRefusedWhenTheIndexCouldNotBeRead() throws {
+        let shown = try #require(try Self.hunks(Self.head, Self.edited).first)
+        let refusal = LeoHunkGuard.revertRefusal(hunk: shown, head: Self.head, freshIndex: nil, worktree: Self.edited)
+        #expect(refusal == LeoHunkActions.stageUnknownReason)
+    }
 }

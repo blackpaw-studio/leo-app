@@ -42,6 +42,20 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     case failed(String)
 }
 
+enum LeoEditorReplaceOutcome: Equatable, Sendable {
+    /// Written; the buffer holds the new text, saved at this version.
+    case saved(LeoFileVersion)
+    /// Written at this version, but the buffer was typed into while it was: those edits
+    /// stay in the buffer, unsaved against the new text.
+    case savedWithEditsPending(LeoFileVersion)
+    /// The buffer isn't clean on the expected text (and version) any more: nothing was written.
+    case stale
+    /// The file changed on disk since the buffer read it: nothing was written; now bannered.
+    case conflict
+    /// The backend's error message, also in `errorMessage`.
+    case failed(String)
+}
+
 /// One open file: its buffer, dirty state, and the external-change state
 /// machine. The disk is checked only when asked -- when the window becomes
 /// key and immediately before saving (the access layer re-checks the
@@ -214,6 +228,15 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         await queue.run { await self.performSave() }
     }
 
+    /// Writes `newText` in place of a clean buffer's `expected` text (a hunk's
+    /// Revert, and its Undo), conflict-checked like a save: only while the
+    /// buffer is clean, in sync and holds exactly `expected` (and, given
+    /// `version`, is based on that version), and only over the version on
+    /// disk the buffer is based on. The buffer then holds `newText`, saved.
+    func replaceSaved(with newText: String, expecting expected: String, version: LeoFileVersion? = nil) async -> LeoEditorReplaceOutcome {
+        await queue.run { await self.performReplace(with: newText, expecting: expected, version: version) }
+    }
+
     /// Replaces the buffer with the file on disk, clearing any banner.
     func reload() async {
         await queue.run { await self.performReload(keepingEdits: false) }
@@ -343,6 +366,33 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
             return .conflict
         } catch {
             return fail(error)
+        }
+    }
+
+    private func performReplace(with newText: String, expecting expected: String, version: LeoFileVersion?) async -> LeoEditorReplaceOutcome {
+        guard !isReadOnly, !isEditLocked, diskState == .inSync, !isDirty, buffer.text == expected,
+            case .version(let current) = base, version == nil || version == current
+        else { return .stale }
+        do {
+            let written = try await access.write(Data(newText.utf8), to: fileID.path, expecting: current)
+            base = .version(written.version)
+            let isTypedInto = isDirty || buffer.text != expected
+            if isTypedInto {
+                // Typed into while the file was written: the edits stay, unsaved against it.
+                buffer.markSaved(newText)
+            } else {
+                buffer.applyExternalText(newText) { [weak self] in self?.buffer.markSaved(newText) }
+                contentRevision += 1
+            }
+            errorMessage = nil
+            didSave.send()
+            return isTypedInto ? .savedWithEditsPending(written.version) : .saved(written.version)
+        } catch LeoFileAccessError.conflict {
+            if case .success(let current) = await currentDiskVersion() { flag(current) }
+            return .conflict
+        } catch {
+            errorMessage = error.localizedDescription
+            return .failed(error.localizedDescription)
         }
     }
 

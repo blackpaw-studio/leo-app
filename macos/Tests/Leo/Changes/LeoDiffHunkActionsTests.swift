@@ -63,8 +63,9 @@ struct LeoDiffHunkActionsTests {
         defer { Task { await rig.close() } }
 
         let revert = rig.controller.hunkActionState(.revert, hunk: 1)
-        #expect(revert?.isEnabled == false)
-        #expect(revert?.reason == LeoDiffViewController.revertPendingReason)
+        // Revert is real now (no placeholder): an unstaged hunk of a working file is enabled.
+        #expect(revert?.isEnabled == true)
+        #expect(revert?.reason == nil)
         #expect(rig.controller.hunkActionState(.stage, hunk: 1)?.isEnabled == true)
 
         document.edit(Self.worktree + "unsaved\n", revision: document.contentRevision)

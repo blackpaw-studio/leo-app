@@ -18,7 +18,7 @@ struct LeoDiffContent {
     var newSide: NewSide
     /// HEAD's text, in All changes; nil elsewhere (no origin to tell).
     var headText: String?
-    /// The index's text, in Uncommitted (the hunks' stage chips); nil elsewhere.
+    /// The index's text, in Uncommitted (the hunks' stage chips and a hunk's stage state); nil elsewhere.
     var indexText: String?
 
     var document: LeoEditorDocument? {
@@ -31,6 +31,8 @@ struct LeoDiffContent {
 /// blame for the committed chip. `LeoGitChangesSource` is the real one.
 protocol LeoDiffTextSource: Sendable {
     func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions
+    /// The file's index version, read now (never a cached one): what Revert checks before it acts.
+    func index(of file: LeoFileDiff) async throws -> LeoFileBlob
     /// The newest commit among HEAD's `lines` (1-based) of `path`.
     func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String?
 }
@@ -38,6 +40,10 @@ protocol LeoDiffTextSource: Sendable {
 extension LeoGitChangesSource: LeoDiffTextSource {
     func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions {
         await workspace.versions(of: file.path, oldPath: file.oldPath, in: set)
+    }
+
+    func index(of file: LeoFileDiff) async throws -> LeoFileBlob {
+        LeoFileBlob(try await workspace.indexBlob(path: file.path))
     }
 
     func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String? {
@@ -86,17 +92,6 @@ struct LeoDiffViewDependencies {
     var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     /// Works a diff out from a snapshot, off the main actor.
     var compute: @MainActor (LeoDiffInput) async -> LeoDiffComputation = { await LeoDiffComputation.detached($0) }
-    /// Reverts one hunk (editing in the diff supplies it); nil until then, and Revert says so.
-    var revertHunk: (@MainActor (LeoHunkRevertRequest) async -> Void)?
-}
-
-/// What the hunk header's Revert hands the revert operation: the hunk as shown, and what is
-/// known of it (its origin in All changes; its stage state in Uncommitted).
-struct LeoHunkRevertRequest {
-    var path: String
-    var hunkIndex: Int
-    var hunk: LeoHunk
-    var kind: LeoHunkActionContext.Kind
 }
 
 extension LeoDiffViewDependencies {
@@ -124,7 +119,12 @@ enum LeoDiffLoad {
 /// new side as the row's document (or a commit's file), and HEAD for origins.
 @MainActor
 enum LeoDiffLoader {
-    static let lossyPathMessage = "This file name can't be used with git from Leo"
+    static let lossyPathMessage = LeoHunkActions.lossyPathReason
+
+    /// The path (or the path it was renamed from) was decoded with U+FFFD: git can't be given it.
+    static func isLossy(_ file: LeoChangedFile) -> Bool {
+        file.path.contains("\u{FFFD}") || file.diff.oldPath?.contains("\u{FFFD}") == true
+    }
 
     static func load(path: String, dependencies: LeoDiffViewDependencies) async -> (LeoDiffLoad, acquired: LeoEditorDocument?) {
         let model = dependencies.model
@@ -138,7 +138,9 @@ enum LeoDiffLoader {
         do {
             guard let old = try await oldText(of: file, versions: versions) else { return (.message(undecodable), nil) }
             let head = scope == .allChanges ? classifiable(try await versions.head()) : nil
-            let index = scope == .uncommitted ? classifiable(try await versions.index()) : nil
+            // Uncommitted: the index tells a staged hunk (Revert waits for Unstage). One that
+            // can't be read leaves the stage states unknown (Revert disabled), not the diff unshown.
+            let index = scope == .uncommitted ? classifiable(try? await versions.index()) : nil
             switch try await newSide(of: file, scope: scope, versions: versions, root: root, dependencies: dependencies) {
             case .none:
                 return (.message(undecodable), nil)
@@ -170,23 +172,38 @@ enum LeoDiffLoader {
         }
     }
 
-    /// A fresh read of the old side and the index, after the index or HEAD moved: the old text
-    /// (nil when it can't be shown) and the index text for the chips.
-    static func reloadIndex(of file: LeoChangedFile, in set: LeoChangeSet, texts: any LeoDiffTextSource) async -> (old: String?, index: String?)? {
+    /// The git texts of a shown file, read again after a stage, an unstage or a commit moved them:
+    /// the old side (Uncommitted only: a commit moves HEAD, which is its old side; nil when it can't
+    /// be shown), HEAD (All changes) and the index (Uncommitted). A version that can't be read is nil
+    /// (unknown: no origins, Revert disabled); nil overall when the old side can't be read.
+    struct GitTexts: Equatable {
+        var old: String?
+        var head: String?
+        var index: String?
+    }
+
+    static func reloadGitTexts(
+        of file: LeoChangedFile, scope: LeoDiffScope, in set: LeoChangeSet, texts: any LeoDiffTextSource
+    ) async -> GitTexts? {
         let versions = await texts.versions(of: file.diff, in: set)
-        do {
-            return (try await oldText(of: file, versions: versions), classifiable(try await versions.index()))
-        } catch {
+        switch scope {
+        case .allChanges:
+            return GitTexts(old: nil, head: classifiable(try? await versions.head()), index: nil)
+        case .uncommitted:
+            guard let old = try? await oldText(of: file, versions: versions) else { return nil }
+            return GitTexts(old: old, head: nil, index: classifiable(try? await versions.index()))
+        case .commit:
             return nil
         }
     }
 
-    /// HEAD's text for telling origins apart: a file HEAD doesn't have is empty there.
-    static func classifiable(_ blob: LeoFileBlob) -> String? {
+    /// A version's text for telling origins and stage states apart: a file the version
+    /// doesn't have is empty there; nil when it isn't text or couldn't be read.
+    static func classifiable(_ blob: LeoFileBlob?) -> String? {
         switch blob {
-        case .absent: ""
-        case .text(let text): text
-        case .undecodable: nil
+        case .absent?: ""
+        case .text(let text)?: text
+        case .undecodable?, nil: nil
         }
     }
 
@@ -201,7 +218,7 @@ enum LeoDiffLoader {
         if file.diff.isBinary { return binaryMessage }
         if !file.diff.isValidUTF8 { return undecodable }
         if file.diff.isSubmodule { return "Submodule changed" }
-        if file.path.contains("\u{FFFD}") || file.diff.oldPath?.contains("\u{FFFD}") == true { return lossyPathMessage }
+        if isLossy(file) { return lossyPathMessage }
         if file.diff.hunks.isEmpty, file.diff.oldMode != file.diff.newMode { return "File mode changed" }
         return nil
     }

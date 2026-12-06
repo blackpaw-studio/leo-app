@@ -40,9 +40,15 @@ public struct LeoHunkActionContext: Sendable, Equatable {
     public let hidesWhitespace: Bool
     /// The working tree has the file (not deleted), so a revert has a text to go into.
     public let hasWorkingFile: Bool
+    /// The Inline view is showing: its text is read-only, so a revert has nowhere to write.
+    public let isInline: Bool
+    /// In Uncommitted, the index couldn't be read: how much of a hunk is staged will not be told
+    /// (as opposed to `.uncommitted(nil)`, which is still being worked out).
+    public let isStageStateUnavailable: Bool
 
     public init(
-        kind: Kind, offlineMachine: String?, isLossyPath: Bool, isBufferDirty: Bool, hidesWhitespace: Bool, hasWorkingFile: Bool
+        kind: Kind, offlineMachine: String?, isLossyPath: Bool, isBufferDirty: Bool, hidesWhitespace: Bool, hasWorkingFile: Bool,
+        isInline: Bool = false, isStageStateUnavailable: Bool = false
     ) {
         self.kind = kind
         self.offlineMachine = offlineMachine
@@ -50,17 +56,22 @@ public struct LeoHunkActionContext: Sendable, Equatable {
         self.isBufferDirty = isBufferDirty
         self.hidesWhitespace = hidesWhitespace
         self.hasWorkingFile = hasWorkingFile
+        self.isInline = isInline
+        self.isStageStateUnavailable = isStageStateUnavailable
     }
 }
 
 /// Which actions a hunk header shows, in order, and which of them are enabled.
 public enum LeoHunkActions {
-    public static let lossyPathReason = "This file name can\u{2019}t be used with git from Leo"
+    public static let lossyPathReason = "This file name can't be used with git from Leo"
     public static let hideWhitespaceReason = "Turn off Hide Whitespace to edit"
     public static let saveToStageReason = "Save to stage"
     public static let unstageFirstReason = "Unstage first"
     public static let checkingReason = "Checking this hunk\u{2026}"
-    public static let noWorkingFileReason = "The file isn\u{2019}t in the working tree"
+    public static let noWorkingFileReason = "This file was deleted: there is nothing to revert into"
+    public static let stageUnknownReason = "Can't tell whether this hunk is staged"
+    public static let commitReason = "A commit's version can't be edited"
+    public static let inlineReason = "Switch to Side by Side to edit"
 
     public static func offlineReason(_ machine: String) -> String { "\(machine) is offline" }
 
@@ -92,6 +103,18 @@ public enum LeoHunkActions {
         } + [comment]
     }
 
+    /// Why the diff's new side can't take typing (nor a revert): nil when it can. Lossy names
+    /// first, then one commit's version, the Inline view, and Hide Whitespace.
+    public static func editReadOnlyReason(
+        scope: LeoDiffScope, isInline: Bool, hidesWhitespace: Bool, isLossyPath: Bool
+    ) -> String? {
+        if isLossyPath { return lossyPathReason }
+        if case .commit = scope { return commitReason }
+        if isInline { return inlineReason }
+        if hidesWhitespace { return hideWhitespaceReason }
+        return nil
+    }
+
     /// What stops every action that writes: in precedence order.
     private static func sharedReason(_ context: LeoHunkActionContext) -> String? {
         if let machine = context.offlineMachine { return offlineReason(machine) }
@@ -103,13 +126,14 @@ public enum LeoHunkActions {
     private static func ownReason(_ action: LeoHunkAction, context: LeoHunkActionContext, isKnown: Bool) -> String? {
         switch action {
         case .revert:
+            if context.isInline { return inlineReason }
             if !context.hasWorkingFile { return noWorkingFileReason }
-            if !isKnown { return checkingReason }
+            if !isKnown { return context.isStageStateUnavailable ? stageUnknownReason : checkingReason }
             // Revert changes only the working tree; with part of the hunk in the index the two would disagree.
             if case .uncommitted(let state) = context.kind, state == .staged || state == .partly { return unstageFirstReason }
             return nil
         case .stage, .unstage:
-            if !isKnown { return checkingReason }
+            if !isKnown { return context.isStageStateUnavailable ? stageUnknownReason : checkingReason }
             return context.isBufferDirty ? saveToStageReason : nil
         case .comment:
             return nil

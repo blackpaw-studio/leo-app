@@ -1,6 +1,6 @@
 import Foundation
 
-/// Checks, made right before a Stage or Unstage, that the hunk the user clicked still describes
+/// Checks, made right before a Stage, Unstage or Revert, that the hunk the user clicked still describes
 /// the repository. The view shows a hunk computed a moment ago; if the agent edited the file
 /// since, its line numbers can point at other lines, and a patch narrowed to them would stage
 /// lines the user never saw. Each check compares the shown hunk's lines with a fresh read.
@@ -29,6 +29,19 @@ public enum LeoHunkGuard {
             guard let number = line.oldNumber, lines.indices.contains(number - 1), lines[number - 1] == line.text else { return false }
         }
         return true
+    }
+
+    /// Revert's check, from a fresh read of the index: Revert changes only the working tree, so the
+    /// hunk must be entirely unstaged. nil when it is; otherwise why not: the index couldn't be read
+    /// or the state couldn't be worked out ("Can't tell"), or part of the hunk is staged
+    /// ("Unstage first"). Stage and Unstage use the line checks above.
+    public static func revertRefusal(hunk: LeoHunk, head: String, freshIndex: String?, worktree: String) -> String? {
+        guard let freshIndex else { return LeoHunkActions.stageUnknownReason }
+        switch try? LeoHunkClassifier.stageState(hunk: hunk, head: head, index: freshIndex, worktree: worktree) {
+        case .unstaged?: return nil
+        case .staged?, .partly?: return LeoHunkActions.unstageFirstReason
+        case nil: return LeoHunkActions.stageUnknownReason
+        }
     }
 
     private static func numbered(_ lines: [LeoHunkLine], _ number: KeyPath<LeoHunkLine, Int?>) -> [Int: String] {

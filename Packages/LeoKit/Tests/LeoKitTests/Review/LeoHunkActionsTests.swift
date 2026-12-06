@@ -110,3 +110,73 @@ struct LeoHunkActionsTests {
         #expect(!Self.disabled(.stage, "x").isEnabled)
     }
 }
+
+/// Moved from the diff-edit rule: when the diff's new side can be edited and when Revert shows,
+/// one test per case.
+struct LeoHunkActionsRevertRuleTests {
+    static func context(
+        _ kind: LeoHunkActionContext.Kind, lossy: Bool = false, hideWhitespace: Bool = false, inline: Bool = false,
+        unavailable: Bool = false
+    ) -> LeoHunkActionContext {
+        LeoHunkActionContext(
+            kind: kind, offlineMachine: nil, isLossyPath: lossy, isBufferDirty: false, hidesWhitespace: hideWhitespace,
+            hasWorkingFile: true, isInline: inline, isStageStateUnavailable: unavailable)
+    }
+
+    static func revert(_ context: LeoHunkActionContext) -> LeoHunkActionItem? {
+        LeoHunkActions.actions(for: context).first { $0.action == .revert }
+    }
+
+    static func readOnly(
+        _ scope: LeoDiffScope = .allChanges, inline: Bool = false, hideWhitespace: Bool = false, lossy: Bool = false
+    ) -> String? {
+        LeoHunkActions.editReadOnlyReason(scope: scope, isInline: inline, hidesWhitespace: hideWhitespace, isLossyPath: lossy)
+    }
+
+    @Test func editableInAllChanges() { #expect(Self.readOnly(.allChanges) == nil) }
+    @Test func editableInUncommitted() { #expect(Self.readOnly(.uncommitted) == nil) }
+    @Test func readOnlyInCommitScope() { #expect(Self.readOnly(.commit("abc1234")) == LeoHunkActions.commitReason) }
+    @Test func readOnlyInTheInlineView() { #expect(Self.readOnly(inline: true) == LeoHunkActions.inlineReason) }
+    @Test func readOnlyWithHideWhitespace() { #expect(Self.readOnly(hideWhitespace: true) == "Turn off Hide Whitespace to edit") }
+    @Test func readOnlyOnALossyPath() { #expect(Self.readOnly(lossy: true) == "This file name can't be used with git from Leo") }
+    @Test func aLossyPathWinsOverEveryOtherReason() {
+        #expect(Self.readOnly(.commit("abc1234"), inline: true, hideWhitespace: true, lossy: true) == LeoHunkActions.lossyPathReason)
+    }
+
+    @Test func revertIsEnabledOnAnUnstagedUncommittedHunk() {
+        #expect(Self.revert(Self.context(.uncommitted(.unstaged)))?.isEnabled == true)
+    }
+    @Test func revertWaitsWhileTheStageStateIsBeingWorkedOut() {
+        #expect(Self.revert(Self.context(.uncommitted(nil)))?.disabledReason == LeoHunkActions.checkingReason)
+    }
+    @Test func revertFailsClosedWhenTheStageStateCannotBeTold() {
+        // The index couldn't be read: not "still working it out" but "can't tell".
+        let context = Self.context(.uncommitted(nil), unavailable: true)
+        #expect(Self.revert(context)?.disabledReason == "Can't tell whether this hunk is staged")
+    }
+    @Test func revertIsDisabledOnAStagedHunk() {
+        #expect(Self.revert(Self.context(.uncommitted(.staged)))?.disabledReason == "Unstage first")
+    }
+    @Test func revertIsDisabledOnAPartlyStagedHunk() {
+        #expect(Self.revert(Self.context(.uncommitted(.partly)))?.disabledReason == "Unstage first")
+    }
+    @Test func revertIsEnabledInAllChangesWithoutAStageState() {
+        #expect(Self.revert(Self.context(.allChanges(.uncommitted)))?.isEnabled == true)
+        #expect(Self.revert(Self.context(.allChanges(.committed)))?.isEnabled == true)
+    }
+    @Test func revertIsHiddenInAOneCommitScope() {
+        #expect(Self.revert(Self.context(.commit)) == nil)
+        // Even on a lossy name: a commit's hunks offer only Comment (the spec; spec over the old rule).
+        #expect(Self.revert(Self.context(.commit, lossy: true)) == nil)
+    }
+    @Test func revertIsDisabledWithHideWhitespace() {
+        #expect(Self.revert(Self.context(.allChanges(.uncommitted), hideWhitespace: true))?.disabledReason == "Turn off Hide Whitespace to edit")
+    }
+    @Test func revertIsDisabledInTheInlineView() {
+        #expect(Self.revert(Self.context(.allChanges(.uncommitted), inline: true))?.disabledReason == LeoHunkActions.inlineReason)
+    }
+    @Test func revertOnALossyPathSaysSoEvenWhenStaged() {
+        #expect(Self.revert(Self.context(.uncommitted(.staged), lossy: true))?.disabledReason == LeoHunkActions.lossyPathReason)
+    }
+}
+
