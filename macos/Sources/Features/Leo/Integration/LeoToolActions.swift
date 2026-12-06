@@ -24,8 +24,7 @@ extension TerminalController {
 
     /// The Changes button's data: absent until the row's folder is known to be a repository.
     private func changesInfo(of pane: LeoRowPane) -> LeoToolbarToolState.ChangesInfo? {
-        guard let changes = pane.changes, changes.phase != .notRepository else { return nil }
-        return LeoToolbarToolState.ChangesInfo(totals: changes.totals, isFront: pane.content == .changes)
+        pane.changes.flatMap { LeoToolbarToolState.ChangesInfo.make(for: $0, isFront: pane.content == .changes) }
     }
 
     /// The toggles' state, re-read (next turn) whenever any panel it folds

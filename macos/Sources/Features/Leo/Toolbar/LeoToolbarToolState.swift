@@ -32,6 +32,13 @@ struct LeoToolbarToolState: Equatable {
         let totals: LeoChangeTotals
         let isFront: Bool
 
+        /// The button for `model`'s row; nil until the folder is known to be a repository (loaded, or
+        /// its root found once), so it never shows during a first load that then turns out not to be one.
+        @MainActor static func make(for model: LeoChangesModel, isFront: Bool) -> ChangesInfo? {
+            guard model.phase == .ready || model.root != nil else { return nil }
+            return ChangesInfo(totals: model.totals, isFront: isFront)
+        }
+
         /// "Changes +142 −37"; just "Changes" while nothing is counted.
         var label: String {
             guard totals.additions > 0 || totals.deletions > 0 else { return "Changes" }
