@@ -180,7 +180,9 @@ struct LeoGitChangesSource: LeoChangesSource {
     /// Runs a git call; one that couldn't run at all tells the owner to build a fresh runner.
     func guarded<T>(_ body: () async throws -> T) async throws -> T {
         do { return try await body() } catch let error as LeoGitError {
-            if case .command = error { onTransportFailure() }
+            // A command that was cancelled was overtaken by a newer load: nothing is wrong with the
+            // connection, and replacing the source would close the access that load uses.
+            if case .command(let failure) = error, failure != .cancelled { onTransportFailure() }
             throw error
         }
     }
