@@ -14,12 +14,17 @@ import AppKit
 ///
 /// Like the other Leo splits it implements none of the legacy
 /// `NSSplitViewDelegate` sizing methods (they crash `NSSplitViewController`
-/// at launch), and its holds sit just under the window split's 250, as the
-/// bottom dock's do: a nested split's holds act on the window split too,
-/// and at 250 or over they'd fight the right dock for the column.
+/// at launch). Its holds sit in the window split's band, just over the
+/// detail's 250: under 250, constraints at the default priority outrank
+/// them, the column drops to its minimum and the outline takes the rest.
+/// A nested split's holds act on the window split too, so they stay under
+/// the right dock's (255, 256) and the sidebar's (260), which still win.
 final class LeoDetailFrameController: NSSplitViewController {
     /// The outline's width until the user drags it.
     static let openingOutlineWidth: CGFloat = 260
+    /// The column gives way first when the frame resizes; the outline keeps its width.
+    static let columnHoldingPriority = NSLayoutConstraint.Priority(251)
+    static let outlineHoldingPriority = NSLayoutConstraint.Priority(252)
 
     let column: LeoDetailColumnController
     let outlineItem: NSSplitViewItem
@@ -33,12 +38,12 @@ final class LeoDetailFrameController: NSSplitViewController {
         self.column = column
         columnItem = NSSplitViewItem(viewController: column)
         columnItem.canCollapse = false
-        columnItem.holdingPriority = LeoBottomDockViewController.stripHoldingPriority
+        columnItem.holdingPriority = Self.columnHoldingPriority
         columnItem.minimumThickness = LeoPaneDockMetrics.minimumSize
         outlineItem = NSSplitViewItem(viewController: outline)
         outlineItem.canCollapse = false
         outlineItem.isCollapsed = true
-        outlineItem.holdingPriority = LeoBottomDockViewController.outlineHoldingPriority
+        outlineItem.holdingPriority = Self.outlineHoldingPriority
         outlineItem.minimumThickness = LeoWorkspaceBrowserViewController.minimumWidth
         super.init(nibName: nil, bundle: nil)
         splitView.isVertical = true

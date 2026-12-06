@@ -71,6 +71,10 @@ struct LeoIDEReparentTests {
                 try #require(!drawerFrame.isEmpty && drawer.window === harness.window, "\(layout): the drawer isn't showing")
                 #expect(drawerFrame.minX >= outlineFrame.maxX, "\(layout): the drawer reaches under the outline")
                 #expect(outlineFrame.minY <= drawerFrame.minY, "\(layout): the outline stops above the drawer")
+                // Our own constant, not a platform value: the navigator opens at it and the editor gets the rest.
+                #expect(
+                    abs(outlineFrame.width - LeoDetailFrameController.openingOutlineWidth) <= 0.5,
+                    "\(layout): the outline opened \(outlineFrame.width) wide")
             }
         }
     }
