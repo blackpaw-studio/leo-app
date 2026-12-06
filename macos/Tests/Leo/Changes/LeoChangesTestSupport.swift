@@ -57,6 +57,8 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
 
     struct State {
         var root: String? = "/repo"
+        /// The folder's place inside the repository.
+        var prefix = ""
         var probe = LeoChangesProbe(head: "h1", entries: [])
         /// What a list returns, per scope.
         var lists: [LeoDiffScope: LeoChangeSet] = [:]
@@ -65,6 +67,10 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
         var failure: Error?
         var diffFailures: [Set<String>: Error] = [:]
         var binarySizes: [String: UInt64] = [:]
+        /// What the scope menu's lists return, and the bases "Compare with…" set.
+        var commits: [LeoGitCommit] = []
+        var branches: [String] = []
+        var bases: [String] = []
     }
 
     private let lock = NSLock()
@@ -77,6 +83,7 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
     var diffCalls: [[String]] { calls.compactMap { if case .diffs(let paths, _) = $0 { paths } else { nil } } }
     var probeSkips: [Set<String>] { calls.compactMap { if case .probe(let skipping) = $0 { skipping } else { nil } } }
     var listCalls: Int { calls.filter { if case .list = $0 { true } else { false } }.count }
+    var bases: [String] { lock.withLock { state.bases } }
     func update(_ body: (inout State) -> Void) { lock.withLock { body(&state) } }
     func clearCalls() { lock.withLock { log = [] } }
 
@@ -89,6 +96,7 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
     }
 
     func repositoryRoot() async throws -> String? { try record(.root).root }
+    func workspacePrefix() async throws -> String { lock.withLock { state.prefix } }
     func probe(skipping: Set<String>) async throws -> LeoChangesProbe { try record(.probe(skipping: skipping)).probe }
 
     func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet {
@@ -104,6 +112,17 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
     }
 
     func binarySize(of path: String) async -> UInt64? { lock.withLock { state.binarySizes[path] } }
+
+    func commits(from mergeBase: String) async throws -> [LeoGitCommit] { try lock.withLock { try fail(); return state.commits } }
+    func localBranches() async throws -> [String] { try lock.withLock { try fail(); return state.branches } }
+    func setBase(_ ref: String) async throws {
+        try lock.withLock {
+            try fail()
+            state.bases.append(ref)
+        }
+    }
+
+    private func fail() throws { if let failure = state.failure { throw failure } }
 }
 
 /// A sleeper the test fires by hand and a way to wait for a task to park in it.

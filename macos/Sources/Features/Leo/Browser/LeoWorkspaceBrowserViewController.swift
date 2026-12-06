@@ -16,6 +16,17 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
     /// own row. See `LeoTitlebarInsets`.
     private let headerTopInset: LeoToolbarInset?
     let outlineView = LeoWorkspaceOutlineView()
+    /// The row the browser belongs to; its Changes model and its navigator mode live there.
+    private weak var rowPane: LeoRowPane?
+    let modeSwitcher = LeoNavigatorModeSwitcher()
+    /// The Changes mode's content, made the first time it is shown.
+    private(set) var changesNavigator: LeoChangesNavigatorViewController?
+    private let filesScrollView = NSScrollView()
+    private var contentStack: NSStackView?
+    /// Where the mode lives for a browser with no row pane (tests, previews).
+    private var localMode: LeoNavigatorMode = .files
+    private var changesSubscription: AnyCancellable?
+    private var modeSubscription: AnyCancellable?
     /// Escape: back to the terminal beside the browser.
     var onEscape: () -> Void = {}
     private let titleLabel = NSTextField(labelWithString: "")
@@ -35,8 +46,9 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
 
     /// Binds to the model right away, as the editor pane does: a collapsed
     /// split item's view isn't loaded until it is shown.
-    init(model: LeoWorkspaceBrowserModel, headerTopInset: LeoToolbarInset? = nil) {
+    init(model: LeoWorkspaceBrowserModel, rowPane: LeoRowPane? = nil, headerTopInset: LeoToolbarInset? = nil) {
         self.model = model
+        self.rowPane = rowPane
         self.headerTopInset = headerTopInset
         super.init(nibName: nil, bundle: nil)
         onEscape = { [weak self] in self?.focusTerminal() }
@@ -55,7 +67,7 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
 
     override func loadView() {
         configureOutline()
-        let scrollView = NSScrollView()
+        let scrollView = filesScrollView
         scrollView.documentView = outlineView
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -64,7 +76,16 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
         let separator = NSBox()
         separator.boxType = .separator
         let (header, close) = makeHeader()
-        let stack = NSStackView(views: [header, separator, scrollView, makeFooter()])
+        modeSwitcher.badgeCountProvider = { [weak self] in self?.rowPane?.changes?.totals.fileCount ?? 0 }
+        modeSwitcher.onSelect = { [weak self] in self?.setMode($0) }
+        let stack = NSStackView(views: [header, separator, modeSwitcher, scrollView, makeFooter()])
+        contentStack = stack
+        modeSubscription = rowPane?.$navigatorMode.dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.syncMode() }
+        changesSubscription = rowPane?.changes?.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.syncMode() }
         stack.orientation = .vertical
         stack.spacing = 0
         stack.alignment = .width
@@ -75,9 +96,46 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
         }
         view = stack
         view.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumWidth).isActive = true
+        syncMode()
         // Not `sync()`: collapsing or expanding its own split item while the
         // split view is loading it throws in `NSSplitViewController`.
         showModel()
+    }
+
+    // MARK: - Mode
+
+    /// What the navigator shows. The row keeps it, so a row's mode survives the window rebuilding its views.
+    var mode: LeoNavigatorMode { rowPane?.navigatorMode ?? localMode }
+    var isShowingFiles: Bool { isViewLoaded && !filesScrollView.isHidden }
+    var isShowingChanges: Bool { changesNavigator.map { !$0.view.isHidden } ?? false }
+
+    /// The modes this row offers: Files always, Changes where the row has a Changes model.
+    private var availableModes: [LeoNavigatorMode] { rowPane?.changes == nil ? [.files] : [.files, .changes] }
+
+    func setMode(_ newMode: LeoNavigatorMode) {
+        guard availableModes.contains(newMode), newMode != mode else { return }
+        if let rowPane { rowPane.setNavigatorMode(newMode) } else { localMode = newMode }
+        syncMode()
+    }
+
+    /// Shows the content of the current mode and tells the switcher.
+    private func syncMode() {
+        guard isViewLoaded else { return }
+        let shown = availableModes.contains(mode) ? mode : .files
+        if shown == .changes, changesNavigator == nil, let changes = rowPane?.changes, let stack = contentStack {
+            let navigator = LeoChangesNavigatorViewController(model: changes, rowPane: rowPane)
+            addChild(navigator)
+            stack.insertArrangedSubview(navigator.view, at: stack.arrangedSubviews.firstIndex(of: filesScrollView).map { $0 + 1 } ?? 3)
+            navigator.view.setContentHuggingPriority(.defaultLow, for: .vertical)
+            changesNavigator = navigator
+            #if DEBUG
+            rowPane?.presentFixtureMenuHandler = { [weak navigator] in navigator?.presentFixtureMenu($0) }
+            #endif
+        }
+        filesScrollView.isHidden = shown != .files
+        changesNavigator?.view.isHidden = shown != .changes
+        modeSwitcher.update(modes: availableModes, selected: shown)
+        view.setAccessibilityLabel(shown == .files ? "Workspace files" : "Changes")
     }
 
     // MARK: - Focus and actions
@@ -91,6 +149,10 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
     /// A pane just shown may join its window only on the next layout, so
     /// a focus request that can't land yet is retried once, next turn.
     func focusList() {
+        if isShowingChanges {
+            changesNavigator?.focusList()
+            return
+        }
         if outlineView.selectedRow < 0, let first = (0..<outlineView.numberOfRows).first(where: isSelectable) {
             outlineView.selectRowIndexes([first], byExtendingSelection: false)
         }
@@ -406,7 +468,9 @@ extension LeoWorkspaceBrowserViewController: NSOutlineViewDataSource, NSOutlineV
         guard let item = item as? LeoWorkspaceOutlineItem else { return nil }
         let identifier = NSUserInterfaceItemIdentifier("LeoWorkspaceCell")
         let cell = outlineView.makeView(withIdentifier: identifier, owner: self) as? LeoWorkspaceCellView ?? LeoWorkspaceCellView(identifier: identifier)
-        cell.show(item, isUploading: model.uploadDestination.map { item.folderPath == $0 } ?? false)
+        cell.show(
+            item, isUploading: model.uploadDestination.map { item.folderPath == $0 } ?? false, badge: item.filePath.flatMap(model.badge(forFile:)),
+            hasChangesBelow: item.folderPath.map(model.hasChanges(inFolder:)) ?? false)
         return cell
     }
 
@@ -464,6 +528,12 @@ final class LeoWorkspaceOutlineItem: NSObject {
         return entry.isHidden
     }
 
+    /// The path of a file row (not a folder, not a placeholder).
+    var filePath: String? {
+        guard case let .entry(entry) = item, !entry.isFolder else { return nil }
+        return entry.path
+    }
+
     var title: String {
         switch item {
         case let .entry(entry): entry.displayName
@@ -478,7 +548,13 @@ final class LeoWorkspaceCellView: NSTableCellView {
     /// A hidden entry's icon, faded like its name.
     private static let dimmedIconAlpha: CGFloat = 0.5
     private let progress = NSProgressIndicator()
+    private let badgeLabel = NSTextField(labelWithString: "")
+    private let folderDot = NSView()
     private(set) var isUploading = false
+    /// The git letter after the name, nil without one.
+    var badgeLetter: String? { badgeLabel.isHidden ? nil : badgeLabel.stringValue }
+    /// A folder holding a changed file shows a dot.
+    var showsFolderDot: Bool { !folderDot.isHidden }
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
@@ -490,7 +566,15 @@ final class LeoWorkspaceCellView: NSTableCellView {
         progress.style = .spinning
         progress.controlSize = .small
         progress.isDisplayedWhenStopped = false
-        for view in [image, progress, text] {
+        badgeLabel.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize - 1, weight: .semibold)
+        badgeLabel.isHidden = true
+        badgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        folderDot.wantsLayer = true
+        folderDot.layer?.backgroundColor = NSColor.systemOrange.cgColor
+        folderDot.layer?.cornerRadius = 3
+        folderDot.isHidden = true
+        folderDot.setAccessibilityElement(false)
+        for view in [image, progress, text, badgeLabel, folderDot] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -503,8 +587,14 @@ final class LeoWorkspaceCellView: NSTableCellView {
             progress.widthAnchor.constraint(equalToConstant: 16),
             progress.heightAnchor.constraint(equalToConstant: 16),
             text.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 5),
-            text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -2),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: badgeLabel.leadingAnchor, constant: -4),
             text.centerYAnchor.constraint(equalTo: centerYAnchor),
+            badgeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            badgeLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            folderDot.centerXAnchor.constraint(equalTo: badgeLabel.centerXAnchor),
+            folderDot.centerYAnchor.constraint(equalTo: centerYAnchor),
+            folderDot.widthAnchor.constraint(equalToConstant: 6),
+            folderDot.heightAnchor.constraint(equalToConstant: 6),
         ])
         imageView = image
         textField = text
@@ -512,8 +602,12 @@ final class LeoWorkspaceCellView: NSTableCellView {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(_ item: LeoWorkspaceOutlineItem, isUploading: Bool) {
+    func show(_ item: LeoWorkspaceOutlineItem, isUploading: Bool, badge: LeoGitBadge? = nil, hasChangesBelow: Bool = false) {
         self.isUploading = isUploading
+        badgeLabel.isHidden = badge == nil
+        badgeLabel.stringValue = badge?.letter ?? ""
+        badgeLabel.textColor = Self.color(for: badge)
+        folderDot.isHidden = !hasChangesBelow
         textField?.stringValue = item.title
         let symbol: String?
         switch item.item {
@@ -536,6 +630,16 @@ final class LeoWorkspaceCellView: NSTableCellView {
             textField?.textColor = .secondaryLabelColor
             textField?.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         }
-        setAccessibilityLabel(item.title)
+        let status = badge.map { ", \($0.accessibilityName)" } ?? (hasChangesBelow ? ", has changes" : "")
+        setAccessibilityLabel(item.title + status)
+    }
+
+    private static func color(for badge: LeoGitBadge?) -> NSColor {
+        switch badge {
+        case .added, .untracked: .systemGreen
+        case .deleted: .systemRed
+        case .renamed: .systemPurple
+        case .modified, nil: .systemOrange
+        }
     }
 }

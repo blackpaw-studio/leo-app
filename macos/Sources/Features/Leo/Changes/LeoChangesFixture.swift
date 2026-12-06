@@ -1,0 +1,134 @@
+#if DEBUG
+import AppKit
+import Foundation
+import LeoKit
+import OSLog
+
+/// DEBUG builds only: `LEO_CHANGES_FIXTURE` opens a local repository as a fake agent's workspace
+/// with the Changes review in a chosen state, so GUI captures of the navigator, the pinned tab and
+/// the Compare menu needn't click through.
+///
+///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit
+///
+/// Everything after the path is optional; `mode` defaults to `changes`.
+struct LeoChangesFixtureSpec: Equatable {
+    enum Menu: String, Equatable { case compare, commit }
+
+    static let environmentKey = "LEO_CHANGES_FIXTURE"
+    /// The fake agent's name: its row is the only one in the sidebar.
+    static let agentName = "changes-fixture"
+
+    var repo: String
+    var scope: LeoDiffScope = .allChanges
+    var mode: LeoNavigatorMode = .changes
+    var opensTab = false
+    var selectedPath: String?
+    var menu: Menu?
+
+    /// Nil for a missing, relative or empty path; an unknown option is ignored, not fatal.
+    init?(_ value: String?) {
+        guard let value, !value.isEmpty else { return nil }
+        let parts = value.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let repo = String(parts[0])
+        guard repo.hasPrefix("/") else { return nil }
+        self.repo = repo
+        let options = parts.count > 1 ? parts[1].split(separator: "&") : []
+        for option in options {
+            let pair = option.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2 else { continue }
+            apply(key: String(pair[0]), value: String(pair[1]))
+        }
+    }
+
+    private mutating func apply(key: String, value: String) {
+        switch key {
+        case "scope": scope = Self.scope(value) ?? scope
+        case "mode": mode = value == "files" ? .files : .changes
+        case "tab": opensTab = value == "1"
+        case "select": selectedPath = value.isEmpty ? nil : value
+        case "menu": menu = Menu(rawValue: value)
+        default: break
+        }
+    }
+
+    private static func scope(_ value: String) -> LeoDiffScope? {
+        switch value {
+        case "all": return .allChanges
+        case "uncommitted": return .uncommitted
+        default:
+            guard value.hasPrefix("commit:"), value.count > "commit:".count else { return nil }
+            return .commit(String(value.dropFirst("commit:".count)))
+        }
+    }
+
+    static func fromEnvironment(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> Self? {
+        Self(environment[environmentKey])
+    }
+}
+
+/// Hands the spec to the first window that comes up.
+@MainActor final class LeoChangesFixture {
+    private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
+    private var pending: LeoChangesFixtureSpec?
+
+    init(spec: LeoChangesFixtureSpec? = .fromEnvironment()) { pending = spec }
+
+    func windowCameUp(_ apply: (LeoChangesFixtureSpec) -> Void) {
+        guard let spec = pending else { return }
+        pending = nil
+        apply(spec)
+    }
+
+    /// Shows a fake local agent whose workspace is the spec's repo and puts its review in the spec's state.
+    func install(_ spec: LeoChangesFixtureSpec, into model: LeoSidebarModel, session: LeoWindowSession) async {
+        let row = LeoAgentRow(
+            host: .local, name: LeoChangesFixtureSpec.agentName, template: nil, status: .running, activity: .idle, actionDetail: nil,
+            workspace: spec.repo, startedAt: "s")
+        model.receive(LeoSidebarSnapshot(rows: [row], connectivity: .connected, generation: .max), for: .local)
+        model.userSelected(row.id)
+        let pane = session.panes.pane(for: .agent(host: .local, name: row.name, dispatchID: nil))
+        session.panes.activate(.agent(host: .local, name: row.name, dispatchID: nil))
+        await pane.browser.open(LeoEditorAgentContext(host: .local, name: row.name, workspace: spec.repo))
+        guard let changes = pane.changes else {
+            Self.logger.error("LEO_CHANGES_FIXTURE: the row has no Changes model")
+            return
+        }
+        await changes.open()
+        if spec.scope != .allChanges { await changes.setScope(spec.scope) }
+        changes.selectedPath = spec.selectedPath
+        pane.setNavigatorMode(spec.mode)
+        if spec.opensTab { pane.showChanges() }
+        guard let menu = spec.menu else { return }
+        // Let the navigator lay out before a menu pops up under its card.
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        pane.presentFixtureMenu(menu)
+    }
+}
+
+extension LeoRowPane {
+    /// Pops the Compare menu (or its Commit submenu on its own) over the shown navigator, for the capture.
+    func presentFixtureMenu(_ menu: LeoChangesFixtureSpec.Menu) { presentFixtureMenuHandler?(menu) }
+}
+
+extension LeoChangesNavigatorViewController {
+    /// Pops the menu now. The popup tracks until dismissed, so the capture runs while it is up. The
+    /// Commit submenu opens from a hover a script can't make, so it is popped as a root menu.
+    func presentFixtureMenu(_ kind: LeoChangesFixtureSpec.Menu) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let choices = await model.scopeChoices()
+            let root = makeScopeMenu(commits: choices.commits, branches: choices.branches)
+            let shown: NSMenu
+            switch kind {
+            case .compare:
+                shown = root
+            case .commit:
+                guard let item = root.items.first(where: { $0.title.hasPrefix("Commit") && $0.submenu != nil }), let submenu = item.submenu else { return }
+                item.submenu = nil
+                shown = submenu
+            }
+            fixtureMenuAnchor.map { shown.popUp(positioning: nil, at: NSPoint(x: 0, y: $0.bounds.height + 4), in: $0) }
+        }
+    }
+}
+#endif

@@ -41,6 +41,11 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     @Published private(set) var isStale = false
     /// Diffs are being fetched.
     @Published private(set) var isLoading = false
+    /// Git status per repo-relative path, from the last probe: the Files navigator's badges and the
+    /// navigator rows' orange dots.
+    @Published private(set) var gitBadges: [String: LeoGitBadge] = [:]
+    /// Whether the diff collapses long unchanged runs (the scope menu's toggle; on by default).
+    @Published private(set) var collapsesUnchanged = true
     @Published var selectedPath: String?
     @Published var scrollAnchor: LeoChangesScrollAnchor?
     /// Region ids the user expanded, per file. The view defines them.
@@ -50,8 +55,16 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     let dependencies: LeoChangesDependencies
     private(set) var root: String?
+    /// Where the row's folder sits inside the repository (`git rev-parse --show-prefix`): empty at the top, else ends in a slash.
+    @Published private(set) var rootPrefix = ""
     /// Sizes of loaded binaries, for their Viewed keys.
     private(set) var binarySizes: [String: UInt64] = [:]
+    /// The merge-base the last All changes load found; the Commit submenu lists `mergeBase..HEAD`.
+    private(set) var knownMergeBase: String?
+    /// The base the last All changes load compared against.
+    private(set) var knownBase: String?
+    /// The file count of the last All changes load, for the scope menu.
+    private(set) var allChangesCount: Int?
     private var lastProbe: LeoChangesProbe?
     private var lastHead: String?
     /// Paths whose diffs were listed but not fetched yet (a fetch failed or was overtaken): the next
@@ -93,6 +106,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     func dismissSendNotice() { session.dismissSendNotice() }
 
     var files: [LeoChangedFile] { changeSet?.files ?? [] }
+    /// Files in the shown set that have uncommitted edits (a status entry for a file outside the set doesn't count).
+    var uncommittedFileCount: Int { files.filter { gitBadges[$0.path] != nil }.count }
     var totals: LeoChangeTotals { changeSet?.totals ?? LeoChangeTotals(fileCount: 0, additions: 0, deletions: 0) }
 
     /// What the diff really is. All changes with no merge-base or no base branch shows the
@@ -132,6 +147,33 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         guard newScope != scope else { return }
         scope = newScope
         await restart()
+    }
+
+    func setCollapsesUnchanged(_ collapses: Bool) {
+        if collapses != collapsesUnchanged { collapsesUnchanged = collapses }
+    }
+
+    /// "Compare with…": All changes against `ref` from now on.
+    func setBase(_ ref: String) async {
+        guard let source = dependencies.source() else { return }
+        do {
+            try await source.setBase(ref)
+        } catch {
+            handle(error, generation: generation)
+            return
+        }
+        scope = .allChanges
+        await restart()
+    }
+
+    /// What the scope menu lists besides the scopes: the branch's commits and the local branches.
+    /// Empty (not an error) while the machine can't be asked.
+    func scopeChoices() async -> (commits: [LeoGitCommit], branches: [String]) {
+        guard let source = dependencies.source() else { return ([], []) }
+        var commits: [LeoGitCommit] = []
+        if let mergeBase = knownMergeBase { commits = (try? await source.commits(from: mergeBase)) ?? [] }
+        let branches = (try? await source.localBranches()) ?? []
+        return (commits, branches)
     }
 
     func setHideWhitespace(_ hide: Bool) async {
@@ -246,10 +288,14 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
                     phase = .notRepository
                     return
                 }
+                let prefix = try await source.workspacePrefix()
+                guard current == generation else { return }
+                rootPrefix = prefix
                 root = found
             }
             let probe = try await source.probe(skipping: Set(files.filter { $0.state == .large }.map(\.path)))
             guard current == generation else { return }
+            if gitBadges != probe.badges { gitBadges = probe.badges }
             if reason == .poll, probe == lastProbe, unloaded.isEmpty {
                 isStale = false
                 return
@@ -334,6 +380,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         if let selected = selectedPath, !paths.contains(selected) { selectedPath = nil }
         let kept = expandedRegions.filter { paths.contains($0.key) }
         if kept.count != expandedRegions.count { expandedRegions = kept }
+        knownMergeBase = list.fallback == nil ? (list.mergeBase ?? knownMergeBase) : nil
+        if let base = list.base { knownBase = base }
+        if list.scope == .allChanges, list.fallback == nil { allChangesCount = files.count }
         phase = .ready
         isStale = false
     }

@@ -21,6 +21,8 @@ final class LeoToolbarToggleItems: NSObject {
     }
 
     static let specs: [Spec] = [
+        Spec(
+            identifier: .leoChanges, symbol: "plusminus", action: #selector(TerminalController.toggleLeoChangesTab(_:)), tool: \.changes),
         Spec(identifier: .leoFiles, symbol: "folder", action: #selector(TerminalController.toggleLeoFilesPanel(_:)), tool: \.files),
         Spec(identifier: .leoBrowser, symbol: "globe", action: #selector(TerminalController.toggleLeoAgentBrowser(_:)), tool: \.browser),
         Spec(
@@ -80,6 +82,7 @@ final class LeoToolbarToggleItems: NSObject {
         let isHidden = isFolded
             || (item.itemIdentifier == .leoBrowser && !state.browser.isPresent)
             || (item.itemIdentifier == .leoIDELayout && !state.ideLayout.isPresent)
+            || (item.itemIdentifier == .leoChanges && !state.changes.isPresent)
         if item.isHidden != isHidden { item.isHidden = isHidden }
     }
 
@@ -87,7 +90,12 @@ final class LeoToolbarToggleItems: NSObject {
         let tool = state[keyPath: spec.tool]
         if item.isEnabled != tool.isEnabled { item.isEnabled = tool.isEnabled }
         let label = LeoAgentToolbarItems.paletteLabel(for: spec.identifier) ?? ""
-        item.image = Self.image(spec.symbol, label: label, isOn: tool.isOn)
+        if spec.identifier == .leoChanges, let info = state.changesInfo {
+            // The button's face carries the totals ("Changes +142 −37"); it is drawn, not a symbol.
+            item.image = LeoChangesToolbarImage.make(info: info)
+        } else {
+            item.image = Self.image(spec.symbol, label: label, isOn: tool.isOn)
+        }
         if #available(macOS 26.0, *) {
             let style: NSToolbarItem.Style = tool.isOn ? .prominent : .plain
             if item.style != style { item.style = style }

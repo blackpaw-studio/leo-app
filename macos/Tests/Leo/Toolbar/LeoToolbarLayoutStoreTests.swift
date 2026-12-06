@@ -77,9 +77,47 @@ struct LeoToolbarLayoutStoreTests {
 
         let restored = makeStore(defaults).restoredOrder()
 
-        let group = [Identifier.leoAgentPane, .leoBrowser].compactMap { restored.firstIndex(of: $0) }
+        // Changes, new since the layout was saved, joins the toggle group at its default place.
+        let group = [Identifier.leoAgentPane, .leoBrowser, .leoChanges].compactMap { restored.firstIndex(of: $0) }
         #expect(restored.firstIndex(of: .leoUpdate) == group.min().map { $0 - 1 })
         #expect(restored.firstIndex(of: .leoResetZoom).map { $0 < (restored.firstIndex(of: .leoUpdate) ?? 0) } == true)
+    }
+
+    // MARK: Items added after a layout was saved
+
+    /// A list saved before the Changes button existed: it never had the identifier.
+    private static let beforeChanges: [Identifier] = [
+        .leoTitleMenu, .leoActivity, .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoViewSwitch, .leoInterrupt, .leoMore,
+    ]
+
+    @Test func aLayoutSavedBeforeChangesExistedGainsItInItsDefaultSlot() {
+        let defaults = LeoInMemoryDefaults()
+        defaults.set(Self.beforeChanges.map(\.rawValue), forKey: LeoToolbarLayoutStore.key)
+
+        let restored = makeStore(defaults).restoredOrder()
+
+        let changes = restored.firstIndex(of: .leoChanges)
+        #expect(changes != nil, "\(restored.map(\.rawValue))")
+        #expect(changes == restored.firstIndex(of: .leoFiles).map { $0 - 1 }, "Changes sits just ahead of Files, as by default")
+    }
+
+    @Test func changesTheUserRemovedAfterSeeingItStaysRemoved() {
+        let store = makeStore()
+        // The user opened Customize with Changes in the toolbar and dragged it out.
+        let withoutChanges = store.restoredOrder().filter { $0 != .leoChanges }
+        store.save(withoutChanges)
+
+        #expect(!store.restoredOrder().contains(.leoChanges))
+    }
+
+    @Test func anItemTheUserRemovedBeforeItWasNewStaysRemovedToo() {
+        let defaults = LeoInMemoryDefaults()
+        defaults.set(Self.beforeChanges.filter { $0 != .leoBrowser }.map(\.rawValue), forKey: LeoToolbarLayoutStore.key)
+
+        let restored = makeStore(defaults).restoredOrder()
+
+        #expect(!restored.contains(.leoBrowser))
+        #expect(restored.contains(.leoChanges))
     }
 
     @Test func anInjectedStoreNeverTouchesTheStandardDefaults() {
