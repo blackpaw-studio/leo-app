@@ -28,7 +28,10 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
     private var loaded: LoadKey?
     private var loadTask: Task<Void, Never>?
     private var subscription: AnyCancellable?
+    private var barSubscription: AnyCancellable?
     private var isClosed = false
+    /// The floating review bar over the bottom of the diff (05a).
+    let reviewBar = LeoReviewBarView()
 
     init(dependencies: LeoDiffViewDependencies) {
         model = dependencies.model
@@ -57,8 +60,53 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
                 child.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             ])
         }
+        reviewBar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(reviewBar)
+        let preferredWidth = reviewBar.widthAnchor.constraint(equalToConstant: Self.reviewBarWidth)
+        preferredWidth.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            reviewBar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            reviewBar.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
+            reviewBar.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: 16),
+            preferredWidth,
+        ])
+        wireReviewBar()
         view = root
         updateVisibility()
+        updateReviewBar()
+    }
+
+    private static let reviewBarWidth: CGFloat = 720
+
+    private func wireReviewBar() {
+        reviewBar.onNote = { [model] in model.setNote($0) }
+        reviewBar.onSend = { [model] in Task { await model.sendReview() } }
+        reviewBar.onCancelQueue = { [model] in model.cancelQueue() }
+        reviewBar.onDismissStatus = { [model] in model.dismissSendNotice() }
+        reviewBar.onDiscard = { [weak self, model] in
+            Task { await model.discardReview { await self?.confirmDiscard($0) ?? false } }
+        }
+        // A published value arrives before the model stores it: the hop reads the stored state.
+        barSubscription = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateReviewBar() }
+    }
+
+    private func updateReviewBar() {
+        guard isViewLoaded else { return }
+        reviewBar.apply(model.reviewBar, note: model.draft.note, agent: model.session.agent, hasOpenBox: !model.composers.isEmpty)
+    }
+
+    /// "Discard N comments?" as a sheet; the comments stay until it is answered.
+    private func confirmDiscard(_ prompt: String) async -> Bool {
+        let alert = NSAlert()
+        alert.messageText = prompt
+        alert.informativeText = "This clears every comment and the overall note. You can't undo this."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Discard").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        guard let window = view.window else { return alert.runModal() == .alertFirstButtonReturn }
+        return await withCheckedContinuation { continuation in
+            alert.beginSheetModal(for: window) { continuation.resume(returning: $0 == .alertFirstButtonReturn) }
+        }
     }
 
     /// Waits for the load in flight and what the diff works out after it.
@@ -70,6 +118,7 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
     func close() async {
         isClosed = true
         subscription = nil
+        barSubscription = nil
         loadTask?.cancel()
         await diff.close()
     }

@@ -26,6 +26,10 @@ final class LeoInlineDiffViewController: NSViewController {
     struct Host {
         var expandRegion: (Int) -> Void
         var makeOrigins: ([LeoHunk]) -> LeoDiffOrigins?
+        /// The views of the comments below lines, made over the inline layer's own header layer.
+        var makeCommentOverlays: ((NSView) -> LeoCommentOverlays?)?
+        /// A click on a line number: a comment box on that line of that version.
+        var openComment: (LeoReviewComment.Side, Int) -> Void = { _, _ in }
     }
 
     /// A header this far below the top of the view still counts as at it.
@@ -42,6 +46,8 @@ final class LeoInlineDiffViewController: NSViewController {
     private var headerViews: [LeoDiffHunkHeaderView] = []
     private var regionRows: [(region: LeoInlineDiffDocument.Region, view: LeoDiffRegionRowView)] = []
     private var origins: LeoDiffOrigins?
+    private lazy var commentOverlays = host.makeCommentOverlays?(headerLayer)
+    private var commentItems = LeoCommentItems()
     private var symbolsTask: Task<Void, Never>?
     private var hunks: [LeoHunk] = []
     private var longestLine = 0
@@ -134,6 +140,7 @@ final class LeoInlineDiffViewController: NSViewController {
             self?.requestHighlights()
         }
         self.side = side
+        side.container.onGutterClick = { [weak self] point in self?.gutterClicked(at: point) }
         let clip = side.scrollView.contentView
         clip.postsBoundsChangedNotifications = true
         scrollObservation = NotificationCenter.default.addObserver(
@@ -306,6 +313,7 @@ final class LeoInlineDiffViewController: NSViewController {
     /// Frames each hunk header over its gap, and each Show row over its placeholder.
     private func positionHeaders() {
         guard let side else { return }
+        positionComments(side)
         let width = headerLayer.bounds.width
         for (region, row) in regionRows {
             guard let placeholder = side.rowFrame(ofLine: region.lines.lowerBound, in: headerLayer) else {
@@ -330,6 +338,34 @@ final class LeoInlineDiffViewController: NSViewController {
             if frame.intersects(bounds) { origins?.headerBecameVisible(index) }
         }
     }
+
+    // MARK: - Comments
+
+    /// The cards and boxes below their lines (the outdated ones are listed above the diff, not here).
+    func setComments(_ items: LeoCommentItems) {
+        commentItems = items
+        commentOverlays?.update(items)
+        if let side { positionComments(side) }
+    }
+
+    private func positionComments(_ side: LeoDiffSide) {
+        guard !commentItems.placed.isEmpty else { return }
+        let gaps = side.gapFrames(in: headerLayer)
+        let container = side.container.convert(side.container.bounds, to: headerLayer)
+        commentOverlays?.position { id in
+            gaps[LeoSideBySideLayout.commentGapID(id.uuidString)].flatMap { LeoCommentOverlays.boxFrame(gap: $0, container: container) }
+        }
+    }
+
+    /// A click on a line number: the line's version and number, as the diff numbers them.
+    private func gutterClicked(at point: NSPoint) {
+        guard let side, let document, let line = side.line(atContainerPoint: point), document.lines.indices.contains(line) else { return }
+        let shown = document.lines[line]
+        if shown.kind == .removed, let number = shown.oldNumber { return host.openComment(.old, number) }
+        if let number = shown.newNumber { host.openComment(.new, number) }
+    }
+
+    func commentView(for id: UUID) -> NSView? { commentOverlays?.view(for: id) }
 
     private func sizeSide() {
         guard let document, let side else { return }
