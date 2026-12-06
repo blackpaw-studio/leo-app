@@ -156,6 +156,7 @@ struct LeoFileExportTests {
 
 /// Counts every call; answers none of them.
 final class LeoCountingAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let lock = NSLock()
     private var count = 0
 

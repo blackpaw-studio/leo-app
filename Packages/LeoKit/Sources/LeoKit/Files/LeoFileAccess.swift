@@ -100,10 +100,6 @@ extension LeoFileAccess {
         throw LeoFileAccessError.unavailable(reason: "This file connection doesn’t support removing files")
     }
 
-    public func remove(_ path: String) async throws {
-        throw LeoFileAccessError.unavailable(reason: "This file connection doesn’t support removing files")
-    }
-
     public func ensureDirectory(_ path: String) async throws {
         throw LeoFileAccessError.unavailable(reason: "This file connection doesn’t support creating folders")
     }

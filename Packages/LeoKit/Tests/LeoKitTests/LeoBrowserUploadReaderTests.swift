@@ -169,6 +169,7 @@ final class LeoAccessCounter: @unchecked Sendable {
 
 /// The local backend, counting `close()` calls.
 private final class LeoClosingAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base = LeoFileAccessor.local()
     private let lock = NSLock()
     private var closeCount = 0

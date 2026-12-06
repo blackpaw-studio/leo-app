@@ -802,6 +802,7 @@ private actor FileDropAccessGate {
 }
 
 private struct FileDropGatedAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let gate: FileDropAccessGate
 
@@ -825,6 +826,7 @@ private struct FileDropGatedAccess: LeoFileAccess {
 /// Reports a sandbox as the host's home, so a paste's scratch directory never
 /// lands in the real `~/.cache` during tests.
 private struct FileDropHomeAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let home: String
 

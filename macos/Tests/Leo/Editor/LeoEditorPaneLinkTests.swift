@@ -81,6 +81,7 @@ struct LeoEditorPaneLinkTests {
 
 /// `base` with a fixed home directory (tests can't write to the real one).
 final class LeoFixedHomeAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let home: String
 

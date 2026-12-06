@@ -30,6 +30,7 @@ struct LeoEditorWindowTeardownTests {
 
 /// `base`, recording `close()`.
 final class LeoCloseSpyAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let lock = NSLock()
     private var closed = false

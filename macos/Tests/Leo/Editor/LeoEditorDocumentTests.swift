@@ -395,6 +395,7 @@ struct LeoEditorDocumentTests {
 /// `base`, except `write` waits for `release()` (after signalling
 /// `waitUntilWriting()`), so a test can act while a save is in flight.
 private final class LeoGatedWriteAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let writing = AsyncStream<Void>.makeStream()
     private let gate = AsyncStream<Void>.makeStream()
@@ -426,6 +427,7 @@ private final class LeoGatedWriteAccess: LeoFileAccess, @unchecked Sendable {
 
 /// `base`, except `read` throws while `failsReads` is set.
 private final class LeoFailingReadAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let lock = NSLock()
     private var failing = false
@@ -473,6 +475,7 @@ private final class LeoThreadProbe: @unchecked Sendable {
 /// `base`, except that while `gatesReads` is set, `read` waits for
 /// `release()` (after signalling `waitUntilReading()`).
 private final class LeoGatedReadAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let lock = NSLock()
     private var gating = false

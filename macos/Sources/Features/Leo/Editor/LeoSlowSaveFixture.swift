@@ -45,6 +45,7 @@ enum LeoSlowSaveFixture {
         func homeDirectory() async throws -> String { try await base.homeDirectory() }
         func read(_ path: String, maxBytes: UInt64) async throws -> LeoFileContents { try await base.read(path, maxBytes: maxBytes) }
         func read(_ path: String, into sink: any LeoFileByteSink) async throws -> LeoFileStat { try await base.read(path, into: sink) }
+        func remove(_ path: String) async throws { try await base.remove(path) }
 
         /// Holds for `delay` (or until closed), then writes unless closed
         /// meanwhile: a save left anyway never lands.

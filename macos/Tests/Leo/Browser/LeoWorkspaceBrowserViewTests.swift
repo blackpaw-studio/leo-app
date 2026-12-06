@@ -431,6 +431,7 @@ private actor BrowserViewUploadGate {
 }
 
 private struct BrowserViewGatedAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let gate: BrowserViewUploadGate
 

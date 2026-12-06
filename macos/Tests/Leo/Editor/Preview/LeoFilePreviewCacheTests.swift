@@ -119,6 +119,7 @@ struct LeoFilePreviewCacheTests {
 /// Reports every file as `size` bytes, streaming the real ones: a file
 /// that grew after its stat.
 struct LeoUnderstatedAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let size: UInt64
 

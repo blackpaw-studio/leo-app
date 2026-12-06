@@ -857,6 +857,7 @@ struct LeoUnsavedEditorsGateTests {
 /// `write` (or `read`) never returns until `release()` -- or `close()`,
 /// which fails it, as a closed SFTP connection fails what's in flight.
 final class LeoHangingAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let lock = NSLock()
     private var state = (hangingWrites: false, hangingReads: false, closed: false)

@@ -405,6 +405,7 @@ struct LeoWorkspaceBrowserModelTests {
 
 /// A `LeoFileAccess` that reports each `list` to a recorder.
 struct LeoListRecordingAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let recorder: LeoListRecorder
 
@@ -454,6 +455,7 @@ private actor BrowserUploadGate {
 }
 
 private struct BrowserGatedUploadAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let gate: BrowserUploadGate
 

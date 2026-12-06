@@ -416,6 +416,7 @@ private final class Accesses: @unchecked Sendable {
 
 /// An empty, existing workspace whose creates fail with `createError`.
 private final class RecordingAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let lock = NSLock()
     private let createError: LeoFileAccessError?
     private var recorded: [String] = []
