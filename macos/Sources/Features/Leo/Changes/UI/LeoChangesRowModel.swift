@@ -25,6 +25,10 @@ struct LeoChangesRowModel: Equatable, Identifiable {
     /// False for a name git can't be asked about (a lossy decode): Viewed and Comment work; nothing that changes the file does.
     let isUsableWithGit: Bool
     let renamedFrom: String?
+    /// The Uncommitted scope's checkbox: how much of the file is staged; nil in other scopes.
+    var stage: LeoFileStageState?
+    /// "2 of 3 hunks staged" under a partly staged row.
+    var stageSubtitle: String?
 
     init(file: LeoChangedFile, hasUncommittedEdits: Bool, commentCount: Int, isViewed: Bool) {
         let path = file.path
@@ -63,10 +67,18 @@ struct LeoChangesRowModel: Equatable, Identifiable {
     /// The rows for the model's current set, in its order.
     @MainActor static func rows(for model: LeoChangesModel) -> [LeoChangesRowModel] {
         let comments = Dictionary(grouping: model.draft.comments, by: \.path).mapValues(\.count)
+        let showsStages = model.scope == .uncommitted
         return model.files.map { file in
-            LeoChangesRowModel(
+            var row = LeoChangesRowModel(
                 file: file, hasUncommittedEdits: model.gitBadges[file.path] != nil, commentCount: comments[file.path] ?? 0,
                 isViewed: model.isViewed(file.path))
+            if showsStages {
+                let stage = model.git.stages[file.path] ?? .unstaged
+                let count = model.git.hunkCounts[file.path]
+                row.stage = stage
+                row.stageSubtitle = stage.subtitle(stagedHunks: count?.staged, of: count?.total)
+            }
+            return row
         }
     }
 }

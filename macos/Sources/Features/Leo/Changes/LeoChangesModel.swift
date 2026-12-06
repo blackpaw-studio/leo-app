@@ -52,6 +52,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     @Published var expandedRegions: [String: Set<Int>] = [:]
     /// The review this window shares with every other window on the agent.
     let session: LeoReviewSession
+    /// Stage, unstage, commit and discard (the Uncommitted scope's light git).
+    let git: LeoChangesGitController
 
     let dependencies: LeoChangesDependencies
     private(set) var root: String?
@@ -75,7 +77,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// The row is gone: nothing builds a runner or fetches again, whatever trigger was already queued.
     private var isStopped = false
     private var isVisible = false
-    private var isAgentWorking = false
+    /// The agent is Working (the commit form's note).
+    @Published private(set) var isAgentWorking = false
     private var generation = 0
     private var loadTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
@@ -85,9 +88,12 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     init(_ dependencies: LeoChangesDependencies) {
         self.dependencies = dependencies
         session = dependencies.session
+        git = LeoChangesGitController(dependencies: dependencies)
+        git.attach(to: self)
         session.attach()
         // This window's views redraw when the shared review changes.
         session.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
+        git.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
         dependencies.agentWorking.sink { [weak self] in self?.agentWorkingChanged($0) }.store(in: &subscriptions)
         dependencies.documentSaves.sink { [weak self] in self?.documentSaved($0) }.store(in: &subscriptions)
     }
@@ -243,6 +249,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// test can say that something did not happen without guessing how long to wait.
     func settle() async {
         while pendingTriggers > 0 || loadTask != nil { await Task.yield() }
+        await git.settle()
     }
 
     private func updatePolling() {
@@ -296,6 +303,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
             let probe = try await source.probe(skipping: Set(files.filter { $0.state == .large }.map(\.path)))
             guard current == generation else { return }
             if gitBadges != probe.badges { gitBadges = probe.badges }
+            git.receive(probe)
             if reason == .poll, probe == lastProbe, unloaded.isEmpty {
                 isStale = false
                 return
@@ -399,6 +407,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
             binarySizes[file.path] = await source.binarySize(of: file.path)
         }
         reanchorComments()
+        git.diffsLoaded(loaded.map(\.path))
     }
 
     private func handle(_ error: Error, generation current: Int) {
