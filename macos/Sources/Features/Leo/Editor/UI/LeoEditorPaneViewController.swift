@@ -41,6 +41,8 @@ final class LeoEditorPaneViewController: NSViewController {
     var branchTask: Task<Void, Never>?
     var outlineTask: Task<Void, Never>?
     var statusDetails = LeoPaneStatusDetails()
+    /// The file `statusDetails` was read for.
+    var statusFile: LeoEditorFileID?
     var outlinePopover: NSPopover?
     var symbolsObserver: NSObjectProtocol?
     var shownDirty = false

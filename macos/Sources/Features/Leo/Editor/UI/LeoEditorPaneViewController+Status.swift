@@ -28,6 +28,11 @@ extension LeoEditorPaneViewController {
             jumpBar.update(nil, hasOutline: false)
             return
         }
+        // Another file's branch, symbols and caret context don't carry over.
+        if statusFile != document.fileID {
+            statusFile = document.fileID
+            statusDetails = LeoPaneStatusDetails()
+        }
         rescanStatusDetails(for: document)
         updateStatus()
         // The grammar may still be compiling: list the symbols once it is ready.
@@ -68,6 +73,11 @@ extension LeoEditorPaneViewController {
             let text = buffer.text
             statusDetails.indentation = LeoIndentationGuess.guess(text)
             statusDetails.lineEndings = LeoLineEndings.detect(text)
+        } else {
+            // Too big to read on a pause: show the defaults, never the previous file's.
+            let unscanned = LeoPaneStatusDetails()
+            statusDetails.indentation = unscanned.indentation
+            statusDetails.lineEndings = unscanned.lineEndings
         }
         // The symbols come from a parse off the main actor, cached per revision: a caret move
         // answers from the cache, and a result an edit overtook is dropped (the next pause asks again).
