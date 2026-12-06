@@ -180,4 +180,109 @@ struct LeoEditorGroupsTests {
             #expect(!pane.isOpen)
         }
     }
+
+    // MARK: - Opens in flight when their group retires
+
+    private func makeGatedPane(_ reads: LeoGatedReads, answering answer: LeoUnsavedChangesChoice = .cancel) -> (LeoRowPane, Prompts) {
+        let prompts = Prompts()
+        let pane = LeoRowPane(makeAccess: reads.makeAccess)
+        pane.tabs.confirmUnsaved = { document in
+            prompts.asked.append(document.displayName)
+            return answer
+        }
+        return (pane, prompts)
+    }
+
+    @Test
+    func anOpenToSideStillReadingLandsInThePrimaryWhenItsGroupMovesIntoIt() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let f = try sandbox.file("f.txt", "f")
+            let reads = LeoGatedReads([f])
+            let (pane, prompts) = makeGatedPane(reads, answering: .discard)
+            try await pane.tabs.open(file(try sandbox.file("a.txt", "a")))
+            try await pane.openToSide(file(try sandbox.file("b.txt", "b")))
+            pane.focus(.primary)
+            let pending = Task { try await pane.openToSide(self.file(f)) }
+            await reads.waitUntilReading(f)
+
+            // The primary's last tab closes: the secondary's tabs move into it.
+            #expect(await pane.tabs.closeSelected())
+            #expect(pane.secondary == nil)
+            reads.release(f)
+            _ = try await pending.value
+
+            #expect(names(pane.tabs).contains("f.txt"))
+            #expect(pane.groups.count == 1)
+            let document = try #require(pane.tabs.tab(for: file(f))?.document)
+            #expect(pane.tabs.store.referenceCount(of: document) == 1)
+            // The file is closable and its edits are seen: one prompt, from the visible tab.
+            document.edit("f, edited")
+            #expect(pane.editors.contains { LeoUnsavedEditorsGate.hasUnsavedEdits($0) })
+            #expect(await pane.closeAll())
+            #expect(prompts.asked == ["f.txt"])
+        }
+    }
+
+    @Test
+    func aPlainOpenIntoTheFocusedSecondaryStillReadingLandsInThePrimaryWhenItsLastTabCloses() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let f = try sandbox.file("f.txt", "f")
+            let reads = LeoGatedReads([f])
+            let (pane, _) = makeGatedPane(reads)
+            try await pane.tabs.open(file(try sandbox.file("a.txt", "a")))
+            try await pane.openToSide(file(try sandbox.file("b.txt", "b")))
+            let side = try #require(pane.secondary)
+            #expect(pane.focused === side)
+            let pending = Task { try await pane.focused.open(self.file(f)) }
+            await reads.waitUntilReading(f)
+
+            #expect(await side.closeSelected())
+            #expect(pane.secondary == nil)
+            reads.release(f)
+            _ = try await pending.value
+
+            #expect(names(pane.tabs) == ["a.txt", "f.txt"])
+            #expect(pane.tabs.selected?.document?.displayName == "f.txt")
+            await pane.release()
+        }
+    }
+
+    @Test
+    func aSecondOpenToSideSurvivesTheFirstOnesFailureDroppingTheEmptyGroup() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let slow = try sandbox.file("slow.txt", "s")
+            let missing = sandbox.root + "/missing.txt"
+            let reads = LeoGatedReads([slow])
+            let (pane, _) = makeGatedPane(reads)
+            try await pane.tabs.open(file(try sandbox.file("a.txt", "a")))
+            let pending = Task { try await pane.openToSide(self.file(slow)) }
+            await reads.waitUntilReading(slow)
+
+            await #expect(throws: (any Error).self) { try await pane.openToSide(self.file(missing)) }
+            reads.release(slow)
+            _ = try await pending.value
+
+            #expect(Set(pane.editors.compactMap { $0.document?.displayName }) == ["a.txt", "slow.txt"])
+            let document = try #require(pane.editors.first { $0.document?.displayName == "slow.txt" }?.document)
+            #expect(pane.tabs.store.referenceCount(of: document) == 1)
+            await pane.release()
+        }
+    }
+
+    @Test
+    func aDirtyDocumentMovedIntoThePrimaryStillPromptsOnce() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (pane, prompts) = makePane(answering: .discard)
+            try await pane.tabs.open(file(try sandbox.file("a.txt", "a")))
+            try await pane.openToSide(file(try sandbox.file("b.txt", "b")))
+            pane.secondary?.document?.edit("b, edited")
+            #expect(await pane.tabs.closeSelected())
+            #expect(pane.secondary == nil)
+
+            #expect(pane.hasUnsavedEdits)
+            #expect(await pane.closeAll())
+
+            #expect(prompts.asked == ["b.txt"])
+        }
+    }
 }

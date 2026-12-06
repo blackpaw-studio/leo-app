@@ -238,6 +238,7 @@ enum LeoRowKey: Hashable, Sendable {
     }
 
     private func removeSecondary() {
+        secondary?.retire(into: tabs)
         secondary = nil
         focusedGroup = .primary
     }
@@ -246,6 +247,7 @@ enum LeoRowKey: Hashable, Sendable {
     /// row with one group has it as the primary.
     private func primaryDidEmpty() {
         guard !isTearingDown, let side = secondary, side.isOpen else { return }
+        side.retire(into: tabs)
         secondary = nil
         focusedGroup = .primary
         tabs.adopt(contentsOf: side)
