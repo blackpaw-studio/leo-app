@@ -134,6 +134,12 @@ final class LeoDiffSide {
         if textView.frame.size != size { textView.setFrameSize(size) }
     }
 
+    /// The height of the horizontal scroller's row at the bottom; 0 while it's hidden.
+    var horizontalScrollerHeight: CGFloat {
+        guard scrollView.hasHorizontalScroller, let scroller = scrollView.horizontalScroller, !scroller.isHidden else { return 0 }
+        return scroller.frame.height
+    }
+
     /// The y of `line`'s text in the text view, laid out first so it is exact.
     func textTop(ofLine line: Int) -> CGFloat? {
         guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,

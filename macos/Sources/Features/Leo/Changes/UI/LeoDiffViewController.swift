@@ -35,6 +35,8 @@ final class LeoDiffViewController: NSViewController {
     private let body = NSView()
     private let divider = NSBox()
     private let headerLayer = LeoDiffHeaderLayer()
+    /// Holds the header layer above the horizontal scrollers' row.
+    private var headerLayerBottom: NSLayoutConstraint?
     private let messageLabel = NSTextField(labelWithString: "")
     private var headerViews: [LeoDiffHunkHeaderView] = []
     /// One row per collapsed unchanged run, over both sides' placeholder rows.
@@ -234,8 +236,10 @@ final class LeoDiffViewController: NSViewController {
             headerLayer.leadingAnchor.constraint(equalTo: body.leadingAnchor),
             headerLayer.trailingAnchor.constraint(equalTo: body.trailingAnchor),
             headerLayer.topAnchor.constraint(equalTo: body.topAnchor),
-            headerLayer.bottomAnchor.constraint(equalTo: body.bottomAnchor),
         ])
+        let headerLayerBottom = headerLayer.bottomAnchor.constraint(equalTo: body.bottomAnchor)
+        headerLayerBottom.isActive = true
+        self.headerLayerBottom = headerLayerBottom
         for side in [old, new] {
             side.stack.onRevealHidden = { [weak self, side = side.side] hidden in self?.reveal(hidden, on: side) }
             // The region row across both sides is the button.
@@ -456,6 +460,14 @@ final class LeoDiffViewController: NSViewController {
         let document = NSSize(width: max(width, viewport.width), height: max(content, viewport.height))
         old.size(document: document)
         new.size(document: document)
+        insetHeaderLayer()
+    }
+
+    /// Stops the header layer above the horizontal scrollers (whose row the
+    /// document size just decided), so no header or Show row draws over one.
+    private func insetHeaderLayer() {
+        let inset = [oldSide, newSide].compactMap { $0?.horizontalScrollerHeight }.max() ?? 0
+        if let headerLayerBottom, headerLayerBottom.constant != -inset { headerLayerBottom.constant = -inset }
     }
 
     /// Frames each hunk header over its gap (from the new side, or the old

@@ -41,4 +41,28 @@ struct LeoDiffViewRegionRowTests {
         #expect(row.accessibilityPerformPress())
         #expect(rig.controller.layout?.regions.first { $0.id == region.id }?.isCollapsed == false)
     }
+
+    /// Hunk headers and Show rows sit in a layer over both sides; it stops
+    /// above the horizontal scrollers, so no row ever draws over one.
+    @Test func headersNeverCoverTheHorizontalScrollers() async throws {
+        let rig = LeoDiffViewRig(size: NSSize(width: 1000, height: 420))
+        defer { Task { await rig.close() } }
+        // One line far wider than either side: both get a horizontal scroller.
+        let wide = "let wide = \"" + String(repeating: "w", count: 400) + "\""
+        var oldLines = LeoDiffFixtures.oldLines
+        oldLines[2] = wide
+        var newLines = LeoDiffFixtures.newLines
+        newLines[2] = wide
+        rig.controller.show(LeoDiffFixtures.content(old: LeoDiffFixtures.text(oldLines), new: LeoDiffFixtures.text(newLines)))
+        rig.layOut()
+
+        let layer = try #require(rig.controller.hunkHeaderView(at: 0)?.superview)
+        let layerFrame = layer.convert(layer.bounds, to: nil)
+        for side in [rig.controller.oldSide, rig.controller.newSide].compactMap({ $0 }) {
+            let scroller = try #require(side.scrollView.horizontalScroller)
+            try #require(!scroller.isHidden, "\(side.side) shows a horizontal scroller")
+            let scrollerFrame = scroller.convert(scroller.bounds, to: nil)
+            #expect(!layerFrame.intersects(scrollerFrame), "\(side.side): header layer \(layerFrame) over scroller \(scrollerFrame)")
+        }
+    }
 }
