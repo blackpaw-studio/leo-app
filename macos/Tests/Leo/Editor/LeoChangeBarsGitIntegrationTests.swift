@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 
@@ -27,6 +28,24 @@ struct LeoChangeBarsGitIntegrationTests {
         let result = try await runner.run(LeoExecTestSupport.command(["git"] + args, directory: directory))
         #expect(result.status == 0, "git \(args) failed: \(result.stderr)")
         return String(bytes: result.stdout, encoding: .utf8) ?? ""
+    }
+
+    /// The first non-empty bars `model` publishes for `file` after `start` runs (subscribed first,
+    /// so none is missed). Real git decides how long that takes, so the only deadline is a hang
+    /// guard; an empty result means it passed.
+    private func firstBars(of model: LeoChangeBarsModel, for file: LeoEditorFileID, after start: () -> Void) async -> [LeoLineChange] {
+        var subscription: AnyCancellable?
+        let changes = await withCheckedContinuation { (continuation: CheckedContinuation<[LeoLineChange], Never>) in
+            subscription = model.updates
+                .first { $0.file == file && !$0.changes.isEmpty }
+                .map(\.changes)
+                .timeout(.seconds(LeoExecTestSupport.hangGuard), scheduler: DispatchQueue.main)
+                .replaceEmpty(with: [])
+                .sink { continuation.resume(returning: $0) }
+            start()
+        }
+        subscription?.cancel()
+        return changes
     }
 
     /// The bars `git diff -U0` implies for each hunk header.
@@ -71,13 +90,14 @@ struct LeoChangeBarsGitIntegrationTests {
         let source = LeoGitHeadBlobSource(scope: { (.local, root) }, makeWorkspace: { _, _ in workspace })
         let file = LeoEditorFileID(host: .local, path: path)
         let model = LeoChangeBarsModel(source: source)
-        model.open(file) { (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" }
-        for _ in 0..<2000 where model.changes(for: file).isEmpty { await Task.yield() }
+        let changes = await firstBars(of: model, for: file) {
+            model.open(file) { (try? String(contentsOfFile: path, encoding: .utf8)) ?? "" }
+        }
 
         let diff = try await git(["diff", "-U0", "HEAD"], in: root)
         let expected = expectedChanges(fromDiff: diff)
         #expect(!expected.isEmpty)
-        #expect(model.changes(for: file) == expected)
+        #expect(changes == expected)
     }
 
     @Test func untrackedFileInARepositoryIsAllAdded() async throws {
