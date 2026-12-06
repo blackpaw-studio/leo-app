@@ -112,6 +112,12 @@ import LeoKit
     let reviewSessions = LeoReviewSessions()
     /// Where review drafts are kept (a test points it at a scratch folder).
     var reviewDrafts = LeoReviewDraftStore.live(bundleID: Bundle.main.bundleIdentifier ?? "studio.blackpaw.leo.macos")
+    /// Keeps every queued review alive until its machine connects, with no window needed. Made on
+    /// first use, after a test has pointed `reviewDrafts` somewhere.
+    private(set) lazy var queuedReviews = LeoQueuedReviewKeeper(drafts: reviewDrafts, sessions: reviewSessions) { [weak self] hostKey, agent in
+        guard let self, let host = LeoAgentMachineID.host(for: hostKey), host == .local || machines.configuration(for: host) != nil else { return nil }
+        return makeReviewSession(for: host, agent: agent)
+    }
     /// Per machine, bumped on EVERY `connectionTarget` transition
     /// (connecting/connected/failed) -- never just when its generation
     /// changes. A machine's generation alone is not enough to guard
@@ -674,6 +680,7 @@ import LeoKit
             statsPoller.setSidebarPollable(registry.hasPollableSidebar)
             statsPoller.setAppActive(NSApp?.isActive ?? false)
             machines.start(flavor: flavor)
+            queuedReviews.restore()
             startPlugins()
         }
     }
