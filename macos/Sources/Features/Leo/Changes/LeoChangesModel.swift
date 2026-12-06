@@ -1,0 +1,358 @@
+import Combine
+import Foundation
+import LeoKit
+
+/// Where the diff view was scrolled to, kept across refreshes.
+struct LeoChangesScrollAnchor: Equatable, Sendable {
+    var path: String
+    var line: Int
+}
+
+/// One agent row's review: the scope and its change set, what has been looked at, the comments,
+/// and the refresh machinery that keeps them current. It owns no views. The row's `LeoRowPane`
+/// holds it for as long as the row lives.
+///
+/// Refreshes come from opening, the agent leaving Working, a save in this row, ⌘R, and a 3 s status
+/// poll while Changes is visible and the agent is Working. A poll that sees nothing new costs one
+/// `git status`. Every refresh keeps the selection, the scroll anchor and the expanded regions.
+@MainActor final class LeoChangesModel: ObservableObject {
+    enum Phase: Equatable {
+        /// Nothing loaded yet (not opened, or the machine had nothing to ask).
+        case idle
+        case loading
+        case ready
+        /// Not a repository, or git is missing, too old or refuses the folder.
+        case notRepository
+        case failed(String)
+    }
+
+    enum RefreshReason: Equatable {
+        case open, agentIdle, manual, poll, scope
+        /// A file in this row was saved; `path` is repository-relative.
+        case save(path: String)
+    }
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var changeSet: LeoChangeSet?
+    /// What the user asked for. A fallback shows another one: see `effectiveScope`.
+    @Published private(set) var scope: LeoDiffScope = .allChanges
+    @Published private(set) var hideWhitespace = false
+    /// The last refresh could not reach the machine; what is shown is the cache.
+    @Published private(set) var isStale = false
+    /// Diffs are being fetched.
+    @Published private(set) var isLoading = false
+    @Published var selectedPath: String?
+    @Published var scrollAnchor: LeoChangesScrollAnchor?
+    /// Region ids the user expanded, per file. The view defines them.
+    @Published var expandedRegions: [String: Set<Int>] = [:]
+    @Published var viewed = LeoViewedSet()
+    @Published var draft = LeoReviewDraft()
+    @Published var draftIssue: String?
+    let sender: LeoReviewSender
+
+    let dependencies: LeoChangesDependencies
+    private(set) var root: String?
+    /// Sizes of loaded binaries, for their Viewed keys.
+    private(set) var binarySizes: [String: UInt64] = [:]
+    private var lastProbe: LeoChangesProbe?
+    private var lastHead: String?
+    private var listSignatures: [String: LeoChangesMerge.Signature] = [:]
+    private var isOpen = false
+    private var isVisible = false
+    private var isAgentWorking = false
+    private var generation = 0
+    private var loadTask: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
+    private var subscriptions: Set<AnyCancellable> = []
+
+    private final class Owner { weak var model: LeoChangesModel? }
+
+    init(_ dependencies: LeoChangesDependencies) {
+        self.dependencies = dependencies
+        let owner = Owner()
+        var loaded = LeoReviewDraft()
+        var issue: String?
+        do {
+            loaded = try dependencies.drafts.load(host: dependencies.hostKey, agent: dependencies.agent)
+        } catch {
+            issue = Self.describe(draftError: error)
+        }
+        sender = LeoReviewSender(
+            agent: dependencies.agent, send: dependencies.send,
+            payload: { owner.model?.reviewPayload() },
+            didSend: { ids, note in owner.model?.didSend(commentIDs: ids, note: note) },
+            queuedChanged: { owner.model?.setQueued($0) },
+            connection: dependencies.connection, isQueued: loaded.queued)
+        draft = loaded
+        draftIssue = issue
+        owner.model = self
+        dependencies.agentWorking.sink { [weak self] in self?.agentWorkingChanged($0) }.store(in: &subscriptions)
+        dependencies.documentSaves.sink { [weak self] in self?.documentSaved($0) }.store(in: &subscriptions)
+    }
+
+    deinit {
+        loadTask?.cancel()
+        pollTask?.cancel()
+    }
+
+    var files: [LeoChangedFile] { changeSet?.files ?? [] }
+    var totals: LeoChangeTotals { changeSet?.totals ?? LeoChangeTotals(fileCount: 0, additions: 0, deletions: 0) }
+
+    /// What the diff really is. All changes with no merge-base or no base branch shows the
+    /// uncommitted diff, so the review message says so instead of naming a base it never used.
+    var effectiveScope: LeoDiffScope { changeSet?.fallback == nil ? scope : .uncommitted }
+
+    // MARK: Inputs
+
+    /// The Changes tab or navigator was opened: load, and keep current from now on.
+    func open() async {
+        isOpen = true
+        updatePolling()
+        await refresh(.open)
+    }
+
+    /// Whether Changes is on screen; the poll only runs while it is.
+    func setVisible(_ visible: Bool) {
+        isVisible = visible
+        updatePolling()
+    }
+
+    func refresh(_ reason: RefreshReason = .manual) async {
+        // A poll never interrupts a load that is already running.
+        if reason == .poll, loadTask != nil { return }
+        generation += 1
+        let current = generation
+        loadTask?.cancel()
+        let task = Task<Void, Never> { [weak self] in await self?.perform(reason, generation: current) }
+        loadTask = task
+        await task.value
+        if generation == current { loadTask = nil }
+    }
+
+    func setScope(_ newScope: LeoDiffScope) async {
+        guard newScope != scope else { return }
+        scope = newScope
+        await restart()
+    }
+
+    func setHideWhitespace(_ hide: Bool) async {
+        guard hide != hideWhitespace else { return }
+        hideWhitespace = hide
+        await restart()
+    }
+
+    /// "Load anyway" on a file too large to load by itself.
+    func loadAnyway(_ path: String) async {
+        guard let set = changeSet, let file = set.files.first(where: { $0.path == path && $0.state == .large }),
+            let source = dependencies.source()
+        else { return }
+        do {
+            let loaded = try await source.fileDiffs([file], in: set, hideWhitespace: hideWhitespace, includeLarge: true)
+            guard let current = changeSet, current.scope == set.scope else { return }
+            replace(loaded, in: current)
+            await finish(loaded: loaded, source: source)
+        } catch {
+            handle(error, generation: generation)
+        }
+    }
+
+    /// Ends every task and subscription: the row is going away.
+    func stop() {
+        loadTask?.cancel()
+        pollTask?.cancel()
+        loadTask = nil
+        pollTask = nil
+        subscriptions.removeAll()
+        sender.stop()
+        dependencies.teardown()
+    }
+
+    // MARK: Triggers
+
+    private func agentWorkingChanged(_ working: Bool) {
+        let wasWorking = isAgentWorking
+        isAgentWorking = working
+        updatePolling()
+        guard wasWorking, !working, isOpen else { return }
+        Task { @MainActor [weak self] in await self?.refresh(.agentIdle) }
+    }
+
+    private func documentSaved(_ file: LeoEditorFileID) {
+        guard isOpen, file.host == dependencies.host, let root,
+            let path = LeoGitHeadBlobSource.relativePath(of: file.path, root: root, isLocal: file.host == .local)
+        else { return }
+        Task { @MainActor [weak self] in await self?.refresh(.save(path: path)) }
+    }
+
+    private func updatePolling() {
+        guard isOpen, isVisible, isAgentWorking else {
+            pollTask?.cancel()
+            pollTask = nil
+            return
+        }
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self, sleep = dependencies.sleep] in
+            while !Task.isCancelled {
+                do { try await sleep(LeoChangesDependencies.pollInterval) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                await refresh(.poll)
+            }
+        }
+    }
+
+    // MARK: Refresh
+
+    /// Different diffs than what is shown: forget what was loaded and list again.
+    private func restart() async {
+        changeSet = nil
+        listSignatures = [:]
+        lastProbe = nil
+        await refresh(.scope)
+    }
+
+    private func perform(_ reason: RefreshReason, generation current: Int) async {
+        guard let source = dependencies.source() else {
+            isStale = true
+            return
+        }
+        if changeSet == nil { phase = .loading }
+        isLoading = true
+        defer { if current == generation { isLoading = false } }
+        do {
+            // The root is looked up once; a repository doesn't move under its row.
+            if root == nil {
+                guard let found = try await source.repositoryRoot() else {
+                    guard current == generation else { return }
+                    phase = .notRepository
+                    return
+                }
+                root = found
+            }
+            let probe = try await source.probe()
+            guard current == generation else { return }
+            if reason == .poll, probe == lastProbe {
+                isStale = false
+                return
+            }
+            let list = try await source.changeList(scope, hideWhitespace: hideWhitespace)
+            guard current == generation else { return }
+            lastProbe = probe
+            try await load(list, reason: reason, headMoved: lastHead != probe.head, source: source, generation: current)
+            lastHead = probe.head
+        } catch {
+            handle(error, generation: current)
+        }
+    }
+
+    private func load(
+        _ list: LeoChangeSet, reason: RefreshReason, headMoved: Bool, source: any LeoChangesSource, generation current: Int
+    ) async throws {
+        let forceAll: Bool
+        var forced: Set<String> = []
+        switch reason {
+        case .poll: forceAll = headMoved
+        case .save(let path):
+            forceAll = headMoved
+            forced = [path]
+        case .open, .agentIdle, .manual, .scope: forceAll = true
+        }
+        let merged = LeoChangesMerge.merge(
+            list: list.files, previous: files, previousSignatures: listSignatures, forceAll: forceAll, forced: forced)
+        listSignatures = merged.signatures
+        publish(list, files: merged.display)
+
+        var loaded: [LeoChangedFile] = []
+        for start in stride(from: 0, to: merged.toLoad.count, by: LeoChangesLoad.batchFiles) {
+            let batch = Array(merged.toLoad[start..<min(start + LeoChangesLoad.batchFiles, merged.toLoad.count)])
+            let result = try await loadBatch(batch, in: list, source: source)
+            guard current == generation, let shown = changeSet else { return }
+            replace(result, in: shown)
+            loaded += result
+        }
+        guard current == generation else { return }
+        await finish(loaded: loaded, source: source)
+    }
+
+    /// One `git diff` for the batch; when git can't produce it, file by file, so one bad file
+    /// shows as failed and the rest still load.
+    private func loadBatch(_ batch: [LeoChangedFile], in list: LeoChangeSet, source: any LeoChangesSource) async throws -> [LeoChangedFile] {
+        do {
+            return try await source.fileDiffs(batch, in: list, hideWhitespace: hideWhitespace, includeLarge: false)
+        } catch let error as LeoGitError {
+            guard Self.isPerFile(error) else { throw error }
+            guard batch.count == 1, let file = batch.first else {
+                var out: [LeoChangedFile] = []
+                for file in batch { out += try await loadBatch([file], in: list, source: source) }
+                return out
+            }
+            return [LeoChangedFile(diff: file.diff, state: .failed(Self.describe(error)), additions: file.additions, deletions: file.deletions)]
+        }
+    }
+
+    private static func isPerFile(_ error: LeoGitError) -> Bool {
+        switch error {
+        case .command(.outputTooLarge), .failed, .parse: true
+        default: false
+        }
+    }
+
+    private func publish(_ list: LeoChangeSet, files: [LeoChangedFile]) {
+        let paths = Set(files.map(\.path))
+        changeSet = LeoChangeSet(
+            scope: list.scope, base: list.base, mergeBase: list.mergeBase, head: list.head, fallback: list.fallback, files: files,
+            capturedAt: list.capturedAt)
+        if let selected = selectedPath, !paths.contains(selected) { selectedPath = nil }
+        let kept = expandedRegions.filter { paths.contains($0.key) }
+        if kept.count != expandedRegions.count { expandedRegions = kept }
+        phase = .ready
+        isStale = false
+    }
+
+    private func replace(_ updated: [LeoChangedFile], in set: LeoChangeSet) {
+        let byPath = Dictionary(updated.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        publish(set, files: set.files.map { byPath[$0.path] ?? $0 })
+    }
+
+    /// After diffs landed: binary sizes, Viewed marks whose content changed, comments re-anchored.
+    private func finish(loaded: [LeoChangedFile], source: any LeoChangesSource) async {
+        for file in loaded where file.state == .loaded && file.diff.isBinary {
+            binarySizes[file.path] = await source.binarySize(of: file.path)
+        }
+        pruneViewed()
+        reanchorComments()
+    }
+
+    private func handle(_ error: Error, generation current: Int) {
+        guard current == generation else { return }
+        guard changeSet == nil else {
+            isStale = true
+            return
+        }
+        switch error as? LeoGitError {
+        case .notARepository, .unsafeRepository, .gitMissing, .gitTooOld:
+            phase = .notRepository
+        case .command:
+            phase = .idle
+            isStale = true
+        default:
+            phase = .failed(Self.describe(error))
+        }
+    }
+
+    static func describe(_ error: Error) -> String {
+        guard let error = error as? LeoGitError else { return error.localizedDescription }
+        switch error {
+        case .failed(_, let stderr): return stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .command(.outputTooLarge): return "The diff is too large to load"
+        default: return "\(error)"
+        }
+    }
+
+    static func describe(draftError error: Error) -> String {
+        switch error {
+        case LeoReviewDraftError.corrupt: "Your saved review drafts couldn't be read. The file was set aside."
+        case LeoReviewDraftError.unreadable(let message): "Review drafts couldn't be saved or read: \(message)"
+        default: "Review drafts couldn't be saved or read: \(error.localizedDescription)"
+        }
+    }
+}

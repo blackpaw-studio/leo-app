@@ -1,0 +1,137 @@
+import Combine
+import Foundation
+import LeoKit
+
+/// What a cheap `git status` says: where HEAD is and one line per changed entry. Two equal probes
+/// mean there is nothing new to list.
+struct LeoChangesProbe: Equatable, Sendable {
+    var head: String?
+    var entries: [String]
+}
+
+/// Git for one row's review, as the model needs it. `LeoGitWorkspace` is the real one; tests script
+/// their own. Every method throws what the workspace throws (`LeoGitError`).
+protocol LeoChangesSource: Sendable {
+    /// The repository root, nil when the folder is not a usable repository.
+    func repositoryRoot() async throws -> String?
+    func probe() async throws -> LeoChangesProbe
+    func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet
+    func fileDiffs(_ files: [LeoChangedFile], in set: LeoChangeSet, hideWhitespace: Bool, includeLarge: Bool) async throws -> [LeoChangedFile]
+    /// A file's size on disk, for a binary's Viewed key; nil when it can't be read.
+    func binarySize(of path: String) async -> UInt64?
+}
+
+/// Everything a row's `LeoChangesModel` takes from outside, so a test can drive it with a fake
+/// source, a fake clock and its own streams.
+struct LeoChangesDependencies {
+    /// How often the status poll runs while Changes is visible and the agent is Working.
+    static let pollInterval: Duration = .seconds(3)
+
+    /// The agent's machine, for deciding which saves belong to this row.
+    var host: LeoHostID
+    /// The machine as drafts are keyed (stable across launches).
+    var hostKey: String
+    var agent: String
+    /// The row's git; nil while its machine has no runner.
+    var source: @MainActor () -> (any LeoChangesSource)?
+    var drafts: LeoReviewDraftStore
+    /// The clock the poll waits on.
+    var sleep: @Sendable (Duration) async throws -> Void
+    /// Whether the agent is Working, as it changes (from the attention feed).
+    var agentWorking: AnyPublisher<Bool, Never>
+    /// Every save in this row's document store.
+    var documentSaves: AnyPublisher<LeoEditorFileID, Never>
+    /// Whether the agent's machine is connected, as it changes.
+    var connection: AnyPublisher<Bool, Never>
+    /// Sends the review text to the agent.
+    var send: @Sendable (String) async -> LeoAgentSendResult
+    /// Called when the model stops: releases what `source` built.
+    var teardown: @MainActor () -> Void = {}
+}
+
+/// `LeoChangesSource` over a `LeoGitWorkspace` and the file access its untracked reads share.
+struct LeoGitChangesSource: LeoChangesSource {
+    let workspace: LeoGitWorkspace
+    let files: any LeoFileAccess
+    /// Called when a command couldn't run at all (the connection is gone), so the owner builds a fresh runner.
+    let onTransportFailure: @Sendable () -> Void
+
+    func repositoryRoot() async throws -> String? {
+        try await guarded {
+            if case .repository(let root) = try await workspace.repository() { return root }
+            return nil
+        }
+    }
+
+    func probe() async throws -> LeoChangesProbe {
+        try await guarded {
+            let status = try await workspace.status()
+            let head: String? = if case .commit(let sha) = status.branch.oid { sha } else { nil }
+            let entries = status.entries.map { entry in
+                "\(entry.kind)|\(entry.index)\(entry.worktree)|\(entry.path)|\(entry.headOID ?? "")|\(entry.indexOID ?? "")"
+            }
+            return LeoChangesProbe(head: head, entries: entries)
+        }
+    }
+
+    func changeList(_ scope: LeoDiffScope, hideWhitespace: Bool) async throws -> LeoChangeSet {
+        try await guarded { try await workspace.changeList(in: scope, hideWhitespace: hideWhitespace) }
+    }
+
+    func fileDiffs(_ files: [LeoChangedFile], in set: LeoChangeSet, hideWhitespace: Bool, includeLarge: Bool) async throws -> [LeoChangedFile] {
+        try await guarded {
+            try await workspace.fileDiffs(files, in: set, hideWhitespace: hideWhitespace, includeLarge: includeLarge)
+        }
+    }
+
+    func binarySize(of path: String) async -> UInt64? {
+        guard case .repository(let root)? = try? await workspace.repository(),
+            let stat = try? await files.stat(root + "/" + path)
+        else { return nil }
+        return stat.size
+    }
+
+    private func guarded<T>(_ body: () async throws -> T) async throws -> T {
+        do { return try await body() } catch let error as LeoGitError {
+            if case .command = error { onTransportFailure() }
+            throw error
+        }
+    }
+}
+
+/// Builds and keeps a row's git workspace and its file access, and replaces them when a command
+/// couldn't run (the connection behind them is gone) or the row's folder moved. It closes the file
+/// access it replaces.
+@MainActor final class LeoChangesSourceProvider {
+    typealias Scope = @MainActor () -> (host: LeoHostID, directory: String)?
+    /// A workspace for `directory` on `host` with its own file access (untracked reads and removal go through it).
+    typealias Make = @MainActor (LeoHostID, String) -> (workspace: LeoGitWorkspace, files: any LeoFileAccess)?
+
+    private let scope: Scope
+    private let make: Make
+    private var current: (key: String, source: LeoGitChangesSource)?
+
+    init(scope: @escaping Scope, make: @escaping Make) {
+        self.scope = scope
+        self.make = make
+    }
+
+    func source() -> (any LeoChangesSource)? {
+        guard let scope = scope() else { return nil }
+        let key = "\(scope.host.displayName)\u{0}\(scope.directory)"
+        if let current, current.key == key { return current.source }
+        invalidate()
+        guard let made = make(scope.host, scope.directory) else { return nil }
+        let source = LeoGitChangesSource(
+            workspace: made.workspace, files: made.files,
+            onTransportFailure: { [weak self] in Task { @MainActor in self?.invalidate() } })
+        current = (key, source)
+        return source
+    }
+
+    func invalidate() {
+        guard let old = current else { return }
+        current = nil
+        Task { await old.source.files.close() }
+    }
+}

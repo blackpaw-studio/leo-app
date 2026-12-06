@@ -749,6 +749,7 @@ import LeoKit
                 runner: runner, directory: directory, versionCache: machines.gitVersionCache(for: host),
                 sleep: { try? await Task.sleep(for: $0) })
         }
+        session.makeChangesModel = { [weak self] key, pane in self?.makeChangesModel(for: key, pane: pane) }
         session.drawerEnvironment = LeoDrawerEnvironment(
             shells: LeoDrawerShells(app: { [weak controller] in controller?.ghostty.app }),
             launch: { [weak self] identity in

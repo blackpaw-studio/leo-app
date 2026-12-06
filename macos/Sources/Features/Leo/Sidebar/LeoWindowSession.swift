@@ -130,6 +130,10 @@ struct LeoWindowVisibilityState: Equatable {
         didSet { installChangeBars() }
     }
     var isHostOffline: @MainActor (LeoHostID) -> Bool = { _ in false }
+    /// Builds an agent row's Changes review (wired by the runtime). Unset in tests and previews.
+    var makeChangesModel: (@MainActor (LeoRowKey, LeoRowPane) -> LeoChangesModel?)? {
+        didSet { panes.makeChangesModel = makeChangesModel }
+    }
 
     private func installChangeBars() {
         guard let gitWorkspace else {

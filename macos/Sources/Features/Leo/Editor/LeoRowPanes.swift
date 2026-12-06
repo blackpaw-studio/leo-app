@@ -52,6 +52,8 @@ enum LeoRowKey: Hashable, Sendable {
     /// (the agent browser or a plugin view is in front). Reported by the
     /// strip that hosts the groups; shown until it says otherwise.
     @Published private(set) var isSecondaryHidden = false
+    /// The row's Changes review, for an agent row (wired by `LeoRowPanes`); nil for any other.
+    var changes: LeoChangesModel?
     /// The row's agent's browser while it has one.
     @Published private(set) var agentBrowser: (any LeoAgentBrowserPaneSource)?
     /// Asks whoever owns the browsers to close this row's (wired by `LeoRowPanes`).
@@ -282,6 +284,7 @@ enum LeoRowKey: Hashable, Sendable {
     func release() async {
         isTearingDown = true
         defer { isTearingDown = false }
+        changes?.stop()
         // The tabs first: from here no open in flight adds one.
         if let secondary { await secondary.release() }
         await tabs.release()
@@ -338,6 +341,14 @@ enum LeoEditorGroup: Equatable, Sendable {
     /// panes made before and after.
     var makeChangeBars: (@MainActor (LeoRowPane) -> LeoChangeBarsModel)? {
         didSet { all.forEach { $0.tabs.store.changeBars = makeChangeBars?($0) } }
+    }
+
+    /// Builds an agent row's Changes model (wired by the session once it has git); applied to the
+    /// panes made before and after. A model is made once per pane, never replaced.
+    var makeChangesModel: (@MainActor (LeoRowKey, LeoRowPane) -> LeoChangesModel?)? {
+        didSet {
+            for (key, pane) in panes where pane.changes == nil { pane.changes = makeChangesModel?(key, pane) }
+        }
     }
 
     init(
@@ -499,6 +510,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         order.append(key)
         pane.pluginHost = pluginHost
         pane.tabs.store.changeBars = makeChangeBars?(pane)
+        pane.changes = makeChangesModel?(key, pane)
         pane.tabs.store.workspaceRoot = { [weak pane] in pane?.browser.root?.path }
         pane.requestCloseAgentBrowser = { [weak self, weak pane] in
             guard let self, let browserKey = self.key(holding: pane)?.agentBrowserKey else { return }

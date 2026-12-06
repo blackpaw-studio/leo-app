@@ -1,0 +1,109 @@
+import CryptoKit
+import Foundation
+import LeoKit
+
+/// A reviewer's unsent work for one agent: its comments, the overall note, and whether the review
+/// is waiting for the machine to come back.
+struct LeoReviewDraft: Codable, Equatable, Sendable {
+    var comments: [LeoReviewComment] = []
+    var note = ""
+    var queued = false
+
+    var isEmpty: Bool { comments.isEmpty && note.isEmpty }
+}
+
+enum LeoReviewDraftError: Error, Equatable {
+    /// The file exists but could not be read, or a write failed.
+    case unreadable(String)
+    /// The file is not a draft. It was moved aside so a later save doesn't overwrite it.
+    case corrupt(String)
+}
+
+/// Drafts as JSON files, one per (host, agent): `<directory>/<host>/<agent>.json`, each name the
+/// percent-encoding of its key alone. A name from the user or the network never reaches the file
+/// system as written, so `..`, `/` and NUL can't leave `directory`. Writes are atomic.
+struct LeoReviewDraftStore: Sendable {
+    /// `Application Support/<bundle id>/Review`.
+    let directory: URL
+
+    private static let version = 1
+    /// Encoded names longer than this are cut and given a hash, to stay under the 255-byte file name limit.
+    private static let maxStem = 160
+    private static let keptPrefix = 96
+
+    /// The store under Application Support for `bundleID`. Without an Application Support folder
+    /// it falls back to the temporary directory, so drafts last the session at least.
+    static func live(bundleID: String, fileManager: FileManager = .default) -> LeoReviewDraftStore {
+        let support = (try? fileManager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? fileManager.temporaryDirectory
+        return LeoReviewDraftStore(
+            directory: support.appendingPathComponent(encode(bundleID), isDirectory: true).appendingPathComponent("Review", isDirectory: true))
+    }
+
+    private struct Envelope: Codable {
+        var version: Int
+        var draft: LeoReviewDraft
+    }
+
+    /// Letters, digits, `-` and `_` stay; every other byte is `%XX`. So `.`, `/`, NUL and `%` itself
+    /// never appear raw, and two keys never encode alike.
+    static func encode(_ key: String) -> String {
+        let kept = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".utf8)
+        var out = ""
+        for byte in key.utf8 { out += kept.contains(byte) ? String(UnicodeScalar(byte)) : String(format: "%%%02X", byte) }
+        guard !out.isEmpty else { return "~empty" }
+        guard out.utf8.count > maxStem else { return out }
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return String(out.prefix(keptPrefix)) + "~" + digest
+    }
+
+    func url(host: String, agent: String) -> URL {
+        directory.appendingPathComponent(Self.encode(host), isDirectory: true)
+            .appendingPathComponent(Self.encode(agent) + ".json", isDirectory: false)
+    }
+
+    /// The saved draft, or an empty one when there is none.
+    func load(host: String, agent: String) throws -> LeoReviewDraft {
+        let url = try checked(url(host: host, agent: agent))
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return LeoReviewDraft()
+        } catch {
+            throw LeoReviewDraftError.unreadable(error.localizedDescription)
+        }
+        do {
+            return try JSONDecoder().decode(Envelope.self, from: data).draft
+        } catch {
+            let aside = url.appendingPathExtension("corrupt")
+            try? FileManager.default.removeItem(at: aside)
+            try? FileManager.default.moveItem(at: url, to: aside)
+            throw LeoReviewDraftError.corrupt(error.localizedDescription)
+        }
+    }
+
+    /// Writes the draft atomically; an empty one removes the file instead.
+    func save(_ draft: LeoReviewDraft, host: String, agent: String) throws {
+        let url = try checked(url(host: host, agent: agent))
+        let fileManager = FileManager.default
+        do {
+            if draft.isEmpty {
+                guard fileManager.fileExists(atPath: url.path) else { return }
+                try fileManager.removeItem(at: url)
+                return
+            }
+            try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(Envelope(version: Self.version, draft: draft)).write(to: url, options: .atomic)
+        } catch {
+            throw LeoReviewDraftError.unreadable(error.localizedDescription)
+        }
+    }
+
+    /// Defence in depth: whatever the encoding did, the file is inside `directory`.
+    private func checked(_ url: URL) throws -> URL {
+        let root = directory.standardizedFileURL.path
+        guard url.standardizedFileURL.path.hasPrefix(root + "/") else {
+            throw LeoReviewDraftError.unreadable("The draft path leaves the review folder")
+        }
+        return url
+    }
+}
