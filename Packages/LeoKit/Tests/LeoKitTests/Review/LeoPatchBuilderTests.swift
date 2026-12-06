@@ -81,6 +81,27 @@ struct LeoPatchBuilderTests {
         #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, in: twice) == .noLongerApplies)
     }
 
+    @Test func refusesToSplitAHunkThatHasANoNewlineMarker() throws {
+        let text = """
+            diff --git a/f b/f
+            --- a/f
+            +++ b/f
+            @@ -1,3 +1,3 @@
+            -a
+            +A
+             b
+            -c
+            \\ No newline at end of file
+            +C
+            \\ No newline at end of file
+
+            """
+        let file = try #require(try LeoUnifiedDiffParser.parse(Data(text.utf8)).first)
+        // Line 1 alone would need the end-of-file pair torn apart, so nothing is built.
+        #expect(LeoPatchBuilder.stagePatch(indexToWorktree: file, within: 1..<2) == nil)
+        #expect(LeoPatchBuilder.stagePatch(indexToWorktree: file, within: 1..<4) != nil)
+    }
+
     // MARK: Refusals (pure)
 
     @Test func refusesPathsThatCantBeAddressed() throws {
@@ -195,6 +216,77 @@ extension LeoPatchBuilderTests {
             #expect(checked.status == 0, "\(checked.stderr)")
             #expect(try LeoUnifiedDiffParser.parse(patch).first?.hunks.count == 1)
         }
+    }
+
+    /// The H→W hunks are what the UI shows; Stage selects from I→W and Unstage from H→I, which can
+    /// group the same lines differently. Only the shown hunk's own changes may move.
+    @Test(gitInstalled) func stageTakesOnlyTheShownHunkOutOfALargerIndexHunk() async throws {
+        let repo = try await Repo.make()
+        try repo.write("f.txt", Self.lines(1...30))
+        try await repo.commitAll("base")
+        try repo.write("f.txt", Self.lines(1...30, replacing: [15: "X"]))
+        try await repo.git("add", "f.txt")
+        try repo.write("f.txt", Self.lines(1...30, replacing: [10: "ten", 20: "twenty"]))
+
+        let shown = try await Self.diff(repo, "HEAD", "--", "f.txt")
+        let fromIndex = try await Self.diff(repo, "--", "f.txt")
+        #expect(shown.hunks.count == 2)
+        #expect(fromIndex.hunks.count == 1)
+
+        let patch = try #require(
+            LeoPatchBuilder.stagePatch(
+                indexToWorktree: fromIndex, within: LeoPatchBuilder.changedRange(of: shown.hunks[0], side: .new)))
+        try await Self.check(patch, in: repo)
+        #expect(try await Self.indexText("f.txt", in: repo) == Self.lines(1...30, replacing: [10: "ten", 15: "X"]))
+    }
+
+    @Test(gitInstalled) func unstageTakesOnlyTheShownHunkOutOfALargerIndexHunk() async throws {
+        let repo = try await Repo.make()
+        let base = Self.lines(1...30)
+        try repo.write("f.txt", base)
+        try await repo.commitAll("base")
+        let staged = Self.lines(1...30, replacing: [10: "ten", 15: "X", 20: "twenty"])
+        try repo.write("f.txt", staged)
+        try await repo.git("add", "f.txt")
+        try repo.write("f.txt", Self.lines(1...30, replacing: [10: "ten", 20: "twenty"]))
+
+        let shown = try await Self.diff(repo, "HEAD", "--", "f.txt")
+        #expect(shown.hunks.count == 2)
+        #expect(try Self.hunks(base, staged).count == 1)
+
+        let patch = try #require(
+            LeoPatchBuilder.unstagePatch(
+                path: "f.txt", head: base, index: staged,
+                within: LeoPatchBuilder.changedRange(of: shown.hunks[0], side: .old)))
+        try await Self.check(patch, in: repo, reverse: true)
+        #expect(try await Self.indexText("f.txt", in: repo) == Self.lines(1...30, replacing: [15: "X", 20: "twenty"]))
+    }
+
+    @Test(gitInstalled) func stagePlacesADeletionByItsGapAndKeepsItsNeighboursOut() async throws {
+        let repo = try await Repo.make()
+        try repo.write("f.txt", Self.lines(1...30))
+        try await repo.commitAll("base")
+        // Index drops line 14; the worktree restores it and drops lines 11 and 18 instead.
+        try repo.write("f.txt", Self.lines(1...30).replacingOccurrences(of: "line 14\n", with: ""))
+        try await repo.git("add", "f.txt")
+        let edited = Self.lines(1...30).replacingOccurrences(of: "line 11\n", with: "")
+            .replacingOccurrences(of: "line 18\n", with: "")
+        try repo.write("f.txt", edited)
+
+        let shown = try await Self.diff(repo, "HEAD", "--", "f.txt")
+        let fromIndex = try await Self.diff(repo, "--", "f.txt")
+        #expect(shown.hunks.count == 1)  // lines 11 and 18 are 6 apart: one hunk, so take the first deletion only
+        let first = try #require(shown.hunks.first)
+        let firstOnly = first.lines.filter { $0.kind != .removed || $0.text != "line 18" }
+        let narrowed = LeoHunk(
+            oldStart: first.oldStart, oldCount: first.oldCount - 1, newStart: first.newStart, newCount: first.newCount,
+            symbol: "", lines: firstOnly)
+        let patch = try #require(
+            LeoPatchBuilder.stagePatch(
+                indexToWorktree: fromIndex, within: LeoPatchBuilder.changedRange(of: narrowed, side: .new)))
+        try await Self.check(patch, in: repo)
+        #expect(try await Self.indexText("f.txt", in: repo) == Self.lines(1...30).replacingOccurrences(of: "line 11\n", with: "")
+            .replacingOccurrences(of: "line 14\n", with: ""))
     }
 
     @Test(gitInstalled) func unstagePatchReverseChecks() async throws {

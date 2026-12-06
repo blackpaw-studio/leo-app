@@ -50,11 +50,9 @@ public enum LeoPatchBuilder {
                 : Extent(low: range.lowerBound - 1, high: range.upperBound - 1)
         }
 
-        /// Strict overlap for two spans with width; a point counts when it touches the other.
-        func overlaps(_ other: Extent) -> Bool {
-            if !isPoint, !other.isPoint { return low < other.high && other.low < high }
-            return low <= other.high && other.low <= high
-        }
+        /// Whether a gap at `point` (a deletion's position) falls in this span, ends included:
+        /// a replacement's removal sits at the span's start, a trailing deletion at its end.
+        func contains(point: Int) -> Bool { low <= point && point <= high }
     }
 
     private static func changedExtent(of hunk: LeoHunk, side: LeoPatchSide) -> Extent {
@@ -82,9 +80,12 @@ public enum LeoPatchBuilder {
 
     // MARK: Stage / Unstage
 
-    /// The hunks of git's index→worktree diff whose changes overlap `within` (the shown hunk's
-    /// worktree range), as a patch for `git apply --cached`. Each hunk is git's own, so its
-    /// context is the index's, and filters and CRLF are already accounted for.
+    /// The changes of git's index→worktree diff that fall inside `within` (the shown hunk's
+    /// worktree range), as a patch for `git apply --cached`. Git's grouping can differ from the
+    /// shown hunk's, so a git hunk is split (as `git add -p` does) and only the changes inside
+    /// `within` are staged; the context is the index's, so filters and CRLF are accounted for.
+    /// A removal touching the very edge of `within` counts as inside; it is indistinguishable
+    /// from a replacement's own removal.
     public static func stagePatch(indexToWorktree file: LeoFileDiff, within: Range<Int>) -> Data? {
         guard !file.isBinary, !file.isSubmodule, file.isValidUTF8,
             let path = addressable(file.path, file.oldPath)
@@ -94,8 +95,9 @@ public enum LeoPatchBuilder {
             hunks: file.hunks, side: .new, within: within)
     }
 
-    /// The hunks of the HEAD→index diff, built from the two blob texts, whose changes overlap
-    /// `within` (the shown hunk's HEAD-side range, which unstaged edits don't move). Apply it
+    /// The changes of the HEAD→index diff, built from the two blob texts, that fall inside
+    /// `within` (the shown hunk's HEAD-side range, which unstaged edits don't move), split as
+    /// for ``stagePatch(indexToWorktree:within:)``. Apply it
     /// with `git apply --cached -R`. `head` is nil for a file the index adds, `index` nil for
     /// one it deletes. Both texts must be valid UTF-8: a lossy decode would change bytes.
     /// An empty added file has no hunks, so this returns nil; use `unstageFile` for it.
@@ -128,27 +130,100 @@ public enum LeoPatchBuilder {
         return path
     }
 
-    /// Selects the hunks overlapping `within` on `side` and writes them as one file patch.
-    /// With `side == .new` (Stage) the patch applies forward, so skipped earlier hunks leave
-    /// the new-side starts too high; with `.old` (Unstage, applied with `-R`) the old-side
-    /// starts, which are where the reversed hunks land, are too low. Both are corrected.
+    /// Writes the changes inside `within` (on `side`) as one file patch, split the way
+    /// `git add -p` splits a hunk: the diff being selected from (index→worktree, or
+    /// HEAD→index) may group lines the shown hunk doesn't, so a change outside `within`
+    /// is left as it is in the index instead of moving with its git hunk.
     private static func patch(
         path: String, kind: FileKind, mode: String?, hunks: [LeoHunk], side: LeoPatchSide, within: Range<Int>
     ) -> Data? {
-        let target = Extent(range: within)
-        var skippedDelta = 0
+        var delta = 0
         var body = ""
-        var selectedAny = false
         for hunk in hunks {
-            guard changedExtent(of: hunk, side: side).overlaps(target) else {
-                skippedDelta += hunk.newCount - hunk.oldCount
-                continue
+            switch narrowed(hunk, to: within, side: side) {
+            case .refused: return nil
+            case .noChange: continue
+            case .hunk(let selected):
+                body += render(selected, side: side, precedingDelta: delta)
+                delta += selected.newCount - selected.oldCount
             }
-            selectedAny = true
-            body += render(hunk, side: side, skippedDelta: skippedDelta)
         }
-        guard selectedAny else { return nil }
-        return Data((header(path: path, kind: kind, mode: mode) + body).utf8)
+        return body.isEmpty ? nil : Data((header(path: path, kind: kind, mode: mode) + body).utf8)
+    }
+
+    private enum Narrowing {
+        case hunk(LeoHunk)
+        case noChange
+        case refused
+    }
+
+    /// `hunk` keeping only the changes inside `within`. A change on `side` is placed by its
+    /// line number, the other side's by the gap it sits in. What's outside stays as the target
+    /// file has it: for Stage a removal becomes context and an addition is dropped; for Unstage
+    /// (applied reversed) an addition becomes context and a removal is dropped. A hunk with a
+    /// `\ No newline` marker is only taken whole, since splitting it would detach the marker
+    /// from its line.
+    private static func narrowed(_ hunk: LeoHunk, to within: Range<Int>, side: LeoPatchSide) -> Narrowing {
+        let span = Extent(range: within)
+        let (start, count) = side == .old ? (hunk.oldStart, hunk.oldCount) : (hunk.newStart, hunk.newCount)
+        var cursor = count == 0 ? start : start - 1
+        var kept: [LeoHunkLine] = []
+        var changedInside = false
+        var changedOutside = false
+        var hasMarker = false
+        for line in hunk.lines {
+            let isOnSide = line.kind == (side == .new ? .added : .removed)
+            let isChange = line.kind == .added || line.kind == .removed
+            if line.kind == .noNewlineMarker { hasMarker = true }
+            let isInside: Bool
+            if isOnSide || line.kind == .context {
+                cursor += 1
+                isInside = isOnSide && within.contains(cursor)
+            } else {
+                isInside = isChange && span.contains(point: cursor)
+            }
+            guard isChange else { kept.append(line); continue }
+            if isInside {
+                changedInside = true
+                kept.append(line)
+            } else {
+                changedOutside = true
+                if !isOnSide { kept.append(LeoHunkLine(kind: .context, text: line.text, oldNumber: nil, newNumber: nil)) }
+            }
+        }
+        guard changedInside else { return .noChange }
+        guard !(hasMarker && changedOutside) else { return .refused }
+        let old = kept.filter { $0.kind != .added && $0.kind != .noNewlineMarker }.count
+        let new = kept.filter { $0.kind != .removed && $0.kind != .noNewlineMarker }.count
+        guard changedOutside || (old == hunk.oldCount && new == hunk.newCount) else { return .refused }
+        return .hunk(LeoHunk(oldStart: hunk.oldStart, oldCount: old, newStart: hunk.newStart, newCount: new, symbol: "", lines: kept))
+    }
+
+    /// One hunk. The side the patch applies to is its anchor and keeps its start; the other
+    /// start is recounted from it, past the line-count change of the hunks already written
+    /// (git uses the new-side start as a position hint, so a stale one can land a duplicate).
+    private static func render(_ hunk: LeoHunk, side: LeoPatchSide, precedingDelta: Int) -> String {
+        func linesBefore(_ start: Int, _ count: Int) -> Int { count == 0 ? start : start - 1 }
+        func start(afterBefore before: Int, _ count: Int) -> Int { count == 0 ? before : before + 1 }
+        let oldStart: Int
+        let newStart: Int
+        if side == .new {  // Stage: applies forward onto the index, the old side
+            oldStart = hunk.oldStart
+            newStart = start(afterBefore: max(0, linesBefore(hunk.oldStart, hunk.oldCount) + precedingDelta), hunk.newCount)
+        } else {  // Unstage: applies reversed onto the index, the new side
+            newStart = hunk.newStart
+            oldStart = start(afterBefore: max(0, linesBefore(hunk.newStart, hunk.newCount) - precedingDelta), hunk.oldCount)
+        }
+        var text = "@@ -\(oldStart),\(hunk.oldCount) +\(newStart),\(hunk.newCount) @@\n"
+        for line in hunk.lines {
+            switch line.kind {
+            case .context: text += " " + line.text + "\n"
+            case .added: text += "+" + line.text + "\n"
+            case .removed: text += "-" + line.text + "\n"
+            case .noNewlineMarker: text += line.text + "\n"
+            }
+        }
+        return text
     }
 
     private static func header(path: String, kind: FileKind, mode: String?) -> String {
@@ -159,21 +234,6 @@ public enum LeoPatchBuilder {
         if kind == .added { text += "new file mode \(safeMode)\n" }
         if kind == .deleted { text += "deleted file mode \(safeMode)\n" }
         text += "--- \(nameLine(oldName))\n+++ \(nameLine(newName))\n"
-        return text
-    }
-
-    private static func render(_ hunk: LeoHunk, side: LeoPatchSide, skippedDelta: Int) -> String {
-        let oldStart = side == .old ? max(0, hunk.oldStart + skippedDelta) : hunk.oldStart
-        let newStart = side == .new ? max(0, hunk.newStart - skippedDelta) : hunk.newStart
-        var text = "@@ -\(oldStart),\(hunk.oldCount) +\(newStart),\(hunk.newCount) @@\n"
-        for line in hunk.lines {
-            switch line.kind {
-            case .context: text += " " + line.text + "\n"
-            case .added: text += "+" + line.text + "\n"
-            case .removed: text += "-" + line.text + "\n"
-            case .noNewlineMarker: text += line.text + "\n"
-            }
-        }
         return text
     }
 
