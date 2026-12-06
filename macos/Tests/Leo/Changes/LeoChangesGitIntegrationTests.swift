@@ -68,6 +68,21 @@ struct LeoChangesGitIntegrationTests {
         #expect(row?.stageSubtitle == "1 of 3 hunks staged")
     }
 
+    @Test func stageAllStagesTheRestWhenAnUntrackedFileVanishesBeforeTheClick() async throws {
+        let (base, repo) = try await Self.repo()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try "scratch\n".write(toFile: repo + "/gone.txt", atomically: true, encoding: .utf8)
+        let rig = await Self.uncommitted(at: repo)
+        #expect(Set(rig.model.files.map(\.path)) == ["f.txt", "gone.txt"])
+
+        try FileManager.default.removeItem(atPath: repo + "/gone.txt")
+        await rig.model.git.stageAll()
+        await rig.model.settle()
+
+        #expect(rig.model.git.actionError == nil)
+        #expect(try await Self.git(["diff", "--cached", "--name-only"], in: repo) == "f.txt\n")
+    }
+
     @Test func committingLeavesTheRemainderUncommitted() async throws {
         let (base, repo) = try await Self.repo()
         defer { try? FileManager.default.removeItem(at: base) }

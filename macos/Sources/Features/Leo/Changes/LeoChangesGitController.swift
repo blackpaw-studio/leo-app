@@ -25,6 +25,7 @@ import LeoKit
     static let cantUnstageAloneReason = "Can\u{2019}t unstage this hunk on its own"
     static let nothingToStageReason = "Nothing in this hunk is left to stage"
     static let nothingToUnstageReason = "Nothing in this hunk is staged"
+    static let someFilesChangedReason = "Some files changed; try again"
 
     /// How much of each file is staged, from the last status probe.
     @Published private(set) var stages: [String: LeoFileStageState] = [:]
@@ -199,11 +200,7 @@ import LeoKit
     /// The row's checkbox: an unstaged or partly staged file is staged whole; a staged one unstaged.
     func toggle(_ path: String) async {
         await act(path: path, needs: .file) { actions, _, file in
-            let paths = Self.paths(of: file)
-            switch (self.stages[path] ?? .unstaged).toggleAction {
-            case .stage: try await actions.stageFiles(paths)
-            case .unstage: try await actions.unstageFiles(paths)
-            }
+            try await self.wholeFiles([file], (self.stages[path] ?? .unstaged).toggleAction, actions: actions)
             return nil
         }
     }
@@ -219,7 +216,7 @@ import LeoKit
         let note = Self.unsavedNote(dirty.map { ($0.path as NSString).lastPathComponent })
         guard !staging.isEmpty else { return actionError = note }
         await run {
-            try await $0.stageFiles(staging.flatMap(Self.paths(of:)))
+            try await self.wholeFiles(staging, .stage, actions: $0)
             return note
         }
     }
@@ -231,8 +228,36 @@ import LeoKit
         let staged = model.files.filter { (stages[$0.path] ?? .unstaged) != .unstaged && !Self.isLossy($0.diff) }
         guard !staged.isEmpty else { return }
         await run {
-            try await $0.unstageFiles(staged.flatMap(Self.paths(of:)))
+            try await self.wholeFiles(staged, .unstage, actions: $0)
             return nil
+        }
+    }
+
+    /// Stages or unstages whole files in one command. git refuses the whole command over one path
+    /// it can't find (a file deleted since the list was read), so on a refusal status is read
+    /// again, the files it no longer lists are dropped and the rest tried once more. A second
+    /// refusal says `someFilesChangedReason`, never git's own words.
+    private func wholeFiles(_ files: [LeoChangedFile], _ toggle: LeoFileStageState.Toggle, actions: any LeoChangesGitActions) async throws {
+        func apply(_ files: [LeoChangedFile]) async throws {
+            let paths = files.flatMap(Self.paths(of:))
+            switch toggle {
+            case .stage: try await actions.stageFiles(paths)
+            case .unstage: try await actions.unstageFiles(paths)
+            }
+        }
+        do {
+            return try await apply(files)
+        } catch LeoGitError.failed {
+            // Probed again below.
+        }
+        guard let source = model?.dependencies.source() else { throw Refusal(Self.someFilesChangedReason) }
+        let listed = try await source.probe(skipping: []).stages
+        let remaining = files.filter { listed[$0.path] != nil }
+        guard !remaining.isEmpty else { return }
+        do {
+            try await apply(remaining)
+        } catch LeoGitError.failed {
+            throw Refusal(Self.someFilesChangedReason)
         }
     }
 

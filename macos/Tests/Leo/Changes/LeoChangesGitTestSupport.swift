@@ -23,6 +23,8 @@ final class LeoFakeGitSource: LeoChangesSource, LeoChangesGitActions, @unchecked
         var previewCounts: [String: (additions: Int, deletions: Int)] = [:]
         /// The next mutation throws this (once).
         var nextFailure: Error?
+        /// The mutations after that throw these, in order, once each.
+        var failures: [Error] = []
         /// Runs on a mutation, after it is recorded: a test changes what the next list returns.
         var afterMutation: ((Call, LeoFakeChangesSource) -> Void)?
     }
@@ -43,8 +45,9 @@ final class LeoFakeGitSource: LeoChangesSource, LeoChangesGitActions, @unchecked
     private func mutate(_ call: Call) throws {
         let (failure, after) = lock.withLock { () -> (Error?, ((Call, LeoFakeChangesSource) -> Void)?) in
             log.append(call)
-            let failure = git.nextFailure
+            var failure = git.nextFailure
             git.nextFailure = nil
+            if failure == nil, !git.failures.isEmpty { failure = git.failures.removeFirst() }
             return (failure, git.afterMutation)
         }
         if let failure { throw failure }
