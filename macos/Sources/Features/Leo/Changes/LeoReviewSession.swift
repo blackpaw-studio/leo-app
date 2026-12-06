@@ -87,8 +87,15 @@ import LeoKit
         save()
     }
 
+    /// Deletes a comment. One whose Edit box is open (in this window or another) keeps the words
+    /// being typed as a draft box, so nothing typed is lost.
     func removeComment(_ id: UUID) {
-        draft.comments.removeAll { $0.id == id }
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }) else { return }
+        if let reworded = draft.comments[index].turnedIntoDraft() {
+            draft.comments[index] = reworded
+        } else {
+            draft.comments.remove(at: index)
+        }
         save()
     }
 
@@ -205,9 +212,13 @@ import LeoKit
     }
 
     /// Clears what a delivered message held. A comment edited since it was sent stays, as it now
-    /// reads, and so does a note changed meanwhile; moving to another line is not an edit.
+    /// reads, and so does a note changed meanwhile; moving to another line is not an edit. A comment
+    /// whose Edit box is open leaves the review as a draft box holding the reworded text.
     private func didSend(comments sent: [LeoReviewComment], note: String) {
-        draft.comments.removeAll { current in sent.contains { $0.isSameWords(as: current) } }
+        draft.comments = draft.comments.compactMap { current in
+            guard sent.contains(where: { $0.isSameWords(as: current) }) else { return current }
+            return current.turnedIntoDraft()
+        }
         if draft.note == note { draft.note = "" }
         if draft.isEmpty { draft.context = nil }
         save()
@@ -228,6 +239,17 @@ import LeoKit
 }
 
 private extension LeoReviewComment {
+    /// What is left of a comment that leaves the review while its Edit box is open: a draft box with
+    /// the words typed so far. Nil when no box is open (it just goes).
+    func turnedIntoDraft() -> LeoReviewComment? {
+        guard state == .pending, let words = pendingBody else { return nil }
+        var out = self
+        out.state = .draft
+        out.body = words
+        out.pendingBody = nil
+        return out
+    }
+
     /// The same comment with the same words on the same code, wherever the diff has moved it.
     func isSameWords(as other: LeoReviewComment) -> Bool {
         id == other.id && body == other.body && path == other.path && side == other.side && lineText == other.lineText
