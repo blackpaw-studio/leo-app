@@ -310,6 +310,32 @@ struct LeoEditorSharedBufferTests {
         #expect(b.textView.string == "reloaded\n")
     }
 
+    /// Review P2: a reload waiting out a composition hasn't landed, so the
+    /// buffer is still based on the old version: Save then conflicts with
+    /// the new file on disk instead of writing the old text over it.
+    @Test
+    func aSaveWhileAReloadWaitsForACompositionDoesNotOverwriteTheDisk() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let path = try sandbox.file("a.txt", "one\n")
+            let document = try await LeoEditorDocument.open(LeoEditorFileID(host: .local, path: path), access: LeoFileAccessor.local(), policy: .default)
+            let a = HostedView(document.buffer.makeViewStack())
+            defer { a.close() }
+            endOfText(a)
+            a.textView.setMarkedText("\u{3042}", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+            _ = try sandbox.file("a.txt", "the new version on disk\n")
+            await document.reload()
+            #expect(document.buffer.text == "one\n\u{3042}", "the reload waits")
+
+            let outcome = await document.save()
+
+            #expect(outcome != .saved)
+            #expect(try sandbox.contents("a.txt") == "the new version on disk\n")
+            a.textView.unmarkText()
+            #expect(document.buffer.text == "the new version on disk\n")
+            await document.close()
+        }
+    }
+
     // MARK: - Performance guard (spike Gotcha 1)
 
     /// Paragraphs regenerated per view by one keystroke, with two views open

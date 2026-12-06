@@ -359,8 +359,9 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
                 flag(.version(contents.stat.version))
                 return .keptEdits
             }
-            show(content)
-            base = .version(contents.stat.version)
+            // The new base lands with the text: while a composition holds the
+            // reload back, saving still expects the old version (and conflicts).
+            show(content, version: contents.stat.version)
             observed = nil
             diskState = .inSync
             errorMessage = nil
@@ -379,12 +380,15 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
 
     /// Shows `content` as text, or -- binary by sniff -- as Can't Preview
     /// (B-278), never as garbled text. The buffer takes it once, after any
-    /// input-method composition in a view of it.
-    private func show(_ content: LeoEditorContent) {
+    /// input-method composition in a view of it; only then does it count as
+    /// saved, and `version` (if given) become the base.
+    private func show(_ content: LeoEditorContent, version: LeoFileVersion? = nil) {
         let isBinary = content.readOnlyReason == .binary
         let text = isBinary ? "" : content.text
-        buffer.markSaved(text)
-        buffer.applyExternalText(text)
+        buffer.applyExternalText(text) { [weak self] in
+            self?.buffer.markSaved(text)
+            if let version { self?.base = .version(version) }
+        }
         readOnlyReason = content.readOnlyReason
         if !isBinary {
             if preview != nil { preview = nil }

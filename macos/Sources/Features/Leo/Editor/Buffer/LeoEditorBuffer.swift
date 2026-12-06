@@ -39,8 +39,8 @@ final class LeoEditorBuffer {
     private var stacks: [WeakStack] = []
     /// The text last saved or loaded; nil when nothing on disk matches it.
     private var savedText: NSString?
-    /// A load that waits for a composition to end.
-    private var pendingExternalText: String?
+    /// A load that waits for a composition to end, and what runs as it lands.
+    private var pendingExternalText: (text: String, willApply: (() -> Void)?)?
     private var isHighlightingStarted = false
     private var isHighlightEditsScheduled = false
     /// Whether the edit being forwarded moved a line start.
@@ -154,13 +154,16 @@ final class LeoEditorBuffer {
     /// A load or reload from outside the views: the text is replaced once
     /// (undo forgets what came before) and recoloured. While any view
     /// composes, it waits and applies when the composition ends (spike
-    /// Gotcha 6); a later one replaces a waiting one.
-    func applyExternalText(_ text: String) {
+    /// Gotcha 6); a later one replaces a waiting one. `willApply` runs just
+    /// before the text lands (the document moves its saved text and disk
+    /// version then, not while the load waits).
+    func applyExternalText(_ text: String, willApply: (() -> Void)? = nil) {
         guard !hasMarkedText else {
-            pendingExternalText = text
+            pendingExternalText = (text, willApply)
             return
         }
         pendingExternalText = nil
+        willApply?()
         setText(text)
         undoManager.removeAllActions()
         if isHighlightingStarted { highlighting.reload(language: language, fileExtension: fileExtension) }
@@ -170,7 +173,7 @@ final class LeoEditorBuffer {
     /// back, and apply a load that waited.
     func compositionMayHaveEnded() {
         guard !hasMarkedText else { return }
-        if let pending = pendingExternalText { applyExternalText(pending) }
+        if let pending = pendingExternalText { applyExternalText(pending.text, willApply: pending.willApply) }
         if highlightSink.takeSkippedPass() { highlighting.repaintAll() }
     }
 
