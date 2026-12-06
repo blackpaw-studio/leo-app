@@ -52,4 +52,52 @@ struct LeoAgentPaneModelTests {
         #expect(model.mounts.body == .terminal(agent.identity))
         #expect(model.mounts.summaries == [.terminal(agent.identity)])
     }
+
+    // MARK: The IDE placements (step 13b)
+
+    @Test(arguments: [LeoIDEPlacement.dock, .split])
+    func enteringAnIDEPlacementOpensTheAgentTab(_ placement: LeoIDEPlacement) {
+        let (model, _) = model()
+        model.setAgent(agent)
+        model.setPlacement(placement)
+        #expect(model.isExpanded)
+        #expect(model.selectedTabID == LeoAgentPaneTab.agentID)
+        #expect(model.mounts.body == .agent(agent.identity))
+    }
+
+    @Test func leavingTheIDEGivesTheDrawerBackAsItWas() throws {
+        let defaults = LeoInMemoryDefaults()
+        let (model, _) = model(defaults: defaults)
+        model.setAgent(agent)
+        let classic = model.state
+        model.setPlacement(.dock)
+        try #require(model.state != classic)
+        model.setPlacement(.split)
+        model.setPlacement(.classic)
+        #expect(model.state == classic)
+        #expect(!model.isExpanded)
+        #expect(LeoAgentPaneStateStore(defaults: defaults).load() == classic, "the IDE's own selection isn't remembered")
+    }
+
+    @Test func theSplitDrawerNeverCollapsesToItsTabStrip() {
+        let (model, _) = model()
+        model.setAgent(agent)
+        model.setPlacement(.split)
+        model.tapTab(LeoAgentPaneTab.agentID)
+        model.toggle()
+        #expect(model.isExpanded)
+        model.tapTab(LeoAgentPaneTab.terminalID)
+        #expect(model.isExpanded)
+        #expect(model.selectedTabID == LeoAgentPaneTab.terminalID)
+    }
+
+    @Test func entering1BFromACollapsedDockOpensTheDrawer() {
+        let (model, _) = model()
+        model.setAgent(agent)
+        model.setPlacement(.dock)
+        model.toggle()
+        #expect(!model.isExpanded)
+        model.setPlacement(.split)
+        #expect(model.isExpanded)
+    }
 }

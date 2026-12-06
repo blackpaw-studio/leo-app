@@ -1,0 +1,236 @@
+import AppKit
+import GhosttyKit
+import SwiftUI
+import Testing
+
+@testable import Ghostty
+@testable import LeoKit
+
+/// Step 13b in a real window around a real Ghostty surface: the IDE layouts
+/// (engine spec 1a/1b) move the agent's own terminal column into the drawer
+/// as its Agent tab, and back, without ever recreating it.
+///
+/// Files opens on an agent row and the layout store flips, as the toolbar
+/// does; the surface runs `/bin/cat` (never an agent). The window is never
+/// made key (suites share one app): first responder works without it.
+@MainActor @Suite(.serialized, .hostOnly)
+struct LeoIDEReparentTests {
+    private static var ghostty: Ghostty.App? { (NSApp.delegate as? AppDelegate)?.ghostty }
+
+    @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
+    func agentHostIsTheSameInstanceAcrossClassicDockSplitClassic() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make()
+            defer { harness.close() }
+            let host = harness.terminalDock.dropHost
+            let classicTree = harness.controllerTree()
+            #expect(harness.column.placement == .classic)
+            #expect(host.parent === harness.terminalDock)
+
+            await harness.openFiles(in: sandbox)
+            #expect(harness.column.placement == .dock)
+            #expect(harness.terminalDock.dropHost === host)
+            #expect(host.parent === harness.column.paneViewController, "the Agent tab hosts the terminal column")
+            #expect(host.view.isDescendant(of: harness.column.paneViewController.view))
+            #expect(harness.dock.outline?.parent === harness.dock.ideOutline, "Files' outline is in the main area")
+            #expect(harness.dock.filesStrip?.parent === harness.dock.ideStrip, "Files' tabs are in the main area")
+            #expect(harness.column.paneViewController.shownTabs.first?.id == LeoAgentPaneTab.agentID)
+
+            harness.ideLayout.set(.split)
+            await harness.settle()
+            #expect(harness.column.placement == .split)
+            #expect(host.parent === harness.column.paneViewController)
+            #expect(harness.column.splitView.isVertical, "1b: the drawer sits on the right")
+
+            await harness.closeFiles()
+            #expect(harness.column.placement == .classic)
+            #expect(host.parent === harness.terminalDock)
+            #expect(harness.terminalDock.splitViewItems.first === harness.terminalDock.terminalItem)
+            #expect(!harness.column.splitView.isVertical)
+            #expect(harness.controllerTree() == classicTree, "back to today's tree")
+        }
+    }
+
+    @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
+    func surfaceIsNeverDeallocatedOrRecreated() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make()
+            defer { harness.close() }
+            weak var surface = harness.surface
+            let surfaceID = try #require(surface.map(ObjectIdentifier.init))
+            // The representable's own view: SwiftUI rebuilding it makes a new one.
+            let representableID = try #require(surface?.enclosingScrollView.map(ObjectIdentifier.init))
+
+            @MainActor func expectTheSameSurface(_ step: String, inDrawer: Bool) {
+                let found = harness.window.contentView.flatMap(LeoIDEReparentHarness.findSurface)
+                let drawer = harness.column.paneViewController.view
+                #expect(found?.isDescendant(of: drawer) == inDrawer, "\(step): the surface isn't where the layout puts it")
+                #expect(surface != nil, "\(step): the surface was freed")
+                #expect(found.map(ObjectIdentifier.init) == surfaceID, "\(step): another surface is on screen")
+                #expect(found?.enclosingScrollView.map(ObjectIdentifier.init) == representableID, "\(step): SwiftUI rebuilt the representable")
+                #expect(found?.window === harness.window, "\(step): the surface left the window")
+            }
+
+            await harness.openFiles(in: sandbox)
+            expectTheSameSurface("dock", inDrawer: true)
+            harness.ideLayout.set(.split)
+            await harness.settle()
+            expectTheSameSurface("split", inDrawer: true)
+            harness.ideLayout.set(.dock)
+            await harness.settle()
+            expectTheSameSurface("dock again", inDrawer: true)
+            await harness.closeFiles()
+            expectTheSameSurface("classic", inDrawer: false)
+        }
+    }
+
+    @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
+    func focusedSurfaceStaysFirstResponder() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make()
+            defer { harness.close() }
+            let surface = try #require(harness.surface)
+            try #require(harness.window.makeFirstResponder(surface))
+
+            await harness.openFiles(in: sandbox)
+            #expect(surface.isDescendant(of: harness.column.paneViewController.view), "dock: the surface moved to the drawer")
+            #expect(harness.window.firstResponder === surface, "dock: \(String(describing: harness.window.firstResponder))")
+            harness.ideLayout.set(.split)
+            await harness.settle()
+            #expect(harness.window.firstResponder === surface, "split: \(String(describing: harness.window.firstResponder))")
+            await harness.closeFiles()
+            #expect(harness.window.firstResponder === surface, "classic: \(String(describing: harness.window.firstResponder))")
+        }
+    }
+
+    @Test(
+        .enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } },
+        arguments: [true, false])
+    func sidebarRestoredOnlyIfIDECollapsedIt(_ sidebarVisible: Bool) async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make(sidebarVisible: sidebarVisible)
+            defer { harness.close() }
+            let sidebar = try #require(harness.split.sidebarItem)
+            try #require(sidebar.isCollapsed == !sidebarVisible)
+            harness.ideLayout.set(.split)
+
+            await harness.openFiles(in: sandbox)
+            #expect(sidebar.isCollapsed, "1b collapses the agents sidebar")
+
+            harness.ideLayout.set(.dock)
+            await harness.settle()
+            #expect(sidebar.isCollapsed == !sidebarVisible, "leaving 1b gives back only what it took")
+            #expect(harness.autoCollapses == (sidebarVisible ? 1 : 0))
+            #expect(harness.autoRestores == (sidebarVisible ? 1 : 0))
+        }
+    }
+}
+
+/// A real window around the window split (sidebar, terminal column over the
+/// agent drawer, Files docked right) whose terminal is a real surface.
+@MainActor private final class LeoIDEReparentHarness {
+    static let row = LeoRowKey.agent(LeoAgentIdentity(host: .local, name: "alpha"))
+    static let windowSize = NSSize(width: 1_400, height: 800)
+
+    let panes: LeoRowPanes
+    let ideLayout = LeoIDELayoutStore(defaults: nil)
+    let agentPane: LeoAgentPaneModel
+    let split: LeoSplitViewController
+    let window: NSWindow
+    /// Held by the detail's SwiftUI view only.
+    private(set) weak var surface: Ghostty.SurfaceView?
+    private(set) var autoCollapses = 0
+    private(set) var autoRestores = 0
+
+    private init(app: ghostty_app_t, sidebarVisible: Bool) {
+        let defaults = LeoInMemoryDefaults()
+        panes = LeoRowPanes(makeAccess: { _ in LeoFileAccessor.local() }, confirm: { _, _ in .cancel }, presence: FakePresence())
+        panes.activate(Self.row)
+        agentPane = LeoAgentPaneModel(
+            surfaces: nil, settings: LeoBuiltInPaneSettings(defaults: defaults), store: LeoAgentPaneStateStore(defaults: defaults))
+        let surface = Ghostty.SurfaceView(app, baseConfig: .leoStandIn())
+        self.surface = surface
+        var collapse: () -> Void = {}
+        var restore: () -> Void = {}
+        let components = LeoSplitViewControllerFactory.make(
+            isSidebarVisible: sidebarVisible, preferredWidth: 240, onDividerWidthChange: { _ in },
+            sidebar: AnyView(Color.clear), detail: AnyView(SurfaceHost(surface: surface)),
+            panes: panes, paneDock: LeoPaneDockStore(defaults: defaults), agentPane: agentPane, ideLayout: ideLayout,
+            onSidebarAutoCollapse: { collapse() }, onSidebarAutoRestore: { restore() })
+        split = components.controller
+        window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: Self.windowSize), styleMask: [.titled, .resizable],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = split
+        window.setContentSize(Self.windowSize)
+        collapse = { [weak self] in self?.autoCollapses += 1 }
+        restore = { [weak self] in self?.autoRestores += 1 }
+        agentPane.setAgent(LeoAgentPaneAgent(
+            ref: LeoPluginAgentRef(machine: "localhost", name: "alpha"),
+            identity: LeoAgentIdentity(host: .local, name: "alpha", workspace: "/w/alpha")))
+    }
+
+    static func make(sidebarVisible: Bool = false) async throws -> LeoIDEReparentHarness {
+        let app = try #require((NSApp.delegate as? AppDelegate)?.ghostty.app, "the test host has no Ghostty.App")
+        let harness = LeoIDEReparentHarness(app: app, sidebarVisible: sidebarVisible)
+        await harness.settle()
+        try #require(harness.surface?.window === harness.window, "the surface never joined its window")
+        return harness
+    }
+
+    var dock: LeoPaneDockController { split.paneDock! }
+    var terminalDock: LeoTerminalDockController { dock.terminalDock }
+    var column: LeoDetailColumnController { (split.detailItem?.viewController as? LeoDetailColumnController)! }
+    private var pane: LeoRowPane { panes.active }
+
+    func openFiles(in sandbox: LeoFileSandbox) async {
+        await pane.browser.open(LeoEditorAgentContext(host: .local, name: "alpha", workspace: sandbox.root))
+        await settle()
+    }
+
+    func closeFiles() async {
+        await pane.browser.close()
+        await settle()
+    }
+
+    /// Every view controller under the window split, each with its parent,
+    /// in tree order: the shape a re-parent must give back.
+    func controllerTree() -> [String] {
+        var lines: [String] = []
+        func walk(_ controller: NSViewController, depth: Int) {
+            lines.append(String(repeating: "  ", count: depth) + "\(type(of: controller)) \(ObjectIdentifier(controller).hashValue)")
+            controller.children.forEach { walk($0, depth: depth + 1) }
+        }
+        walk(split, depth: 0)
+        return lines
+    }
+
+    /// Lets main-queue subscriptions and deferred positioning run, then lays out.
+    func settle() async {
+        for _ in 0 ..< 3 {
+            await drainMainQueue()
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+    }
+
+    func close() {
+        window.close()
+    }
+
+    static func findSurface(in view: NSView) -> Ghostty.SurfaceView? {
+        if let surface = view as? Ghostty.SurfaceView { return surface }
+        return view.subviews.lazy.compactMap(findSurface).first
+    }
+}
+
+/// The terminal column's SwiftUI content, as the window's: the surface in its representable.
+private struct SurfaceHost: View {
+    let surface: Ghostty.SurfaceView
+
+    var body: some View {
+        GeometryReader { geometry in
+            Ghostty.SurfaceRepresentable(view: surface, size: geometry.size)
+        }
+    }
+}

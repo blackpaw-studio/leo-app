@@ -54,6 +54,8 @@ struct LeoSplitViewRepresentable<Sidebar: View, Detail: View>: NSViewControllerR
     /// the agent the window shows; nil without a plugin system.
     var agentPane: LeoAgentPaneModel?
     var agentPaneAgent: LeoAgentPaneAgent?
+    /// The IDE layout (1a/1b) Files on an agent row puts the column in, app-wide.
+    var ideLayout: LeoIDELayoutStore?
     /// The split view is in a window and has laid out once: the window's
     /// toolbar can bind its tracking separator to it. Called once.
     var onSplitViewReady: (NSSplitView) -> Void = { _ in }
@@ -79,6 +81,7 @@ struct LeoSplitViewRepresentable<Sidebar: View, Detail: View>: NSViewControllerR
             panes: panes,
             paneDock: paneDock,
             agentPane: agentPane,
+            ideLayout: ideLayout,
             sidePaneHeaderTopInset: sidePaneHeaderTopInset,
             onSidebarAutoCollapse: onSidebarAutoCollapse,
             onSidebarAutoRestore: onSidebarAutoRestore)
@@ -184,6 +187,7 @@ enum LeoSplitViewControllerFactory {
         panes: LeoRowPanes? = nil,
         paneDock: LeoPaneDockStore? = nil,
         agentPane: LeoAgentPaneModel? = nil,
+        ideLayout: LeoIDELayoutStore? = nil,
         sidePaneHeaderTopInset: LeoToolbarInset? = nil,
         onSidebarAutoCollapse: @escaping () -> Void = {},
         onSidebarAutoRestore: @escaping () -> Void = {}
@@ -209,8 +213,17 @@ enum LeoSplitViewControllerFactory {
                 hasOutline: sidePanes.hasBrowser, hasStrip: sidePanes.hasEditor, headerTopInset: sidePaneHeaderTopInset)
         }
         let terminalColumn: NSViewController = dock?.terminalDock ?? detailHosting
-        // With a plugin system the detail column is the terminal over the agent pane.
-        let detailController: NSViewController = agentPane.map { LeoDetailColumnController(detail: terminalColumn, model: $0) } ?? terminalColumn
+        // With a plugin system the detail column is the terminal over the agent pane;
+        // with Files too, it puts the row in the IDE layouts (step 13b).
+        let ide: LeoIDEHosting? = {
+            guard let dock, let panes = sidePanes.panes, let ideLayout else { return nil }
+            return LeoIDEHosting(
+                dock: dock, placements: LeoIDEPlacementFeed.placements(panes: panes, layout: ideLayout),
+                toolbarInset: sidePaneHeaderTopInset)
+        }()
+        let detailController: NSViewController = agentPane.map {
+            LeoDetailColumnController(detail: terminalColumn, model: $0, ide: ide)
+        } ?? terminalColumn
         let detailItem = NSSplitViewItem(viewController: detailController)
         detailItem.holdingPriority = LeoSidebarSplitMetrics.detailHoldingPriority
         detailItem.minimumThickness = LeoSidebarSplitMetrics.minimumTerminalWidth
@@ -435,10 +448,15 @@ final class LeoSplitViewController: NSSplitViewController {
     /// The side pane the floor squeezed, and its width before.
     private var squeezedPane: (item: NSSplitViewItem, width: CGFloat)?
 
-    /// The user showed or hid the sidebar: a collapse the floor made is
-    /// no longer the floor's to undo.
+    /// The sidebar's width when IDE layout 1b collapsed it (step 13b), to
+    /// restore on leaving 1b; see `LeoSplitViewController+IDE`.
+    var ideCollapsedSidebarWidth: CGFloat?
+
+    /// The user showed or hid the sidebar: a collapse the floor (or IDE
+    /// layout 1b) made is no longer theirs to undo.
     func forgetFloorCollapse() {
         floorCollapsedSidebarWidth = nil
+        ideCollapsedSidebarWidth = nil
     }
 
     private func restoreSidebar() {
@@ -829,6 +847,9 @@ extension NSViewController {
         }
         if let bottom = parent as? LeoBottomDockViewController, let item = bottom.splitViewItem(for: self) {
             return bottom.setItem(item, collapsed: collapsed)
+        }
+        if let area = parent as? LeoIDEAreaViewController, let item = area.splitViewItem(for: self) {
+            return area.setItem(item, collapsed: collapsed)
         }
         guard let split = parent as? NSSplitViewController, let item = split.splitViewItem(for: self), item.isCollapsed != collapsed else { return }
         let leoSplit = split as? LeoSplitViewController

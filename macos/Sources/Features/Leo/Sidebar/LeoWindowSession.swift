@@ -149,6 +149,10 @@ struct LeoWindowVisibilityState: Equatable {
     /// What the pane's Terminal tab runs on (its shells, launch rule and focus
     /// hand-back); wired by the runtime once the window has a controller.
     var drawerEnvironment: LeoDrawerEnvironment? { didSet { agentPane?.drawer = drawerEnvironment } }
+    /// The Agent tab's summary line (IDE layouts); wired by the runtime.
+    var agentActivity: ((LeoAgentIdentity) -> AnyPublisher<String?, Never>)? {
+        didSet { agentPane?.agentActivity = agentActivity }
+    }
 
     /// Whether a drawer shell is running something that closing the window would
     /// kill: the same per-surface check the window's own surfaces get. Drawer
@@ -162,6 +166,7 @@ struct LeoWindowVisibilityState: Equatable {
             surfaces: pluginSurfaces, settings: builtInPanes ?? LeoBuiltInPaneSettings(defaults: defaults),
             store: LeoAgentPaneStateStore(defaults: defaults))
         model.drawer = drawerEnvironment
+        model.agentActivity = agentActivity
         return model
     }
 

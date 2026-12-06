@@ -737,6 +737,7 @@ import LeoKit
         session.builtInPanes = builtInPanes
         session.paneDock = paneDock
         session.ideLayout = ideLayout
+        session.agentActivity = { [weak model] in model?.activityLines(for: $0) ?? Just(nil).eraseToAnyPublisher() }
         session.pluginSurfaces = pluginSurfaces
         session.drawerEnvironment = LeoDrawerEnvironment(
             shells: LeoDrawerShells(app: { [weak controller] in controller?.ghostty.app }),

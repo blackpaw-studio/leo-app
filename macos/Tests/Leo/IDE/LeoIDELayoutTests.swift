@@ -58,4 +58,19 @@ struct LeoIDELayoutTests {
         store.set(.split)
         #expect(store.layout == .split)
     }
+
+    // MARK: 1b's drawer width (step 13b)
+
+    @Test func theSplitDrawerOpensAtAShareOfTheColumnWithinItsLimits() {
+        #expect(LeoIDESplitMetrics.paneWidth(remembered: nil, columnWidth: 1_000) == 360)
+        #expect(LeoIDESplitMetrics.paneWidth(remembered: nil, columnWidth: 600) == LeoIDESplitMetrics.minimumPaneWidth)
+    }
+
+    @Test func theSplitDrawerKeepsTheUsersWidthButLeavesTheEditorItsMinimum() {
+        #expect(LeoIDESplitMetrics.paneWidth(remembered: 500, columnWidth: 1_200) == 500)
+        #expect(LeoIDESplitMetrics.paneWidth(remembered: 1_100, columnWidth: 1_200) == 1_200 - LeoIDESplitMetrics.minimumEditorWidth)
+        // A column too narrow for both keeps the drawer usable.
+        let narrow = LeoIDESplitMetrics.paneLimits(columnWidth: 500)
+        #expect(narrow.min == narrow.max)
+    }
 }

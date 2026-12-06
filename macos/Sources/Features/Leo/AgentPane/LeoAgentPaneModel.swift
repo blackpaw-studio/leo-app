@@ -15,8 +15,13 @@ import LeoKit
     /// The agent the window shows; nil for a terminal or nothing selected.
     @Published private(set) var agent: LeoAgentPaneAgent?
     /// Where the row sits: the IDE placements add the Agent tab. Set by the
-    /// layout owner (step 13b); `.classic` until then.
+    /// detail column, which owns the layout (step 13b).
     private(set) var placement: LeoIDEPlacement = .classic
+    /// The drawer as it was before an IDE placement took it, given back on leaving.
+    private var classicState: LeoAgentPaneState?
+    /// The Agent tab's summary: the agent's activity line as it changes.
+    /// Nil leaves the tab without one.
+    var agentActivity: ((LeoAgentIdentity) -> AnyPublisher<String?, Never>)?
 
     let surfaces: LeoPluginSurfaces?
     /// What the Terminal tab runs on; set by the window's session once it has a
@@ -56,14 +61,37 @@ import LeoKit
         openSlots()
     }
 
+    /// Entering an IDE placement opens the Agent tab (the agent's own
+    /// terminal now lives there); 1b's drawer is always open. Leaving gives
+    /// the drawer back as it was. Neither is remembered as the user's choice.
     func setPlacement(_ next: LeoIDEPlacement) {
         guard next != placement else { return }
+        let previous = placement
         placement = next
         refreshTabs()
+        if !previous.isIDE {
+            classicState = state
+            apply(LeoAgentPaneState(isExpanded: true, selectedTabID: LeoAgentPaneTab.agentID, height: state.height), persisting: false)
+        } else if !next.isIDE {
+            let classic = classicState ?? state
+            classicState = nil
+            apply(LeoAgentPaneState(isExpanded: classic.isExpanded, selectedTabID: classic.selectedTabID, height: state.height))
+        } else if next == .split, !state.isExpanded {
+            apply(LeoAgentPaneState(isExpanded: true, selectedTabID: state.selectedTabID, height: state.height), persisting: false)
+        }
     }
 
-    func tapTab(_ id: String) { apply(state.tappingTab(id, available: tabs.map(\.id))) }
-    func toggle() { apply(state.toggled(available: tabs.map(\.id))) }
+    /// 1b's drawer is the agent's full-height column: a tab tap only selects.
+    func tapTab(_ id: String) {
+        let next = state.tappingTab(id, available: tabs.map(\.id))
+        guard placement != .split || next.isExpanded else { return }
+        apply(next)
+    }
+
+    func toggle() {
+        guard placement != .split else { return }
+        apply(state.toggled(available: tabs.map(\.id)))
+    }
 
     func setHeight(_ proposed: CGFloat, columnHeight: CGFloat) {
         apply(state.settingHeight(proposed, columnHeight: columnHeight))
@@ -71,10 +99,10 @@ import LeoKit
 
     // MARK: Private
 
-    private func apply(_ next: LeoAgentPaneState) {
+    private func apply(_ next: LeoAgentPaneState, persisting: Bool = true) {
         guard next != state else { return }
         state = next
-        store.save(next)
+        if persisting { store.save(next) }
         openSlots()
     }
 
