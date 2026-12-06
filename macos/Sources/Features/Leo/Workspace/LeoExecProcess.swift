@@ -1,0 +1,300 @@
+import Darwin
+import Foundation
+import LeoKit
+
+/// The single process driver both command runners use. It launches one executable, feeds it
+/// `stdin` (or `/dev/null`), reads stdout and stderr concurrently, and enforces what a
+/// `LeoCommand` promises:
+///
+/// - the child leads its own process group, and every signal goes to the whole group, so a
+///   hook or filter it started cannot outlive a timeout or cancel;
+/// - stdout past `outputLimit` kills the group and fails as `.outputTooLarge`;
+/// - at the timeout it sends SIGTERM, then SIGKILL after one second, then stops waiting one
+///   second later, all through `LeoProcessScheduler` so tests step it by hand;
+/// - cancelling the calling task fails as `.cancelled` at once and kills the group;
+/// - on every way of finishing the pipe readers end and their descriptors close, even when a
+///   process that left the group still holds the other end.
+///
+/// `LeoProcessRunner` stays as it is: it has no stdin, working directory, output limit or
+/// cancellation, and other callers depend on it.
+struct LeoExecProcess: Sendable {
+    /// How much stderr is kept; the rest is drained and dropped.
+    static let stderrLimit = 1 << 20
+    /// Grace between SIGTERM and SIGKILL, and between SIGKILL and giving up on the pipes.
+    static let killGrace: TimeInterval = 1
+
+    let scheduler: LeoProcessScheduler
+    /// Test seam: called with each run as it is created, so a test can watch it deallocate.
+    let onRunCreated: (@Sendable (AnyObject) -> Void)?
+
+    init(scheduler: LeoProcessScheduler = .dispatch, onRunCreated: (@Sendable (AnyObject) -> Void)? = nil) {
+        self.scheduler = scheduler
+        self.onRunCreated = onRunCreated
+    }
+
+    /// What to launch and the limits to enforce.
+    struct Request: Sendable {
+        let executable: URL
+        let arguments: [String]
+        let directory: String?
+        /// The child's whole environment; nil inherits the app's.
+        let environment: [String: String]?
+        let stdin: Data?
+        let timeout: Duration
+        let outputLimit: Int
+    }
+
+    func run(_ request: Request) async throws(LeoCommandError) -> LeoCommandResult {
+        let run = LeoExecRun(scheduler: scheduler, outputLimit: request.outputLimit)
+        onRunCreated?(run)
+        let outcome: Result<LeoCommandResult, LeoCommandError> = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in run.start(request, continuation: continuation) }
+        } onCancel: {
+            run.cancel()
+        }
+        return try outcome.get()
+    }
+}
+
+extension Duration {
+    var seconds: TimeInterval {
+        let parts = components
+        return TimeInterval(parts.seconds) + TimeInterval(parts.attoseconds) / 1e18
+    }
+}
+
+/// One run's state. Every field but `readBuffer` is guarded by `lock`; the continuation resumes
+/// exactly once. The dispatch sources run on `queue`, which owns `readBuffer`.
+private final class LeoExecRun: @unchecked Sendable {
+    private let lock = NSLock()
+    private let queue = DispatchQueue(label: "studio.blackpaw.leo.exec", qos: .userInitiated)
+    private let scheduler: LeoProcessScheduler
+    private let outputLimit: Int
+    private let finished = DispatchSemaphore(value: 0)
+    private var readBuffer = [UInt8](repeating: 0, count: 64 * 1024)
+    private var continuation: CheckedContinuation<Result<LeoCommandResult, LeoCommandError>, Never>?
+    private var sources: [any DispatchSourceProtocol] = []
+    /// The child's pid, which is its process group id, until the leader has been reaped. The
+    /// leader stays unreaped until the run is over, so the id cannot be reused while a signal
+    /// might still go to it.
+    private var processGroup: pid_t?
+    private var stdout = Data()
+    private var stderr = Data()
+    private var readersRemaining = 2
+    private var exitStatus: Int32?
+    private var timedOut = false
+    private var cancelRequested = false
+    private var completed = false
+    private var endedAbnormally = false
+
+    init(scheduler: LeoProcessScheduler, outputLimit: Int) {
+        self.scheduler = scheduler
+        self.outputLimit = outputLimit
+    }
+
+    // MARK: Start
+
+    func start(_ launch: LeoExecProcess.Request, continuation: CheckedContinuation<Result<LeoCommandResult, LeoCommandError>, Never>) {
+        lock.lock()
+        if cancelRequested {
+            completed = true
+            lock.unlock()
+            continuation.resume(returning: .failure(.cancelled))
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+
+        let child: LeoSpawnedProcess
+        do throws(LeoSpawnError) {
+            child = try LeoPosixSpawn.launch(
+                executable: launch.executable, arguments: launch.arguments, directory: launch.directory,
+                environment: launch.environment, hasStdin: launch.stdin != nil)
+        } catch {
+            complete(.failure(.launchFailed(error.message)))
+            return
+        }
+        lock.lock()
+        processGroup = child.pid
+        let alreadyDone = completed  // cancelled while launching
+        lock.unlock()
+        DispatchQueue.global(qos: .userInitiated).async { [self] in reap(child.pid) }
+        if alreadyDone {
+            signalGroup(SIGKILL)
+            for descriptor in [child.stdout, child.stderr] + (child.stdin.map { [$0] } ?? []) { _ = close(descriptor) }
+            return
+        }
+
+        scheduler.after(launch.timeout.seconds) { [weak self] in self?.timeoutFired() }
+        startReader(child.stdout, isOutput: true)
+        startReader(child.stderr, isOutput: false)
+        if let descriptor = child.stdin, let data = launch.stdin { startWriter(descriptor, data: data) }
+    }
+
+    // MARK: Pipes
+
+    /// Reads until EOF through a dispatch source, so ending the run can cancel it (which closes
+    /// the descriptor) instead of leaving a thread blocked in `read`.
+    private func startReader(_ descriptor: Int32, isOutput: Bool) {
+        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
+        source.setEventHandler { [self] in drain(descriptor, from: source, isOutput: isOutput) }
+        source.setCancelHandler { _ = close(descriptor) }
+        register(source)
+    }
+
+    private func drain(_ descriptor: Int32, from source: any DispatchSourceProtocol, isOutput: Bool) {
+        let count = read(descriptor, &readBuffer, readBuffer.count)
+        if count < 0, errno == EAGAIN || errno == EINTR { return }
+        guard count > 0 else {
+            source.cancel()
+            readerFinished()
+            return
+        }
+        lock.lock()
+        guard !completed else { lock.unlock(); return }
+        if isOutput {
+            stdout.append(contentsOf: readBuffer[..<count])
+        } else if stderr.count < LeoExecProcess.stderrLimit {
+            stderr.append(contentsOf: readBuffer[..<min(count, LeoExecProcess.stderrLimit - stderr.count)])
+        }
+        let exceeded = isOutput && stdout.count > outputLimit
+        lock.unlock()
+        if exceeded {
+            complete(.failure(.outputTooLarge))
+            signalGroup(SIGKILL)
+        }
+    }
+
+    /// Writes stdin in chunks as the pipe accepts them, then closes it. EPIPE (the tool quit
+    /// without reading it all) ends the writing too.
+    private func startWriter(_ descriptor: Int32, data: Data) {
+        guard !data.isEmpty else {
+            _ = close(descriptor)
+            return
+        }
+        let source = DispatchSource.makeWriteSource(fileDescriptor: descriptor, queue: queue)
+        let cursor = LeoWriteCursor()
+        source.setEventHandler {
+            let remaining = data.count - cursor.offset
+            let written = data.withUnsafeBytes { write(descriptor, $0.baseAddress! + cursor.offset, min(remaining, 64 * 1024)) }
+            if written < 0, errno == EAGAIN || errno == EINTR { return }
+            if written > 0 { cursor.offset += written }
+            if written <= 0 || cursor.offset >= data.count { source.cancel() }
+        }
+        source.setCancelHandler { _ = close(descriptor) }
+        register(source)
+    }
+
+    /// Starts `source`, unless the run already ended: then it is cancelled, which closes its descriptor.
+    private func register(_ source: any DispatchSourceProtocol) {
+        lock.lock()
+        let ended = completed
+        if !ended { sources.append(source) }
+        lock.unlock()
+        source.activate()
+        if ended { source.cancel() }
+    }
+
+    private func readerFinished() {
+        lock.lock()
+        readersRemaining -= 1
+        let result = readyResult()
+        lock.unlock()
+        if let result { complete(result) }
+    }
+
+    // MARK: Exit
+
+    /// Waits for the leader to exit without reaping it, reports the exit, then waits for the run
+    /// to be over: a run that ended badly gets a last SIGKILL to the group (stragglers the leader
+    /// left behind), and only then is the leader reaped and the group id released.
+    private func reap(_ pid: pid_t) {
+        var info = siginfo_t()
+        while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) < 0 && errno == EINTR {}
+        let status = info.si_status
+        lock.lock()
+        exitStatus = status
+        let result = readyResult()
+        lock.unlock()
+        if let result { complete(result) }
+
+        finished.wait()
+        lock.lock()
+        if endedAbnormally { _ = killpg(pid, SIGKILL) }
+        processGroup = nil
+        lock.unlock()
+        var raw: Int32 = 0
+        while waitpid(pid, &raw, 0) < 0 && errno == EINTR {}
+    }
+
+    /// The outcome once the process has exited and both pipes hit EOF. Lock held.
+    private func readyResult() -> Result<LeoCommandResult, LeoCommandError>? {
+        guard !completed, readersRemaining == 0, let exitStatus else { return nil }
+        if timedOut { return .failure(.timedOut) }
+        let text = String(data: stderr, encoding: .utf8) ?? String(data: stderr, encoding: .isoLatin1) ?? ""
+        return .success(LeoCommandResult(status: exitStatus, stdout: stdout, stderr: text))
+    }
+
+    // MARK: Ending
+
+    /// Resumes the caller once, ends every reader and the writer (closing their descriptors, whoever
+    /// still holds the other ends), and lets the reaper finish.
+    private func complete(_ result: Result<LeoCommandResult, LeoCommandError>) {
+        lock.lock()
+        guard !completed else { lock.unlock(); return }
+        completed = true
+        if case .failure = result { endedAbnormally = true }
+        let continuation = self.continuation
+        self.continuation = nil
+        let ending = sources
+        sources = []
+        stdout = Data()
+        stderr = Data()
+        lock.unlock()
+        ending.forEach { $0.cancel() }
+        finished.signal()
+        continuation?.resume(returning: result)
+    }
+
+    private func timeoutFired() {
+        lock.lock()
+        guard !completed else { lock.unlock(); return }
+        timedOut = true
+        lock.unlock()
+        terminateGroup()
+        // A process that left the group and holds a pipe open must not hang the caller: stop
+        // waiting once the SIGKILL grace has also passed.
+        scheduler.after(LeoExecProcess.killGrace * 2) { [weak self] in self?.complete(.failure(.timedOut)) }
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelRequested = true
+        lock.unlock()
+        complete(.failure(.cancelled))
+        terminateGroup()
+    }
+
+    /// SIGTERM to the group now, SIGKILL after the grace period. Nothing to do before the launch
+    /// (`start` kills a child that was cancelled while launching) or after the reap.
+    private func terminateGroup() {
+        lock.lock()
+        let hasGroup = processGroup != nil
+        lock.unlock()
+        guard hasGroup else { return }
+        signalGroup(SIGTERM)
+        scheduler.after(LeoExecProcess.killGrace) { [weak self] in self?.signalGroup(SIGKILL) }
+    }
+
+    /// Signals the whole group while its leader is unreaped, so the id still names it.
+    private func signalGroup(_ signal: Int32) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let processGroup { _ = killpg(processGroup, signal) }
+    }
+}
+
+/// How much of stdin has been written; only touched on the run's dispatch queue.
+private final class LeoWriteCursor: @unchecked Sendable {
+    var offset = 0
+}

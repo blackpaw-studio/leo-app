@@ -163,6 +163,29 @@ struct LeoSSHCommand: Sendable {
     static let missingSFTPServerMarker = "leo: no supported sftp-server found"
     static let sftpServerBootstrapCommand = "exec /bin/sh -c 'if [ -x /usr/libexec/sftp-server ]; then exec /usr/libexec/sftp-server; elif [ -x /usr/lib/openssh/sftp-server ]; then exec /usr/lib/openssh/sftp-server; elif [ -x /usr/libexec/openssh/sftp-server ]; then exec /usr/libexec/openssh/sftp-server; elif [ -x /usr/lib/ssh/sftp-server ]; then exec /usr/lib/ssh/sftp-server; elif [ -x /usr/local/libexec/sftp-server ]; then exec /usr/local/libexec/sftp-server; else printf \"%s\\n\" \"leo: no supported sftp-server found\" >&2; exit 127; fi'"
 
+    /// The fixed script every `LeoSSHCommandRunner` command runs on the remote host. It holds no
+    /// host configuration, path, pattern or file name: those travel only as quoted positional
+    /// arguments (`$1` is the directory, the rest is the command). `PATH` is extended because
+    /// a non-interactive ssh session often lacks Homebrew and cargo. Exit 125 means the
+    /// directory is missing and 127 that the tool is.
+    static let leoExecScript =
+        #"PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$HOME/.local/bin"; export PATH; "#
+        + #"cd -- "$1" || exit 125; shift; command -v -- "$1" >/dev/null || exit 127; exec "$@""#
+
+    /// `ssh <target> /bin/sh -c '<leoExecScript>' leo-exec '<directory>' '<argv>'…` as a mux
+    /// client of the tunnel's master at `controlPath`, with the same overrides as the SFTP
+    /// client (no pty, no forwarding, never a connection of its own). No caller passes shell
+    /// text: each of `directory` and `argv` is quoted as one word, and a NUL in any of them is
+    /// refused. `execArguments(remoteCommand:)` below opens a fresh connection and stays for
+    /// its existing callers.
+    func execArguments(controlPath: String, directory: String, argv: [String]) throws -> [String] {
+        var arguments = try muxClientArguments(controlPath: controlPath, clearsForwardings: true, isSession: true)
+        let words = ["/bin/sh", "-c", try leoShellQuote(Self.leoExecScript), "leo-exec", try leoShellQuote(directory)]
+            + (try argv.map(leoShellQuote))
+        arguments += [target, words.joined(separator: " ")]
+        return arguments
+    }
+
     func execArguments(remoteCommand: [String]) throws -> [String] {
         try validateConfiguration()
         var arguments = ["-o", "BatchMode=yes"]

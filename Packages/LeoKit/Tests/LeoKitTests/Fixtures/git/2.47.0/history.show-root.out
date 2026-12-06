@@ -1,0 +1,7 @@
+diff --git a/root.txt b/root.txt
+new file mode 100644
+index 0000000..d8649da
+--- /dev/null
++++ b/root.txt
+@@ -0,0 +1 @@
++root
