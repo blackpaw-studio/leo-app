@@ -40,7 +40,10 @@ struct LeoActivityCapsule: View {
     }
 
     private func presentation(for row: LeoAgentRow?, now: Date, width: CGFloat) -> LeoActivityCapsulePresentation {
-        guard let row else { return .noAgent(availableWidth: width) }
+        guard let row else {
+            return LeoSidebarSelection.isShownAgentDisconnected(model: model, terminals: terminals)
+                ? .disconnected(availableWidth: width) : .noAgent(availableWidth: width)
+        }
         return LeoActivityCapsulePresentation(
             tasks: row.tasks, state: .init(attention: row.attention, isWorking: row.activity == .working, movedTo: row.movedTo), now: now,
             availableWidth: width, measure: LeoActivityCapsuleFonts.width(of:role:))

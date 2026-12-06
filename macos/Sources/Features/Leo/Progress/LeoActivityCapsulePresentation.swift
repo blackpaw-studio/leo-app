@@ -165,6 +165,13 @@ struct LeoActivityCapsulePresentation: Equatable {
             accessibilityLabel: "No agent")
     }
 
+    /// The shown agent's machine can't be reached (08b): nothing to open until it reconnects.
+    static func disconnected(availableWidth: CGFloat) -> Self {
+        Self(
+            kind: .noAgent, isEnabled: false, glyph: .dot(nil), title: "Disconnected", width: min(availableWidth, maxWidth),
+            accessibilityLabel: "Disconnected")
+    }
+
     private static func summary(_ tasks: [LeoAgentTask]) -> String {
         let failed = tasks.filter { $0.state == .failed }.count
         return failed > 0 ? "\(tasks.count) · \(failed) failed" : "\(tasks.count)"

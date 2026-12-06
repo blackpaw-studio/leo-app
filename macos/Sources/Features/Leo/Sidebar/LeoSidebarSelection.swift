@@ -82,6 +82,12 @@ enum LeoSidebarItemID: Hashable, Sendable {
         showsSelectedAgent(terminals: terminals) ? model.actionableSelection : nil
     }
 
+    /// The agent this window's content area shows lives on a machine that is disconnected.
+    static func isShownAgentDisconnected(model: LeoSidebarModel, terminals: LeoWindowTerminals) -> Bool {
+        guard showsSelectedAgent(terminals: terminals), let row = model.selectedRow else { return false }
+        return model.isDisconnected(row.host)
+    }
+
     /// The agent the bottom pane shows (plugin slots, the agent's shell):
     /// the selected row, while this window's content area shows it.
     static func shownPaneAgent(model: LeoSidebarModel, terminals: LeoWindowTerminals) -> LeoAgentPaneAgent? {
