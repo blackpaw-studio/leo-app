@@ -1,0 +1,293 @@
+import AppKit
+import LeoKit
+
+/// One side of a side-by-side diff: an engine view of the side's buffer (its
+/// own view stack, so its projection is its own), with a gutter of line
+/// numbers and +/− markers. Lines never wrap and every row is `lineHeight`
+/// tall, so equal rows on the two sides give equal heights.
+@MainActor
+final class LeoDiffSide {
+    /// Room past the longest line, so a few typed characters don't clip.
+    static let widthSlack: CGFloat = 120
+
+    let side: LeoSideBySideLayout.Side
+    let buffer: LeoEditorBuffer
+    let scrollView: NSScrollView
+    let textView: LeoEditorTextView
+    let gutter: LeoEditorGutterView
+    /// The gutter and the scroll view side by side.
+    let container = NSView()
+    let lineHeight: CGFloat
+    private let decorator: LeoDiffSideDecorator
+    private let markers: LeoDiffMarkerLane
+    private var padOverlayIDs: Set<String> = []
+
+    var stack: LeoEditorViewStack { textView.viewStack! }
+
+    init(side: LeoSideBySideLayout.Side, buffer: LeoEditorBuffer, isEditable: Bool) {
+        self.side = side
+        self.buffer = buffer
+        let font = buffer.theme.font
+        lineHeight = ceil(font.ascender - font.descender + font.leading)
+        (scrollView, textView) = buffer.makeViewStack()
+        decorator = LeoDiffSideDecorator(lineHeight: lineHeight, tokenFill: LeoDiffColors.tokenFill(side))
+        let markers = LeoDiffMarkerLane(side: side)
+        self.markers = markers
+        let band = LeoDiffBandLane()
+        let gutter = LeoEditorGutterView(scrollView: scrollView, textView: textView, lanes: { numbers, _ in [band, numbers, markers] })
+        self.gutter = gutter
+        band.gutterWidth = { [weak gutter] in gutter?.bounds.width ?? 0 }
+        let stack = stack
+        decorator.lineIndex = { [weak buffer] in buffer?.lineIndex ?? LeoLineIndex("") }
+        // The pin first: the projection keeps the style it finds and adds its gaps.
+        stack.decorations.setViewDecorators([decorator, stack.projectionDelegate])
+        markers.styles = { [weak stack] in stack?.lineStyles ?? .none }
+        band.styles = markers.styles
+        configure(isEditable: isEditable)
+        layOutContainer()
+    }
+
+    private func configure(isEditable: Bool) {
+        textView.isEditable = isEditable
+        // The owner sizes the document (`size(document:)`); nothing resizes it to the text.
+        textView.isHorizontallyResizable = false
+        textView.isVerticallyResizable = false
+        textView.autoresizingMask = []
+        textView.textContainer?.widthTracksTextView = false
+        scrollView.hasHorizontalScroller = true
+        // No automatic insets: AppKit insets one side's clip (window corners,
+        // safe areas) and not the other, and the two then scroll different
+        // distances. Both sides keep the same, explicit, zero insets.
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsetsZero
+        scrollView.contentView.automaticallyAdjustsContentInsets = false
+        scrollView.contentView.contentInsets = NSEdgeInsetsZero
+        scrollView.horizontalScrollElasticity = .none
+        textView.setAccessibilityLabel(side == .old ? "Old version" : "New version")
+    }
+
+    private func layOutContainer() {
+        for view in [gutter, scrollView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            gutter.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            gutter.topAnchor.constraint(equalTo: container.topAnchor),
+            gutter.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: gutter.trailingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: container.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+    }
+
+    /// Shows the side's projection, line bands and intra-line changes. Only
+    /// lines that display differently are regenerated.
+    func show(_ projection: LeoTextProjection, styles: LeoLineStyles, tokens: [Int: LeoDiffLineTokens], anchorLine: Int? = nil) {
+        let changedTokens = decorator.setTokens(tokens)
+        for line in changedTokens { stack.refresh(buffer.lineIndex.characterRange(ofLines: line..<(line + 1))) }
+        stack.apply(projection, lineStyles: styles, anchorLine: anchorLine)
+        updatePadOverlays(projection)
+        gutter.needsDisplay = true
+    }
+
+    /// Hatches the rows this side has no line on.
+    private func updatePadOverlays(_ projection: LeoTextProjection) {
+        let pads = Set(projection.gaps.map(\.id).filter { $0.hasPrefix("pad-") })
+        for id in padOverlayIDs.subtracting(pads) { stack.setOverlay(nil, forGap: id) }
+        for id in pads.subtracting(padOverlayIDs) { stack.setOverlay(LeoDiffPadView(), forGap: id) }
+        padOverlayIDs = pads
+    }
+
+    /// The width a line of `length` characters needs, with room to spare.
+    func contentWidth(forLongestLine length: Int) -> CGFloat {
+        let advance = ("0" as NSString).size(withAttributes: [.font: buffer.theme.font]).width
+        return ceil(CGFloat(length) * advance) + Self.widthSlack
+    }
+
+    /// The document is exactly `size` (both sides get the same one, so they
+    /// scroll the same distance on both axes), and its text container as wide
+    /// as the document: lines clip rather than wrap. The frame is set, not
+    /// grown through minSize: AppKit clamps a text view's minSize to its clip
+    /// view, and TextKit 2's usage bounds only cover the laid-out viewport.
+    func size(document size: NSSize) {
+        let insetWidth = 2 * textView.textContainerInset.width
+        textView.textContainer?.size = NSSize(width: max(size.width - insetWidth, 0), height: CGFloat.greatestFiniteMagnitude)
+        if textView.frame.size != size { textView.setFrameSize(size) }
+    }
+
+    /// The y of `line`'s text in the text view, laid out first so it is exact.
+    func textTop(ofLine line: Int) -> CGFloat? {
+        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
+              let start = buffer.lineIndex.range(ofLine: line)?.lowerBound,
+              let location = content.location(layoutManager.documentRange.location, offsetBy: start) else { return nil }
+        layoutManager.ensureLayout(for: NSTextRange(location: location))
+        guard let fragment = layoutManager.textLayoutFragment(for: location) else { return nil }
+        let inFragment = fragment.textLineFragments.first?.typographicBounds.minY ?? 0
+        return fragment.layoutFragmentFrame.minY + inFragment + textView.textContainerOrigin.y
+    }
+
+    /// The frames of this side's gaps in view, in `view`'s coordinates.
+    func gapFrames(in view: NSView) -> [String: NSRect] {
+        guard let layoutManager = textView.textLayoutManager else { return [:] }
+        let frames = LeoGapOverlayPlacement(
+            projection: stack.projection, lineIndex: buffer.lineIndex, layoutManager: layoutManager,
+            containerOrigin: textView.textContainerOrigin, width: textView.bounds.width
+        ).frames()
+        return frames.mapValues { textView.convert($0, to: view) }
+    }
+
+    /// Stops showing the buffer: a shared document's other views keep it.
+    func close() {
+        stack.onRevealHidden = nil
+        stack.onOverlaysLaidOut = nil
+        stack.close()
+        container.removeFromSuperview()
+    }
+}
+
+/// The changed characters of one line, and the line's text they were found
+/// in: a line whose text moved or changed since gets none.
+struct LeoDiffLineTokens: Equatable {
+    let text: String
+    let ranges: [Range<Int>]
+}
+
+/// A diff side's own paragraph decoration: every row pinned to one height and
+/// never wrapped (alignment depends on it), and intra-line changes filled.
+@MainActor
+final class LeoDiffSideDecorator: LeoParagraphDecorator {
+    let lineHeight: CGFloat
+    let tokenFill: NSColor
+    var lineIndex: () -> LeoLineIndex = { LeoLineIndex("") }
+    private(set) var tokens: [Int: LeoDiffLineTokens] = [:]
+
+    init(lineHeight: CGFloat, tokenFill: NSColor) {
+        self.lineHeight = lineHeight
+        self.tokenFill = tokenFill
+    }
+
+    /// Takes the new tokens; returns the lines whose fill changed.
+    func setTokens(_ new: [Int: LeoDiffLineTokens]) -> [Int] {
+        let changed = Set(new.keys).union(tokens.keys).filter { new[$0] != tokens[$0] }
+        tokens = new
+        return changed.sorted()
+    }
+
+    func decorates(_ range: NSRange) -> Bool { true }
+
+    func decorate(_ paragraph: NSMutableAttributedString, at range: NSRange) {
+        guard paragraph.length > 0 else { return }
+        let whole = NSRange(location: 0, length: paragraph.length)
+        let existing = paragraph.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle ?? .default
+        guard let style = existing.mutableCopy() as? NSMutableParagraphStyle else { return }
+        style.minimumLineHeight = lineHeight
+        style.maximumLineHeight = lineHeight
+        style.lineBreakMode = .byClipping
+        paragraph.addAttribute(.paragraphStyle, value: style, range: whole)
+        guard !tokens.isEmpty, let entry = tokens[lineIndex().line(at: range.location)] else { return }
+        var text = paragraph.string
+        if text.hasSuffix("\n") { text.removeLast() }
+        guard text == entry.text else { return }
+        for token in entry.ranges where token.upperBound <= paragraph.length {
+            paragraph.addAttribute(.backgroundColor, value: tokenFill, range: NSRange(location: token.lowerBound, length: token.count))
+        }
+    }
+}
+
+enum LeoDiffColors {
+    static func tokenFill(_ side: LeoSideBySideLayout.Side) -> NSColor {
+        side == .old ? .systemRed.withAlphaComponent(0.3) : .systemGreen.withAlphaComponent(0.3)
+    }
+
+    static func band(_ style: LeoLineStyle) -> NSColor {
+        style == .removed ? .systemRed.withAlphaComponent(0.14) : .systemGreen.withAlphaComponent(0.14)
+    }
+}
+
+/// − and + beside removed and added lines.
+@MainActor
+final class LeoDiffMarkerLane: LeoGutterLane {
+    static let laneWidth: CGFloat = 16
+
+    let side: LeoSideBySideLayout.Side
+    var styles: () -> LeoLineStyles = { .none }
+    private let font = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+
+    init(side: LeoSideBySideLayout.Side) {
+        self.side = side
+    }
+
+    var width: CGFloat { Self.laneWidth }
+
+    func draw(_ rows: [LeoGutterRow], originX: CGFloat) {
+        let styles = styles()
+        guard !styles.isEmpty else { return }
+        for row in rows {
+            guard let style = styles.style(ofLine: row.line) else { continue }
+            let marker = (style == .removed ? "−" : "+") as NSString
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: font, .foregroundColor: style == .removed ? NSColor.systemRed : NSColor.systemGreen,
+            ]
+            let size = marker.size(withAttributes: attributes)
+            marker.draw(
+                at: NSPoint(x: originX + (Self.laneWidth - size.width) / 2, y: row.minY + (row.firstLineHeight - size.height) / 2),
+                withAttributes: attributes)
+        }
+    }
+}
+
+/// The removed or added band continued across the gutter (it draws the whole
+/// gutter's width, from the first lane).
+@MainActor
+final class LeoDiffBandLane: LeoGutterLane {
+    var styles: () -> LeoLineStyles = { .none }
+    var gutterWidth: () -> CGFloat = { 0 }
+
+    var width: CGFloat { 0 }
+
+    func draw(_ rows: [LeoGutterRow], originX: CGFloat) {
+        let styles = styles()
+        guard !styles.isEmpty else { return }
+        let width = gutterWidth()
+        for row in rows {
+            guard let style = styles.style(ofLine: row.line) else { continue }
+            LeoDiffColors.band(style).setFill()
+            NSRect(x: 0, y: row.minY, width: width, height: row.height).fill()
+        }
+    }
+}
+
+/// A row one side has no line on: hatched, as an empty half of the pair.
+final class LeoDiffPadView: NSView {
+    static let stripeSpacing: CGFloat = 6
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.separatorColor.withAlphaComponent(0.5).setStroke()
+        let path = NSBezierPath()
+        path.lineWidth = 1
+        var x = -bounds.height
+        while x < bounds.width {
+            path.move(to: NSPoint(x: x, y: bounds.height))
+            path.line(to: NSPoint(x: x + bounds.height, y: 0))
+            x += Self.stripeSpacing
+        }
+        NSGraphicsContext.saveGraphicsState()
+        bounds.clip()
+        path.stroke()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+}
+

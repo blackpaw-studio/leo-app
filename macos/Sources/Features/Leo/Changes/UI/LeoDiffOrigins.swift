@@ -1,0 +1,149 @@
+import Foundation
+import LeoKit
+
+/// Each hunk header's origin chip: Committed · <sha> or Uncommitted. Nothing
+/// is worked out for a header until it first scrolls into view: in All
+/// changes the hunk is classified from the merge-base, HEAD and working-tree
+/// texts, and a committed one's sha comes from `git blame` over its HEAD
+/// lines, at most `maxBlames` at a time (the status poll shares the host).
+@MainActor
+final class LeoDiffOrigins {
+    enum Chip: Equatable {
+        case uncommitted
+        /// The newest commit's abbreviated sha, once blame has answered.
+        case committed(String?)
+
+        var text: String {
+            switch self {
+            case .uncommitted: "Uncommitted"
+            case .committed(let sha?): "Committed · \(sha)"
+            case .committed(nil): "Committed"
+            }
+        }
+    }
+
+    /// How the scope decides a hunk's origin.
+    enum Mode {
+        /// All changes: three texts to compare.
+        case classify(mergeBase: String, head: String, worktree: String)
+        /// Uncommitted (or a fallback to it): nothing is committed.
+        case uncommitted
+        /// One commit: every hunk is that commit's.
+        case commit(String)
+        /// HEAD couldn't be read: no chip.
+        case unknown
+    }
+
+    typealias Blame = @Sendable (ClosedRange<Int>) async throws -> String?
+
+    static let maxBlames = 2
+    static let shortShaLength = 7
+
+    private let mode: Mode
+    private let hunks: [LeoHunk]
+    private let blame: Blame
+    private(set) var chips: [Int: Chip] = [:]
+    /// Hunks whose header has been in view (each is worked out once).
+    private var seen: Set<Int> = []
+    private var waiting: [(hunk: Int, lines: ClosedRange<Int>)] = []
+    private var running = 0
+    private var tasks: [Task<Void, Never>] = []
+    private var isCancelled = false
+    /// A chip changed.
+    var onChange: (Int) -> Void = { _ in }
+
+    init(mode: Mode, hunks: [LeoHunk], blame: @escaping Blame) {
+        self.mode = mode
+        self.hunks = hunks
+        self.blame = blame
+    }
+
+    static func mode(for content: LeoDiffContent, newText: String) -> Mode {
+        switch content.scope {
+        case .commit(let sha): return .commit(sha)
+        case .uncommitted: return .uncommitted
+        case .allChanges:
+            guard let head = content.headText else { return .unknown }
+            return .classify(mergeBase: content.oldText, head: head, worktree: newText)
+        }
+    }
+
+    /// The hunk's header came into view: its chip is worked out, once.
+    func headerBecameVisible(_ hunk: Int) {
+        guard !isCancelled, hunks.indices.contains(hunk), seen.insert(hunk).inserted else { return }
+        switch mode {
+        case .uncommitted: set(.uncommitted, for: hunk)
+        case .commit(let sha): set(.committed(String(sha.prefix(Self.shortShaLength))), for: hunk)
+        case .unknown: break
+        case .classify(let mergeBase, let head, let worktree):
+            let target = hunks[hunk]
+            track(Task { [weak self] in
+                let found = await Task.detached(priority: .userInitiated) {
+                    Self.classify(target, mergeBase: mergeBase, head: head, worktree: worktree)
+                }.value
+                self?.classified(hunk, found)
+            })
+        }
+    }
+
+    /// Waits for every classification and blame in flight (tests say what
+    /// was asked without guessing how long to wait).
+    func settle() async {
+        while !tasks.isEmpty {
+            let current = tasks
+            tasks = []
+            for task in current { await task.value }
+        }
+    }
+
+    func cancel() {
+        isCancelled = true
+        tasks.forEach { $0.cancel() }
+        waiting = []
+    }
+
+    // MARK: - Work
+
+    private nonisolated static func classify(
+        _ hunk: LeoHunk, mergeBase: String, head: String, worktree: String
+    ) -> (origin: LeoHunkOrigin, headLines: ClosedRange<Int>?) {
+        let origin = (try? LeoHunkClassifier.origin(hunk: hunk, mergeBase: mergeBase, head: head, worktree: worktree)) ?? .mixed
+        guard origin == .committed else { return (origin, nil) }
+        return (origin, (try? LeoHunkClassifier.headRange(of: hunk, head: head, worktree: worktree)) ?? nil)
+    }
+
+    private func classified(_ hunk: Int, _ found: (origin: LeoHunkOrigin, headLines: ClosedRange<Int>?)) {
+        guard !isCancelled else { return }
+        // A mixed hunk (committed, then edited again) shows as Uncommitted.
+        guard found.origin == .committed else { return set(.uncommitted, for: hunk) }
+        set(.committed(nil), for: hunk)
+        guard let lines = found.headLines else { return }
+        waiting.append((hunk, lines))
+        startBlames()
+    }
+
+    private func startBlames() {
+        while running < Self.maxBlames, !waiting.isEmpty, !isCancelled {
+            let next = waiting.removeFirst()
+            running += 1
+            let blame = blame
+            track(Task { [weak self] in
+                let sha = try? await blame(next.lines)
+                guard let self else { return }
+                running -= 1
+                if let sha, !isCancelled { set(.committed(String(sha.prefix(Self.shortShaLength))), for: next.hunk) }
+                startBlames()
+            })
+        }
+    }
+
+    private func set(_ chip: Chip, for hunk: Int) {
+        guard chips[hunk] != chip else { return }
+        chips[hunk] = chip
+        onChange(hunk)
+    }
+
+    private func track(_ task: Task<Void, Never>) {
+        tasks.append(task)
+    }
+}

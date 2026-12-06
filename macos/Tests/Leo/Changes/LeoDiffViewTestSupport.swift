@@ -1,0 +1,146 @@
+import AppKit
+import Foundation
+
+@testable import Ghostty
+@testable import LeoKit
+
+/// Texts a diff view test shows: 150 numbered lines and an edited copy.
+enum LeoDiffFixtures {
+    static let oldLines = (1...150).map { "let value\($0) = compute(\($0)) // unchanged" }
+
+    /// Line 10 becomes three; 40–43 go; 80–82 become one; line 120 changes
+    /// within the line; five lines are added at the end.
+    static let newLines: [String] = {
+        var lines = Array(oldLines)
+        lines.append(contentsOf: (1...5).map { "let tail\($0) = \($0)" })
+        lines[119] = "let value120 = computeFaster(120) // changed"
+        lines.replaceSubrange(79...81, with: ["let merged = (80, 81, 82)"])
+        lines.removeSubrange(39...42)
+        lines.replaceSubrange(9...9, with: ["let ten = 10", "let tenB = 10", "let tenC = 10"])
+        return lines
+    }()
+
+    static func text(_ lines: [String]) -> String { lines.joined(separator: "\n") + "\n" }
+    static let old = text(oldLines)
+    static let new = text(newLines)
+
+    static func diff(_ path: String = "Sources/Value.swift", old: String = old, new: String = new) -> LeoFileDiff {
+        var hunks: [LeoHunk] = []
+        if case .hunks(let built)? = try? LeoHunkBuilder.hunks(old: old, new: new) { hunks = built }
+        return LeoFileDiff(
+            path: path, oldPath: nil, status: .modified, similarity: nil, oldMode: nil, newMode: nil, isBinary: false,
+            isSubmodule: false, hunks: hunks, isValidUTF8: true, oldBlob: nil, newBlob: nil)
+    }
+
+    static func file(_ path: String = "Sources/Value.swift", old: String = old, new: String = new) -> LeoChangedFile {
+        LeoChangedFile(diff: diff(path, old: old, new: new), state: .loaded, additions: 9, deletions: 9)
+    }
+
+    static func content(
+        old: String = old, new: String = new, scope: LeoDiffScope = .allChanges, headText: String? = nil
+    ) -> LeoDiffContent {
+        LeoDiffContent(file: file(old: old, new: new), scope: scope, oldText: old, newSide: .text(new), headText: headText)
+    }
+}
+
+/// The diff view's git, scripted: one file's versions, and blame that records what it was asked.
+final class LeoFakeDiffTextSource: LeoDiffTextSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var blames: [ClosedRange<Int>] = []
+    let oldText: String
+    let headText: String?
+
+    init(old: String = LeoDiffFixtures.old, head: String? = LeoDiffFixtures.new) {
+        oldText = old
+        headText = head
+    }
+
+    var blameCalls: [ClosedRange<Int>] { lock.withLock { blames } }
+
+    func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions {
+        let old = Data(oldText.utf8)
+        let head = headText.map { Data($0.utf8) }
+        return LeoFileVersions(mergeBase: { old }, head: { head }, index: { head })
+    }
+
+    func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String? {
+        lock.withLock {
+            blames.append(lines)
+            return "abc1234def\(blames.count)"
+        }
+    }
+}
+
+/// A diff view in a window of its own, laid out the way a tab would host it.
+@MainActor
+final class LeoDiffViewRig {
+    let window: NSWindow
+    let controller: LeoDiffViewController
+    let changes: LeoChangesRig
+    let texts: LeoFakeDiffTextSource
+
+    init(
+        size: NSSize = NSSize(width: 1000, height: 320), texts: LeoFakeDiffTextSource = LeoFakeDiffTextSource(),
+        source: LeoFakeChangesSource = LeoFakeChangesSource(), documents: LeoDiffDocuments = .unavailable
+    ) {
+        self.texts = texts
+        changes = LeoChangesRig(source)
+        controller = LeoDiffViewController(
+            dependencies: LeoDiffViewDependencies(model: changes.model, texts: { [texts] in texts }, documents: documents))
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = controller.view
+        controller.view.frame = NSRect(origin: .zero, size: size)
+        layOut()
+    }
+
+    func close() async {
+        await controller.close()
+        window.contentView = nil
+        window.close()
+    }
+
+    func layOut() {
+        controller.view.layoutSubtreeIfNeeded()
+        for side in [controller.oldSide, controller.newSide].compactMap({ $0 }) {
+            side.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            side.textView.layoutSubtreeIfNeeded()
+        }
+        controller.view.layoutSubtreeIfNeeded()
+    }
+
+    func scroll(_ side: LeoDiffSide, toY y: CGFloat, x: CGFloat = 0) {
+        let clip = side.scrollView.contentView
+        // As a real scroll: never past the document's ends.
+        let target = clip.constrainBoundsRect(NSRect(origin: NSPoint(x: x, y: y), size: clip.bounds.size)).origin
+        clip.scroll(to: target)
+        side.scrollView.reflectScrolledClipView(clip)
+        layOut()
+    }
+
+    /// The y of `line`'s text below the top of its side's visible area, read
+    /// from TextKit's own selection geometry (not the layout under test); nil
+    /// when the line isn't on screen.
+    func offsetFromTop(_ side: LeoDiffSide, line: Int) -> CGFloat? {
+        let textView = side.textView
+        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
+              let range = side.buffer.lineIndex.range(ofLine: line),
+              let start = content.location(layoutManager.documentRange.location, offsetBy: range.lowerBound),
+              let caret = NSTextRange(location: start, end: start) else { return nil }
+        var top: CGFloat?
+        layoutManager.enumerateTextSegments(in: caret, type: .standard, options: []) { _, frame, _, _ in
+            top = frame.minY
+            return false
+        }
+        guard let top else { return nil }
+        let clip = side.scrollView.contentView
+        let y = textView.convert(NSPoint(x: 0, y: top + textView.textContainerOrigin.y), to: clip).y - clip.bounds.minY
+        return (0..<clip.bounds.height).contains(y) ? y : nil
+    }
+}
+
+extension LeoDiffDocuments {
+    /// No documents: a test that shows texts directly never opens one.
+    static let unavailable = LeoDiffDocuments(
+        acquire: { _ in throw CocoaError(.fileNoSuchFile) }, release: { _ in })
+}

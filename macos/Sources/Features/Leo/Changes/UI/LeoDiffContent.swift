@@ -1,0 +1,216 @@
+import AppKit
+import LeoKit
+
+/// What a diff view shows for one file: its diff, both of its texts, and
+/// HEAD's (which tells committed hunks from uncommitted ones).
+struct LeoDiffContent {
+    enum NewSide {
+        /// The working tree's file: the row's document, shared with its editor tabs.
+        case document(LeoEditorDocument)
+        /// A fixed version (a commit's file; nothing, for a deleted file): read-only.
+        case text(String)
+    }
+
+    var file: LeoChangedFile
+    /// The scope the diff really is, a fallback applied.
+    var scope: LeoDiffScope
+    var oldText: String
+    var newSide: NewSide
+    /// HEAD's text, in All changes; nil elsewhere (no origin to tell).
+    var headText: String?
+
+    var document: LeoEditorDocument? {
+        if case .document(let document) = newSide { return document }
+        return nil
+    }
+}
+
+/// The git a diff view reads beyond the change set: a file's versions, and
+/// blame for the committed chip. `LeoGitChangesSource` is the real one.
+protocol LeoDiffTextSource: Sendable {
+    func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions
+    /// The newest commit among HEAD's `lines` (1-based) of `path`.
+    func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String?
+}
+
+extension LeoGitChangesSource: LeoDiffTextSource {
+    func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions {
+        await workspace.versions(of: file.path, oldPath: file.oldPath, in: set)
+    }
+
+    func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String? {
+        try await workspace.newestCommit(path: path, lines: lines)
+    }
+}
+
+/// The row's documents, as a diff view takes them: the working tree's file is
+/// the one every editor tab of it shares (one buffer per file).
+struct LeoDiffDocuments {
+    var acquire: @MainActor (LeoEditorFileID) async throws -> LeoEditorDocument
+    var release: @MainActor (LeoEditorDocument) async -> Void
+
+    /// Documents from a row's store, opened the way an editor tab opens them.
+    static func store(
+        _ store: LeoEditorDocumentStore, makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
+        policy: LeoEditorContentPolicy = .default
+    ) -> LeoDiffDocuments {
+        LeoDiffDocuments(
+            acquire: { fileID in
+                try await store.acquire(fileID) {
+                    let access = try makeAccess(fileID.host)
+                    do {
+                        return try await LeoEditorDocument.open(fileID, access: access, policy: policy)
+                    } catch {
+                        await access.close()
+                        throw error
+                    }
+                }
+            },
+            release: { await store.release($0) })
+    }
+}
+
+/// Everything a diff view takes from its row: one factory input, so the
+/// pinned Changes tab builds it from what the row already has.
+struct LeoDiffViewDependencies {
+    /// The row's review: files, scope, expanded regions, Viewed.
+    var model: LeoChangesModel
+    /// The row's git for versions and blame; nil while its machine has none.
+    var texts: @MainActor () -> (any LeoDiffTextSource)?
+    var documents: LeoDiffDocuments
+    /// Open in Editor: the repository-relative path and a 1-based line.
+    var openInEditor: @MainActor (String, Int?) -> Void = { _, _ in }
+}
+
+extension LeoDiffViewDependencies {
+    /// A row's dependencies: its model's git, and documents from its store.
+    @MainActor
+    static func row(
+        model: LeoChangesModel, documents: LeoEditorDocumentStore,
+        makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
+        openInEditor: @escaping @MainActor (String, Int?) -> Void
+    ) -> LeoDiffViewDependencies {
+        LeoDiffViewDependencies(
+            model: model, texts: { model.dependencies.source() as? any LeoDiffTextSource },
+            documents: .store(documents, makeAccess: makeAccess), openInEditor: openInEditor)
+    }
+}
+
+/// What loading a file for the diff view came to.
+enum LeoDiffLoad {
+    case content(LeoDiffContent)
+    /// No two texts to show side by side, and why.
+    case message(String)
+}
+
+/// Fetches what a file's diff shows: the old side from the scope's base, the
+/// new side as the row's document (or a commit's file), and HEAD for origins.
+@MainActor
+enum LeoDiffLoader {
+    static let lossyPathMessage = "This file name can't be used with git from Leo"
+
+    static func load(path: String, dependencies: LeoDiffViewDependencies) async -> (LeoDiffLoad, acquired: LeoEditorDocument?) {
+        let model = dependencies.model
+        guard let set = model.changeSet, let file = set.files.first(where: { $0.path == path }) else {
+            return (.message("This file has no changes in this scope"), nil)
+        }
+        if let message = message(for: file) { return (.message(message), nil) }
+        guard let texts = dependencies.texts(), let root = model.root else { return (.message("Git isn't reachable on this machine right now"), nil) }
+        let versions = await texts.versions(of: file.diff, in: set)
+        let scope = model.effectiveScope
+        do {
+            guard let old = try await oldText(of: file, versions: versions) else { return (.message(undecodable), nil) }
+            let head = scope == .allChanges ? classifiable(try await versions.head()) : nil
+            switch try await newSide(of: file, scope: scope, versions: versions, root: root, dependencies: dependencies) {
+            case .none:
+                return (.message(undecodable), nil)
+            case .some(let side):
+                let content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head)
+                return (.content(content), content.document)
+            }
+        } catch {
+            return (.message("Couldn't load this file: \(error.localizedDescription)"), nil)
+        }
+    }
+
+    static let undecodable = "Can't show a diff for this encoding"
+
+    /// HEAD's text for telling origins apart: a file HEAD doesn't have is empty there.
+    private static func classifiable(_ blob: LeoFileBlob) -> String? {
+        switch blob {
+        case .absent: ""
+        case .text(let text): text
+        case .undecodable: nil
+        }
+    }
+
+    /// Why a file has no texts to show side by side, if it has none.
+    static func message(for file: LeoChangedFile) -> String? {
+        switch file.state {
+        case .listed: return "Loading…"
+        case .large: return "Large diff"
+        case .failed(let reason): return reason
+        case .loaded: break
+        }
+        if file.diff.isBinary { return "Binary file changed" }
+        if file.diff.isSubmodule { return "Submodule changed" }
+        if file.path.contains("\u{FFFD}") || file.diff.oldPath?.contains("\u{FFFD}") == true { return lossyPathMessage }
+        if file.diff.hunks.isEmpty, file.diff.oldMode != file.diff.newMode { return "File mode changed" }
+        return nil
+    }
+
+    /// The scope's base text; "" for an added file; nil when it isn't text.
+    private static func oldText(of file: LeoChangedFile, versions: LeoFileVersions) async throws -> String? {
+        guard file.diff.status != .added else { return "" }
+        switch try await versions.mergeBase() {
+        case .absent: return ""
+        case .text(let text): return text
+        case .undecodable: return nil
+        }
+    }
+
+    private static func newSide(
+        of file: LeoChangedFile, scope: LeoDiffScope, versions: LeoFileVersions, root: String, dependencies: LeoDiffViewDependencies
+    ) async throws -> LeoDiffContent.NewSide? {
+        if file.diff.status == .deleted { return .text("") }
+        if case .commit = scope {
+            switch try await versions.head() {
+            case .absent: return .text("")
+            case .text(let text): return .text(text)
+            case .undecodable: return nil
+            }
+        }
+        let fileID = LeoEditorFileID(host: dependencies.model.dependencies.host, path: (root as NSString).appendingPathComponent(file.path))
+        return .document(try await dependencies.documents.acquire(fileID))
+    }
+}
+
+/// The hunks a diff view lays out: git's when they still describe the two
+/// texts shown (so comments anchor on the diff the model holds), else rebuilt
+/// from those texts, since alignment needs hunks that match them exactly.
+enum LeoDiffHunks {
+    static func resolve(_ hunks: [LeoHunk], old: String, new: String, hideWhitespace: Bool) -> [LeoHunk] {
+        let oldLines = old.components(separatedBy: "\n")
+        let newLines = new.components(separatedBy: "\n")
+        guard !describe(hunks, old: oldLines, new: newLines, hideWhitespace: hideWhitespace), !hideWhitespace else { return hunks }
+        guard case .hunks(let rebuilt)? = try? LeoHunkBuilder.hunks(old: old, new: new) else { return hunks }
+        return rebuilt
+    }
+
+    /// Whether every line the hunks show is the line of the text at its number.
+    /// With whitespace hidden, a context line may differ in whitespace from its old line.
+    static func describe(_ hunks: [LeoHunk], old: [String], new: [String], hideWhitespace: Bool) -> Bool {
+        hunks.allSatisfy { hunk in
+            hunk.lines.allSatisfy { line in
+                switch line.kind {
+                case .removed: return old[safe: (line.oldNumber ?? 0) - 1] == line.text
+                case .added: return new[safe: (line.newNumber ?? 0) - 1] == line.text
+                case .context:
+                    return new[safe: (line.newNumber ?? 0) - 1] == line.text
+                        && (hideWhitespace || old[safe: (line.oldNumber ?? 0) - 1] == line.text)
+                case .noNewlineMarker: return true
+                }
+            }
+        }
+    }
+}

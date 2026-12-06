@@ -1,0 +1,522 @@
+import AppKit
+import Combine
+import LeoKit
+
+/// One file's side-by-side diff (05a): the old version, read-only, beside the
+/// new one, which is the row's shared document for a working-tree file. Both
+/// are engine views aligned by `LeoSideBySideLayout`'s projections, scrolled
+/// together, with hunk headers across both sides.
+///
+/// The pinned Changes tab hosts it through `init(dependencies:)` and
+/// `load(path:)`. It re-applies its projections on every diff refresh and
+/// whenever the document's text is replaced from disk; keystrokes in any view
+/// of the document cost what the projection's own bookkeeping costs.
+final class LeoDiffViewController: NSViewController {
+    struct Metrics {
+        static let standard = Metrics()
+        var headerHeight: CGFloat = 30
+        var dividerWidth: CGFloat = 1
+    }
+
+    private let dependencies: LeoDiffViewDependencies
+    private let metrics: Metrics
+    private(set) var content: LeoDiffContent?
+    private(set) var oldSide: LeoDiffSide?
+    private(set) var newSide: LeoDiffSide?
+    private(set) var layout: LeoSideBySideLayout?
+    private(set) var hunks: [LeoHunk] = []
+    /// Collapse Unchanged Lines (the scope menu's toggle).
+    var collapsesUnchanged = true {
+        didSet { if collapsesUnchanged != oldValue { relayout() } }
+    }
+
+    private let fileHeader = LeoDiffFileHeaderView()
+    private let body = NSView()
+    private let divider = NSBox()
+    private let headerLayer = LeoDiffHeaderLayer()
+    private let messageLabel = NSTextField(labelWithString: "")
+    private var headerViews: [LeoDiffHunkHeaderView] = []
+    private var origins: LeoDiffOrigins?
+    private var commentGaps: [LeoSideBySideLayout.Comment] = []
+    private var scrollSync: LeoDiffScrollSync?
+    private var contentSubscriptions: Set<AnyCancellable> = []
+    private var modelSubscription: AnyCancellable?
+    /// The sides' longest lines (UTF-16 units), measured at each layout.
+    private var longestLines = (old: 0, new: 0)
+    private var loadGeneration = 0
+    private var loadTask: Task<Void, Never>?
+    private var isRelayoutScheduled = false
+
+    init(dependencies: LeoDiffViewDependencies, metrics: Metrics = .standard) {
+        self.dependencies = dependencies
+        self.metrics = metrics
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    var path: String? { content?.file.path }
+    private var model: LeoChangesModel { dependencies.model }
+
+    // MARK: - Views
+
+    override func loadView() {
+        let root = NSView()
+        messageLabel.textColor = .secondaryLabelColor
+        messageLabel.alignment = .center
+        messageLabel.isHidden = true
+        divider.boxType = .separator
+        headerLayer.clipsToBounds = true
+        body.clipsToBounds = true
+        for subview in [fileHeader, body] {
+            subview.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(subview)
+        }
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        body.addSubview(messageLabel)
+        NSLayoutConstraint.activate([
+            fileHeader.topAnchor.constraint(equalTo: root.topAnchor),
+            fileHeader.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            fileHeader.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            body.topAnchor.constraint(equalTo: fileHeader.bottomAnchor),
+            body.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            body.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            body.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            messageLabel.centerXAnchor.constraint(equalTo: body.centerXAnchor),
+            messageLabel.centerYAnchor.constraint(equalTo: body.centerYAnchor),
+        ])
+        fileHeader.onPrevious = { [weak self] in self?.showPreviousHunk() }
+        fileHeader.onNext = { [weak self] in self?.showNextHunk() }
+        fileHeader.onViewed = { [weak self] in self?.toggleViewed() }
+        fileHeader.onOpen = { [weak self] in self?.openInEditor() }
+        view = root
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        sizeSides()
+        positionHeaders()
+    }
+
+    // MARK: - Loading
+
+    /// Loads `path` from the model's change set and shows it; a newer load
+    /// supersedes this one.
+    func load(path: String) async {
+        loadGeneration += 1
+        let generation = loadGeneration
+        loadTask?.cancel()
+        let task = Task { [weak self, dependencies] in
+            let (load, acquired) = await LeoDiffLoader.load(path: path, dependencies: dependencies)
+            guard let self, generation == loadGeneration, !Task.isCancelled else {
+                if let acquired { await dependencies.documents.release(acquired) }
+                return
+            }
+            switch load {
+            case .content(let content): show(content)  // takes over the load's hold
+            case .message(let message): showMessage(message, path: path)
+            }
+        }
+        loadTask = task
+        await task.value
+    }
+
+    /// Shows `content` now. A document in it comes with one hold on it
+    /// (`LeoDiffDocuments.acquire`), which the view keeps until it shows
+    /// something else or closes.
+    func show(_ content: LeoDiffContent) {
+        _ = view
+        let previousDocument = self.content?.document
+        tearDownSides()
+        if let previousDocument { releaseLater(previousDocument) }
+        self.content = content
+        messageLabel.isHidden = true
+        fileHeader.show(path: content.file.path, additions: content.file.additions, deletions: content.file.deletions)
+        fileHeader.setViewed(model.isViewed(content.file.path))
+        let language = LeoEditorLanguage(path: content.file.path)
+        let fileExtension = (content.file.path as NSString).pathExtension
+        let oldBuffer = LeoEditorBuffer(text: content.oldText, language: language, fileExtension: fileExtension)
+        let newBuffer: LeoEditorBuffer = switch content.newSide {
+        case .document(let document): document.buffer
+        case .text(let text): LeoEditorBuffer(text: text, language: language, fileExtension: fileExtension)
+        }
+        let old = LeoDiffSide(side: .old, buffer: oldBuffer, isEditable: false)
+        // Editing in the diff arrives with its own step; until then both sides read.
+        let new = LeoDiffSide(side: .new, buffer: newBuffer, isEditable: false)
+        install(old: old, new: new)
+        subscribe(to: content)
+        relayout(rebuildingHeaders: true)
+    }
+
+    /// No texts to show side by side: just why.
+    private func showMessage(_ message: String, path: String) {
+        _ = view
+        if let document = content?.document { releaseLater(document) }
+        tearDownSides()
+        content = nil
+        layout = nil
+        hunks = []
+        let file = model.files.first { $0.path == path }
+        fileHeader.show(path: path, additions: file?.additions, deletions: file?.deletions)
+        fileHeader.setViewed(model.isViewed(path))
+        messageLabel.stringValue = message
+        messageLabel.isHidden = false
+    }
+
+    /// Lets go of everything shown: the tab is closing.
+    func close() async {
+        loadTask?.cancel()
+        let document = content?.document
+        tearDownSides()
+        content = nil
+        if let document { await dependencies.documents.release(document) }
+    }
+
+    /// Waits for the load, classifications and blame in flight.
+    func settle() async {
+        await loadTask?.value
+        await origins?.settle()
+    }
+
+    private func releaseLater(_ document: LeoEditorDocument) {
+        Task { [dependencies] in await dependencies.documents.release(document) }
+    }
+
+    // MARK: - Sides
+
+    private func install(old: LeoDiffSide, new: LeoDiffSide) {
+        oldSide = old
+        newSide = new
+        for container in [old.container, divider, new.container, headerLayer] {
+            container.translatesAutoresizingMaskIntoConstraints = false
+            body.addSubview(container)
+        }
+        NSLayoutConstraint.activate([
+            old.container.leadingAnchor.constraint(equalTo: body.leadingAnchor),
+            old.container.topAnchor.constraint(equalTo: body.topAnchor),
+            old.container.bottomAnchor.constraint(equalTo: body.bottomAnchor),
+            divider.leadingAnchor.constraint(equalTo: old.container.trailingAnchor),
+            divider.topAnchor.constraint(equalTo: body.topAnchor),
+            divider.bottomAnchor.constraint(equalTo: body.bottomAnchor),
+            divider.widthAnchor.constraint(equalToConstant: metrics.dividerWidth),
+            new.container.leadingAnchor.constraint(equalTo: divider.trailingAnchor),
+            new.container.trailingAnchor.constraint(equalTo: body.trailingAnchor),
+            new.container.topAnchor.constraint(equalTo: body.topAnchor),
+            new.container.bottomAnchor.constraint(equalTo: body.bottomAnchor),
+            old.container.widthAnchor.constraint(equalTo: new.container.widthAnchor),
+            headerLayer.leadingAnchor.constraint(equalTo: body.leadingAnchor),
+            headerLayer.trailingAnchor.constraint(equalTo: body.trailingAnchor),
+            headerLayer.topAnchor.constraint(equalTo: body.topAnchor),
+            headerLayer.bottomAnchor.constraint(equalTo: body.bottomAnchor),
+        ])
+        for side in [old, new] {
+            side.stack.onRevealHidden = { [weak self, side = side.side] hidden in self?.reveal(hidden, on: side) }
+            side.stack.onOverlaysLaidOut = { [weak self] in self?.positionHeaders() }
+        }
+        scrollSync = LeoDiffScrollSync(old.scrollView, new.scrollView) { [weak self] in self?.positionHeaders() }
+        body.layoutSubtreeIfNeeded()
+    }
+
+    private func tearDownSides() {
+        contentSubscriptions = []
+        scrollSync = nil
+        origins?.cancel()
+        origins = nil
+        headerViews.forEach { $0.removeFromSuperview() }
+        headerViews = []
+        oldSide?.close()
+        newSide?.close()
+        oldSide = nil
+        newSide = nil
+        divider.removeFromSuperview()
+        headerLayer.removeFromSuperview()
+    }
+
+    /// Re-applies on every diff refresh of this file, and when the document's
+    /// text is replaced from disk (its projection collapsed with the edit).
+    private func subscribe(to content: LeoDiffContent) {
+        model.$changeSet.dropFirst().sink { [weak self] set in
+            guard let self, let path, let shown = self.content else { return }
+            // Another scope has other texts: load them.
+            guard set == nil || model.effectiveScope == shown.scope else {
+                Task { await self.load(path: path) }
+                return
+            }
+            guard let file = set?.files.first(where: { $0.path == path }), file.state == .loaded else { return }
+            let changed = file != self.content?.file
+            self.content?.file = file
+            relayout(rebuildingHeaders: changed)
+        }.store(in: &contentSubscriptions)
+        guard let document = content.document else { return }
+        document.$isDirty.sink { [weak self] in self?.fileHeader.setEdited($0) }.store(in: &contentSubscriptions)
+        document.$contentRevision.dropFirst().sink { [weak self] _ in self?.scheduleRelayout() }
+            .store(in: &contentSubscriptions)
+    }
+
+    /// An edit (from any tab sharing the buffer) lays the file out again on
+    /// the next main-loop turn: the revision moves just before the new text
+    /// lands, and a burst of edits in one turn costs one layout. Headers are
+    /// rebuilt (and origins worked out again) only when the hunks change.
+    private func scheduleRelayout() {
+        guard !isRelayoutScheduled else { return }
+        isRelayoutScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isRelayoutScheduled = false
+            relayout()
+        }
+    }
+
+    // MARK: - Layout
+
+    /// Lays the file out again and shows it on both sides.
+    private func relayout(rebuildingHeaders: Bool = false) {
+        guard let content, let old = oldSide, let new = newSide else { return }
+        let oldText = old.buffer.text
+        let newText = new.buffer.text
+        let resolved = LeoDiffHunks.resolve(content.file.diff.hunks, old: oldText, new: newText, hideWhitespace: model.hideWhitespace)
+        let hunksChanged = resolved != hunks
+        hunks = resolved
+        let options = LeoSideBySideLayout.Options(
+            lineHeight: new.lineHeight, headerHeight: metrics.headerHeight, collapsesUnchanged: collapsesUnchanged,
+            expanded: model.expandedRegions[content.file.path] ?? [], comments: commentGaps)
+        let layout = LeoSideBySideLayout(
+            hunks: resolved, oldLineCount: LeoSideBySideLayout.gitLineCount(of: oldText),
+            newLineCount: LeoSideBySideLayout.gitLineCount(of: newText), options: options)
+        self.layout = layout
+        let tokens = LeoDiffTokens.tokens(for: layout.pairs, old: oldText, new: newText)
+        old.show(layout.old, styles: layout.oldStyles, tokens: tokens.old)
+        new.show(layout.new, styles: layout.newStyles, tokens: tokens.new)
+        if rebuildingHeaders || hunksChanged || headerViews.count != resolved.count {
+            rebuildHeaders(content: content, newText: newText)
+        }
+        longestLines = (LeoDiffTokens.longestLine(oldText), LeoDiffTokens.longestLine(newText))
+        sizeSides()
+        positionHeaders()
+    }
+
+    private func rebuildHeaders(content: LeoDiffContent, newText: String) {
+        headerViews.forEach { $0.removeFromSuperview() }
+        origins?.cancel()
+        let path = content.file.path
+        let texts = dependencies.texts()
+        let origins = LeoDiffOrigins(mode: LeoDiffOrigins.mode(for: content, newText: newText), hunks: hunks) { lines in
+            try await texts?.newestCommit(path: path, lines: lines)
+        }
+        origins.onChange = { [weak self] hunk in
+            guard let self, headerViews.indices.contains(hunk) else { return }
+            headerViews[hunk].setOrigin(self.origins?.chips[hunk])
+        }
+        self.origins = origins
+        headerViews = hunks.map { hunk in
+            let header = LeoDiffHunkHeaderView(hunk: hunk)
+            header.scrollTarget = newSide?.scrollView
+            header.isHidden = true
+            headerLayer.addSubview(header)
+            return header
+        }
+    }
+
+    /// One document size for both sides: as tall as the taller side's layout
+    /// (plus room for a trailing empty line) and as wide as the wider side's
+    /// longest line, at least filling each viewport. The two then scroll the
+    /// same distance on both axes, and show the same scrollers.
+    private func sizeSides() {
+        guard let layout, let old = oldSide, let new = newSide else { return }
+        let gap0 = max(layout.old.gapHeight(beforeLine: 0), layout.new.gapHeight(beforeLine: 0))
+        let inset = old.textView.baseTextContainerInset.height
+        let content = max(layout.height(.old), layout.height(.new)) + gap0 + 2 * inset + 2 * new.lineHeight
+        let viewport = NSSize(
+            width: max(old.scrollView.contentSize.width, new.scrollView.contentSize.width),
+            height: max(old.scrollView.contentSize.height, new.scrollView.contentSize.height))
+        let width = max(old.contentWidth(forLongestLine: longestLines.old), new.contentWidth(forLongestLine: longestLines.new))
+        let document = NSSize(width: max(width, viewport.width), height: max(content, viewport.height))
+        old.size(document: document)
+        new.size(document: document)
+    }
+
+    /// Frames each hunk header over its gap (from the new side, or the old
+    /// side where the new one has no line there); a header coming into view
+    /// has its origin worked out.
+    private func positionHeaders() {
+        guard !headerViews.isEmpty, let old = oldSide, let new = newSide else { return }
+        let newFrames = new.gapFrames(in: headerLayer)
+        let oldFrames = old.gapFrames(in: headerLayer)
+        let bounds = headerLayer.bounds
+        for (index, header) in headerViews.enumerated() {
+            let id = LeoSideBySideLayout.headerGapID(index)
+            guard let gap = newFrames[id] ?? oldFrames[id] else {
+                header.isHidden = true
+                continue
+            }
+            let frame = NSRect(x: 0, y: gap.minY, width: bounds.width, height: gap.height)
+            if header.frame != frame { header.frame = frame }
+            header.isHidden = false
+            if frame.intersects(bounds) { origins?.headerBecameVisible(index) }
+        }
+    }
+
+    // MARK: - Regions and comments
+
+    /// Expands an unchanged region in place on both sides.
+    func expandRegion(_ id: Int) {
+        guard let path else { return }
+        guard model.expandedRegions[path]?.contains(id) != true else { return }
+        model.expandedRegions[path, default: []].insert(id)
+        relayout()
+    }
+
+    /// The user reached a placeholder row on one side: its region opens on both.
+    private func reveal(_ hidden: LeoTextProjection.HiddenRange, on side: LeoSideBySideLayout.Side) {
+        guard let region = layout?.regions.first(where: { (side == .old ? $0.old : $0.new) == hidden.lines }) else { return }
+        expandRegion(region.id)
+    }
+
+    /// The comment boxes' heights below their lines (the comments step fills
+    /// the boxes); both sides open the room.
+    func setCommentGaps(_ comments: [LeoSideBySideLayout.Comment]) {
+        guard comments != commentGaps else { return }
+        commentGaps = comments
+        relayout()
+    }
+
+    // MARK: - Hunk navigation
+
+    func showNextHunk() {
+        guard let top = visibleTop else { return }
+        if let next = (0..<hunks.count).first(where: { estimatedHeaderTop($0) > top + 1 }) { showHunk(next) }
+    }
+
+    func showPreviousHunk() {
+        guard let top = visibleTop else { return }
+        if let previous = (0..<hunks.count).last(where: { estimatedHeaderTop($0) < top - 1 }) { showHunk(previous) }
+    }
+
+    /// Scrolls hunk `index`'s header to the top: its first line is laid out
+    /// and scrolled to, a few rounds, as TextKit corrects the heights it
+    /// estimated above it.
+    func showHunk(_ index: Int) {
+        guard let layout, layout.hunkAnchors.indices.contains(index), let (side, line) = anchorSide(of: index) else { return }
+        let clip = side.scrollView.contentView
+        for _ in 0..<LeoEditorViewStack.maxAnchorRounds {
+            guard let textTop = side.textTop(ofLine: line) else { return }
+            let target = clip.constrainBoundsRect(NSRect(origin: NSPoint(x: clip.bounds.minX, y: textTop - metrics.headerHeight), size: clip.bounds.size)).origin
+            if abs(clip.bounds.minY - target.y) <= LeoEditorViewStack.anchorTolerance { break }
+            clip.scroll(to: target)
+            side.scrollView.reflectScrolledClipView(clip)
+            side.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        }
+        positionHeaders()
+    }
+
+    /// The side and line a hunk's header sits above: the new side's, unless
+    /// the hunk starts past its last line.
+    private func anchorSide(of index: Int) -> (LeoDiffSide, Int)? {
+        guard let layout, let old = oldSide, let new = newSide else { return nil }
+        let anchor = layout.hunkAnchors[index]
+        if anchor.new < LeoSideBySideLayout.gitLineCount(of: new.buffer.text) { return (new, anchor.new) }
+        if anchor.old < LeoSideBySideLayout.gitLineCount(of: old.buffer.text) { return (old, anchor.old) }
+        return nil
+    }
+
+    private var visibleTop: CGFloat? { newSide?.scrollView.contentView.bounds.minY }
+
+    /// Where hunk `index`'s header is, from the layout (choosing which hunk
+    /// is next; the scroll itself uses real layout).
+    private func estimatedHeaderTop(_ index: Int) -> CGFloat {
+        guard let layout, let (side, line) = anchorSide(of: index) else { return .greatestFiniteMagnitude }
+        let projection = layout.projection(side.side)
+        let gaps = projection.gaps(in: 0..<(line + 1)).reduce(0) { $0 + $1.height }
+        return side.textView.baseTextContainerInset.height + CGFloat(projection.displayRow(forLine: line)) * side.lineHeight + gaps - metrics.headerHeight
+    }
+
+    func hunkHeaderView(at index: Int) -> LeoDiffHunkHeaderView? {
+        headerViews.indices.contains(index) ? headerViews[index] : nil
+    }
+
+    // MARK: - File actions
+
+    private func toggleViewed() {
+        guard let path else { return }
+        model.toggleViewed(path)
+        fileHeader.setViewed(model.isViewed(path))
+    }
+
+    private func openInEditor() {
+        guard let path else { return }
+        dependencies.openInEditor(path, layout?.hunkAnchors.first.map { $0.new + 1 })
+    }
+}
+
+/// Keeps two scroll views at the same origin: scrolling either moves the
+/// other (each clamped to its own document).
+@MainActor
+final class LeoDiffScrollSync {
+    private var observers: [NSObjectProtocol] = []
+    private var isSyncing = false
+
+    init(_ first: NSScrollView, _ second: NSScrollView, didScroll: @escaping @MainActor () -> Void) {
+        for (source, target) in [(first, second), (second, first)] {
+            source.contentView.postsBoundsChangedNotifications = true
+            observers.append(NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: source.contentView, queue: .main
+            ) { [weak self, weak source, weak target] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let source, let target else { return }
+                    self.follow(source, with: target)
+                    didScroll()
+                }
+            })
+        }
+    }
+
+    deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    private func follow(_ source: NSScrollView, with target: NSScrollView) {
+        guard !isSyncing else { return }
+        let origin = source.contentView.bounds.origin
+        let clip = target.contentView
+        let constrained = clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin
+        guard clip.bounds.origin != constrained else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        clip.scroll(to: constrained)
+        target.reflectScrolledClipView(clip)
+    }
+}
+
+/// Intra-line changes for a diff's changed pairs, and line measures.
+enum LeoDiffTokens {
+    /// Each changed pair's differing characters, by line, per side.
+    static func tokens(for pairs: [LeoSideBySideLayout.Pair], old: String, new: String) -> (old: [Int: LeoDiffLineTokens], new: [Int: LeoDiffLineTokens]) {
+        let changed = pairs.filter(\.isChange)
+        guard !changed.isEmpty else { return ([:], [:]) }
+        let oldLines = old.components(separatedBy: "\n")
+        let newLines = new.components(separatedBy: "\n")
+        var result: (old: [Int: LeoDiffLineTokens], new: [Int: LeoDiffLineTokens]) = ([:], [:])
+        for pair in changed where oldLines.indices.contains(pair.old) && newLines.indices.contains(pair.new) {
+            let (oldText, newText) = (oldLines[pair.old], newLines[pair.new])
+            let ranges = LeoLineDiff.tokenChanges(from: oldText, to: newText)
+            if !ranges.old.isEmpty { result.old[pair.old] = LeoDiffLineTokens(text: oldText, ranges: ranges.old) }
+            if !ranges.new.isEmpty { result.new[pair.new] = LeoDiffLineTokens(text: newText, ranges: ranges.new) }
+        }
+        return result
+    }
+
+    /// The longest line's length in UTF-16 units.
+    static func longestLine(_ text: String) -> Int {
+        var longest = 0
+        var current = 0
+        for unit in text.utf16 {
+            if unit == 0x0A {
+                longest = max(longest, current)
+                current = 0
+            } else {
+                current += 1
+            }
+        }
+        return max(longest, current)
+    }
+}
