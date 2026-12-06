@@ -10,6 +10,8 @@ struct LeoChangesProbe: Equatable, Sendable {
     var entries: [String]
     /// Repo-relative path to the id of what is on disk now; only files the probe hashed.
     var oids: [String: String] = [:]
+    /// Repo-relative path to its git status letter, for the Files navigator and the row dots.
+    var badges: [String: LeoGitBadge] = [:]
 
     /// The files whose bytes differ from what `earlier` saw (or that it hadn't hashed).
     func pathsWhoseBytesMoved(since earlier: LeoChangesProbe?) -> Set<String> {
@@ -29,6 +31,17 @@ protocol LeoChangesSource: Sendable {
     func fileDiffs(_ files: [LeoChangedFile], in set: LeoChangeSet, hideWhitespace: Bool, includeLarge: Bool) async throws -> [LeoChangedFile]
     /// A file's size on disk, for a binary's Viewed key; nil when it can't be read.
     func binarySize(of path: String) async -> UInt64?
+    /// The commits in `mergeBase..HEAD`, newest first, for the scope menu's Commit submenu.
+    func commits(from mergeBase: String) async throws -> [LeoGitCommit]
+    func localBranches() async throws -> [String]
+    /// Makes `ref` the base All changes compares against.
+    func setBase(_ ref: String) async throws
+}
+
+extension LeoChangesSource {
+    func commits(from mergeBase: String) async throws -> [LeoGitCommit] { [] }
+    func localBranches() async throws -> [String] { [] }
+    func setBase(_ ref: String) async throws {}
 }
 
 /// Everything a row's `LeoChangesModel` takes from outside, so a test can drive it with a fake
@@ -75,7 +88,8 @@ struct LeoGitChangesSource: LeoChangesSource {
                 "\(entry.kind)|\(entry.index)\(entry.worktree)|\(entry.path)|\(entry.headOID ?? "")|\(entry.indexOID ?? "")"
             }
             let oids = try await workspace.worktreeOIDs(of: Self.pathsToHash(status.entries, skipping: skipping))
-            return LeoChangesProbe(head: head, entries: entries, oids: oids)
+            let badges = Dictionary(status.entries.compactMap { entry in LeoGitBadge(entry: entry).map { (entry.path, $0) } }, uniquingKeysWith: { first, _ in first })
+            return LeoChangesProbe(head: head, entries: entries, oids: oids, badges: badges)
         }
     }
 
@@ -101,6 +115,18 @@ struct LeoGitChangesSource: LeoChangesSource {
         try await guarded {
             try await workspace.fileDiffs(files, in: set, hideWhitespace: hideWhitespace, includeLarge: includeLarge)
         }
+    }
+
+    func commits(from mergeBase: String) async throws -> [LeoGitCommit] {
+        try await guarded { try await workspace.commits(from: mergeBase) }
+    }
+
+    func localBranches() async throws -> [String] {
+        try await guarded { try await workspace.localBranches() }
+    }
+
+    func setBase(_ ref: String) async throws {
+        try await guarded { try await workspace.setBaseRef(ref) }
     }
 
     func binarySize(of path: String) async -> UInt64? {
