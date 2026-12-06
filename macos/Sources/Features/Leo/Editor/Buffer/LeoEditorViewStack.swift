@@ -43,6 +43,9 @@ final class LeoEditorViewStack {
     /// an edit touches hidden lines): the owner expands it (in a diff, on
     /// both sides). With no owner, the range expands in this view.
     var onRevealHidden: ((LeoTextProjection.HiddenRange) -> Void)?
+    /// A projection applied while an input method composes: it lands when
+    /// the composition ends, moved with the text meanwhile.
+    var heldProjection: (projection: LeoTextProjection, lineStyles: LeoLineStyles)?
 
     /// Character edits that reached this view's content storage (a probe:
     /// a closed view gets none, a live one exactly one per edit).
@@ -99,6 +102,7 @@ final class LeoEditorViewStack {
     func didAttach(to buffer: LeoEditorBuffer?) {
         if buffer !== self.buffer {
             projectionDelegate.reset()
+            heldProjection = nil
             textView?.leadingGap = 0
         }
         self.buffer = buffer

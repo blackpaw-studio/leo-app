@@ -183,11 +183,12 @@ final class LeoEditorBuffer {
     }
 
     /// A view's composition may have ended: colour the pass that was held
-    /// back, and apply a load that waited.
+    /// back, apply a load that waited, and show the projections that did.
     func compositionMayHaveEnded() {
         guard !hasMarkedText else { return }
         if let pending = pendingExternalText { applyExternalText(pending.text, willApply: pending.willApply) }
         if highlightSink.takeSkippedPass() { highlighting.repaintAll() }
+        for stack in viewStacks { stack.compositionMayHaveEnded() }
     }
 
     /// The text matching the disk is now `text` (nil: nothing on disk

@@ -23,9 +23,31 @@ extension LeoEditorViewStack {
     /// default the top visible line) at the same height: without that,
     /// TextKit walks every skipped element to place the old top location
     /// (the spike's 18 s stall). No storage edit, no undo, no other view.
+    ///
+    /// While any view of the buffer composes with an input method, it waits
+    /// (regenerating paragraphs under marked text disturbs it, as for a
+    /// colour pass) and lands when the composition ends; `projection` is the
+    /// one on screen until then.
     func apply(_ projection: LeoTextProjection, lineStyles: LeoLineStyles? = nil, anchorLine: Int? = nil) {
+        let lineStyles = lineStyles ?? heldProjection?.lineStyles ?? self.lineStyles
+        guard buffer?.hasMarkedText != true else {
+            heldProjection = (projection, lineStyles)
+            return
+        }
+        heldProjection = nil
+        show(projection, lineStyles: lineStyles, anchorLine: anchorLine)
+    }
+
+    /// A composition may have ended: a projection that waited for it lands.
+    func compositionMayHaveEnded() {
+        guard let held = heldProjection, buffer?.hasMarkedText != true else { return }
+        heldProjection = nil
+        show(held.projection, lineStyles: held.lineStyles, anchorLine: nil)
+    }
+
+    private func show(_ projection: LeoTextProjection, lineStyles: LeoLineStyles, anchorLine: Int?) {
         let anchor = viewportAnchor(line: anchorLine)
-        let changed = projectionDelegate.update(projection, lineStyles: lineStyles ?? self.lineStyles)
+        let changed = projectionDelegate.update(projection, lineStyles: lineStyles)
         textView?.leadingGap = projection.gapHeight(beforeLine: 0)
         if let buffer, !changed.isEmpty {
             let lines = changed.count > Self.maxSeparateRefreshes ? [changed[0].lowerBound..<changed[changed.count - 1].upperBound] : changed
@@ -36,10 +58,12 @@ extension LeoEditorViewStack {
     }
 
     /// The text is about to change: the projection moves with it (called by
-    /// the buffer before any view gets the edit).
+    /// the buffer before any view gets the edit), and so does one waiting
+    /// for a composition.
     func textWillChange(_ edit: LeoLineEdit, in lines: LeoLineIndex) {
         let leadingGap = projection.gapHeight(beforeLine: 0)
         projectionDelegate.textWillChange(edit, in: lines)
+        heldProjection = heldProjection.map { ($0.projection.applying(edit, in: lines), $0.lineStyles.applying(edit, in: lines)) }
         guard projection.gapHeight(beforeLine: 0) != leadingGap else { return }
         // A gap moved on or off line 0 (the top inset): set once the edit has
         // finished, not while the storage is mid-edit.
@@ -54,6 +78,9 @@ extension LeoEditorViewStack {
     /// The user reached the hidden ranges touching `lines`. The owner is told;
     /// with no owner, they expand here. An edit (`forEditing`) never lands in
     /// hidden text: whatever the owner did, they are expanded before it.
+    /// An edit's reveal lands at once, composition or not (an edit never
+    /// goes into hidden text), and a projection waiting for a composition
+    /// loses the range too.
     func revealHidden(touching lines: ClosedRange<Int>, forEditing: Bool) {
         let hidden = projection.hiddenRanges(intersecting: lines)
         guard !hidden.isEmpty else { return }
@@ -62,7 +89,13 @@ extension LeoEditorViewStack {
             guard forEditing else { return }
         }
         let revealed = projection.removingHidden(intersecting: lines)
-        if revealed != projection { apply(revealed, anchorLine: lines.lowerBound) }
+        guard revealed != projection else { return }
+        if forEditing {
+            heldProjection = heldProjection.map { ($0.projection.removingHidden(intersecting: lines), $0.lineStyles) }
+            show(revealed, lineStyles: lineStyles, anchorLine: lines.lowerBound)
+        } else {
+            apply(revealed, anchorLine: lines.lowerBound)
+        }
     }
 
     // MARK: - Selection
