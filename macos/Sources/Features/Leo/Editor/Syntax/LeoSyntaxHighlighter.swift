@@ -65,17 +65,15 @@ enum LeoSyntaxHighlighter {
         return ranges
     }
 
-    /// Resets `range` (default: everything) to the plain font and colour,
-    /// then colours its spans.
-    static func apply(to storage: NSTextStorage, language: LeoEditorLanguage, theme: LeoSyntaxTheme, in range: NSRange? = nil) {
-        let target = range ?? NSRange(location: 0, length: storage.length)
-        storage.beginEditing()
-        storage.addAttributes([.font: theme.font, .foregroundColor: theme.plainColor], range: target)
-        for span in spans(in: storage.string, range: target, language: language) {
-            storage.addAttribute(.foregroundColor, value: theme.color(for: span.token), range: span.range)
-            if theme.isBold(span.token) { storage.addAttribute(.font, value: theme.boldFont, range: span.range) }
+    /// Resets `range` (default: the whole text) to plain, then paints its
+    /// spans, through `sink`.
+    static func apply(to sink: some LeoHighlightSink, text: String, language: LeoEditorLanguage, in range: NSRange? = nil) {
+        let target = range ?? NSRange(location: 0, length: (text as NSString).length)
+        sink.reset(target)
+        for span in spans(in: text, range: target, language: language) {
+            sink.paint(span.range, token: span.token)
         }
-        storage.endEditing()
+        sink.commit(target)
     }
 }
 

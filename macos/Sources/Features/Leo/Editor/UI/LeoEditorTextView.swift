@@ -11,6 +11,8 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// Beyond this, no highlighting at all (a read-only 20 MB log shows as
     /// plain text rather than stalling on the regex pass).
     static let highlightLimit = 2_000_000
+    /// Rounds of lay out and scroll a reveal makes before giving up.
+    private static let maxRevealRounds = 6
 
     var language = LeoEditorLanguage.plainText
     let theme = LeoSyntaxTheme.system()
@@ -20,8 +22,14 @@ final class LeoEditorTextView: LeoFindableTextView {
     private var pendingHighlight: NSRange?
     /// The selection when the pending user edit began.
     private var selectionBeforeEdit: NSRange?
+    /// Shared by the highlighters: a storage has one delegate.
+    private(set) var editObserver: LeoTextEditObserver?
+    private var cancelEditTracking: (() -> Void)?
 
-    static func make() -> (NSScrollView, LeoEditorTextView) {
+    /// Builds the TextKit 2 stack explicitly (content storage, layout
+    /// manager, container, then the view) so a shared buffer can supply its
+    /// own `contentStorage`; `textLayoutManager` is never nil.
+    static func make(contentStorage: NSTextContentStorage? = nil) -> (NSScrollView, LeoEditorTextView) {
         let scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -29,13 +37,20 @@ final class LeoEditorTextView: LeoFindableTextView {
         scrollView.drawsBackground = true
         scrollView.backgroundColor = .textBackgroundColor
 
-        let textView = LeoEditorTextView(frame: NSRect(origin: .zero, size: scrollView.contentSize))
+        let storage = contentStorage ?? NSTextContentStorage()
+        if storage.textStorage == nil { storage.textStorage = NSTextStorage() }
+        let layoutManager = NSTextLayoutManager()
+        storage.addTextLayoutManager(layoutManager)
+        let container = NSTextContainer(size: NSSize(width: scrollView.contentSize.width, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layoutManager.textContainer = container
+
+        let textView = LeoEditorTextView(frame: NSRect(origin: .zero, size: scrollView.contentSize), textContainer: container)
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
-        textView.textContainer?.widthTracksTextView = true
         textView.configure()
         scrollView.documentView = textView
         return (scrollView, textView)
@@ -60,8 +75,31 @@ final class LeoEditorTextView: LeoFindableTextView {
         textColor = theme.plainColor
         backgroundColor = .textBackgroundColor
         typingAttributes = [.font: theme.font, .foregroundColor: theme.plainColor]
-        textStorage?.delegate = self
+        let observer = LeoTextEditObserver { [weak self] in self?.textContentStorage?.textStorage }
+        editObserver = observer
+        cancelEditTracking = observer.observe { [weak self] edit in
+            guard let self else { return }
+            pendingHighlight = pendingHighlight.map { NSUnionRange($0, edit.range) } ?? edit.range
+        }
         setAccessibilityLabel("Editor")
+    }
+
+    deinit { cancelEditTracking?() }
+
+    /// Whether the view still runs on TextKit 2. Anything that touches
+    /// `layoutManager` silently drops a view to TextKit 1, so this reads
+    /// only the TextKit 2 objects.
+    var isTextKit2: Bool { textLayoutManager != nil && textContentStorage != nil }
+
+    /// Debug-build check, called after load, edit, revert, reveal, highlight
+    /// and find.
+    func assertTextKit2() {
+        assert(isTextKit2, "LeoEditorTextView fell back to TextKit 1")
+    }
+
+    /// The rendering-attribute sink highlighters write through.
+    var highlightSink: LeoRenderingAttributeSink {
+        LeoRenderingAttributeSink(layoutManager: textLayoutManager, theme: theme)
     }
 
     /// Replaces the whole text (a newly opened or reloaded file), keeping
@@ -94,6 +132,7 @@ final class LeoEditorTextView: LeoFindableTextView {
             ? nsText.rangeOfComposedCharacterSequences(for: clamped)
             : NSRange(location: location < nsText.length ? nsText.rangeOfComposedCharacterSequence(at: location).location : location, length: 0)
         setSelectedRange(snapped)
+        assertTextKit2()
     }
 
     /// Records the selection before the first step of a user edit (a
@@ -112,6 +151,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     override func didChangeText() {
         super.didChangeText()
         selectionBeforeEdit = nil
+        assertTextKit2()
     }
 
     /// Where `reveal` puts the caret, and the line it's on.
@@ -124,8 +164,9 @@ final class LeoEditorTextView: LeoFindableTextView {
     func reveal(line: Int, column: Int?) {
         let caret = Self.caret(line: line, column: column, in: string as NSString)
         setSelectedRange(NSRange(location: caret.location, length: 0))
-        scrollRangeToVisible(caret.line)
+        scrollToVisibleAfterLayout(caret.line)
         showFindIndicator(for: caret.line.length > 0 ? caret.line : NSRange(location: caret.location, length: 0))
+        assertTextKit2()
     }
 
     /// The caret for `line` and `column` (1-based) in `text`: past the
@@ -150,6 +191,33 @@ final class LeoEditorTextView: LeoFindableTextView {
         return Caret(location: min(location + offset, lineEnd), line: lineRange)
     }
 
+    /// Scrolls to `range`. TextKit 2 estimates the height of text it hasn't
+    /// laid out, so a far target is laid out first and its real frame
+    /// scrolled to. Laying it out shifts the estimates (the target drifts
+    /// off screen), so the check repeats on the next run-loop turns, a few
+    /// rounds at most.
+    private func scrollToVisibleAfterLayout(_ range: NSRange, rounds: Int = LeoEditorTextView.maxRevealRounds) {
+        guard rounds > 0 else { return }
+        guard let frame = layoutFrame(of: range) else { return scrollRangeToVisible(range) }
+        // A newer reveal, or the user moving the caret, supersedes this one.
+        guard NSLocationInRange(selectedRange().location, NSRange(location: range.location, length: range.length + 1)) else { return }
+        if visibleRect.intersects(frame) { return }
+        scrollToVisible(frame.insetBy(dx: 0, dy: -frame.height * 2))
+        DispatchQueue.main.async { [weak self] in self?.scrollToVisibleAfterLayout(range, rounds: rounds - 1) }
+    }
+
+    /// The frame, in view coordinates, of the layout fragment holding the
+    /// start of `range`, laid out first so it is exact.
+    func layoutFrame(of range: NSRange) -> NSRect? {
+        guard let layoutManager = textLayoutManager, let content = layoutManager.textContentManager,
+              let start = content.location(layoutManager.documentRange.location, offsetBy: range.location),
+              let end = content.location(start, offsetBy: max(range.length, 1)) ?? Optional(start),
+              let textRange = NSTextRange(location: start, end: end) else { return nil }
+        layoutManager.ensureLayout(for: textRange)
+        guard let fragment = layoutManager.textLayoutFragment(for: start) else { return nil }
+        return fragment.layoutFragmentFrame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+    }
+
     /// Re-highlights after a user edit.
     func highlightEdits() {
         guard let storage = textStorage, let edited = pendingHighlight else { return }
@@ -159,14 +227,16 @@ final class LeoEditorTextView: LeoFindableTextView {
             highlightAll()
         } else {
             let range = (storage.string as NSString).paragraphRange(for: NSIntersectionRange(edited, NSRange(location: 0, length: storage.length)))
-            LeoSyntaxHighlighter.apply(to: storage, language: language, theme: theme, in: range)
+            LeoSyntaxHighlighter.apply(to: highlightSink, text: storage.string, language: language, in: range)
         }
+        assertTextKit2()
     }
 
     private func highlightAll() {
-        guard let storage = textStorage else { return }
-        let language = storage.length <= Self.highlightLimit ? language : .plainText
-        LeoSyntaxHighlighter.apply(to: storage, language: language, theme: theme)
+        let text = string
+        let whole = NSRange(location: 0, length: (text as NSString).length)
+        let language = whole.length <= Self.highlightLimit ? language : .plainText
+        LeoSyntaxHighlighter.apply(to: highlightSink, text: text, language: language, in: whole)
     }
 
     /// At least as tall as the visible area, so a click below a short
@@ -200,17 +270,5 @@ final class LeoEditorTextView: LeoFindableTextView {
         default:
             return super.validateMenuItem(item)
         }
-    }
-}
-
-extension LeoEditorTextView: NSTextStorageDelegate {
-    func textStorage(
-        _ textStorage: NSTextStorage,
-        didProcessEditing editedMask: NSTextStorageEditActions,
-        range editedRange: NSRange,
-        changeInLength delta: Int
-    ) {
-        guard editedMask.contains(.editedCharacters) else { return }
-        pendingHighlight = pendingHighlight.map { NSUnionRange($0, editedRange) } ?? editedRange
     }
 }
