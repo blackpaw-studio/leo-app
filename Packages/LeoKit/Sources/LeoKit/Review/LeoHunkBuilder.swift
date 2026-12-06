@@ -86,7 +86,7 @@ public enum LeoHunkBuilder {
         _ kind: LeoHunkLine.Kind, _ raw: String, old: Int?, new: Int?, to lines: inout [LeoHunkLine]
     ) {
         let hasNewline = raw.utf8.last == UInt8(ascii: "\n")
-        let text = hasNewline ? String(decoding: raw.utf8.dropLast(), as: UTF8.self) : raw
+        let text = hasNewline ? String(String.UnicodeScalarView(raw.unicodeScalars.dropLast())) : raw
         lines.append(LeoHunkLine(kind: kind, text: text, oldNumber: old, newNumber: new))
         if !hasNewline {
             lines.append(LeoHunkLine(kind: .noNewlineMarker, text: noNewlineMarker, oldNumber: nil, newNumber: nil))
