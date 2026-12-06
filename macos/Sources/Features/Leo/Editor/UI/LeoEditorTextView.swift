@@ -153,6 +153,20 @@ final class LeoEditorTextView: LeoFindableTextView {
         if !keepingSelection { scrollToBeginningOfDocument(nil) }
     }
 
+    /// Makes the storage hold `text` by editing only what differs, so the
+    /// colours of the paragraphs a rewrite left alone survive it (the span
+    /// model shifts with the edit; `string =` would replace, and so drop, all
+    /// of it). Like `string =` it is no user edit: no undo, no change notice.
+    private func replaceText(with text: String) {
+        guard let storage = textStorage else { return string = text }
+        let change = LeoTextDiff.change(from: storage.mutableString, to: text as NSString)
+        guard !change.isEmpty else { return }
+        let inserted = (text as NSString).substring(with: change.new)
+        storage.replaceCharacters(in: change.old, with: NSAttributedString(
+            string: inserted, attributes: [.font: theme.font, .foregroundColor: theme.plainColor]
+        ))
+    }
+
     /// Undoes a refused user edit: back to `text`, with the selection the
     /// edit replaced (typing collapses it to a caret).
     func revertEdit(to text: String) {
@@ -164,7 +178,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// Sets `text` and selects `selection`, clamped to it and widened to
     /// whole composed characters (never half a surrogate pair).
     private func load(_ text: String, selecting selection: NSRange) {
-        string = text
+        replaceText(with: text)
         highlighting.reload(language: language, fileExtension: fileExtension)
         let nsText = text as NSString
         let location = min(selection.location, nsText.length)

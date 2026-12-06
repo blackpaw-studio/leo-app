@@ -113,4 +113,64 @@ struct LeoHighlightingLifecycleTests {
         #expect(textView.highlighting.engine == .treeSitter)
         #expect(textView.syntaxDecorator.spans.all.contains { $0.token == .keyword })
     }
+
+    /// The colour a character is displayed in: what its layout fragment's
+    /// paragraph carries (laid out first, so the fragment exists).
+    func color(at offset: Int, in textView: LeoEditorTextView) -> NSColor? {
+        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager else { return nil }
+        layoutManager.ensureLayout(for: layoutManager.documentRange)
+        guard let location = content.location(layoutManager.documentRange.location, offsetBy: offset),
+              let fragment = layoutManager.textLayoutFragment(for: location),
+              let paragraph = fragment.textElement as? NSTextParagraph,
+              let start = fragment.textElement?.elementRange?.location else { return nil }
+        let inParagraph = content.offset(from: start, to: location)
+        guard inParagraph < paragraph.attributedString.length else { return nil }
+        return paragraph.attributedString.attribute(.foregroundColor, at: inParagraph, effectiveRange: nil) as? NSColor
+    }
+
+    /// An agent rewrites the file: `load` brings the new text, and the
+    /// paragraphs it did not touch keep their colour at once, with no pass
+    /// in between (a flash of plain text otherwise).
+    @Test func aReloadKeepsTheColourOfParagraphsItDidNotChange() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        textView.load("let a = 1\nlet b = 2\nlet c = 3\n", keepingSelection: false)
+        await textView.highlighting.settled()
+        #expect(color(at: 20, in: textView) == textView.theme.color(for: .keyword))
+
+        textView.load("let a = 99\nlet b = 2\nlet c = 3\n", keepingSelection: false)
+
+        #expect(textView.string == "let a = 99\nlet b = 2\nlet c = 3\n")
+        // "let c" moved one character; it is still a keyword, before any new pass.
+        #expect(color(at: 21, in: textView) == textView.theme.color(for: .keyword))
+        #expect(color(at: 11, in: textView) == textView.theme.color(for: .keyword))
+    }
+
+    @Test func aChangedEmojiAtTheStartKeepsTheRestColoured() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        textView.load("\u{1F600}a b\nlet x = 1\n", keepingSelection: false)
+        await textView.highlighting.settled()
+
+        textView.load("\u{1F601}a b\nlet x = 1\n", keepingSelection: false)
+
+        #expect(textView.string == "\u{1F601}a b\nlet x = 1\n")
+        #expect(color(at: 6, in: textView) == textView.theme.color(for: .keyword))
+    }
+
+    /// Loading is not an edit: nothing becomes undoable and the text view's
+    /// delegate hears no change (the dirty flag follows that notification).
+    @Test func aReloadIsNeitherUndoableNorADirtyingEdit() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        var changes = 0
+        let token = NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: textView, queue: nil) { _ in changes += 1 }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        textView.load("let a = 1\nlet b = 2\n", keepingSelection: false)
+        textView.load("let a = 9\nlet b = 2\n", keepingSelection: false)
+
+        #expect(!textView.documentUndoManager.canUndo)
+        #expect(changes == 0)
+    }
 }
