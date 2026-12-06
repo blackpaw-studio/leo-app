@@ -147,6 +147,8 @@ struct LeoReviewPayload: Equatable, Sendable {
             return
         }
         guard case .ok(let text) = Self.message(for: payload) else {
+            // Too long to ever go out as one message: shown as such, not left queued (and held at every launch).
+            if status == .queued { queuedChanged(false) }
             status = .tooLong
             return
         }
