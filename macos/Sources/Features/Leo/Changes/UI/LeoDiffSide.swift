@@ -353,7 +353,6 @@ final class LeoDiffPadView: NSView {
     }
 }
 
-
 /// One side's gutter and scroll view. To VoiceOver it also lists the
 /// changed lines on screen, so a VoiceOver user hears which lines changed.
 final class LeoDiffSideContainer: NSView {

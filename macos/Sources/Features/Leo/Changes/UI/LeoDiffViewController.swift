@@ -225,9 +225,8 @@ final class LeoDiffViewController: NSViewController {
                 self?.scrollSync?.scheduleLevel()
             }
         }
-        scrollSync = LeoDiffScrollSync(old: old, new: new, layout: { [weak self] in self?.layout }) { [weak self] in
-            self?.positionHeaders()
-        }
+        scrollSync = LeoDiffScrollSync(
+            old: old, new: new, layout: { [weak self] in self?.layout }, didScroll: { [weak self] in self?.positionHeaders() })
         body.layoutSubtreeIfNeeded()
     }
 
