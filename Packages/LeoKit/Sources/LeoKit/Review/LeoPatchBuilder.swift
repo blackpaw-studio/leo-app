@@ -280,10 +280,12 @@ public enum LeoPatchBuilder {
     /// The hunk's new-side lines (context included) must still be in `current`, with the same
     /// line endings: first where the hunk says they are, else at the one place they occur in
     /// the whole text (the file shifted under the hunk). A second candidate, or none, is
-    /// `.noLongerApplies`, as is a `base` that isn't the text the hunk was computed from. A
-    /// zero-width side (a pure deletion with no context) can't be verified, so it applies only
-    /// at the hunk's own position. Both texts must be valid UTF-8.
-    public static func revert(hunk: LeoHunk, from base: String, in current: String) -> LeoRevertResult {
+    /// `.noLongerApplies`. So is a shifted match whose lines weren't unique in `shown` (the text
+    /// the hunk's new side came from: the worktree when its diff was computed), and so is a
+    /// `base` that isn't the text the hunk was computed from. A zero-width side (a pure deletion
+    /// with no context) can't be verified, so it applies only at the hunk's own position. All
+    /// three texts must be valid UTF-8.
+    public static func revert(hunk: LeoHunk, from base: String, shownIn shown: String, in current: String) -> LeoRevertResult {
         let (oldSide, newSide) = sides(of: hunk)
         guard oldSide.count == hunk.oldCount, newSide.count == hunk.newCount else { return .noLongerApplies }
 
@@ -295,19 +297,34 @@ public enum LeoPatchBuilder {
 
         let currentLines = TextLine.split(current)
         let expected = hunk.newCount == 0 ? hunk.newStart : hunk.newStart - 1
-        guard let at = matchPosition(of: newSide, in: currentLines, expected: expected) else { return .noLongerApplies }
+        guard
+            let at = matchPosition(
+                of: newSide, in: currentLines, shownIn: TextLine.split(shown), expected: expected)
+        else { return .noLongerApplies }
         let result = Array(currentLines[..<at]) + oldSide + Array(currentLines[(at + newSide.count)...])
         return .applied(TextLine.join(result))
     }
 
-    private static func matchPosition(of lines: [TextLine], in text: [TextLine], expected: Int) -> Int? {
-        func matches(at index: Int) -> Bool {
-            index >= 0 && index + lines.count <= text.count && Array(text[index..<(index + lines.count)]) == lines
-        }
-        if matches(at: expected) { return expected }
-        guard !lines.isEmpty, lines.count <= text.count else { return nil }
-        let found = (0...(text.count - lines.count)).filter(matches(at:))
+    /// Where `lines` sit in `text`: at `expected` if they match there, else at their one
+    /// occurrence, provided they were also unique in `shown`, the text the hunk was computed
+    /// from. Without that, an edit that made one block match its twin leaves a twin-shaped hole:
+    /// once the block changes again, the only match left is the other block.
+    private static func matchPosition(
+        of lines: [TextLine], in text: [TextLine], shownIn shown: [TextLine], expected: Int
+    ) -> Int? {
+        if matches(lines, in: text, at: expected) { return expected }
+        guard !lines.isEmpty, positions(of: lines, in: shown).count == 1 else { return nil }
+        let found = positions(of: lines, in: text)
         return found.count == 1 ? found[0] : nil
+    }
+
+    private static func matches(_ lines: [TextLine], in text: [TextLine], at index: Int) -> Bool {
+        index >= 0 && index + lines.count <= text.count && Array(text[index..<(index + lines.count)]) == lines
+    }
+
+    private static func positions(of lines: [TextLine], in text: [TextLine]) -> [Int] {
+        guard lines.count <= text.count else { return [] }
+        return (0...(text.count - lines.count)).filter { matches(lines, in: text, at: $0) }
     }
 
     /// The hunk's old and new lines with their line endings. A `\ No newline` marker removes the

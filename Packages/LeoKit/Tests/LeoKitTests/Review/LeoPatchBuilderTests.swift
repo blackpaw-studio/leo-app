@@ -24,12 +24,12 @@ struct LeoPatchBuilderTests {
         let found = try Self.hunks(base, current)
         #expect(found.count == 2)
 
-        let first = LeoPatchBuilder.revert(hunk: found[0], from: base, in: current)
+        let first = LeoPatchBuilder.revert(hunk: found[0], from: base, shownIn: current, in: current)
         #expect(first == .applied(Self.lines(1...40, replacing: [30: "thirty"])))
 
         // Reverting the second after the first still lands: the text it matches hasn't moved.
         guard case .applied(let afterFirst) = first else { return }
-        #expect(LeoPatchBuilder.revert(hunk: found[1], from: base, in: afterFirst) == .applied(base))
+        #expect(LeoPatchBuilder.revert(hunk: found[1], from: base, shownIn: current, in: afterFirst) == .applied(base))
     }
 
     @Test func revertFollowsTheHunkWhenLinesWereAddedAbove() throws {
@@ -37,22 +37,22 @@ struct LeoPatchBuilderTests {
         let current = Self.lines(1...40, replacing: [30: "thirty"])
         let hunk = try #require(try Self.hunks(base, current).first)
         let shifted = "new a\nnew b\n" + current
-        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, in: shifted) == .applied("new a\nnew b\n" + base))
+        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, shownIn: current, in: shifted) == .applied("new a\nnew b\n" + base))
     }
 
     @Test func revertKeepsCRLFAndMissingFinalNewline() throws {
         let base = Self.lines(1...20, eol: "\r\n")
         let crlf = Self.lines(1...20, eol: "\r\n", replacing: [10: "ten"])
         let crlfHunk = try #require(try Self.hunks(base, crlf).first)
-        #expect(LeoPatchBuilder.revert(hunk: crlfHunk, from: base, in: crlf) == .applied(base))
+        #expect(LeoPatchBuilder.revert(hunk: crlfHunk, from: base, shownIn: crlf, in: crlf) == .applied(base))
 
         let plainBase = "a\nb\nc"
         let appended = "a\nb\nc\nd"
         let tail = try #require(try Self.hunks(plainBase, appended).first)
-        #expect(LeoPatchBuilder.revert(hunk: tail, from: plainBase, in: appended) == .applied(plainBase))
+        #expect(LeoPatchBuilder.revert(hunk: tail, from: plainBase, shownIn: appended, in: appended) == .applied(plainBase))
         let dropped = "a\nb\nc\n"
         let newline = try #require(try Self.hunks(plainBase, dropped).first)
-        #expect(LeoPatchBuilder.revert(hunk: newline, from: plainBase, in: dropped) == .applied(plainBase))
+        #expect(LeoPatchBuilder.revert(hunk: newline, from: plainBase, shownIn: dropped, in: dropped) == .applied(plainBase))
     }
 
     @Test func revertReportsNoLongerApplies() throws {
@@ -62,14 +62,14 @@ struct LeoPatchBuilderTests {
 
         // The agent edited the very lines the hunk shows.
         let edited = Self.lines(1...40, replacing: [30: "thirty, again"])
-        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, in: edited) == .noLongerApplies)
+        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, shownIn: current, in: edited) == .noLongerApplies)
         // Its surrounding context changed.
         let context = Self.lines(1...40, replacing: [30: "thirty", 31: "changed"])
-        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, in: context) == .noLongerApplies)
+        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, shownIn: current, in: context) == .noLongerApplies)
         // The hunk is no longer in the file at all.
-        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, in: "unrelated\n") == .noLongerApplies)
+        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, shownIn: current, in: "unrelated\n") == .noLongerApplies)
         // The base isn't the text the hunk was computed from.
-        #expect(LeoPatchBuilder.revert(hunk: hunk, from: Self.lines(1...40, replacing: [29: "x"]), in: current) == .noLongerApplies)
+        #expect(LeoPatchBuilder.revert(hunk: hunk, from: Self.lines(1...40, replacing: [29: "x"]), shownIn: current, in: current) == .noLongerApplies)
     }
 
     @Test func revertRefusesAnAmbiguousShiftedMatch() throws {
@@ -78,7 +78,7 @@ struct LeoPatchBuilderTests {
         let hunk = try #require(try Self.hunks(base, current).first)
         // At its own position the hunk no longer matches, and "x\ny\n" occurs twice elsewhere.
         let twice = "p\nx\ny\nq\nx\ny\n"
-        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, in: twice) == .noLongerApplies)
+        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, shownIn: current, in: twice) == .noLongerApplies)
     }
 
     @Test func refusesToSplitAHunkThatHasANoNewlineMarker() throws {
@@ -115,6 +115,23 @@ struct LeoPatchBuilderTests {
         }
         // A modification doesn't carry a mode, so it needs none.
         #expect(LeoPatchBuilder.unstagePatch(path: "a.txt", head: "x\n", index: "y\n", within: 1..<2) != nil)
+    }
+
+    /// Two identical stanzas; the user's edit made the first one match the second. Once the first is
+    /// edited again the hunk's lines occur once in the file, but they are the *other* stanza's: a
+    /// shifted match is only trusted when the lines were unique when the hunk was computed.
+    @Test func revertRefusesAShiftedMatchThatWasNeverUnique() throws {
+        func stanza(_ port: String) -> String {
+            "service:\n  name: web\n  image: app\n  port: \(port)\n  tls: true\n  retries: 3\n  done: yes\n"
+        }
+        let base = stanza("1") + stanza("2")
+        let shown = stanza("2") + stanza("2")
+        let hunk = try #require(try Self.hunks(base, shown).first)
+        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, shownIn: shown, in: shown) == .applied(base))
+
+        // The first stanza was edited again while the hunk was on screen.
+        let stale = stanza("99") + stanza("2")
+        #expect(LeoPatchBuilder.revert(hunk: hunk, from: base, shownIn: shown, in: stale) == .noLongerApplies)
     }
 
     // MARK: Refusals (pure)
