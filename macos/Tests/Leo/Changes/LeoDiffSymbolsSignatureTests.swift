@@ -18,4 +18,12 @@ struct LeoDiffSymbolsSignatureTests {
         let padded = String(repeating: " ", count: 150) + "func  a(\t_ b: Int) {"
         #expect(LeoDiffSymbols.signature(ofLine: padded) == "func a(_ b: Int)", "indentation isn't spent on the cut")
     }
+
+    @Test func anAttributeOrCommentLineIsDecorationButADeclarationThatStartsWithOneIsNot() {
+        #expect(LeoDiffSymbols.isDecorationOnly("    @discardableResult"))
+        #expect(LeoDiffSymbols.isDecorationOnly("  @available(macOS 14, *)"))
+        #expect(LeoDiffSymbols.isDecorationOnly("/// Closes a tab."))
+        #expect(!LeoDiffSymbols.isDecorationOnly("@MainActor final class Tabs {"))
+        #expect(!LeoDiffSymbols.isDecorationOnly("    func close(_ id: Int) {"))
+    }
 }

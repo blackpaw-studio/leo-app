@@ -54,6 +54,14 @@ enum LeoDiffSymbols {
         return String(trimmed.prefix(maxSignatureLength))
     }
 
+    /// A line that is only a comment or attribute ("@discardableResult", "@available(macOS 14, *)", "/// Closes."),
+    /// not a declaration that starts with one ("@MainActor final class Tabs {"). Rust's `#[derive(..)]` too.
+    static func isDecorationOnly(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if ["//", "/*", "*"].contains(where: trimmed.hasPrefix) { return true }
+        return trimmed.range(of: #"^(@|#\[)[A-Za-z_][\w.:]*(\(.*\))?\]?$"#, options: .regularExpression) != nil
+    }
+
     static func isDecoration(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         return decorationPrefixes.contains { trimmed.hasPrefix($0) }
@@ -81,10 +89,16 @@ enum LeoDiffSymbols {
 
         /// The declaration's own first line, as a header shows it; its name when that line can't be read.
         private func signature(of symbol: LeoTreeSitterDocument.Symbol) -> String {
-            guard let range = buffer.lineIndex.range(ofLine: symbol.line) else { return symbol.name }
-            let text = (buffer.textStorage.string as NSString).substring(with: NSRange(location: range.lowerBound, length: range.count))
-            let signature = LeoDiffSymbols.signature(ofLine: text)
-            return signature.isEmpty ? symbol.name : signature
+            let string = buffer.textStorage.string as NSString
+            // The symbol starts at its attributes, which sit on lines of their own: the declaration is the first line past them.
+            for line in symbol.line..<(symbol.line + LeoDiffSymbols.maxDecorationLines) {
+                guard let range = buffer.lineIndex.range(ofLine: line) else { break }
+                let text = string.substring(with: NSRange(location: range.lowerBound, length: range.count))
+                if LeoDiffSymbols.isDecorationOnly(text) { continue }
+                let signature = LeoDiffSymbols.signature(ofLine: text)
+                return signature.isEmpty ? symbol.name : signature
+            }
+            return symbol.name
         }
 
         /// When `line` is a doc comment or attribute, the declaration it
