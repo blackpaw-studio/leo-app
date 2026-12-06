@@ -1,0 +1,232 @@
+import CoreGraphics
+import Foundation
+
+/// How one view displays a text's lines, without changing the text (engine
+/// spec, § Display projection): a hidden range shows as one placeholder row
+/// (folds, collapsed unchanged lines), and a gap is empty height above a
+/// line for an overlay view to fill (hunk headers, comment boxes). Lines
+/// are 0-based, as `LeoLineIndex` numbers them.
+///
+/// Hidden ranges are sorted and disjoint: one that overlaps an earlier one
+/// is dropped, so the outermost wins. Gaps are sorted by line, keeping the
+/// order they were given in; several before one line stack, and their
+/// heights sum.
+public struct LeoTextProjection: Equatable, Sendable {
+    public enum Element: Equatable, Sendable {
+        /// `lines` show as one row on their first line, labelled `placeholder`.
+        case hidden(lines: Range<Int>, placeholder: String)
+        /// `height` of empty space above `beforeLine`, for the overlay `id`.
+        case gap(beforeLine: Int, height: CGFloat, id: String)
+    }
+
+    public struct HiddenRange: Equatable, Sendable {
+        public let lines: Range<Int>
+        public let placeholder: String
+
+        public init(lines: Range<Int>, placeholder: String) {
+            self.lines = lines
+            self.placeholder = placeholder
+        }
+    }
+
+    public struct Gap: Equatable, Sendable {
+        public let line: Int
+        public let height: CGFloat
+        public let id: String
+
+        public init(line: Int, height: CGFloat, id: String) {
+            self.line = line
+            self.height = height
+            self.id = id
+        }
+    }
+
+    /// How a line displays.
+    public enum Role: Equatable, Sendable {
+        case visible
+        /// The first line of a hidden range: its row shows the placeholder.
+        case placeholder(HiddenRange)
+        /// Any other line of a hidden range: no row at all.
+        case hidden(HiddenRange)
+    }
+
+    public static let identity = LeoTextProjection()
+
+    public let hiddenRanges: [HiddenRange]
+    public let gaps: [Gap]
+    /// Rows the hidden ranges before each one removed (`hiddenRanges.count + 1` entries).
+    private let rowsRemovedBefore: [Int]
+
+    public init(_ elements: [Element] = []) {
+        var hidden: [HiddenRange] = []
+        var gaps: [Gap] = []
+        for element in elements {
+            switch element {
+            case .hidden(let lines, let placeholder):
+                hidden.append(HiddenRange(lines: max(lines.lowerBound, 0)..<max(lines.upperBound, 0), placeholder: placeholder))
+            case .gap(let line, let height, let id):
+                guard line >= 0 else { continue }
+                gaps.append(Gap(line: line, height: max(height, 0), id: id))
+            }
+        }
+        self.init(hidden: hidden, gaps: gaps)
+    }
+
+    private init(hidden: [HiddenRange], gaps: [Gap]) {
+        let sorted = hidden.filter { !$0.lines.isEmpty }.sorted {
+            ($0.lines.lowerBound, -$0.lines.count) < ($1.lines.lowerBound, -$1.lines.count)
+        }
+        hiddenRanges = sorted.reduce(into: []) { kept, range in
+            if let last = kept.last, range.lines.lowerBound < last.lines.upperBound { return }
+            kept.append(range)
+        }
+        // Stable: gaps on one line keep their given order.
+        self.gaps = gaps.enumerated().sorted { ($0.element.line, $0.offset) < ($1.element.line, $1.offset) }.map(\.element)
+        rowsRemovedBefore = hiddenRanges.reduce(into: [0]) { $0.append($0.last! + $1.lines.count - 1) }
+    }
+
+    public var isIdentity: Bool { hiddenRanges.isEmpty && gaps.isEmpty }
+
+    /// Hidden ranges first, then gaps, each in order.
+    public var elements: [Element] {
+        hiddenRanges.map { .hidden(lines: $0.lines, placeholder: $0.placeholder) }
+            + gaps.map { .gap(beforeLine: $0.line, height: $0.height, id: $0.id) }
+    }
+
+    // MARK: - Rows
+
+    public func role(ofLine line: Int) -> Role {
+        guard let index = hiddenIndex(atOrBefore: line), hiddenRanges[index].lines.contains(line) else { return .visible }
+        let range = hiddenRanges[index]
+        return line == range.lines.lowerBound ? .placeholder(range) : .hidden(range)
+    }
+
+    /// The row `line` displays on; a hidden line's is its placeholder's.
+    public func displayRow(forLine line: Int) -> Int {
+        guard let index = hiddenIndex(atOrBefore: line) else { return line }
+        let range = hiddenRanges[index].lines
+        if range.contains(line) { return range.lowerBound - rowsRemovedBefore[index] }
+        return line - rowsRemovedBefore[index + 1]
+    }
+
+    /// The line row `row` shows (a placeholder row shows its range's first
+    /// line); nil for a negative row. Rows past the text map past it too.
+    public func line(forDisplayRow row: Int) -> Int? {
+        guard row >= 0 else { return nil }
+        var low = 0
+        var high = hiddenRanges.count
+        // The last hidden range whose placeholder row is at or before `row`.
+        while low < high {
+            let mid = (low + high) / 2
+            if hiddenRanges[mid].lines.lowerBound - rowsRemovedBefore[mid] <= row { low = mid + 1 } else { high = mid }
+        }
+        guard low > 0 else { return row }
+        let index = low - 1
+        let placeholderRow = hiddenRanges[index].lines.lowerBound - rowsRemovedBefore[index]
+        return row == placeholderRow ? hiddenRanges[index].lines.lowerBound : row + rowsRemovedBefore[index + 1]
+    }
+
+    /// The last hidden range starting at or before `line`.
+    private func hiddenIndex(atOrBefore line: Int) -> Int? {
+        var low = 0
+        var high = hiddenRanges.count
+        while low < high {
+            let mid = (low + high) / 2
+            if hiddenRanges[mid].lines.lowerBound <= line { low = mid + 1 } else { high = mid }
+        }
+        return low > 0 ? low - 1 : nil
+    }
+
+    /// The hidden ranges with any line in `lines`.
+    public func hiddenRanges(intersecting lines: ClosedRange<Int>) -> [HiddenRange] {
+        let first = hiddenIndex(atOrBefore: lines.lowerBound) ?? 0
+        return hiddenRanges[first...].prefix { $0.lines.lowerBound <= lines.upperBound }.filter { $0.lines.overlaps(lines) }
+    }
+
+    // MARK: - Gaps
+
+    /// The total height of the gaps above `line`.
+    public func gapHeight(beforeLine line: Int) -> CGFloat {
+        gaps(beforeLine: line).reduce(0) { $0 + $1.height }
+    }
+
+    /// The gaps above `line`, top to bottom.
+    public func gaps(beforeLine line: Int) -> ArraySlice<Gap> {
+        gaps(in: line..<(line + 1))
+    }
+
+    /// The gaps above the lines of `lines`, in order.
+    public func gaps(in lines: Range<Int>) -> ArraySlice<Gap> {
+        let start = firstGap(atOrAfter: lines.lowerBound)
+        let end = firstGap(atOrAfter: lines.upperBound)
+        return gaps[start..<max(start, end)]
+    }
+
+    private func firstGap(atOrAfter line: Int) -> Int {
+        var low = 0
+        var high = gaps.count
+        while low < high {
+            let mid = (low + high) / 2
+            if gaps[mid].line < line { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
+    // MARK: - Changes
+
+    /// The same projection without the hidden ranges touching `lines`.
+    public func removingHidden(intersecting lines: ClosedRange<Int>) -> LeoTextProjection {
+        LeoTextProjection(hidden: hiddenRanges.filter { !$0.lines.overlaps(lines) }, gaps: gaps)
+    }
+
+    /// The projection after `edit`, made to the text `lines` indexes: each
+    /// element stays on its text. Lines inserted or deleted above an element
+    /// move it; inside a hidden range they grow or shrink it. A gap whose
+    /// line was merged into the line above moves there (and sums with any
+    /// gap already there). A hidden range keeps only lines that were wholly
+    /// inside it, and goes when none are left.
+    public func applying(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoTextProjection {
+        guard !isIdentity else { return self }
+        let shift = LeoLineShift(edit, in: lines)
+        return LeoTextProjection(
+            hidden: hiddenRanges.compactMap { range in
+                shift.range(range.lines).map { HiddenRange(lines: $0, placeholder: range.placeholder) }
+            },
+            gaps: gaps.map { Gap(line: shift.anchor($0.line), height: $0.height, id: $0.id) }
+        )
+    }
+
+    /// The lines that display differently than under `old`, coalesced: each
+    /// hidden range in one but not the other, and each line whose total gap
+    /// height differs. A view redisplays only these.
+    public func changedLines(from old: LeoTextProjection) -> [Range<Int>] {
+        let gapLines = Set(gaps.map(\.line) + old.gaps.map(\.line))
+            .filter { gapHeight(beforeLine: $0) != old.gapHeight(beforeLine: $0) }
+        return leoCoalesced(Self.differing(hiddenRanges, old.hiddenRanges) + gapLines.map { $0..<($0 + 1) })
+    }
+
+    /// The lines of the ranges in one sorted list but not the other (a merge,
+    /// not a search: fold-all has thousands of ranges).
+    private static func differing(_ new: [HiddenRange], _ old: [HiddenRange]) -> [Range<Int>] {
+        var result: [Range<Int>] = []
+        var (i, j) = (0, 0)
+        while i < new.count, j < old.count {
+            let (a, b) = (new[i], old[j])
+            if a == b {
+                i += 1
+                j += 1
+            } else if a.lines == b.lines {
+                result.append(a.lines)
+                i += 1
+                j += 1
+            } else if (a.lines.lowerBound, a.lines.upperBound) < (b.lines.lowerBound, b.lines.upperBound) {
+                result.append(a.lines)
+                i += 1
+            } else {
+                result.append(b.lines)
+                j += 1
+            }
+        }
+        return result + new[i...].map(\.lines) + old[j...].map(\.lines)
+    }
+}
