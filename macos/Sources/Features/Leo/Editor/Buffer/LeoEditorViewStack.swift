@@ -98,12 +98,15 @@ final class LeoEditorViewStack {
     }
 
     /// Called by the buffer as it attaches or detaches the stack. Another
-    /// text gets no projection: its lines are not the old text's.
+    /// text gets no projection and no overlays: its lines are not the old
+    /// text's, and a gap id there ("hunk-0") is a different gap.
     func didAttach(to buffer: LeoEditorBuffer?) {
         if buffer !== self.buffer {
             projectionDelegate.reset()
             heldProjection = nil
             textView?.leadingGap = 0
+            overlays.values.forEach { $0.removeFromSuperview() }
+            overlays = [:]
         }
         self.buffer = buffer
         layoutOverlays()
