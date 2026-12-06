@@ -22,6 +22,9 @@ public enum LeoGitError: Error, Equatable, Sendable {
     /// A path that decoded lossily (it contains U+FFFD) and so can't be handed back to git
     /// without risking a different file than the one meant.
     case unaddressablePath(String)
+    /// What a mutation was told to expect (a file's fingerprint, the index's signature) moved
+    /// before it ran: the user confirmed something other than what is there now. Nothing ran.
+    case changedSinceShown
 }
 
 /// What a workspace folder is, as far as git is concerned.

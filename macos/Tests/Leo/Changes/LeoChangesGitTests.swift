@@ -302,6 +302,33 @@ struct LeoDiscardTests {
                 == "This removes 1 added and 1 removed line from the working copy on This Mac, including alfred\u{2019}s edits since the last commit. You can\u{2019}t undo this.")
     }
 
+    static func fingerprint(_ oid: String) -> LeoGitFingerprint {
+        LeoGitFingerprint(worktree: ["Sources/a.txt": oid], index: ["Sources/a.txt": ["100644 \(oid) 0"]])
+    }
+
+    @Test func aFileThatChangesWhileTheSheetIsUpIsNotDiscarded() async {
+        let (rig, git) = await LeoCommitFormTests.rig(stages: ["Sources/a.txt": .unstaged])
+        git.update { $0.fingerprints["Sources/a.txt"] = Self.fingerprint("aaa1") }
+
+        await rig.model.git.discard("Sources/a.txt") { _ in
+            git.update { $0.fingerprints["Sources/a.txt"] = Self.fingerprint("bbb2") }  // the agent edits again
+            return true
+        }
+
+        #expect(git.calls.isEmpty, "edits the sheet never counted are kept")
+        #expect(rig.model.git.actionError == LeoChangesGitController.changedSinceShownReason)
+    }
+
+    @Test func theSheetCountsWhatIsThereWhenItAsks() async {
+        let (rig, git) = await LeoCommitFormTests.rig(stages: ["Sources/a.txt": .unstaged])
+        git.update { $0.previewCounts["Sources/a.txt"] = (additions: 7, deletions: 2) }  // more than the list last saw
+        var prompts: [LeoChangesGitController.DiscardPrompt] = []
+
+        await rig.model.git.discard("Sources/a.txt") { prompts.append($0); return false }
+
+        #expect(prompts.first?.message.contains("This removes 7 added and 2 removed lines") == true)
+    }
+
     @Test func aLossyNameIsNeverDiscarded() async {
         let lossy = "bad\u{FFFD}.txt"
         let (rig, git) = await LeoCommitFormTests.rig(stages: [lossy: .unstaged])

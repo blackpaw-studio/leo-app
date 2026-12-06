@@ -71,15 +71,27 @@ extension LeoGitWorkspace {
     /// Throws away a file's staged and working-tree changes. Destructive. A tracked file is
     /// restored from HEAD; an untracked one is deleted through the workspace's file access
     /// (regular files only: a folder or symlink is refused and left alone). For a renamed file
-    /// pass its `oldPath`: both names are restored, or the old one would stay deleted.
-    public func discard(path: String, oldPath: String? = nil) async throws(LeoGitError) {
+    /// pass its `oldPath`: both names are restored, or the old one would stay deleted. With
+    /// `expecting` (the `fingerprint(of:)` taken when the user was asked), a file whose bytes or
+    /// index entries moved since is refused with `.changedSinceShown`: the user never saw those edits.
+    public func discard(path: String, oldPath: String? = nil, expecting: LeoGitFingerprint? = nil) async throws(LeoGitError) {
         let paths = [oldPath, path].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         try LeoGitPathText.requireAddressable(paths)
-        // The status check and the delete are one mutation: nothing else changes the tree between them.
+        // The checks and the delete are one mutation: nothing else changes the tree between them.
         try await serialized { () async throws(LeoGitError) in
+            if let expecting, try await fingerprint(of: paths) != expecting { throw .changedSinceShown }
             if try await isUntracked(path) { return try await removeUntracked(path) }
             try await runMutation { $0.restoreToHead(paths: paths) }
         }
+    }
+
+    /// What git has for `paths` now (repo-relative): each one's working-tree blob id and index entries.
+    public func fingerprint(of paths: [String]) async throws(LeoGitError) -> LeoGitFingerprint {
+        try LeoGitPathText.requireAddressable(paths)
+        let worktree = try await worktreeOIDs(of: paths)
+        let listing = try await runGitChecked { $0.lsFilesStaged(paths: paths) }
+        let index = Dictionary(grouping: Self.records(listing.stdout), by: \.path).mapValues { $0.map { $0.fields.joined(separator: " ") }.sorted() }
+        return LeoGitFingerprint(worktree: worktree, index: index)
     }
 
     // MARK: Serialization

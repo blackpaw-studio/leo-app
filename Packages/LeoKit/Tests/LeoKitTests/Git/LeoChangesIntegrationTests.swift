@@ -537,5 +537,43 @@ struct LeoChangesIntegrationTests {
 
         #expect(try String(contentsOf: outside.appendingPathComponent("file.txt"), encoding: .utf8) == "keep")
     }
+    // MARK: Refusing what moved since it was shown
+
+    @Test func discardRefusesAFileThatChangedSinceItsFingerprint() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "seen in the sheet"]))
+        let workspace = Self.workspace(repo)
+        let shown = try await workspace.fingerprint(of: ["b.txt"])
+
+        // The agent edits again while the sheet is up.
+        try repo.write("b.txt", Self.lines(20, edits: [10: "seen in the sheet", 12: "never seen"]))
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.discard(path: "b.txt", expecting: shown)
+        }
+        #expect(try repo.read("b.txt") == Self.lines(20, edits: [10: "seen in the sheet", 12: "never seen"]), "nothing discarded")
+
+        // Staging alone moves it too: discard would throw the index version away.
+        let again = try await workspace.fingerprint(of: ["b.txt"])
+        try await repo.git("add", "b.txt")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.discard(path: "b.txt", expecting: again)
+        }
+
+        try await workspace.discard(path: "b.txt", expecting: try await workspace.fingerprint(of: ["b.txt"]))
+        #expect(try repo.read("b.txt") == Self.lines(20))
+    }
+
+    @Test func discardRefusesAnUntrackedFileThatChangedOrWasRemadeSinceItsFingerprint() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("new.txt", "first\n")
+        let workspace = Self.workspace(repo)
+        let shown = try await workspace.fingerprint(of: ["new.txt"])
+
+        try repo.write("new.txt", "first\nand more\n")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.discard(path: "new.txt", expecting: shown)
+        }
+        #expect(FileManager.default.fileExists(atPath: repo.root.appendingPathComponent("new.txt").path))
+    }
 }
 #endif

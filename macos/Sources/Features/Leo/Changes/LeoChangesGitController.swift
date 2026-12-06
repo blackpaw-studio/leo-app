@@ -249,25 +249,40 @@ import LeoKit
     }
 
     /// Discard's question, worded for the file: what it loses, where, and that it can't be undone.
+    /// The counts are the list's; `discard` asks with fresh ones.
     func discardPrompt(for path: String) -> DiscardPrompt? {
         guard let file = model?.files.first(where: { $0.path == path }) else { return nil }
+        return discardPrompt(for: path, additions: file.additions, deletions: file.deletions)
+    }
+
+    private func discardPrompt(for path: String, additions: Int?, deletions: Int?) -> DiscardPrompt {
         let name = (path as NSString).lastPathComponent
         let agent = dependencies.session.agent
+        let lines = Self.lineCounts(additions: additions, deletions: deletions)
         let message = untracked.contains(path)
             ? "This deletes \(name) from the working copy on \(machineName), including \(agent)\u{2019}s edits to it. It was never committed, so you can\u{2019}t undo this."
-            : "This removes \(Self.lineCounts(file)) from the working copy on \(machineName), including \(agent)\u{2019}s edits since the last commit. You can\u{2019}t undo this."
+            : "This removes \(lines) from the working copy on \(machineName), including \(agent)\u{2019}s edits since the last commit. You can\u{2019}t undo this."
         return DiscardPrompt(title: "Discard changes to \(name)?", message: message)
     }
 
     /// Throws away the file's staged and unstaged changes (an untracked file is deleted), after
-    /// `confirm` says yes. Nothing runs without the question.
+    /// `confirm` says yes. Nothing runs without the question. The question counts what git has
+    /// now and records git's fingerprint of the file; if the file moves before the answer (the
+    /// agent edits again), Discard is refused with `changedSinceShownReason` rather than asked
+    /// again, and the refresh that follows shows the new counts for the next try.
     func discard(_ path: String, confirm: (DiscardPrompt) async -> Bool) async {
+        guard !isBusy else { return }
         if let reason = refusal(path: path, needs: .discard) { return actionError = reason }
-        guard let prompt = discardPrompt(for: path), let oldPath = model?.files.first(where: { $0.path == path }).map(\.diff.oldPath)
-        else { return }
-        guard await confirm(prompt) else { return }
+        guard let set = model?.changeSet, let file = set.files.first(where: { $0.path == path }), let actions = actions() else { return }
+        let preview: LeoDiscardPreview
+        do { preview = try await actions.discardPreview(file, in: set) } catch { return report(error) }
+        guard await confirm(discardPrompt(for: path, additions: preview.additions, deletions: preview.deletions)) else { return }
         await run {
-            try await $0.discard(path: path, oldPath: oldPath)
+            do {
+                try await $0.discard(path: path, oldPath: file.diff.oldPath, expecting: preview.fingerprint)
+            } catch LeoGitError.changedSinceShown {
+                throw Refusal(Self.changedSinceShownReason)
+            }
             return nil
         }
     }
@@ -349,6 +364,7 @@ import LeoKit
         case LeoGitError.indexLocked: actionError = Self.busyReason
         case LeoGitError.commitFailed(_, let output): commitFailure = output.isEmpty ? "git commit failed and printed nothing." : output
         case LeoGitError.unaddressablePath: actionError = LeoHunkActions.lossyPathReason
+        case LeoGitError.changedSinceShown: actionError = Self.changedSinceShownReason
         case LeoGitError.command: actionError = LeoHunkActions.offlineReason(machineName)
         default: actionError = LeoChangesModel.describe(error)
         }
@@ -388,10 +404,10 @@ import LeoKit
     }
 
     /// "21 added and 9 removed lines", "3 added lines", or "the file's changes" when uncounted.
-    private static func lineCounts(_ file: LeoChangedFile) -> String {
-        let added = file.additions ?? 0
-        let removed = file.deletions ?? 0
-        guard file.additions != nil || file.deletions != nil, added + removed > 0 else { return "this file\u{2019}s changes" }
+    private static func lineCounts(additions: Int?, deletions: Int?) -> String {
+        let added = additions ?? 0
+        let removed = deletions ?? 0
+        guard additions != nil || deletions != nil, added + removed > 0 else { return "this file\u{2019}s changes" }
         func noun(_ count: Int) -> String { count == 1 ? "line" : "lines" }
         if removed == 0 { return "\(added) added \(noun(added))" }
         if added == 0 { return "\(removed) removed \(noun(removed))" }

@@ -10,8 +10,12 @@ protocol LeoChangesGitActions: Sendable {
     func stageFiles(_ paths: [String]) async throws
     func unstageFiles(_ paths: [String]) async throws
     func commit(message: String) async throws
-    /// Destructive: the caller has asked the user first.
-    func discard(path: String, oldPath: String?) async throws
+    /// What Discard would throw away, read when the question is asked: git's fingerprint of the
+    /// file (taken first) and fresh +/− counts for the sheet.
+    func discardPreview(_ file: LeoChangedFile, in set: LeoChangeSet) async throws -> LeoDiscardPreview
+    /// Destructive: the caller has asked the user first. Refused with `LeoGitError.changedSinceShown`
+    /// when the file no longer matches `expecting` (the preview's fingerprint).
+    func discard(path: String, oldPath: String?, expecting: LeoGitFingerprint) async throws
     /// A fresh index → worktree diff of the file, read right before a Stage: git's own for a
     /// tracked file, the all-added one for an untracked file. Nil when git has none.
     func indexToWorktree(_ file: LeoChangedFile, isUntracked: Bool, in set: LeoChangeSet) async throws -> LeoFileDiff?
@@ -19,6 +23,13 @@ protocol LeoChangesGitActions: Sendable {
     func headAndIndex(_ file: LeoFileDiff, in set: LeoChangeSet) async throws -> (head: LeoFileBlob, index: LeoFileBlob)
     /// The working tree's file as text; nil when it is gone or isn't UTF-8.
     func worktreeText(_ path: String) async throws -> String?
+}
+
+/// What Discard's sheet says it will throw away, and what git had when it said so.
+struct LeoDiscardPreview: Sendable, Equatable {
+    var fingerprint: LeoGitFingerprint
+    var additions: Int?
+    var deletions: Int?
 }
 
 extension LeoGitChangesSource: LeoChangesGitActions {
@@ -31,8 +42,20 @@ extension LeoGitChangesSource: LeoChangesGitActions {
     func unstageFiles(_ paths: [String]) async throws { try await guarded { try await workspace.unstageFiles(paths) } }
     func commit(message: String) async throws { try await guarded { try await workspace.commit(message: message) } }
 
-    func discard(path: String, oldPath: String?) async throws {
-        try await guarded { try await workspace.discard(path: path, oldPath: oldPath) }
+    /// The fingerprint is read before the counts: a change between the two makes the counts the
+    /// newer, so Discard is refused rather than run on edits the sheet didn't count.
+    func discardPreview(_ file: LeoChangedFile, in set: LeoChangeSet) async throws -> LeoDiscardPreview {
+        try await guarded {
+            let paths = [file.diff.oldPath, file.path].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            let fingerprint = try await workspace.fingerprint(of: paths)
+            let listed = LeoChangedFile(diff: file.diff, state: .listed, additions: nil, deletions: nil)
+            let fresh = try await workspace.fileDiffs([listed], in: set, hideWhitespace: false, includeLarge: false).first
+            return LeoDiscardPreview(fingerprint: fingerprint, additions: fresh?.additions, deletions: fresh?.deletions)
+        }
+    }
+
+    func discard(path: String, oldPath: String?, expecting: LeoGitFingerprint) async throws {
+        try await guarded { try await workspace.discard(path: path, oldPath: oldPath, expecting: expecting) }
     }
 
     func indexToWorktree(_ file: LeoChangedFile, isUntracked: Bool, in set: LeoChangeSet) async throws -> LeoFileDiff? {

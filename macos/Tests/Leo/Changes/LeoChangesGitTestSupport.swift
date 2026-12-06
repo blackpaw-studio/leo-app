@@ -17,6 +17,10 @@ final class LeoFakeGitSource: LeoChangesSource, LeoChangesGitActions, @unchecked
         var heads: [String: LeoFileBlob] = [:]
         var indexes: [String: LeoFileBlob] = [:]
         var worktrees: [String: String] = [:]
+        /// What git has for each file now (Discard's fingerprint); unset reads as empty.
+        var fingerprints: [String: LeoGitFingerprint] = [:]
+        /// Fresh +/− counts Discard's preview reads; unset falls back to the listed file's.
+        var previewCounts: [String: (additions: Int, deletions: Int)] = [:]
         /// The next mutation throws this (once).
         var nextFailure: Error?
         /// Runs on a mutation, after it is recorded: a test changes what the next list returns.
@@ -70,7 +74,23 @@ final class LeoFakeGitSource: LeoChangesSource, LeoChangesGitActions, @unchecked
     func stageFiles(_ paths: [String]) async throws { try mutate(.stageFiles(paths)) }
     func unstageFiles(_ paths: [String]) async throws { try mutate(.unstageFiles(paths)) }
     func commit(message: String) async throws { try mutate(.commit(message)) }
-    func discard(path: String, oldPath: String?) async throws { try mutate(.discard(path, oldPath: oldPath)) }
+    static let noFingerprint = LeoGitFingerprint(worktree: [:], index: [:])
+
+    func discardPreview(_ file: LeoChangedFile, in set: LeoChangeSet) async throws -> LeoDiscardPreview {
+        lock.withLock {
+            let counts = git.previewCounts[file.path]
+            return LeoDiscardPreview(
+                fingerprint: git.fingerprints[file.path] ?? Self.noFingerprint, additions: counts?.additions ?? file.additions,
+                deletions: counts?.deletions ?? file.deletions)
+        }
+    }
+
+    /// Refused, as the workspace refuses it, when the file's fingerprint moved since the preview.
+    func discard(path: String, oldPath: String?, expecting: LeoGitFingerprint) async throws {
+        let moved = lock.withLock { (git.fingerprints[path] ?? Self.noFingerprint) != expecting }
+        if moved { throw LeoGitError.changedSinceShown }
+        try mutate(.discard(path, oldPath: oldPath))
+    }
 
     func indexToWorktree(_ file: LeoChangedFile, isUntracked: Bool, in set: LeoChangeSet) async throws -> LeoFileDiff? {
         lock.withLock { git.indexDiffs[file.path] }

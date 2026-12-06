@@ -115,6 +115,11 @@ public struct LeoGitCommand: Sendable, Equatable {
         command(readOnly: true, literalPathspecs: true, ["ls-files", "-s", "-z", "--", path])
     }
 
+    /// The index entries of several paths at once, as `lsFilesStaged` prints them.
+    public func lsFilesStaged(paths: [String]) -> LeoCommand {
+        command(readOnly: true, literalPathspecs: true, ["ls-files", "-s", "-z", "--"] + paths)
+    }
+
     /// An object's raw bytes (no textconv, no filters), by the oid `lsTree`/`lsFilesStaged` printed.
     public func catFileBlob(oid: String) -> LeoCommand? {
         guard Self.isObjectID(oid) else { return nil }
