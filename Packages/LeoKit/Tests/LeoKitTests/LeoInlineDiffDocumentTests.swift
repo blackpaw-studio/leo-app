@@ -13,14 +13,21 @@ struct LeoInlineDiffDocumentTests {
         old: [String] = LeoSideBySideLayoutTests.oldLines, new: [String] = LeoSideBySideLayoutTests.newLines,
         collapses: Bool = true, expanded: Set<Int> = []
     ) throws -> Document {
+        try documentAndHunks(old: old, new: new, collapses: collapses, expanded: expanded).document
+    }
+
+    static func documentAndHunks(
+        old: [String] = LeoSideBySideLayoutTests.oldLines, new: [String] = LeoSideBySideLayoutTests.newLines,
+        collapses: Bool = true, expanded: Set<Int> = [], comments: [LeoSideBySideLayout.Comment] = []
+    ) throws -> (document: Document, hunks: [LeoHunk]) {
         let text = LeoSideBySideLayoutTests.text
         guard case .hunks(let hunks) = try LeoHunkBuilder.hunks(old: text(old), new: text(new)) else {
             Issue.record("unexpected .tooLarge")
             throw CancellationError()
         }
         let options = LeoSideBySideLayout.Options(
-            lineHeight: 16, headerHeight: 28, collapsesUnchanged: collapses, expanded: expanded)
-        return Document(hunks: hunks, oldText: text(old), newText: text(new), options: options)
+            lineHeight: 16, headerHeight: 28, collapsesUnchanged: collapses, expanded: expanded, comments: comments)
+        return (Document(hunks: hunks, oldText: text(old), newText: text(new), options: options), hunks)
     }
 
     @Test func contextRemovedAddedOrder() throws {
@@ -64,14 +71,15 @@ struct LeoInlineDiffDocumentTests {
     }
 
     @Test func everyHunkHasAHeaderGapAboveItsFirstLine() throws {
-        let document = try Self.document()
-        #expect(document.hunkLines.count == 4)
+        let (document, hunks) = try Self.documentAndHunks()
+        #expect(document.hunkLines.count == hunks.count)
         for (index, line) in document.hunkLines.enumerated() {
             let gap = document.projection.gaps.first { $0.id == LeoSideBySideLayout.headerGapID(index) }
             #expect(gap?.line == line)
             #expect(gap?.height == 28)
-            // Git's context lines open a hunk: the gap is above the hunk's first line, not the first change.
-            #expect(document.lines.indices.contains(line))
+            // The gap is above the hunk's first line (git's leading context), numbered as the hunk starts.
+            #expect(document.lines[line].oldNumber == hunks[index].oldStart)
+            #expect(document.lines[line].newNumber == hunks[index].newStart)
         }
     }
 
