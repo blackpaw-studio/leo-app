@@ -304,6 +304,18 @@ struct LeoMenuCommandsTests {
         }
     }
 
+    /// The IDE layouts own where Files sits (the outline beside the editor), so
+    /// there is no edge to dock it to; the items disable, whatever has focus.
+    @Test(arguments: [LeoIDEPlacement.dock, .split], [LeoDockPane.browser, .files])
+    func dockItemsAreDisabledInTheIDEPlacements(placement: LeoIDEPlacement, focused: LeoDockPane) {
+        for edge in LeoDockEdge.allCases {
+            let item = LeoMenuCommands.dockFocusedPaneItem(edge, focused: focused, layout: LeoPaneDockLayout(), placement: placement)
+            #expect(!item.isEnabled)
+        }
+        let classic = LeoMenuCommands.dockFocusedPaneItem(.right, focused: focused, layout: LeoPaneDockLayout(), placement: .classic)
+        #expect(classic.isEnabled)
+    }
+
     @Test func dockItemChecksThePanesCurrentEdge() {
         let layout = LeoPaneDockLayout().moving(.browser, to: .below)
 
