@@ -15,12 +15,17 @@ final class LeoEditorGutterView: NSView {
     private var observers: [NSObjectProtocol] = []
     private var widthConstraint: NSLayoutConstraint?
 
-    init(scrollView: NSScrollView, textView: LeoEditorTextView, rowSource: LeoGutterRowSource? = nil) {
+    /// `lanes` picks the lanes, left to right, from the line numbers and the
+    /// change bars (by default both, bars first).
+    init(
+        scrollView: NSScrollView, textView: LeoEditorTextView, rowSource: LeoGutterRowSource? = nil,
+        lanes: ((LeoLineNumberLane, LeoChangeBarLane) -> [LeoGutterLane])? = nil
+    ) {
         self.scrollView = scrollView
         self.textView = textView
         self.rowSource = rowSource ?? LeoTextKit2GutterRowSource(textView: textView)
         lineNumbers = LeoLineNumberLane(font: textView.theme.font)
-        lanes = [changeBars, lineNumbers]
+        self.lanes = lanes?(lineNumbers, changeBars) ?? [changeBars, lineNumbers]
         super.init(frame: .zero)
         setAccessibilityElement(false)
         clipsToBounds = true

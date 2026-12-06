@@ -43,6 +43,9 @@ final class LeoEditorViewStack {
     /// an edit touches hidden lines): the owner expands it (in a diff, on
     /// both sides). With no owner, the range expands in this view.
     var onRevealHidden: ((LeoTextProjection.HiddenRange) -> Void)?
+    /// Called after every overlay pass (each layout and scroll), so an owner
+    /// can place views of its own over this view's gaps (a diff's headers).
+    var onOverlaysLaidOut: (() -> Void)?
     /// A projection applied while an input method composes: it lands when
     /// the composition ends, moved with the text meanwhile.
     var heldProjection: (projection: LeoTextProjection, lineStyles: LeoLineStyles)?

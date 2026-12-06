@@ -252,6 +252,7 @@ extension LeoEditorViewStack {
     /// Frames the overlays of gaps in the viewport and hides the rest
     /// (on layout and on every scroll).
     func layoutOverlays() {
+        defer { onOverlaysLaidOut?() }
         guard !overlays.isEmpty else { return }
         guard let textView, let buffer else {
             overlays.values.forEach { $0.isHidden = true }
