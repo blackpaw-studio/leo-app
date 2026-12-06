@@ -56,6 +56,9 @@ extension LeoGitChangesSource: LeoDiffTextSource {
 struct LeoDiffDocuments {
     var acquire: @MainActor (LeoEditorFileID) async throws -> LeoEditorDocument
     var release: @MainActor (LeoEditorDocument) async -> Void
+    /// Hands a document with unsaved edits to a background editor tab, before the diff lets go of
+    /// it: the diff is never the last holder of edits nobody has saved. `false` when no tab took it.
+    var keepEdits: @MainActor (LeoEditorDocument) async -> Bool = { _ in true }
 
     /// Documents from a row's store, opened the way an editor tab opens them.
     static func store(
@@ -102,11 +105,14 @@ extension LeoDiffViewDependencies {
     static func row(
         model: LeoChangesModel, documents: LeoEditorDocumentStore,
         makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
-        openInEditor: @escaping @MainActor (String, Int?) -> Void
+        openInEditor: @escaping @MainActor (String, Int?) -> Void,
+        keepEdits: @escaping @MainActor (LeoEditorDocument) async -> Bool = { _ in true }
     ) -> LeoDiffViewDependencies {
-        LeoDiffViewDependencies(
+        var documents = LeoDiffDocuments.store(documents, makeAccess: makeAccess)
+        documents.keepEdits = keepEdits
+        return LeoDiffViewDependencies(
             model: model, texts: { model.dependencies.source() as? any LeoDiffTextSource },
-            documents: .store(documents, makeAccess: makeAccess), openInEditor: openInEditor)
+            documents: documents, openInEditor: openInEditor)
     }
 }
 

@@ -352,7 +352,7 @@ final class LeoDiffViewController: NSViewController {
         let document = content?.document
         tearDownSides()
         content = nil
-        if let document { await dependencies.documents.release(document) }
+        if let document { await release(document, evenIfNoTabTookIt: true) }
     }
 
     /// Waits for the load, classifications and blame in flight.
@@ -366,7 +366,16 @@ final class LeoDiffViewController: NSViewController {
     }
 
     private func releaseLater(_ document: LeoEditorDocument) {
-        Task { [dependencies] in await dependencies.documents.release(document) }
+        Task { await release(document, evenIfNoTabTookIt: false) }
+    }
+
+    /// Lets go of the diff's hold on `document`. One with unsaved edits first goes to a background
+    /// editor tab, so it shows as unsaved and the tab-close and quit prompts cover it: the diff is
+    /// never the last holder of edits nobody saved. If no tab took it the hold is kept (a leak, not a
+    /// loss) unless the view itself is closing, where the window's own teardown drops it.
+    private func release(_ document: LeoEditorDocument, evenIfNoTabTookIt: Bool) async {
+        if document.isDirty, await !dependencies.documents.keepEdits(document), !evenIfNoTabTookIt { return }
+        await dependencies.documents.release(document)
     }
 
     // MARK: - Sides
