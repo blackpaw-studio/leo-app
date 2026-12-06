@@ -51,6 +51,8 @@ final class LeoEditorHighlighting {
     /// Where edits landed since the last regex pass.
     private var pendingRegexRange: NSRange?
     private var paintedRange: NSRange?
+    /// The language of the last `reload`.
+    private var loadedLanguage: LeoEditorLanguage?
     private var paintTask: Task<Void, Never>?
     private var needsAnotherPaint = false
     private var scrollObserver: NSObjectProtocol?
@@ -79,6 +81,8 @@ final class LeoEditorHighlighting {
     /// A whole new text is in the view (opened, reloaded, or reverted).
     func reload(language: LeoEditorLanguage, fileExtension: String?) {
         guard let textView else { return }
+        let previousLanguage = loadedLanguage
+        loadedLanguage = language
         generation += 1
         pendingRegexRange = nil
         paintedRange = nil
@@ -103,7 +107,9 @@ final class LeoEditorHighlighting {
         case .treeSitter:
             // The parse starts from the text as one big insertion.
             document?.didChange(in: NSRange(location: 0, length: 0), delta: length)
-            clearAll()
+            // The colours stay until the first paint replaces them (no flash of
+            // plain text); another language's would be wrong, so those go.
+            if previousLanguage != language { clearAll() }
             scheduleRepaint()
         case .regex:
             paintRegex(range: nil)
