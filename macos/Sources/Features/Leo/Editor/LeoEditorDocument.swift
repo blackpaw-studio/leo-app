@@ -239,6 +239,7 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     /// A preview's fetch is cancelled first, never waited for, and its
     /// folder is deleted once the fetch has stopped.
     func close() async {
+        buffer.detachAllViews()
         preview?.cancel()
         await queue.drain()
         await access.close()
@@ -248,6 +249,7 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     /// Releases the file access without waiting for what's in flight (which
     /// then fails): the user chose to leave while it wasn't coming back.
     func abandon() async {
+        buffer.detachAllViews()
         preview?.cancel()
         await access.close()
         await preview?.close()

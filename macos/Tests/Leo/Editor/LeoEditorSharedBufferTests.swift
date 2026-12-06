@@ -13,9 +13,9 @@ import Testing
 struct LeoEditorSharedBufferTests {
     private static let size = NSSize(width: 600, height: 400)
     private static let swiftSource = "let a = 1\nlet b = 2\n"
-    /// Long enough for AppKit's deferred layout pass after an edit to run
-    /// (measured: it lands within one 50 ms spin); TextKit offers no hook.
-    private static let settle: TimeInterval = 0.05
+    /// Run-loop passes for AppKit's deferred work after an edit to run
+    /// (TextKit offers no hook to wait on); each pass handles what is due.
+    private static let settlingPasses = 5
 
     /// A view of `buffer` in a window of its own, laid out.
     private final class HostedView {
@@ -98,7 +98,9 @@ struct LeoEditorSharedBufferTests {
             let fileID = LeoEditorFileID(host: .local, path: try sandbox.file("a.txt", "one\ntwo\n"))
             for model in models { try await model.open(fileID) }
             let (a, b) = (panes[0], panes[1])
-            #expect(await eventually { a.textView.string == "one\ntwo\n" && b.textView.string == "one\ntwo\n" })
+            // Each pane shows its model's document a main-queue turn after it's published.
+            await mainQueueTurn()
+            #expect(a.textView.string == "one\ntwo\n" && b.textView.string == "one\ntwo\n")
 
             a.textView.setSelectedRange(NSRange(location: 0, length: 0))
             a.textView.insertText("typed ", replacementRange: a.textView.selectedRange())
@@ -159,7 +161,7 @@ struct LeoEditorSharedBufferTests {
 
         buffer.setText("XXalpha\nbeta\n")
         // The late adjustment lands on a later pass of the run loop.
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: Self.settle))
+        for _ in 0..<Self.settlingPasses { RunLoop.current.run(mode: .default, before: .distantPast) }
 
         #expect(a.textView.selectedRange() == NSRange(location: 8, length: 0))
         #expect(b.textView.selectedRange() == NSRange(location: 8, length: 0))
@@ -336,6 +338,46 @@ struct LeoEditorSharedBufferTests {
         }
     }
 
+    /// The document and its buffer are freed once the last view closes and
+    /// the store lets go: nothing (fan-out, view stack, highlighter) keeps
+    /// them alive.
+    @Test
+    func theDocumentAndBufferAreFreedAfterTheLastReleaseAndViewsClose() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            weak var weakDocument: LeoEditorDocument?
+            weak var weakBuffer: LeoEditorBuffer?
+            let store = LeoEditorDocumentStore()
+            let model = LeoEditorPaneModel(makeAccess: { _ in LeoFileAccessor.local() }, store: store)
+            try await model.open(LeoEditorFileID(host: .local, path: try sandbox.file("a.txt", "one\n")))
+            weakDocument = model.document
+            weakBuffer = model.document?.buffer
+            // AppKit may keep a text view alive past its window (a plain TK2
+            // NSTextView outlives an autorelease pool here), so the views are
+            // held on purpose: closing the document must let go of them.
+            let (bare, hosted) = try openViews(on: #require(weakBuffer))
+
+            await model.release()
+            await mainQueueTurn()
+
+            #expect(store.documents.isEmpty)
+            #expect(weakDocument == nil)
+            #expect(weakBuffer == nil)
+            withExtendedLifetime((bare, hosted)) {}
+        }
+    }
+
+    /// One bare view that typed and one hosted view that typed and closed
+    /// its window, without keeping the buffer in a local.
+    private func openViews(on buffer: LeoEditorBuffer) -> (LeoEditorTextView, HostedView) {
+        let (_, bare) = buffer.makeViewStack()
+        bare.insertText("two\n", replacementRange: NSRange(location: 4, length: 0))
+        let hosted = HostedView(buffer.makeViewStack())
+        endOfText(hosted)
+        type("three\n", in: hosted)
+        hosted.close()
+        return (bare, hosted)
+    }
+
     // MARK: - Performance guard (spike Gotcha 1)
 
     /// Paragraphs regenerated per view by one keystroke, with two views open
@@ -381,13 +423,11 @@ struct LeoEditorSharedBufferTests {
     }
 }
 
+/// Returns once the main queue has run everything queued before the call
+/// (what `receive(on: DispatchQueue.main)` delivers).
 @MainActor
-private func eventually(_ timeout: Duration = .seconds(5), _ condition: () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now + timeout
-    while ContinuousClock.now < deadline {
-        if condition() { return true }
-        await Task.yield()
-        try? await Task.sleep(for: .milliseconds(10))
+private func mainQueueTurn() async {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.main.async { continuation.resume() }
     }
-    return condition()
 }

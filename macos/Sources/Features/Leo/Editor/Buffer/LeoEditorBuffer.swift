@@ -125,6 +125,13 @@ final class LeoEditorBuffer {
         textStorage.textStorageObserver = fanOut
     }
 
+    /// Lets go of every view still showing this buffer: the document is
+    /// closing, and AppKit may keep a text view (and so its stack) alive
+    /// after its window, which must not keep the buffer with it.
+    func detachAllViews() {
+        for stack in viewStacks { detach(stack) }
+    }
+
     // MARK: - Edits
 
     /// Makes the storage hold `text` by editing only what differs, so the
