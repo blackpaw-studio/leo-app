@@ -291,6 +291,21 @@ commit base
 printf 'keep\n\\ literal backslash line\nCHANGED\n\\ No newline at end of file\nend\n' >bs.txt
 capture diff-head diff -M --no-ext-diff -U3 HEAD --
 
+# --- hunk lines that start with a UTF-8 BOM (first line of a BOM file) ---------------------
+new_repo bom
+BOM=$'\357\273\277'
+printf '%sctx 1\nctx 2\nctx 3\nctx 4\nctx 5\n' "$BOM" >ctx.txt
+printf '%sgone\nrest\n' "$BOM" >rem.txt
+printf 'rest\n' >add.txt
+printf 'ok\n\377bad\n' >bad.txt
+"${G[@]}" add .
+commit base
+printf '%sctx 1\nctx 2\nCHANGED\nctx 4\nctx 5\n' "$BOM" >ctx.txt
+printf 'rest\n' >rem.txt
+printf '%snew\nrest\n' "$BOM" >add.txt
+printf 'ok\n\377BAD\n' >bad.txt
+capture diff-head diff -M --no-ext-diff -U3 HEAD --
+
 # --- version -------------------------------------------------------------------------
 "$GIT_BIN" version >"$OUT/version.out"
 printf '%s\n' "git: $("$GIT_BIN" version)" >"$OUT/README.md.tmp"

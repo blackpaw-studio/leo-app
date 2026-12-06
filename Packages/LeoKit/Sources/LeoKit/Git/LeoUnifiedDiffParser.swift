@@ -193,8 +193,8 @@ public enum LeoUnifiedDiffParser {
     }
 
     private static func decode(_ bytes: ArraySlice<UInt8>) -> (text: String, valid: Bool) {
-        if let exact = String(bytes: bytes, encoding: .utf8) { return (exact, true) }
-        return (String(decoding: bytes, as: UTF8.self), false)
+        let decoded = LeoTextDecoding.decode(Data(bytes))
+        return (decoded.text, decoded.isValidUTF8)
     }
 
     private static func parseHunkHeader(_ header: String) throws -> (old: (start: Int, count: Int), new: (start: Int, count: Int), symbol: String) {

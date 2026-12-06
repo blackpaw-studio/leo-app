@@ -267,3 +267,24 @@ struct LeoUnifiedDiffParserTests {
         #expect(files.map(\.path) == ["c.txt"])
     }
 }
+
+extension LeoUnifiedDiffParserTests {
+    @Test(arguments: versions)
+    func aLeadingBOMSurvivesOnContextAddedAndRemovedLines(version: String) throws {
+        let files = try Self.diffs(version, "bom.diff-head")
+        let context = try #require(files["ctx.txt"]?.hunks[0].lines[0])
+        #expect(context.kind == .context && context.text == "\u{FEFF}ctx 1")
+        let removed = try #require(files["rem.txt"]?.hunks[0].lines[0])
+        #expect(removed.kind == .removed && removed.text == "\u{FEFF}gone")
+        let added = try #require(files["add.txt"]?.hunks[0].lines[0])
+        #expect(added.kind == .added && added.text == "\u{FEFF}new")
+        #expect(files["ctx.txt"]?.isValidUTF8 == true)
+    }
+
+    @Test(arguments: versions)
+    func nonUTF8LineStillDecodesLossilyAndClearsValidity(version: String) throws {
+        let bad = try #require(Self.diffs(version, "bom.diff-head")["bad.txt"])
+        #expect(!bad.isValidUTF8)
+        #expect(bad.hunks[0].lines.map(\.text) == ["ok", "\u{FFFD}bad", "\u{FFFD}BAD"])
+    }
+}
