@@ -251,11 +251,15 @@ final class LeoEditorTextView: LeoFindableTextView {
     }
 
     /// A caret coming to rest on a placeholder row reveals it (or asks the
-    /// view's owner to).
+    /// view's owner to); a selection end left inside hidden text moves out.
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
-        if !stillSelecting { caretMayHaveEnteredHiddenText() }
+        if !stillSelecting, !isSnappingSelection { selectionDidSettle() }
     }
+
+    /// Set while the selection is moved out of hidden text: that move is
+    /// not a new selection to settle.
+    var isSnappingSelection = false
 
     /// The edit has landed (and `textDidChange` has run): forget it.
     override func didChangeText() {

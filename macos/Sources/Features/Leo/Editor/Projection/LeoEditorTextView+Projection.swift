@@ -22,19 +22,25 @@ extension LeoEditorTextView {
         }
     }
 
-    /// The selection settled: a selection inside one hidden range (a caret on
-    /// its placeholder row, a find match in it) reveals it (Changes review
-    /// decision 3). One that reaches outside doesn't: Select All must not
-    /// expand every collapsed region. While the text is mid-edit (another
-    /// view's edit moving this caret), it waits for the edit to finish. A
-    /// caret this view's own edit puts there (deleting the line above a
-    /// placeholder row) hasn't entered it: the next keystroke would.
-    func caretMayHaveEnteredHiddenText() {
+    /// The selection settled. While the text is mid-edit (another view's
+    /// edit moving this caret), it waits for the edit to finish; a selection
+    /// this view's own edit puts there (deleting the line above a
+    /// placeholder row) isn't the user's and is left alone.
+    func selectionDidSettle() {
         guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty, !isMakingUserEdit else { return }
         guard stack.buffer?.textStorage.editedMask.isEmpty ?? true else {
-            DispatchQueue.main.async { [weak self] in self?.caretMayHaveEnteredHiddenText() }
+            DispatchQueue.main.async { [weak self] in self?.selectionDidSettle() }
             return
         }
+        revealSelectionInsideHiddenText(in: stack)
+        snapSelectionOutOfHiddenText(in: stack)
+    }
+
+    /// A selection inside one hidden range (a caret on its placeholder row,
+    /// a find match in it) reveals it (Changes review decision 3). One that
+    /// reaches outside doesn't: Select All must not expand every collapsed
+    /// region.
+    private func revealSelectionInsideHiddenText(in stack: LeoEditorViewStack) {
         let ranges = selectedRanges.map(\.rangeValue)
         guard ranges.count == 1, let selection = ranges.first, selection.location != NSNotFound else { return }
         let index = lineIndex
@@ -43,6 +49,20 @@ extension LeoEditorTextView {
         let hidden = stack.projection.hiddenRanges(intersecting: first...first)
         guard let range = hidden.first, range.lines.contains(last) else { return }
         stack.revealHidden(touching: first...last, forEditing: false)
+    }
+
+    /// Any selection end still inside hidden text (the owner kept it hidden,
+    /// or the selection reaches outside, like Shift-Down onto a placeholder
+    /// row) moves to that text's edge, so an edit through the selection
+    /// never takes part of it.
+    private func snapSelectionOutOfHiddenText(in stack: LeoEditorViewStack) {
+        guard !stack.projection.hiddenRanges.isEmpty else { return }
+        let ranges = selectedRanges.map(\.rangeValue)
+        let snapped = ranges.map(stack.snappedOutOfHiddenText)
+        guard snapped != ranges else { return }
+        isSnappingSelection = true
+        defer { isSnappingSelection = false }
+        setSelectedRanges(snapped.map { NSValue(range: $0) }, affinity: selectionAffinity, stillSelecting: false)
     }
 
     // MARK: - Accessibility

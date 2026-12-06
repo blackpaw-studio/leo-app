@@ -65,6 +65,34 @@ extension LeoEditorViewStack {
         if revealed != projection { apply(revealed, anchorLine: lines.lowerBound) }
     }
 
+    // MARK: - Selection
+
+    /// `range` kept out of the text this view hides. An end strictly inside
+    /// a hidden range moves to its edge on the side of the other end, so a
+    /// selection holds all of a hidden range or none of it. A caret, or a
+    /// selection wholly inside one, goes to the start of its placeholder row.
+    func snappedOutOfHiddenText(_ range: NSRange) -> NSRange {
+        guard range.location != NSNotFound, let buffer, !projection.hiddenRanges.isEmpty else { return range }
+        let index = buffer.lineIndex
+        let lower = hiddenCharacters(strictlyContaining: range.location, in: index)
+        let upper = range.length > 0 ? hiddenCharacters(strictlyContaining: NSMaxRange(range), in: index) : lower
+        if let lower, range.length == 0 || lower == upper { return NSRange(location: lower.location, length: 0) }
+        let start = lower.map(NSMaxRange) ?? range.location
+        let end = upper?.location ?? NSMaxRange(range)
+        return NSRange(location: start, length: max(end - start, 0))
+    }
+
+    /// The characters of the hidden range `offset` lies strictly inside.
+    private func hiddenCharacters(strictlyContaining offset: Int, in index: LeoLineIndex) -> NSRange? {
+        let hidden: LeoTextProjection.HiddenRange
+        switch projection.role(ofLine: index.line(at: offset)) {
+        case .visible: return nil
+        case .placeholder(let range), .hidden(let range): hidden = range
+        }
+        let characters = index.characterRange(ofLines: hidden.lines)
+        return offset > characters.location && offset < NSMaxRange(characters) ? characters : nil
+    }
+
     // MARK: - Anchoring
 
     /// A line and where its text sits below the top of the visible rect.
