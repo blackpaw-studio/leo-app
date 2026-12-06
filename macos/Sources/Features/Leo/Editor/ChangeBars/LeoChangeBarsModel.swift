@@ -82,6 +82,9 @@ final class LeoChangeBarsModel {
         self.isFrozen = isFrozen
     }
 
+    /// Whether `file` is open here (it holds its `HEAD` text until closed).
+    func isTracking(_ file: LeoEditorFileID) -> Bool { entries[file] != nil }
+
     func changes(for file: LeoEditorFileID) -> [LeoLineChange] { entries[file]?.changes ?? [] }
 
     /// Whether `file`'s host is offline: the bars hold, and the status bar says so.

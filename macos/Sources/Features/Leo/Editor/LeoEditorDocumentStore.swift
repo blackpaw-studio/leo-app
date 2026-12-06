@@ -105,6 +105,8 @@ import Foundation
             return false
         }
         entries[document.fileID] = nil
+        // Nothing shows it any more: its `HEAD` text goes too.
+        changeBars?.close(document.fileID)
         return true
     }
 }
