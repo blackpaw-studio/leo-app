@@ -247,8 +247,8 @@ final class LeoDiffViewController: NSViewController {
         self.content = content
         // Origins and stage chips follow, and only they: the hunks can't change (the old side is the
         // same), so the diff is not worked out again and an edit's pending recompute is left alone.
-        // Inline has no side-by-side headers to rebuild; it lays itself out again.
-        guard viewMode != .inline else { return relayout(rebuildingHeaders: true) }
+        // Inline works out its own chips again; its text and layout stay.
+        guard viewMode != .inline else { return inline.refreshOrigins() }
         guard let shownText else { return }
         rebuildHeaders(content: content, newText: shownText)
         positionHeaders()

@@ -258,14 +258,8 @@ final class LeoInlineDiffViewController: NSViewController {
 
     private func rebuildHeaders(_ input: Input) {
         headerViews.forEach { $0.removeFromSuperview() }
-        origins?.cancel()
         hunks = input.hunks
-        let origins = host.makeOrigins(input.hunks)
-        origins?.onChange = { [weak self] hunk in
-            guard let self, headerViews.indices.contains(hunk) else { return }
-            headerViews[hunk].setOrigin(self.origins?.chips[hunk])
-        }
-        self.origins = origins
+        installOrigins()
         headerViews = hunks.map { hunk in
             let header = LeoDiffHunkHeaderView(hunk: hunk)
             header.scrollTarget = side?.scrollView
@@ -282,6 +276,24 @@ final class LeoInlineDiffViewController: NSViewController {
                 if let symbol { header.setSymbol(symbol) }
             }
         }
+    }
+
+    private func installOrigins() {
+        origins?.cancel()
+        let origins = host.makeOrigins(hunks)
+        origins?.onChange = { [weak self] hunk in
+            guard let self, headerViews.indices.contains(hunk) else { return }
+            headerViews[hunk].setOrigin(self.origins?.chips[hunk])
+        }
+        self.origins = origins
+    }
+
+    /// HEAD or the index changed: the chips are worked out again, the diff is not.
+    func refreshOrigins() {
+        guard !headerViews.isEmpty else { return }
+        installOrigins()
+        headerViews.forEach { $0.setOrigin(nil) }
+        positionHeaders()
     }
 
     private func rebuildRegionRows(_ regions: [LeoInlineDiffDocument.Region]) {

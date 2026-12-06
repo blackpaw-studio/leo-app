@@ -70,4 +70,23 @@ struct LeoDiffGitTextsRefreshTests {
         #expect(rig.controller.recomputeCount == 1)
         #expect(rig.controller.layout?.newStyles.style(ofLine: 0) == .added, "the typed line is in the diff")
     }
+
+    /// The inline view only shows origin chips: a new HEAD or index works those out again, with no layout.
+    @Test func anIndexChangeInInlineModeDoesNoLayoutWork() async throws {
+        let rig = LeoDiffViewRig()
+        defer { Task { await rig.close() } }
+        rig.controller.show(LeoDiffFixtures.content())
+        rig.controller.setViewMode(.inline)
+        rig.layOut()
+        let head = rig.controller.content?.headText
+
+        let relayouts = rig.controller.relayoutCount
+        rig.controller.setGitTexts(head: head, index: "an index text")
+        rig.controller.setGitTexts(head: "a new HEAD", index: "an index text")
+        #expect(rig.controller.relayoutCount == relayouts, "no re-diff while inline")
+        #expect(rig.controller.content?.indexText == "an index text", "the texts are kept")
+
+        rig.controller.setViewMode(.sideBySide)
+        #expect(rig.controller.content?.headText == "a new HEAD", "side by side builds its headers from them")
+    }
 }
