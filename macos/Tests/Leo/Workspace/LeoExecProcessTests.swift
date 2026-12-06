@@ -160,6 +160,59 @@ struct LeoExecProcessTests {
         #expect(manual.delays.isEmpty, "no timeout was scheduled, so nothing was launched")
     }
 
+    // MARK: Process groups
+
+    @Test func cancellingKillsTheWholeProcessGroupNotJustTheLeader() async throws {
+        let manual = LeoManualScheduler()
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pidFile = directory.appendingPathComponent("grandchild")
+        // The grandchild ignores SIGTERM, so only the escalation to SIGKILL can end it.
+        let script = "(trap '' TERM; exec sleep \(Int(Self.hangGuard * 2))) & echo $! > '\(pidFile.path)'; wait"
+        let run = Task { await Self.run(LeoExecProcess(scheduler: manual.scheduler), ["-c", script]) }
+        await awaitCondition(timeout: Self.hangGuard, message: "the grandchild never started") { LeoExecTestSupport.pid(in: pidFile) != nil }
+        let grandchild = try #require(LeoExecTestSupport.pid(in: pidFile))
+
+        run.cancel()
+        #expect(await run.value.failure == .cancelled)
+        manual.fireNext()  // the grace period: SIGKILL to the group
+        await awaitCondition(timeout: Self.hangGuard, message: "the grandchild outlived the cancel") { kill(grandchild, 0) != 0 }
+        manual.fireAll()
+    }
+
+    @Test func outputPastTheLimitKillsTheWholeGroup() async throws {
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pidFile = directory.appendingPathComponent("grandchild")
+        let script = "sleep \(Int(Self.hangGuard * 2)) & echo $! > '\(pidFile.path)'; while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done"
+        let result = await Self.run(["-c", script], limit: 1_000)
+        #expect(result.failure == .outputTooLarge)
+        let grandchild = try #require(LeoExecTestSupport.pid(in: pidFile))
+        await awaitCondition(timeout: Self.hangGuard, message: "the grandchild outlived the output-limit kill") { kill(grandchild, 0) != 0 }
+    }
+
+    @Test func timeoutEscalationReachesAGrandchildThatIgnoresSIGTERM() async throws {
+        let manual = LeoManualScheduler()
+        let outcome = LeoRunOutcome()
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pidFile = directory.appendingPathComponent("grandchild")
+        let script = "(trap '' TERM; exec sleep \(Int(Self.hangGuard * 2))) & echo $! > '\(pidFile.path)'; wait"
+        let run = Task {
+            await outcome.set(await Self.run(LeoExecProcess(scheduler: manual.scheduler), ["-c", script], timeout: .seconds(2)))
+        }
+        await awaitCondition(timeout: Self.hangGuard, message: "the grandchild never started") { LeoExecTestSupport.pid(in: pidFile) != nil }
+        let grandchild = try #require(LeoExecTestSupport.pid(in: pidFile))
+
+        manual.fireNext()  // the deadline: SIGTERM to the group, which the grandchild ignores
+        #expect(manual.delays == [1, 2])
+        manual.fireNext()  // the grace period: SIGKILL to the group
+        await awaitCondition(timeout: Self.hangGuard, message: "SIGKILL never reached the grandchild") { kill(grandchild, 0) != 0 }
+        await run.value
+        #expect(await outcome.value?.failure == .timedOut)
+        manual.fireAll()
+    }
+
     // MARK: Release
 
     @Test func aCompletedRunIsReleasedBeforeItsDeadline() async throws {
@@ -171,5 +224,30 @@ struct LeoExecProcessTests {
         #expect(result.stdout == Data("hi\n".utf8))
         #expect(manual.delays == [3600], "the deadline is still pending")
         await awaitCondition(timeout: Self.hangGuard, message: "the finished run (and its output buffers) is still held") { created.value == nil }
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/perl")))
+    func aTimedOutRunReleasesItsReadersEvenWhenAnEscapedProcessHoldsThePipes() async throws {
+        let manual = LeoManualScheduler()
+        let created = LeoWeakBox()
+        let outcome = LeoRunOutcome()
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pidFile = directory.appendingPathComponent("escaped")
+        // The child starts its own session, so killing the group can't reach it; it keeps stdout open.
+        let perl = "use POSIX qw(setsid); fork() and exit 0; setsid(); open F, '>', $ARGV[0]; print F $$, qq(\\n); close F; exec 'sleep', '\(Int(Self.hangGuard * 2))'"
+        let process = LeoExecProcess(scheduler: manual.scheduler, onRunCreated: { created.value = $0 })
+        let run = Task {
+            await outcome.set(
+                await Self.run(process, executable: URL(fileURLWithPath: "/usr/bin/perl"), ["-e", perl, pidFile.path], timeout: .seconds(2)))
+        }
+        await awaitCondition(timeout: Self.hangGuard, message: "the escaped process never started") { LeoExecTestSupport.pid(in: pidFile) != nil }
+        let escaped = try #require(LeoExecTestSupport.pid(in: pidFile))
+        defer { kill(escaped, SIGKILL) }
+
+        manual.fireAll()  // the deadline, then giving up on the pipes
+        await run.value
+        #expect(await outcome.value?.failure == .timedOut)
+        await awaitCondition(timeout: Self.hangGuard, message: "the readers were never ended, so the run is still held") { created.value == nil }
     }
 }
