@@ -42,7 +42,7 @@ extension LeoGitWorkspace {
         let paths = [oldPath, path].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         try LeoGitPathText.requireAddressable(paths)
         // The status check and the delete are one mutation: nothing else changes the tree between them.
-        try await serialized { () async throws(LeoGitError) -> Void in
+        try await serialized { () async throws(LeoGitError) in
             if try await isUntracked(path) { return try await removeUntracked(path) }
             try await runMutation { $0.restoreToHead(paths: paths) }
         }
@@ -51,7 +51,7 @@ extension LeoGitWorkspace {
     // MARK: Serialization
 
     private func mutate(_ build: (LeoGitCommand) -> LeoCommand?) async throws(LeoGitError) {
-        try await serialized { () async throws(LeoGitError) -> Void in try await runMutation(build) }
+        try await serialized { () async throws(LeoGitError) in try await runMutation(build) }
     }
 
     /// Runs `body` as the workspace's only mutation, waiting for any in flight.
