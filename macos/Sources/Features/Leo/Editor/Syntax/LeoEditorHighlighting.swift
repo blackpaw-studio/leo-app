@@ -21,7 +21,8 @@ final class LeoEditorHighlighting {
     /// missing or broken grammar). A seam for tests.
     typealias DocumentFactory = (
         _ language: LeoSyntaxLanguage, _ fileExtension: String?,
-        _ content: @escaping @MainActor () -> String, _ onInvalidate: @escaping @MainActor (IndexSet) -> Void
+        _ content: @escaping @MainActor () -> String, _ length: @escaping @MainActor () -> Int,
+        _ onInvalidate: @escaping @MainActor (IndexSet) -> Void
     ) -> LeoTreeSitterDocument?
 
     /// Beyond this, no tree-sitter parse (the regex highlighter, or nothing).
@@ -32,8 +33,8 @@ final class LeoEditorHighlighting {
     /// How long one highlight query may take before tree-sitter is given up on.
     static let defaultQueryBudget = Duration.seconds(5)
 
-    static let defaultFactory: DocumentFactory = { language, fileExtension, content, onInvalidate in
-        LeoTreeSitterDocument(language: language, fileExtension: fileExtension, content: content, onInvalidate: onInvalidate)
+    static let defaultFactory: DocumentFactory = { language, fileExtension, content, length, onInvalidate in
+        LeoTreeSitterDocument(language: language, fileExtension: fileExtension, content: content, length: length, onInvalidate: onInvalidate)
     }
 
     private static let logger = Logger(subsystem: "studio.blackpaw.leo", category: "editor-highlighting")
@@ -88,7 +89,8 @@ final class LeoEditorHighlighting {
         if language != .plainText {
             if length <= Self.treeSitterLimit, let syntax = LeoSyntaxLanguage(rawValue: language.rawValue) {
                 let content: @MainActor () -> String = { [weak textView] in textView?.string ?? "" }
-                document = makeDocument(syntax, fileExtension, content) { [weak self] set in self?.invalidated(set) }
+                let documentLength: @MainActor () -> Int = { [weak textView] in textView?.textLength ?? 0 }
+                document = makeDocument(syntax, fileExtension, content, documentLength) { [weak self] set in self?.invalidated(set) }
                 if document != nil {
                     engine = .treeSitter
                 } else {

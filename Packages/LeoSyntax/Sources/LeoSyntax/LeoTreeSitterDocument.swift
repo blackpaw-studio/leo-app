@@ -42,12 +42,15 @@ public final class LeoTreeSitterDocument {
 
     /// nil when the grammar or its queries can't be loaded or the parser
     /// refuses the language. `content` returns the document's current text.
+    /// `length` is the text's length in UTF-16 units, for a host that knows
+    /// it without building the string (nil: asks `content`, which copies it).
     /// `onInvalidate` is called with the (current) ranges whose highlights
     /// may have changed.
     public init?(
         language: LeoSyntaxLanguage,
         fileExtension: String?,
         content: @escaping @MainActor () -> String,
+        length: (@MainActor () -> Int)? = nil,
         onInvalidate: @escaping @MainActor (IndexSet) -> Void
     ) {
         guard let configuration = LeoTreeSitterLanguages.configuration(for: language, fileExtension: fileExtension) else { return nil }
@@ -63,7 +66,7 @@ public final class LeoTreeSitterDocument {
                     languageProvider: languageProvider,
                     contentProvider: { LanguageLayer.Content(string: content(), limit: $0) },
                     contentSnapshopProvider: { LanguageLayer.ContentSnapshot(string: content(), limit: $0) },
-                    lengthProvider: { content().utf16.count },
+                    lengthProvider: { MainActor.assumeIsolated { length?() ?? content().utf16.count } },
                     invalidationHandler: { set in MainActor.assumeIsolated { onInvalidate(set) } },
                     locationTransformer: { _ in nil }
                 )

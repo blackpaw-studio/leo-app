@@ -114,10 +114,12 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// Brings `lineIndex` up to date with an edit just made, rescanning only
     /// the replacement; rebuilds it if the two have drifted apart.
     private func apply(_ edit: LeoTextEditObserver.Edit) {
-        let text = string as NSString
+        // The storage's own string: `string` would build a Swift String of the
+        // whole file on every keystroke.
+        guard let text = textStorage?.mutableString else { return }
         let replaced = edit.range.length - edit.delta
         guard replaced >= 0, lineIndex.length - replaced + edit.range.length == text.length else {
-            lineIndex = LeoLineIndex(string)
+            lineIndex = LeoLineIndex(text as String)
             return
         }
         lineIndex = lineIndex.applying(LeoLineEdit(

@@ -117,7 +117,7 @@ struct LeoEditorHighlightingTests {
         let (window, textView) = hosted()
         defer { window.close() }
         var logged: [String] = []
-        textView.highlighting.makeDocument = { _, _, _, _ in nil }
+        textView.highlighting.makeDocument = { _, _, _, _, _ in nil }
         textView.highlighting.log = { logged.append($0) }
 
         textView.load(Self.source, keepingSelection: false)

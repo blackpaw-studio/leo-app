@@ -36,4 +36,31 @@ struct LeoTreeSitterDocumentTests {
 
         #expect(colour(at: 11, in: highlights) == .some(.comment))
     }
+
+    /// How many times the document read the whole text to follow one edit
+    /// and colour the result.
+    private func readsForOneEdit(knowingLength: Bool) async throws -> Int {
+        var source = "let x = 1\n"
+        var reads = 0
+        let known: @MainActor () -> Int = { source.utf16.count }
+        let document = try #require(LeoTreeSitterDocument(
+            language: .swift, fileExtension: "swift", content: { reads += 1; return source },
+            length: knowingLength ? known : nil, onInvalidate: { _ in }))
+        document.didChange(in: NSRange(location: 0, length: 0), delta: source.utf16.count)
+        _ = try await document.highlights(in: NSRange(location: 0, length: source.utf16.count))
+        reads = 0
+
+        document.willChange(in: NSRange(location: 3, length: 0))
+        source.insert("y", at: source.index(source.startIndex, offsetBy: 3))
+        document.didChange(in: NSRange(location: 3, length: 0), delta: 1)
+        _ = try await document.highlights(in: NSRange(location: 0, length: source.utf16.count))
+        return reads
+    }
+
+    @Test("a host that knows the length saves the document a copy of the text per edit")
+    func aKnownLengthSavesACopy() async throws {
+        let without = try await readsForOneEdit(knowingLength: false)
+        let with = try await readsForOneEdit(knowingLength: true)
+        #expect(with < without)
+    }
 }
