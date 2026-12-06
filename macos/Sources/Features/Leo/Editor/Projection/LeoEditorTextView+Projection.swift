@@ -25,15 +25,25 @@ extension LeoEditorTextView {
     /// The selection settled. While the text is mid-edit (another view's
     /// edit moving this caret), it waits for the edit to finish; a selection
     /// this view's own edit puts there (deleting the line above a
-    /// placeholder row) isn't the user's and is left alone.
+    /// placeholder row) isn't the user's and is left alone. Nor is the
+    /// caret TextKit puts after the text an undo or redo restores (it lands
+    /// on the placeholder row of the fold beside it): that never reveals,
+    /// though the selection still moves out of hidden text.
     func selectionDidSettle() {
         guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty, !isMakingUserEdit else { return }
         guard stack.buffer?.textStorage.editedMask.isEmpty ?? true else {
             DispatchQueue.main.async { [weak self] in self?.selectionDidSettle() }
             return
         }
-        revealSelectionInsideHiddenText(in: stack)
+        if !isReplayingUndo { revealSelectionInsideHiddenText(in: stack) }
         snapSelectionOutOfHiddenText(in: stack)
+    }
+
+    /// Whether the buffer is running an undo or a redo: the selection it
+    /// moves is the edit's, not the user's.
+    private var isReplayingUndo: Bool {
+        let undoManager = buffer.undoManager
+        return undoManager.isUndoing || undoManager.isRedoing
     }
 
     /// A selection inside one hidden range (a caret on its placeholder row,
