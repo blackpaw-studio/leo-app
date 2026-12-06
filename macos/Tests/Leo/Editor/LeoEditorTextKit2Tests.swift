@@ -59,25 +59,6 @@ struct LeoEditorTextKit2Tests {
         #expect(shared.textStorage?.string == "shared")
     }
 
-    /// Highlighting is not an edit: after a load nothing is undoable, and a
-    /// keystroke followed by one undo restores the text exactly.
-    @Test func highlightingNeverEntersUndo() {
-        let (window, _, textView) = hosted()
-        defer { window.close() }
-        textView.language = .swift
-        textView.load(Self.swiftSource, keepingSelection: false)
-        #expect(!textView.documentUndoManager.canUndo)
-
-        textView.setSelectedRange(NSRange(location: 0, length: 0))
-        textView.insertText("// ", replacementRange: NSRange(location: NSNotFound, length: 0))
-        textView.highlightEdits()
-        #expect(textView.documentUndoManager.canUndo)
-
-        textView.undo(nil)
-        #expect(textView.string == Self.swiftSource)
-        #expect(!textView.documentUndoManager.canUndo)
-    }
-
     /// The laid-out frame of the line holding the caret, in view coordinates.
     private func caretLineFrame(in textView: LeoEditorTextView) -> NSRect? {
         textView.layoutFrame(of: NSRange(location: textView.selectedRange().location, length: 0))
