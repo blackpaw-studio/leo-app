@@ -22,26 +22,42 @@ extension LeoRuntime {
                     sleep: { try? await Task.sleep(for: $0) })
                 return (workspace, files)
             })
-        let hostKey = LeoAgentMachineID.id(for: host)
-        let session = reviewSessions.session(hostKey: hostKey, agent: name) {
-            let sender = makeAgentMessageSender()
-            let target = LeoAgentTarget(machineID: hostKey, machineName: LeoAgentMachineID.name(for: host), agent: name)
-            return LeoReviewSession(
-                hostKey: hostKey, agent: name,
-                drafts: LeoReviewDraftStore.live(bundleID: Bundle.main.bundleIdentifier ?? "studio.blackpaw.leo.macos"),
-                send: { text in await sender.send(target, text: text) },
-                connection: machines.connectionStates
-                    .map { states in if case .connected? = states[host] { true } else { false } }
-                    .eraseToAnyPublisher())
-        }
         let dependencies = LeoChangesDependencies(
-            host: host, source: { provider.source() }, session: session,
+            host: host, source: { provider.source() }, session: reviewSession(for: host, agent: name),
             sleep: { try await Task.sleep(for: $0) },
-            agentWorking: self.model.$snapshots
-                .map { $0[host]?.rows.first { $0.name == name }?.activity == .working }
-                .removeDuplicates().eraseToAnyPublisher(),
+            agentWorking: Self.agentWorkingFeed(model.$snapshots.eraseToAnyPublisher(), host: host, name: name),
             documentSaves: pane.tabs.store.didSave.eraseToAnyPublisher(),
             teardown: { provider.invalidate() })
         return LeoChangesModel(dependencies)
+    }
+
+    /// The review every window on this agent shares, made when none is open. Windows match by the
+    /// machine's stable key and the agent's name.
+    func reviewSession(for host: LeoHostID, agent: String) -> LeoReviewSession {
+        let hostKey = LeoAgentMachineID.id(for: host)
+        return reviewSessions.session(hostKey: hostKey, agent: agent) {
+            let sender = makeAgentMessageSender()
+            let target = LeoAgentTarget(machineID: hostKey, machineName: LeoAgentMachineID.name(for: host), agent: agent)
+            return LeoReviewSession(
+                hostKey: hostKey, agent: agent, drafts: reviewDrafts,
+                send: { text in await sender.send(target, text: text) },
+                connection: Self.connectionFeed(machines.connectionStates, host: host))
+        }
+    }
+
+    /// Whether `name` on `host` is Working, as the sidebar's snapshots change.
+    static func agentWorkingFeed(
+        _ snapshots: AnyPublisher<[LeoHostID: LeoSidebarSnapshot], Never>, host: LeoHostID, name: String
+    ) -> AnyPublisher<Bool, Never> {
+        snapshots
+            .map { $0[host]?.rows.first { $0.name == name }?.activity == .working }
+            .removeDuplicates().eraseToAnyPublisher()
+    }
+
+    /// Whether `host` is connected, as machine states change.
+    static func connectionFeed(
+        _ states: AnyPublisher<[LeoHostID: LeoHostConnectionState], Never>, host: LeoHostID
+    ) -> AnyPublisher<Bool, Never> {
+        states.map { states in if case .connected? = states[host] { true } else { false } }.eraseToAnyPublisher()
     }
 }

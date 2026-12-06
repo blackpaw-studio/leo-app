@@ -110,6 +110,8 @@ import LeoKit
     var terminalFileDropQueues: [UUID: LeoTerminalFileDropQueue] = [:]
     /// The Changes reviews open in any window, shared by the windows on one agent.
     let reviewSessions = LeoReviewSessions()
+    /// Where review drafts are kept (a test points it at a scratch folder).
+    var reviewDrafts = LeoReviewDraftStore.live(bundleID: Bundle.main.bundleIdentifier ?? "studio.blackpaw.leo.macos")
     /// Per machine, bumped on EVERY `connectionTarget` transition
     /// (connecting/connected/failed) -- never just when its generation
     /// changes. A machine's generation alone is not enough to guard
