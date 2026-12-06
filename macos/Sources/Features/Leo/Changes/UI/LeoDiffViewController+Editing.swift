@@ -68,6 +68,36 @@ extension LeoDiffViewController {
         }
     }
 
+    /// Reads the shown file's HEAD (All changes) or index (Uncommitted) again,
+    /// off the main actor, and takes what changed. One that can't be read is
+    /// unknown: no origins, or Revert disabled.
+    func refreshGitTexts(in set: LeoChangeSet) {
+        gitTextsTask?.cancel()
+        gitTextsTask = nil
+        guard let content, let texts = dependencies.texts() else { return }
+        let file = content.file.diff
+        let scope = content.scope
+        let document = content.document
+        gitTextsTask = Task { [weak self] in
+            let head: String?
+            let index: String?
+            switch scope {
+            case .allChanges:
+                head = LeoDiffLoader.classifiable(try? await texts.versions(of: file, in: set).head())
+                index = nil
+            case .uncommitted:
+                head = nil
+                index = LeoDiffLoader.classifiable(try? await texts.index(of: file))
+            case .commit:
+                return
+            }
+            guard let self, !Task.isCancelled, self.content?.scope == scope, self.content?.document === document,
+                self.content?.file.path == file.path
+            else { return }
+            setGitTexts(head: head, index: index)
+        }
+    }
+
     // MARK: - Revert
 
     /// Reverts hunk `index` (the header's Revert). Uncommitted waits for the

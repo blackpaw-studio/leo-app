@@ -63,6 +63,8 @@ final class LeoDiffViewController: NSViewController {
     /// Uncommitted: each hunk's stage state, once worked out.
     var stageStates: [Int: LeoHunkStageState] = [:]
     var stageTask: Task<Void, Never>?
+    /// Reads HEAD and the index again after a refresh of the review.
+    var gitTextsTask: Task<Void, Never>?
     /// The line Open in Editor goes to from the notice.
     var revertNoticeLine: Int?
 
@@ -240,6 +242,7 @@ final class LeoDiffViewController: NSViewController {
     func settle() async {
         await loadTask?.value
         await recomputeTask?.value
+        await gitTextsTask?.value
         await stageTask?.value
         await origins?.settle()
         await symbolsTask?.value
@@ -300,6 +303,8 @@ final class LeoDiffViewController: NSViewController {
         needsRecompute = false
         stageTask?.cancel()
         stageTask = nil
+        gitTextsTask?.cancel()
+        gitTextsTask = nil
         stageStates = [:]
         shownText = nil
         symbolsTask?.cancel()
@@ -328,10 +333,12 @@ final class LeoDiffViewController: NSViewController {
                 Task { await self.load(path: path) }
                 return
             }
-            guard let file = set?.files.first(where: { $0.path == path }), file.state == .loaded else { return }
+            guard let set, let file = set.files.first(where: { $0.path == path }), file.state == .loaded else { return }
             let changed = file != self.content?.file
             self.content?.file = file
             relayout(rebuildingHeaders: changed)
+            // A stage, an unstage or a commit since the load: Revert's state and origins follow.
+            refreshGitTexts(in: set)
         }.store(in: &contentSubscriptions)
         newSide?.buffer.textEdits.sink { [weak self] _ in self?.textDidChange() }.store(in: &contentSubscriptions)
         // The value arrives before the model stores it: the rule reads the one passed.
