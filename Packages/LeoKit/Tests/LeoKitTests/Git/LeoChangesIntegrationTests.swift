@@ -152,13 +152,43 @@ struct LeoChangesIntegrationTests {
     /// builds ship the catalogs), so presence must never be read from stderr text.
     private static let german = ["LANGUAGE": "de", "LC_ALL": "de_DE.UTF-8"]
 
-    @Test(arguments: [false, true])
+    /// Whether the test machine's git really speaks German (a gettext build with the catalogs;
+    /// Apple's /usr/bin/git has none). Where it doesn't, the German cases would pass without
+    /// testing anything, so they aren't run.
+    static let gitTranslatesToGerman: Bool = {
+        guard let git = LeoTestProcessRunner.executable(named: "git") else { return false }
+        let process = Process()
+        process.executableURL = git
+        process.arguments = ["show", "no-such-ref"]
+        process.currentDirectoryURL = URL(fileURLWithPath: NSTemporaryDirectory())
+        process.environment = german.merging(["GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"]) { $1 }
+        let errors = Pipe()
+        process.standardError = errors
+        process.standardOutput = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return false }
+        let text = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return !text.isEmpty && !text.hasPrefix("fatal:")
+    }()
+
+    /// `false` always; `true` too only where git translates.
+    static let languages: [Bool] = gitTranslatesToGerman ? [false, true] : [false]
+
+    /// Makes the repo's git speak German, and requires that it really does.
+    private static func speakGerman(_ repo: Repo) async throws {
+        repo.runner.overrides.set(german)
+        let failure = try await repo.runner.run(
+            LeoCommand(argv: ["git", "show", "no-such-ref"], directory: repo.root.path, stdin: nil, timeout: LeoCommandTimeout.read, outputLimit: LeoCommandOutputLimit.small))
+        try #require(!failure.stderr.isEmpty && !failure.stderr.hasPrefix("fatal:"), "git must really translate its errors, or this case proves nothing")
+    }
+
+    @Test(arguments: languages)
     func blobsAreNilOnlyWhenTheFileIsReallyAbsent(german: Bool) async throws {
         let repo = try await Self.featureRepo()  // a.txt edited on the branch; nothing added yet
         try repo.write("fresh.txt", "untracked\n")
         try repo.write("added.txt", "added on the branch\n")
         try await repo.commitAll("add a file")
-        if german { repo.runner.overrides.set(Self.german) }
+        if german { try await Self.speakGerman(repo) }
         let workspace = Self.workspace(repo)
         let mergeBase = try await repo.git("merge-base", "HEAD", "main").trimmingCharacters(in: .newlines)
 
@@ -171,13 +201,13 @@ struct LeoChangesIntegrationTests {
         await #expect(throws: LeoGitError.self) { try await workspace.blob(rev: "HEAD~99", path: "a.txt") }
     }
 
-    @Test(arguments: [false, true])
+    @Test(arguments: languages)
     func anAddedOrRenamedFileHasNoBaseVersionToThrowOver(german: Bool) async throws {
         let repo = try await Self.featureRepo()
         try repo.write("added.txt", "new\n")
         try await repo.git("mv", "b.txt", "renamed.txt")
         try await repo.git("add", "added.txt")
-        if german { repo.runner.overrides.set(Self.german) }
+        if german { try await Self.speakGerman(repo) }
         let workspace = Self.workspace(repo)
 
         let set = try await workspace.changes(in: .allChanges)
@@ -193,7 +223,7 @@ struct LeoChangesIntegrationTests {
     }
 
     /// Mid-merge a conflicted path exists only at stages 1-3: it has no index version to show.
-    @Test(arguments: [false, true])
+    @Test(arguments: languages)
     func aConflictedFilesIndexVersionIsAbsent(german: Bool) async throws {
         let repo = try await Repo.make()
         try repo.write("c.txt", Self.lines(10))
@@ -207,7 +237,7 @@ struct LeoChangesIntegrationTests {
         let merge = try await repo.runner.run(
             LeoCommand(argv: ["git", "merge", "other"], directory: repo.root.path, stdin: nil, timeout: LeoCommandTimeout.read, outputLimit: LeoCommandOutputLimit.diff))
         #expect(merge.status == 1, "the merge stops on the conflict")
-        if german { repo.runner.overrides.set(Self.german) }
+        if german { try await Self.speakGerman(repo) }
         let workspace = Self.workspace(repo)
 
         #expect(try await workspace.indexBlob(path: "c.txt") == nil, "no stage-0 entry")
