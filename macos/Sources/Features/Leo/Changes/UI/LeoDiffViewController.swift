@@ -139,6 +139,7 @@ final class LeoDiffViewController: NSViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
+        guard viewMode == .sideBySide else { return }
         sizeSides()
         positionHeaders()
     }
@@ -363,6 +364,13 @@ final class LeoDiffViewController: NSViewController {
     /// origins worked out again) only when the hunks change.
     private func apply(_ result: LeoDiffComputation, from input: LeoDiffInput, rebuildingHeaders: Bool = false) {
         guard let content, let old = oldSide, let new = newSide else { return }
+        // Inline, the side-by-side views stay as they were (hidden): switching back lays them out again.
+        if viewMode == .inline {
+            hunks = result.hunks
+            layout = result.layout
+            longestLines = result.longestLines
+            return showInline(input, hunks: result.hunks)
+        }
         let hunksChanged = result.hunks != hunks
         hunks = result.hunks
         layout = result.layout
@@ -375,7 +383,6 @@ final class LeoDiffViewController: NSViewController {
         longestLines = result.longestLines
         sizeSides()
         positionHeaders()
-        if viewMode == .inline { showInline(input, hunks: result.hunks) }
     }
 
     // MARK: - Recomputing after edits
@@ -507,7 +514,7 @@ final class LeoDiffViewController: NSViewController {
     /// side where the new one has no line there); a header coming into view
     /// has its origin worked out.
     private func positionHeaders() {
-        guard let old = oldSide, let new = newSide else { return }
+        guard viewMode == .sideBySide, let old = oldSide, let new = newSide else { return }
         positionRegionRows(old: old, new: new)
         guard !headerViews.isEmpty else { return }
         let newFrames = new.gapFrames(in: headerLayer)
@@ -576,7 +583,8 @@ final class LeoDiffViewController: NSViewController {
         let keep = (visibleTop ?? 0) > 0 ? currentHunk : nil
         viewMode = mode
         applyViewMode()
-        relayout()
+        // Coming back, the side-by-side views catch up with every edit made meanwhile.
+        relayout(rebuildingHeaders: mode == .sideBySide)
         view.layoutSubtreeIfNeeded()
         if let keep { showHunk(keep) }
     }
