@@ -697,9 +697,9 @@ final class LeoDiffViewController: NSViewController {
         let hunks = hunks
         symbolsTask = Task { [weak self] in
             let symbols = await LeoDiffSymbols.symbols(for: hunks, old: old.buffer, new: new.buffer)
-            guard !Task.isCancelled, let self, self.hunks == hunks else { return }
+            guard !Task.isCancelled, let symbols, let self, self.hunks == hunks else { return }
             for (header, symbol) in zip(headerViews, symbols) {
-                if let symbol { header.setSymbol(symbol) }
+                if let symbol { header.setSymbol(symbol) } else { header.useGitSymbol() }
             }
         }
     }

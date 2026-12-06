@@ -88,4 +88,21 @@ struct LeoDiffViewSymbolTests {
 
         #expect(rig.controller.hunkHeaderView(at: 0)?.symbolText == "section one")
     }
+
+    /// Until the grammar answers, a header shows nothing rather than git's guess
+    /// (the "import Foundation" above a hunk that sits in a class).
+    @Test func headerShowsNoSymbolUntilTheGrammarAnswers() async throws {
+        let rig = LeoDiffViewRig()
+        defer { Task { await rig.close() } }
+        let gitSymbol = "enum LeoEditorSaveOutcome: Equatable, Sendable {"
+        let hunks = LeoDiffFixtures.hunks(old: Self.old, new: Self.new).map {
+            LeoHunk(oldStart: $0.oldStart, oldCount: $0.oldCount, newStart: $0.newStart, newCount: $0.newCount, symbol: gitSymbol, lines: $0.lines)
+        }
+        rig.controller.show(LeoDiffFixtures.content(path: "Sources/Document.swift", hunks: hunks, old: Self.old, shown: Self.new))
+        rig.layOut()
+
+        #expect(rig.controller.hunkHeaderView(at: 0)?.symbolText == "", "git's guess is not shown while the grammar loads")
+        await rig.controller.settle()
+        #expect(rig.controller.hunkHeaderView(at: 0)?.symbolText.hasPrefix("@MainActor final class LeoEditorDocument") == true)
+    }
 }
