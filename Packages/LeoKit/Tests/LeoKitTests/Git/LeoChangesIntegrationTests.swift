@@ -1,0 +1,125 @@
+#if os(macOS)
+import Foundation
+import Testing
+
+@testable import LeoKit
+
+/// Scope loading against a real throwaway repository and the real git CLI.
+/// (`originChipsMatchGitBlame` and `stageOneOfThreeLeavesOnlyItInCached` arrive when the
+/// classifier and patch-builder steps merge.)
+@Suite(.enabled(if: LeoTestProcessRunner.gitIsInstalled))
+struct LeoChangesIntegrationTests {
+    typealias Repo = LeoGitWorkspaceIntegrationTests.Repo
+
+    /// The repo's workspace, wired to the local filesystem for untracked reads and removal.
+    static func workspace(_ repo: Repo) -> LeoGitWorkspace {
+        LeoGitWorkspace(
+            runner: repo.runner, directory: repo.root.path, versionCache: LeoGitVersionCache(),
+            files: LeoFileAccessor.local(), sleep: { _ in })
+    }
+
+    static func lines(_ count: Int, edits: [Int: String] = [:]) -> String {
+        (1...count).map { (edits[$0] ?? "line \($0)") + "\n" }.joined()
+    }
+
+    /// main has a.txt, b.txt, c.txt; `feature` edits a.txt in a commit.
+    static func featureRepo() async throws -> Repo {
+        let repo = try await Repo.make()
+        for name in ["a.txt", "b.txt", "c.txt"] { try repo.write(name, Self.lines(20)) }
+        try await repo.commitAll("base")
+        try await repo.git("checkout", "-q", "-b", "feature")
+        try repo.write("a.txt", lines(20, edits: [3: "committed edit"]))
+        try await repo.commitAll("feature work")
+        return repo
+    }
+
+    @Test func allChangesMatchesGitDiffMergeBase() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "uncommitted edit"]))
+        try FileManager.default.removeItem(at: repo.root.appendingPathComponent("c.txt"))
+        try repo.write("d.txt", "staged new\n")
+        try await repo.git("add", "d.txt")
+
+        let set = try await Self.workspace(repo).changes(in: .allChanges)
+
+        let mergeBase = try await repo.git("merge-base", "HEAD", "main").trimmingCharacters(in: .newlines)
+        let raw = try await repo.git("diff", "-M", "--no-ext-diff", "-U3", mergeBase, "--")
+        let expected = try LeoUnifiedDiffParser.parse(Data(raw.utf8)).sorted { $0.path < $1.path }
+        let actual = set.files.map(\.diff).sorted { $0.path < $1.path }
+        #expect(set.mergeBase == mergeBase && set.fallback == nil)
+        #expect(actual.map(\.path) == ["a.txt", "b.txt", "c.txt", "d.txt"])
+        #expect(actual == expected)
+        #expect(set.files.allSatisfy { $0.state == .loaded })
+        let numstat = try await repo.workspace.numstat(from: mergeBase)
+        #expect(set.totals == LeoChangeTotals(
+            fileCount: 4, additions: numstat.reduce(0) { $0 + ($1.added ?? 0) },
+            deletions: numstat.reduce(0) { $0 + ($1.deleted ?? 0) }))
+    }
+
+    @Test func untrackedFilesAreAddedDiffsInAllChangesAndUncommitted() async throws {
+        let repo = try await Self.featureRepo()
+        try FileManager.default.createDirectory(at: repo.root.appendingPathComponent("notes"), withIntermediateDirectories: true)
+        try repo.write("notes/new.txt", "one\ntwo\nthree\n")
+        let workspace = Self.workspace(repo)
+
+        for scope in [LeoDiffScope.allChanges, .uncommitted] {
+            let set = try await workspace.changes(in: scope)
+            let file = try #require(set.files.first { $0.path == "notes/new.txt" }, "\(scope)")
+            #expect(file.diff.status == .added && file.additions == 3 && file.state == .loaded)
+            #expect(file.diff.hunks.first?.lines.map(\.text) == ["one", "two", "three"])
+        }
+        // It matches what git itself says once the file is intent-to-add.
+        try await repo.git("add", "-N", "notes/new.txt")
+        let viaGit = try await repo.workspace.diff(from: "HEAD", paths: ["notes/new.txt"])
+        #expect(viaGit.first?.hunks.first?.lines.map(\.text) == ["one", "two", "three"])
+    }
+
+    @Test func commitLeavesOnlyRemainder() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))
+        try repo.write("b.txt", Self.lines(20, edits: [10: "left over"]))
+        let workspace = Self.workspace(repo)
+        #expect(try await workspace.changes(in: .uncommitted).files.map(\.path).sorted() == ["a.txt", "b.txt"])
+
+        try await workspace.stageFile("a.txt")
+        try await workspace.commit(message: "Commit a")
+
+        let remainder = try await workspace.changes(in: .uncommitted)
+        #expect(remainder.files.map(\.path) == ["b.txt"])
+        let subject = try await repo.git("log", "-1", "--format=%s").trimmingCharacters(in: .newlines)
+        #expect(subject == "Commit a")
+        let head = try await repo.git("rev-parse", "HEAD").trimmingCharacters(in: .newlines)
+        let commitScope = try await workspace.changes(in: .commit(head))
+        #expect(commitScope.files.map(\.path) == ["a.txt"])
+    }
+
+    @Test func discardTrackedAndUntracked() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "to discard"]))
+        try FileManager.default.createDirectory(at: repo.root.appendingPathComponent("notes"), withIntermediateDirectories: true)
+        try repo.write("notes/new.txt", "scratch\n")
+        let workspace = Self.workspace(repo)
+
+        try await workspace.discard(path: "b.txt")
+        try await workspace.discard(path: "notes/new.txt")
+
+        #expect(try repo.read("b.txt") == Self.lines(20))
+        #expect(!FileManager.default.fileExists(atPath: repo.root.appendingPathComponent("notes/new.txt").path))
+        #expect(try await workspace.status().entries.isEmpty)
+    }
+
+    @Test func discardNeverDeletesATrackedFileOrASymlinkTarget() async throws {
+        let repo = try await Self.featureRepo()
+        let outside = repo.temp.url.appendingPathComponent("outside.txt")
+        try "precious".write(to: outside, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            atPath: repo.root.appendingPathComponent("link.txt").path, withDestinationPath: outside.path)
+        let workspace = Self.workspace(repo)
+
+        try? await workspace.discard(path: "link.txt")
+
+        #expect(try String(contentsOf: outside, encoding: .utf8) == "precious")
+        #expect(try repo.read("a.txt") == Self.lines(20, edits: [3: "committed edit"]))
+    }
+}
+#endif

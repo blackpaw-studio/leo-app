@@ -66,12 +66,21 @@ public struct LeoGitCommand: Sendable, Equatable {
             outputLimit: LeoCommandOutputLimit.diff)
     }
 
-    public func numstat(rev: String?, paths: [String] = []) -> LeoCommand? {
+    public func numstat(rev: String?, paths: [String] = [], ignoreWhitespace: Bool = false) -> LeoCommand? {
         guard let revision = revisionArguments(rev) else { return nil }
-        let flags = ["diff", "-M"] + Self.plainDiff + ["--numstat", "-z"]
+        let flags = ["diff", "-M"] + Self.plainDiff + ["--numstat", "-z"] + (ignoreWhitespace ? ["-w"] : [])
         return command(
             readOnly: true, literalPathspecs: true, flags + revision + ["--"] + paths,
             outputLimit: LeoCommandOutputLimit.status)
+    }
+
+    /// `A`/`M`/`D`/`R<score>` letters per changed file (`-z`: letter, path, and the new path for a
+    /// rename), the part numstat doesn't carry.
+    public func nameStatus(rev: String?, ignoreWhitespace: Bool = false) -> LeoCommand? {
+        guard let revision = revisionArguments(rev) else { return nil }
+        let flags = ["diff", "-M"] + Self.plainDiff + ["--name-status", "-z"] + (ignoreWhitespace ? ["-w"] : [])
+        return command(
+            readOnly: true, literalPathspecs: true, flags + revision + ["--"], outputLimit: LeoCommandOutputLimit.status)
     }
 
     /// The diff one commit introduced; a merge commit shows its change against the first parent.

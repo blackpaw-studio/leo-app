@@ -34,10 +34,12 @@ extension LeoGitWorkspace {
         try await mutate { $0.commit(message: message) }
     }
 
-    /// Throws away a tracked file's staged and working-tree changes. Destructive; untracked
-    /// files are the caller's to delete.
+    /// Throws away a file's staged and working-tree changes. Destructive. A tracked file is
+    /// restored from HEAD; an untracked one is deleted through the workspace's file access
+    /// (regular files only: a folder or symlink is refused and left alone).
     public func discard(path: String) async throws(LeoGitError) {
         try LeoGitPathText.requireAddressable([path])
+        if try await isUntracked(path) { return try await removeUntracked(path) }
         try await mutate { $0.restoreToHead(paths: [path]) }
     }
 

@@ -14,6 +14,9 @@ public actor LeoGitWorkspace {
     /// The agent's workspace folder. It may be inside a repository rather than at its root.
     public let directory: String
     let versionCache: LeoGitVersionCache
+    /// The host's file access, for what git can't show: reading untracked files into the review
+    /// and deleting them on discard. Nil leaves untracked files out of changes and undeletable.
+    let files: (any LeoFileAccess)?
     let sleep: @Sendable (Duration) async -> Void
 
     private var cachedRoot: String?
@@ -26,11 +29,13 @@ public actor LeoGitWorkspace {
 
     public init(
         runner: any LeoCommandRunner, directory: String, versionCache: LeoGitVersionCache,
+        files: (any LeoFileAccess)? = nil,
         sleep: @escaping @Sendable (Duration) async -> Void
     ) {
         self.runner = runner
         self.directory = directory
         self.versionCache = versionCache
+        self.files = files
         self.sleep = sleep
     }
 
