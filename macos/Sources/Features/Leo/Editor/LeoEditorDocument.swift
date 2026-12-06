@@ -99,6 +99,11 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
 
     var displayName: String { fileID.name }
     var isPreview: Bool { preview != nil }
+    /// Opened read-only because it is past the policy's editable limit.
+    var isTooLarge: Bool {
+        if case .tooLarge = readOnlyReason { return true }
+        return false
+    }
     var isReadOnly: Bool { readOnlyReason != nil || isPreview }
 
     private init(
