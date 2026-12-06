@@ -128,6 +128,38 @@ final class LeoDiffSide {
         return fragment.layoutFragmentFrame.minY + inFragment + textView.textContainerOrigin.y
     }
 
+    /// The y of `line`'s text below the top of the visible area.
+    func offsetFromTop(ofLine line: Int) -> CGFloat? {
+        guard let top = textTop(ofLine: line) else { return nil }
+        let clip = scrollView.contentView
+        return textView.convert(NSPoint(x: 0, y: top), to: clip).y - clip.bounds.minY
+    }
+
+    /// The lines in TextKit's viewport, hidden ones included (nil before layout).
+    var viewportLines: ClosedRange<Int>? {
+        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
+              let viewport = layoutManager.textViewportLayoutController.viewportRange else { return nil }
+        let document = layoutManager.documentRange.location
+        let first = buffer.lineIndex.line(at: content.offset(from: document, to: viewport.location))
+        let last = buffer.lineIndex.line(at: content.offset(from: document, to: viewport.endLocation))
+        return first...max(first, last)
+    }
+
+    /// Scrolls to `origin`, kept inside the document, and lays out what comes into view.
+    func scroll(to origin: NSPoint) {
+        let clip = scrollView.contentView
+        let target = clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin
+        guard clip.bounds.origin != target else { return }
+        clip.scroll(to: target)
+        scrollView.reflectScrolledClipView(clip)
+        layOutViewport()
+    }
+
+    /// Lays out what is in view now.
+    func layOutViewport() {
+        textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+    }
+
     /// The frames of this side's gaps in view, in `view`'s coordinates.
     func gapFrames(in view: NSView) -> [String: NSRect] {
         guard let layoutManager = textView.textLayoutManager else { return [:] }

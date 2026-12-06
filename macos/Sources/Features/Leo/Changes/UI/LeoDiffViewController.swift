@@ -211,9 +211,14 @@ final class LeoDiffViewController: NSViewController {
         ])
         for side in [old, new] {
             side.stack.onRevealHidden = { [weak self, side = side.side] hidden in self?.reveal(hidden, on: side) }
-            side.stack.onOverlaysLaidOut = { [weak self] in self?.positionHeaders() }
+            side.stack.onOverlaysLaidOut = { [weak self] in
+                self?.positionHeaders()
+                self?.scrollSync?.scheduleLevel()
+            }
         }
-        scrollSync = LeoDiffScrollSync(old.scrollView, new.scrollView) { [weak self] in self?.positionHeaders() }
+        scrollSync = LeoDiffScrollSync(old: old, new: new, layout: { [weak self] in self?.layout }) { [weak self] in
+            self?.positionHeaders()
+        }
         body.layoutSubtreeIfNeeded()
     }
 
@@ -394,7 +399,7 @@ final class LeoDiffViewController: NSViewController {
 
     /// Scrolls hunk `index`'s header to the top: its first line is laid out
     /// and scrolled to, a few rounds, as TextKit corrects the heights it
-    /// estimated above it.
+    /// estimated above it; the other side is then levelled against it.
     func showHunk(_ index: Int) {
         guard let layout, layout.hunkAnchors.indices.contains(index), let (side, line) = anchorSide(of: index) else { return }
         let clip = side.scrollView.contentView
@@ -406,6 +411,7 @@ final class LeoDiffViewController: NSViewController {
             side.scrollView.reflectScrolledClipView(clip)
             side.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
         }
+        scrollSync?.level(from: side.side)
         positionHeaders()
     }
 
@@ -445,45 +451,6 @@ final class LeoDiffViewController: NSViewController {
     private func openInEditor() {
         guard let path else { return }
         dependencies.openInEditor(path, layout?.hunkAnchors.first.map { $0.new + 1 })
-    }
-}
-
-/// Keeps two scroll views at the same origin: scrolling either moves the
-/// other (each clamped to its own document).
-@MainActor
-final class LeoDiffScrollSync {
-    private var observers: [NSObjectProtocol] = []
-    private var isSyncing = false
-
-    init(_ first: NSScrollView, _ second: NSScrollView, didScroll: @escaping @MainActor () -> Void) {
-        for (source, target) in [(first, second), (second, first)] {
-            source.contentView.postsBoundsChangedNotifications = true
-            observers.append(NotificationCenter.default.addObserver(
-                forName: NSView.boundsDidChangeNotification, object: source.contentView, queue: .main
-            ) { [weak self, weak source, weak target] _ in
-                MainActor.assumeIsolated {
-                    guard let self, let source, let target else { return }
-                    self.follow(source, with: target)
-                    didScroll()
-                }
-            })
-        }
-    }
-
-    deinit {
-        observers.forEach(NotificationCenter.default.removeObserver)
-    }
-
-    private func follow(_ source: NSScrollView, with target: NSScrollView) {
-        guard !isSyncing else { return }
-        let origin = source.contentView.bounds.origin
-        let clip = target.contentView
-        let constrained = clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin
-        guard clip.bounds.origin != constrained else { return }
-        isSyncing = true
-        defer { isSyncing = false }
-        clip.scroll(to: constrained)
-        target.reflectScrolledClipView(clip)
     }
 }
 
