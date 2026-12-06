@@ -24,7 +24,9 @@ public enum LeoPatchSide: Sendable {
 /// An empty range `a ..< a` is the gap after line `a`, which is how git writes a hunk with a
 /// zero count (`+a,0`). Use ``changedRange(of:side:)`` to get the range of a shown hunk.
 public enum LeoPatchBuilder {
-    private static let defaultMode = "100644"
+    /// The modes of a regular file, an executable and a symlink: the only entries a hunk patch
+    /// can create or delete. A submodule (160000) has no hunks to patch.
+    private static let patchableModes: Set<String> = ["100644", "100755", "120000"]
 
     // MARK: Ranges
 
@@ -85,7 +87,8 @@ public enum LeoPatchBuilder {
     /// shown hunk's, so a git hunk is split (as `git add -p` does) and only the changes inside
     /// `within` are staged; the context is the index's, so filters and CRLF are accounted for.
     /// A removal touching the very edge of `within` counts as inside; it is indistinguishable
-    /// from a replacement's own removal.
+    /// from a replacement's own removal. An added or deleted file needs its mode (`newMode` /
+    /// `oldMode`), or nil comes back: a synthesised diff for an untracked file must set it.
     public static func stagePatch(indexToWorktree file: LeoFileDiff, within: Range<Int>) -> Data? {
         guard !file.isBinary, !file.isSubmodule, file.isValidUTF8,
             let path = addressable(file.path, file.oldPath)
@@ -99,7 +102,8 @@ public enum LeoPatchBuilder {
     /// `within` (the shown hunk's HEAD-side range, which unstaged edits don't move), split as
     /// for ``stagePatch(indexToWorktree:within:)``. Apply it
     /// with `git apply --cached -R`. `head` is nil for a file the index adds, `index` nil for
-    /// one it deletes. Both texts must be valid UTF-8: a lossy decode would change bytes.
+    /// one it deletes; for those `mode` (the entry's `100644`, `100755` or `120000`) is required,
+    /// and nil comes back without it, since the patch recreates the entry with that mode. Both texts must be valid UTF-8: a lossy decode would change bytes.
     /// An empty added file has no hunks, so this returns nil; use `unstageFile` for it.
     public static func unstagePatch(
         path: String, oldPath: String? = nil, head: String?, index: String?, mode: String? = nil, within: Range<Int>
@@ -137,6 +141,9 @@ public enum LeoPatchBuilder {
     private static func patch(
         path: String, kind: FileKind, mode: String?, hunks: [LeoHunk], side: LeoPatchSide, within: Range<Int>
     ) -> Data? {
+        // Creating or deleting an entry needs its true mode: guessing 100644 would drop an
+        // executable's bit or turn a symlink into a regular file.
+        if kind != .modified, !(mode.map(patchableModes.contains) ?? false) { return nil }
         var delta = 0
         var body = ""
         for hunk in hunks {
@@ -148,7 +155,7 @@ public enum LeoPatchBuilder {
                 delta += selected.newCount - selected.oldCount
             }
         }
-        return body.isEmpty ? nil : Data((header(path: path, kind: kind, mode: mode) + body).utf8)
+        return body.isEmpty ? nil : Data((header(path: path, kind: kind, mode: mode, reversed: side == .old) + body).utf8)
     }
 
     private enum Narrowing {
@@ -226,13 +233,17 @@ public enum LeoPatchBuilder {
         return text
     }
 
-    private static func header(path: String, kind: FileKind, mode: String?) -> String {
-        let safeMode = mode.flatMap { $0.isEmpty || !$0.allSatisfy(\.isASCIIDigit) ? nil : $0 } ?? defaultMode
+    private static func header(path: String, kind: FileKind, mode: String?, reversed: Bool) -> String {
+        let safeMode = mode ?? ""
         let oldName = kind == .added ? "/dev/null" : "a/" + path
         let newName = kind == .deleted ? "/dev/null" : "b/" + path
         var text = "diff --git \(quoted("a/" + path)) \(quoted("b/" + path))\n"
         if kind == .added { text += "new file mode \(safeMode)\n" }
         if kind == .deleted { text += "deleted file mode \(safeMode)\n" }
+        // Applied with -R, git recreates a deleted entry as 100644 whatever `deleted file mode`
+        // says (even for its own `git diff` output) unless the patch also carries the mode as a
+        // `new mode`, which reversal turns into the entry's mode.
+        if kind == .deleted, reversed { text += "new mode \(safeMode)\n" }
         text += "--- \(nameLine(oldName))\n+++ \(nameLine(newName))\n"
         return text
     }
@@ -345,10 +356,6 @@ public enum LeoPatchBuilder {
             return text
         }
     }
-}
-
-private extension Character {
-    var isASCIIDigit: Bool { ("0"..."9").contains(self) }
 }
 
 private extension String {

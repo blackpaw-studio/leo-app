@@ -102,6 +102,21 @@ struct LeoPatchBuilderTests {
         #expect(LeoPatchBuilder.stagePatch(indexToWorktree: file, within: 1..<4) != nil)
     }
 
+    @Test func addsAndDeletesNeedAValidModeOrAreRefused() {
+        let added = Self.addedFile(path: "a.txt", text: "x\n", mode: nil)
+        #expect(LeoPatchBuilder.stagePatch(indexToWorktree: added, within: 1..<2) == nil)
+        #expect(LeoPatchBuilder.unstagePatch(path: "a.txt", head: nil, index: "x\n", within: 0..<0) == nil)
+        #expect(LeoPatchBuilder.unstagePatch(path: "a.txt", head: "x\n", index: nil, within: 1..<2) == nil)
+        for bad in ["", "abc", "160000", "100644 "] {
+            #expect(LeoPatchBuilder.unstagePatch(path: "a.txt", head: "x\n", index: nil, mode: bad, within: 1..<2) == nil, "\(bad)")
+        }
+        for good in ["100644", "100755", "120000"] {
+            #expect(LeoPatchBuilder.unstagePatch(path: "a.txt", head: "x\n", index: nil, mode: good, within: 1..<2) != nil, "\(good)")
+        }
+        // A modification doesn't carry a mode, so it needs none.
+        #expect(LeoPatchBuilder.unstagePatch(path: "a.txt", head: "x\n", index: "y\n", within: 1..<2) != nil)
+    }
+
     // MARK: Refusals (pure)
 
     @Test func refusesPathsThatCantBeAddressed() throws {
@@ -127,10 +142,10 @@ struct LeoPatchBuilderTests {
     }
 
     /// What the app synthesises for an untracked file.
-    static func addedFile(path: String, text: String) -> LeoFileDiff {
+    static func addedFile(path: String, text: String, mode: String? = "100644") -> LeoFileDiff {
         let hunks = (try? Self.hunks("", text)) ?? []
         return LeoFileDiff(
-            path: path, oldPath: nil, status: .added, similarity: nil, oldMode: nil, newMode: nil, isBinary: false,
+            path: path, oldPath: nil, status: .added, similarity: nil, oldMode: nil, newMode: mode, isBinary: false,
             isSubmodule: false, hunks: hunks, isValidUTF8: true, oldBlob: nil, newBlob: nil)
     }
 }
@@ -289,6 +304,41 @@ extension LeoPatchBuilderTests {
             .replacingOccurrences(of: "line 14\n", with: ""))
     }
 
+    static func stagedEntries(_ repo: Repo) async throws -> String { try await repo.git("ls-files", "-s") }
+
+    @Test(gitInstalled, arguments: [("100755", false), ("120000", true)])
+    func unstagingAGitRmKeepsTheModeAndKind(mode: String, isSymlink: Bool) async throws {
+        let repo = try await Repo.make()
+        let content = isSymlink ? "target.txt" : "#!/bin/sh\necho hi\n"
+        let url = repo.root.appendingPathComponent("entry")
+        if isSymlink {
+            try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: content)
+        } else {
+            try repo.write("entry", content)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+        try await repo.commitAll("base")
+        let before = try await Self.stagedEntries(repo)
+        #expect(before.hasPrefix(mode))
+
+        try await repo.git("rm", "-q", "entry")
+        #expect(try await Self.stagedEntries(repo).isEmpty)
+        let patch = try #require(LeoPatchBuilder.unstagePatch(path: "entry", head: content, index: nil, mode: mode, within: 1..<(content.split(separator: "\n").count + 1)))
+        try await Self.check(patch, in: repo, reverse: true)
+        let after = try await Self.stagedEntries(repo)
+        #expect(after == before, "before \(before) after \(after)")
+    }
+
+    @Test(gitInstalled) func stagingAnExecutableNewFileKeepsItsMode() async throws {
+        let repo = try await Repo.make()
+        let text = "#!/bin/sh\ntrue\n"
+        try repo.write("run.sh", text)
+        let patch = try #require(
+            LeoPatchBuilder.stagePatch(indexToWorktree: Self.addedFile(path: "run.sh", text: text, mode: "100755"), within: 1..<3))
+        try await Self.check(patch, in: repo)
+        #expect(try await Self.stagedEntries(repo).hasPrefix("100755"))
+    }
+
     @Test(gitInstalled) func unstagePatchReverseChecks() async throws {
         let repo = try await Repo.make()
         let base = Self.lines(1...60)
@@ -398,7 +448,7 @@ extension LeoPatchBuilderTests {
         #expect(try await Self.indexText("brand new.txt", in: repo) == text)
 
         // Unstaging an added file removes it from the index again, leaving the working file.
-        let unstage = try #require(LeoPatchBuilder.unstagePatch(path: "brand new.txt", head: nil, index: text, within: 0..<0))
+        let unstage = try #require(LeoPatchBuilder.unstagePatch(path: "brand new.txt", head: nil, index: text, mode: "100644", within: 0..<0))
         try await Self.check(unstage, in: repo, reverse: true)
         #expect(try await repo.git("ls-files", "--cached").isEmpty)
         #expect(try repo.read("brand new.txt") == text)
@@ -415,7 +465,7 @@ extension LeoPatchBuilderTests {
         try await Self.check(patch, in: repo)
         #expect(try await repo.git("ls-files", "--cached").isEmpty)
 
-        let unstage = try #require(LeoPatchBuilder.unstagePatch(path: "gone.txt", head: "one\ntwo\n", index: nil, within: 1..<3))
+        let unstage = try #require(LeoPatchBuilder.unstagePatch(path: "gone.txt", head: "one\ntwo\n", index: nil, mode: "100644", within: 1..<3))
         try await Self.check(unstage, in: repo, reverse: true)
         #expect(try await Self.indexText("gone.txt", in: repo) == "one\ntwo\n")
     }
