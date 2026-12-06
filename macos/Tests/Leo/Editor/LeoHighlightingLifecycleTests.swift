@@ -188,13 +188,38 @@ struct LeoHighlightingLifecycleTests {
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: textView.frame.height * 0.8))
         scrollView.reflectScrolledClipView(scrollView.contentView)
         scrollView.layoutSubtreeIfNeeded()
-        await textView.highlighting.settled()
+        // TextKit 2 moves its viewport on its own turn; wait for the repaint it triggers.
+        for _ in 0..<50 where textView.highlighting.paintedRange == firstWindow {
+            await Task.yield()
+            await textView.highlighting.settled()
+        }
 
         let window2 = try #require(textView.highlighting.paintedRange)
         #expect(window2.location > NSMaxRange(firstWindow))
         let spans = textView.syntaxDecorator.spans.all
         #expect(!spans.isEmpty)
         #expect(spans.allSatisfy { NSIntersectionRange($0.range, window2).length > 0 })
+    }
+
+    /// One programmatic jump (find-next, go to line) colours the region it lands
+    /// in once the view has laid out: nothing scrolls again after it.
+    @Test func aProgrammaticJumpColoursWhereItLands() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        let lines = (0..<20_000).map { "let v\($0) = \($0) // c" }.joined(separator: "\n")
+        textView.load(lines, keepingSelection: false)
+        await textView.highlighting.settled()
+        let target = (lines as NSString).range(of: "let v15000 = ")
+
+        textView.scrollRangeToVisible(target)
+        // A normal display pass: layout, then the run loop's own turns; no forced re-check.
+        window.displayIfNeeded()
+        for _ in 0..<20 where textView.highlighting.paintedRange.map({ NSIntersectionRange($0, target) != target }) ?? true {
+            await Task.yield()
+            await textView.highlighting.settled()
+        }
+
+        #expect(textView.syntaxDecorator.spans.all.contains { NSIntersectionRange($0.range, target).length > 0 && $0.token == .keyword })
     }
 
     /// A highlight pass must not land in the middle of an input-method
