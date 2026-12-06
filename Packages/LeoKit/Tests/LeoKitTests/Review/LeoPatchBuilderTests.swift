@@ -487,16 +487,6 @@ extension LeoPatchBuilderTests {
         #expect(try await Self.indexText("gone.txt", in: repo) == "one\ntwo\n")
     }
 
-    /// `LeoUnifiedDiffParser` leaves the quotes and `b/` on a name that git both quotes and
-    /// space-pads with a TAB (`+++ "b/s d/\303\251.txt"<TAB>`), so the diff is re-pathed here: the
-    /// builder is what's under test, and it is handed the name the file really has.
-    static func repathed(_ file: LeoFileDiff, _ name: String) -> LeoFileDiff {
-        LeoFileDiff(
-            path: name, oldPath: file.oldPath, status: file.status, similarity: file.similarity, oldMode: file.oldMode,
-            newMode: file.newMode, isBinary: file.isBinary, isSubmodule: file.isSubmodule, hunks: file.hunks,
-            isValidUTF8: file.isValidUTF8, oldBlob: file.oldBlob, newBlob: file.newBlob)
-    }
-
     @Test(gitInstalled, arguments: ["we ird \"quoted\" é.txt", "tab\there.txt", "sub dir/ünï.txt", "plain space.txt", "back\\slash.txt"])
     func unusualPathsRoundTrip(name: String) async throws {
         let repo = try await Repo.make()
@@ -507,7 +497,8 @@ extension LeoPatchBuilderTests {
         try await repo.commitAll("base")
         let edited = Self.lines(1...20, replacing: [10: "ten"])
         try repo.write(name, edited)
-        let file = Self.repathed(try await Self.diff(repo, "--", name), name)
+        let file = try await Self.diff(repo, "--", name)
+        #expect(file.path == name)
         let patch = try #require(
             LeoPatchBuilder.stagePatch(
                 indexToWorktree: file, within: LeoPatchBuilder.changedRange(of: file.hunks[0], side: .new)))
