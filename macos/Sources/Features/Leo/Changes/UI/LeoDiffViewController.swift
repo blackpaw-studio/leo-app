@@ -460,7 +460,18 @@ final class LeoDiffViewController: NSViewController {
             guard let set, let file = set.files.first(where: { $0.path == path }), file.state == .loaded else { return }
             let changed = file != self.content?.file
             self.content?.file = file
-            relayout(rebuildingHeaders: changed)
+            // Every refresh publishes; only a change to this file's diff is worth a layout, and an
+            // offscreen view waits to be shown (as for an edit) instead of working it out for nobody.
+            if changed {
+                if view.window == nil {
+                    editGeneration += 1
+                    recomputeTask?.cancel()
+                    recomputeTask = nil
+                    needsRecompute = true
+                } else {
+                    relayout(rebuildingHeaders: true)
+                }
+            }
             // A stage, an unstage or a commit since the load: Revert's state and origins follow.
             refreshGitTexts(in: set)
         }.store(in: &contentSubscriptions)
