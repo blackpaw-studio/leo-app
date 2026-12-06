@@ -35,6 +35,8 @@ struct LeoReviewPayload: Equatable, Sendable {
     private let didSend: @MainActor (Set<UUID>, String) -> Void
     private let queuedChanged: @MainActor (Bool) -> Void
     private var subscription: AnyCancellable?
+    /// Cancel was pressed while a send was in flight: an unreachable result must not queue.
+    private var cancelRequested = false
 
     /// - Parameters:
     ///   - payload: the review as it is now; nil when there is nothing to send.
@@ -75,11 +77,18 @@ struct LeoReviewPayload: Equatable, Sendable {
 
     func sendReview() async { await submit() }
 
-    /// Stops a queued review from going out. The drafts stay.
+    /// Stops a queued review from going out, or one in flight from queueing if the machine turns out
+    /// to be away. The drafts stay.
     func cancelQueue() {
-        guard status == .queued else { return }
-        status = .idle
-        queuedChanged(false)
+        switch status {
+        case .queued:
+            status = .idle
+            queuedChanged(false)
+        case .sending:
+            cancelRequested = true
+        case .idle, .sent, .agentMissing, .tooLong:
+            break
+        }
     }
 
     func dismissNotice() {
@@ -97,22 +106,38 @@ struct LeoReviewPayload: Equatable, Sendable {
     }
 
     private func submit() async {
-        guard status != .sending, let payload = payload(), !(payload.comments.isEmpty && payload.note.isEmpty) else { return }
+        guard status != .sending else { return }
+        guard let payload = payload(), !(payload.comments.isEmpty && payload.note.isEmpty) else {
+            // Discard emptied the drafts while the review waited: there is nothing left to queue.
+            if status == .queued {
+                status = .idle
+                queuedChanged(false)
+            }
+            return
+        }
         guard case .ok(let text) = Self.message(for: payload) else {
             status = .tooLong
             return
         }
         let wasQueued = status == .queued
         status = .sending
+        cancelRequested = false
         let result = await send(text)
+        let cancelled = cancelRequested
+        cancelRequested = false
         switch result {
         case .sent:
             status = .sent(agent: agent)
             if wasQueued { queuedChanged(false) }
             didSend(Set(payload.comments.map(\.id)), payload.note)
         case .unreachable, .unauthorized:
-            status = .queued
-            if !wasQueued { queuedChanged(true) }
+            if cancelled {
+                status = .idle
+                if wasQueued { queuedChanged(false) }
+            } else {
+                status = .queued
+                if !wasQueued { queuedChanged(true) }
+            }
         case .agentMissing:
             status = .agentMissing(agent: agent)
             if wasQueued { queuedChanged(false) }
