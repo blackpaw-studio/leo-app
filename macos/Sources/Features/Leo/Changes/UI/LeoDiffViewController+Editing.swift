@@ -66,8 +66,9 @@ extension LeoDiffViewController {
             guard let self, !Task.isCancelled, self.content?.scope == scope, self.content?.document === document,
                 self.content?.file.path == path
             else { return }
-            // A text that couldn't be read this time stays what it was: the headers don't flash "unknown".
-            let fresh = read.keepingKnown(head: self.content?.headText, index: self.content?.indexText)
+            // A text that couldn't be read this time is unknown, not what it was: Stage and Revert wait
+            // for a read that works. (The headers still show the chips they had until then.)
+            let fresh = read
             // HEAD moved under the old side (a commit): load the file again.
             if scope == .uncommitted, fresh.old != self.content?.oldText {
                 await load(path: path)

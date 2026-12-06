@@ -165,12 +165,4 @@ struct LeoChangesEdgeStateViewTests {
         #expect(rebuilt.chips[0] == .uncommitted, "nothing is blank while the new state is worked out")
         #expect(rebuilt.actionKind(of: 0, scope: .uncommitted) == .uncommitted(nil), "but Revert waits for it")
     }
-
-    @Test func aReadThatFailedThisTimeKeepsWhatWasKnown() {
-        let fresh = LeoDiffLoader.GitTexts(old: "o", head: nil, index: nil)
-        let kept = fresh.keepingKnown(head: "known head", index: "known index")
-        #expect(kept == LeoDiffLoader.GitTexts(old: "o", head: "known head", index: "known index"))
-        let read = LeoDiffLoader.GitTexts(old: "o", head: "new head", index: "new index")
-        #expect(read.keepingKnown(head: "known head", index: "known index") == read)
-    }
 }

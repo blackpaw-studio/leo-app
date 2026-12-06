@@ -182,11 +182,6 @@ enum LeoDiffLoader {
         var old: String?
         var head: String?
         var index: String?
-
-        /// A version that couldn't be read this time stays what it was.
-        func keepingKnown(head knownHead: String?, index knownIndex: String?) -> GitTexts {
-            GitTexts(old: old, head: head ?? knownHead, index: index ?? knownIndex)
-        }
     }
 
     static func reloadGitTexts(
