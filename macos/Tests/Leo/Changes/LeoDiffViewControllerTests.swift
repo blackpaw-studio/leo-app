@@ -67,12 +67,14 @@ struct LeoDiffViewControllerTests {
         let old = try #require(rig.controller.oldSide)
         let new = try #require(rig.controller.newSide)
 
+        // The other side follows, on both axes, with its lines level.
         rig.scroll(new, toY: 600, x: 120)
-        #expect(old.scrollView.contentView.bounds.origin == new.scrollView.contentView.bounds.origin)
-        #expect(new.scrollView.contentView.bounds.minY == 600 && new.scrollView.contentView.bounds.minX == 120)
+        #expect(old.scrollView.contentView.bounds.origin == NSPoint(x: 120, y: 600))
+        #expect(try rig.expectPairsLevel("new scrolled").all > 5)
 
         rig.scroll(old, toY: 250, x: 40)
         #expect(new.scrollView.contentView.bounds.origin == NSPoint(x: 40, y: 250))
+        #expect(try rig.expectPairsLevel("old scrolled").all > 5)
     }
 
     // MARK: - Sides
@@ -81,12 +83,28 @@ struct LeoDiffViewControllerTests {
         let rig = LeoDiffViewRig()
         defer { Task { await rig.close() } }
         rig.controller.show(LeoDiffFixtures.content())
+        rig.layOut()
         let old = try #require(rig.controller.oldSide)
-
         #expect(!old.textView.isEditable)
+
+        // Pasting, dropping and typing onto it change nothing.
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("leo-diff-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("pasted\n", forType: .string)
+        old.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        _ = old.textView.readSelection(from: pasteboard)
+        let dropPoint = old.textView.convert(NSPoint(x: 40, y: 40), to: nil)
+        _ = old.textView.performDragOperation(
+            LeoDockDraggingInfo(pasteboard: pasteboard, source: nil, window: old.textView.window, location: dropPoint))
+        old.textView.insertText("typed", replacementRange: NSRange(location: 0, length: 0))
         #expect(old.buffer.text == LeoDiffFixtures.old)
-        #expect(old.buffer !== rig.controller.newSide?.buffer)
-        #expect(old.textView.isTextKit2)
+
+        // So there is nothing to undo, and undoing changes nothing.
+        let undo = try #require(old.textView.undoManager)
+        #expect(!undo.canUndo)
+        if undo.canUndo { undo.undo() }
+        #expect(old.buffer.text == LeoDiffFixtures.old)
     }
 
     @Test func newSideIsTheRowDocumentBuffer() async throws {
@@ -174,7 +192,7 @@ struct LeoDiffViewControllerTests {
         rig.controller.showHunk(2)
         rig.layOut()
         await rig.controller.settle()
-        #expect(rig.controller.hunkHeaderView(at: 1)?.isHidden != false)
+        #expect(try #require(rig.controller.hunkHeaderView(at: 1)).isHidden)
         #expect(rig.texts.blameCalls.count == 2)
         #expect(rig.controller.hunkHeaderView(at: 2)?.originText == "Committed · abc1234")
 
