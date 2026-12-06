@@ -35,10 +35,11 @@ public enum LeoTreeSitterLanguages {
     }
 
     /// Whether `configuration(for:fileExtension:)` returns at once (the grammar
-    /// was compiled already, or found missing), without compiling anything.
+    /// was compiled already, or found missing), without compiling anything;
+    /// for Markdown that includes its inline half.
     public static func isLoaded(_ language: LeoSyntaxLanguage, fileExtension: String?) -> Bool {
         let key = CacheKey(language: language, isTSX: fileExtension?.lowercased() == "tsx")
-        return grammars.isLoaded(key)
+        return grammars.isLoaded(key) && (language != .markdown || markdownInlineCache.isLoaded(true))
     }
 
     // Compiling a grammar's queries is the slow part of opening a file (about
@@ -95,7 +96,18 @@ public enum LeoTreeSitterLanguages {
 
     /// The inline half of Markdown, injected into the block grammar's `inline` nodes.
     public static func markdownInlineConfiguration() -> LanguageConfiguration? {
+        markdownInlineCache.value(for: true)
+    }
+
+    private static let markdownInlineCache = LeoLoadCache<Bool, LanguageConfiguration> { _ in
         load(tree_sitter_markdown_inline(), "MarkdownInline", "TreeSitterMarkdown_TreeSitterMarkdownInline")
+    }
+
+    /// Compiles what opening a `language` document needs (Markdown's inline
+    /// half too), so a later open finds it cached. Meant for a background thread.
+    public static func warm(_ language: LeoSyntaxLanguage, fileExtension: String?) {
+        _ = configuration(for: language, fileExtension: fileExtension)
+        if language == .markdown { _ = markdownInlineConfiguration() }
     }
 
     private static func load(_ pointer: OpaquePointer?, _ name: String, _ bundleName: String) -> LanguageConfiguration? {

@@ -92,4 +92,17 @@ struct LeoTreeSitterLanguagesTests {
         _ = LeoTreeSitterLanguages.configuration(for: .toml, fileExtension: nil)
         #expect(LeoTreeSitterLanguages.isLoaded(.toml, fileExtension: nil))
     }
+
+    @Test("Markdown's inline grammar is compiled once")
+    func markdownInlineIsCached() throws {
+        let first = try #require(LeoTreeSitterLanguages.markdownInlineConfiguration())
+        let second = try #require(LeoTreeSitterLanguages.markdownInlineConfiguration())
+        #expect(first.queries[.highlights] === second.queries[.highlights])
+    }
+
+    @Test("warming Markdown loads the block and the inline grammar")
+    func warmingMarkdownLoadsBoth() {
+        LeoTreeSitterLanguages.warm(.markdown, fileExtension: "md")
+        #expect(LeoTreeSitterLanguages.isLoaded(.markdown, fileExtension: "md"))
+    }
 }

@@ -53,7 +53,7 @@ final class LeoEditorHighlighting {
     var isGrammarReady: (LeoSyntaxLanguage, String?) -> Bool = { LeoTreeSitterLanguages.isLoaded($0, fileExtension: $1) }
     var loadGrammar: @MainActor (LeoSyntaxLanguage, String?) async -> Void = { language, fileExtension in
         await Task.detached(priority: .userInitiated) {
-            _ = LeoTreeSitterLanguages.configuration(for: language, fileExtension: fileExtension)
+            LeoTreeSitterLanguages.warm(language, fileExtension: fileExtension)
         }.value
     }
     var waitForHighlights: @MainActor (LeoTreeSitterDocument, NSRange) async throws -> [LeoTreeSitterDocument.Highlight] = { document, range in
