@@ -62,6 +62,11 @@ struct LeoCommentItem: Identifiable, Equatable {
     let line: Int
     let isOutdated: Bool
 
+    /// The same thing listed with the outdated ones, for a line the view has no row for.
+    var outdated: LeoCommentItem {
+        LeoCommentItem(content: content, side: side, line: line, isOutdated: true)
+    }
+
     var id: UUID {
         switch content {
         case .card(let comment): comment.id

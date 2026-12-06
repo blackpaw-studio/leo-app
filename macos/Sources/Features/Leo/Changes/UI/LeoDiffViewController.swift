@@ -54,6 +54,9 @@ final class LeoDiffViewController: NSViewController {
     private var regionRows: [(region: LeoSideBySideLayout.Region, view: LeoDiffRegionRowView)] = []
     var origins: LeoDiffOrigins?
     private var commentGaps: [LeoSideBySideLayout.Comment] = []
+    /// Boxes and cards the layout has no row for (Hide Whitespace, or a re-diff, dropped their line):
+    /// listed with the outdated ones instead of vanishing with their words.
+    private var unplacedComments: Set<UUID> = []
     /// What the shown file has for comments: cards and boxes below their lines, and the outdated ones.
     private(set) var commentItems = LeoCommentItems()
     /// The file the comments are of (also while a message shows instead of its diff).
@@ -460,7 +463,8 @@ final class LeoDiffViewController: NSViewController {
             hunks = result.hunks
             layout = result.layout
             longestLines = result.longestLines
-            return showInline(input, hunks: result.hunks)
+            showInline(input, hunks: result.hunks)
+            return reconcileUnplacedComments(in: result.layout, asked: input.options.comments)
         }
         let hunksChanged = result.hunks != hunks
         hunks = result.hunks
@@ -475,6 +479,7 @@ final class LeoDiffViewController: NSViewController {
         longestLines = result.longestLines
         sizeSides()
         positionHeaders()
+        reconcileUnplacedComments(in: result.layout, asked: input.options.comments)
     }
 
     // MARK: - Recomputing after edits
@@ -705,7 +710,11 @@ final class LeoDiffViewController: NSViewController {
     /// Brings the comment views and the room opened for them up to what the model holds for this file.
     func refreshComments(relayout shouldRelayout: Bool = true) {
         guard isViewLoaded else { return }
-        let items = commentPath.map { model.commentItems(for: $0) } ?? LeoCommentItems()
+        let all = commentPath.map { model.commentItems(for: $0) } ?? LeoCommentItems()
+        // Every placed one asks for a gap; the ones the layout then can't give go to the outdated strip.
+        let unplaced = all.placed.filter { unplacedComments.contains($0.id) }
+        let items = LeoCommentItems(
+            placed: all.placed.filter { !unplacedComments.contains($0.id) }, outdated: all.outdated + unplaced.map(\.outdated))
         commentItems = items
         // Only the mode in view has comment views (the other has none to take the caret). The strip of
         // outdated ones belongs to this view in both modes.
@@ -720,12 +729,22 @@ final class LeoDiffViewController: NSViewController {
         commentWidth = commentWidthEstimate()
         let width = commentWidth
         setCommentGaps(
-            items.placed.map { item in
+            all.placed.map { item in
                 LeoSideBySideLayout.Comment(
                     id: item.id.uuidString, side: item.side == .old ? .old : .new, line: item.line - 1,
                     height: LeoCommentOverlays.gapHeight(for: item, width: width))
             }, relayout: shouldRelayout)
         if let old = oldSide, let new = newSide { positionComments(old: old, new: new) }
+    }
+
+    /// After a layout: which comments it had no row for. A change in that set moves them to or from
+    /// the outdated strip.
+    private func reconcileUnplacedComments(in layout: LeoSideBySideLayout, asked: [LeoSideBySideLayout.Comment]) {
+        let placed = Set((layout.old.gaps + layout.new.gaps).map(\.id))
+        let missing = Set(asked.filter { !placed.contains(LeoSideBySideLayout.commentGapID($0.id)) }.compactMap { UUID(uuidString: $0.id) })
+        guard missing != unplacedComments else { return }
+        unplacedComments = missing
+        refreshComments(relayout: false)
     }
 
     /// Frames each box over its gap, on the half of the side it is on.

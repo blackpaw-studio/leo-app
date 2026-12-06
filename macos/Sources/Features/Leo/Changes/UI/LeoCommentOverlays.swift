@@ -88,6 +88,7 @@ final class LeoCommentOverlays {
             } else if !isPlaced, view.superview !== strip {
                 view.removeFromSuperview()
                 view.translatesAutoresizingMaskIntoConstraints = false
+                view.isHidden = false
                 strip.addArrangedSubview(view)
                 view.widthAnchor.constraint(equalTo: strip.widthAnchor, constant: -2 * Self.sideMargin).isActive = true
                 if view is LeoCommentBoxView { view.heightAnchor.constraint(equalToConstant: LeoCommentBoxView.height).isActive = true }
