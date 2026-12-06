@@ -1,5 +1,4 @@
 import Foundation
-import os
 import SwiftTreeSitter
 import TreeSitterBash
 import TreeSitterC
@@ -32,20 +31,14 @@ public enum LeoTreeSitterLanguages {
         for language: LeoSyntaxLanguage,
         fileExtension: String?
     ) -> LanguageConfiguration? {
-        let key = CacheKey(language: language, isTSX: fileExtension?.lowercased() == "tsx")
-        return cache.withLock { cached in
-            if let hit = cached[key] { return hit }
-            let loaded = load(language, fileExtension: fileExtension)
-            cached[key] = loaded
-            return loaded
-        }
+        grammars.value(for: CacheKey(language: language, isTSX: fileExtension?.lowercased() == "tsx"))
     }
 
     /// Whether `configuration(for:fileExtension:)` returns at once (the grammar
     /// was compiled already, or found missing), without compiling anything.
     public static func isLoaded(_ language: LeoSyntaxLanguage, fileExtension: String?) -> Bool {
         let key = CacheKey(language: language, isTSX: fileExtension?.lowercased() == "tsx")
-        return cache.withLock { $0[key] != nil }
+        return grammars.isLoaded(key)
     }
 
     // Compiling a grammar's queries is the slow part of opening a file (about
@@ -55,7 +48,9 @@ public enum LeoTreeSitterLanguages {
         let isTSX: Bool
     }
 
-    private static let cache = LockedBox<[CacheKey: LanguageConfiguration?]>([:])
+    private static let grammars = LeoLoadCache<CacheKey, LanguageConfiguration> { key in
+        load(key.language, fileExtension: key.isTSX ? "tsx" : nil)
+    }
 
     private static func load(_ language: LeoSyntaxLanguage, fileExtension: String?) -> LanguageConfiguration? {
         switch language {
@@ -134,12 +129,3 @@ public enum LeoTreeSitterLanguages {
 
 /// Anchors `Bundle(for:)` to the bundle this module's code lives in.
 private final class BundleLocator {}
-
-/// A value behind an unfair lock (`OSAllocatedUnfairLock` needs macOS 13, which is the floor).
-private final class LockedBox<Value>: @unchecked Sendable {
-    private let lock: OSAllocatedUnfairLock<Value>
-
-    init(_ value: Value) { lock = OSAllocatedUnfairLock(initialState: value) }
-
-    func withLock<R>(_ body: (inout Value) -> R) -> R { lock.withLock(body) }
-}
