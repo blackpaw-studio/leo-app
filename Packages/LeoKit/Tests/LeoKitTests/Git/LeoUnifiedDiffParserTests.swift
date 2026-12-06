@@ -288,3 +288,26 @@ extension LeoUnifiedDiffParserTests {
         #expect(bad.hunks[0].lines.map(\.text) == ["ok", "\u{FFFD}bad", "\u{FFFD}BAD"])
     }
 }
+
+extension LeoUnifiedDiffParserTests {
+    static let paddedNames = ["s d/é.txt", "sp \"q\".txt", "only space.txt", "new \"q\" name.txt", "new \"r\" name.txt"]
+
+    @Test(arguments: versions, ["quotedtab.diff-head", "quotedtab.diff-head-quotepath"])
+    func quotedAndTabPaddedNamesComeOutBare(version: String, fixture: String) throws {
+        let files = try Self.diffs(version, fixture)
+        #expect(Set(files.keys) == Set(Self.paddedNames))
+        // A name git quotes and pads with a TAB loses both, plus the b/ prefix.
+        #expect(files["sp \"q\".txt"]?.hunks.count == 1)
+        let renamed = try #require(files["new \"q\" name.txt"])
+        #expect(renamed.oldPath == "old \"q\" name.txt")
+        #expect(renamed.hunks.count == 1)
+    }
+
+    @Test(arguments: versions)
+    func pureRenameOfQuotedNamesUsesTheRenameLines(version: String) throws {
+        let diff = try #require(Self.diffs(version, "quotedtab.diff-head")["new \"r\" name.txt"])
+        #expect(diff.status == .renamed)
+        #expect(diff.oldPath == "old \"r\" name.txt")
+        #expect(diff.hunks.isEmpty)
+    }
+}

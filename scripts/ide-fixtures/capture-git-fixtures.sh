@@ -306,6 +306,26 @@ printf '%snew\nrest\n' "$BOM" >add.txt
 printf 'ok\n\377BAD\n' >bad.txt
 capture diff-head diff -M --no-ext-diff -U3 HEAD --
 
+# --- names git both quotes and pads with a TAB on ---/+++ (space plus quote/non-ASCII) ----
+new_repo quotedtab
+mkdir -p "s d"
+lines base 5 >"s d/é.txt"
+lines base 5 >'sp "q".txt'
+lines base 5 >'only space.txt'
+lines same 10 >'old "q" name.txt'
+lines other 10 >'old "r" name.txt'
+"${G[@]}" add .
+commit base
+echo more >>"s d/é.txt"
+echo more >>'sp "q".txt'
+echo more >>'only space.txt'
+"${G[@]}" mv 'old "q" name.txt' 'new "q" name.txt'
+echo edit >>'new "q" name.txt'
+"${G[@]}" mv 'old "r" name.txt' 'new "r" name.txt'
+capture diff-head diff -M --no-ext-diff -U3 HEAD --
+# quotepath on additionally quotes the non-ASCII name
+capture diff-head-quotepath -c core.quotepath=on diff -M --no-ext-diff -U3 HEAD --
+
 # --- version -------------------------------------------------------------------------
 "$GIT_BIN" version >"$OUT/version.out"
 printf '%s\n' "git: $("$GIT_BIN" version)" >"$OUT/README.md.tmp"
