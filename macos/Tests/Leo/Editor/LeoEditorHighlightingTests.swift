@@ -38,6 +38,22 @@ struct LeoEditorHighlightingTests {
         return colour
     }
 
+    /// Rendering attributes change nothing on screen by themselves: text already
+    /// drawn (a late tree-sitter result, the regex fallback) stays plain until
+    /// the view is told to redraw.
+    @Test func committingColoursRedrawsTheView() {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        textView.load(Self.source, keepingSelection: false)
+        textView.needsDisplay = false
+
+        let sink = textView.highlightSink
+        sink.paint(NSRange(location: 0, length: 3), token: .keyword)
+        sink.commit(NSRange(location: 0, length: 3))
+
+        #expect(textView.needsDisplay)
+    }
+
     @Test func swiftKeywordGetsKeywordColorAsRenderingAttribute() async throws {
         let (window, textView) = hosted()
         defer { window.close() }

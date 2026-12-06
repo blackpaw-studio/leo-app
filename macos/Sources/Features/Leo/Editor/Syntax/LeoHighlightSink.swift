@@ -18,10 +18,13 @@ protocol LeoHighlightSink {
 /// attributes can't change a font, so a bold token is drawn in its colour).
 struct LeoRenderingAttributeSink: LeoHighlightSink {
     private weak var layoutManager: NSTextLayoutManager?
+    /// Told to redraw when a pass commits.
+    private weak var view: NSView?
     let theme: LeoSyntaxTheme
 
-    init(layoutManager: NSTextLayoutManager?, theme: LeoSyntaxTheme) {
+    init(layoutManager: NSTextLayoutManager?, view: NSView? = nil, theme: LeoSyntaxTheme) {
         self.layoutManager = layoutManager
+        self.view = view
         self.theme = theme
     }
 
@@ -46,9 +49,12 @@ struct LeoRenderingAttributeSink: LeoHighlightSink {
         layoutManager.removeRenderingAttribute(.backgroundColor, for: textRange)
     }
 
-    /// `setRenderingAttributes` redraws what it changes (as Neon relies on);
-    /// invalidating here would clear the attributes just set.
-    func commit(_ range: NSRange) {}
+    /// Rendering attributes don't redraw text that is already on screen, and
+    /// `invalidateRenderingAttributes` would clear what was just set, so the
+    /// view is marked for display (only its visible part is redrawn).
+    func commit(_ range: NSRange) {
+        view?.needsDisplay = true
+    }
 
     /// `range` clamped to the document; nil when it is empty.
     private func textRange(for range: NSRange, in layoutManager: NSTextLayoutManager) -> NSTextRange? {

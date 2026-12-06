@@ -126,7 +126,7 @@ final class LeoEditorTextView: LeoFindableTextView {
 
     /// The rendering-attribute sink highlighters write through.
     var highlightSink: LeoRenderingAttributeSink {
-        LeoRenderingAttributeSink(layoutManager: textLayoutManager, theme: theme)
+        LeoRenderingAttributeSink(layoutManager: textLayoutManager, view: self, theme: theme)
     }
 
     /// Replaces the whole text (a newly opened or reloaded file), keeping
