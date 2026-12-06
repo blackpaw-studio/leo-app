@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -88,6 +89,74 @@ struct LeoEditorDocumentStoreTests {
             prompts.answer = .discard
             #expect(await b.close())
             #expect(prompts.asked == ["a.txt", "a.txt"])
+        }
+    }
+
+    /// Review P1: a close saving (edits locked) while the same file opens in
+    /// another view, which types: when the save lands and the close
+    /// finishes, the typing survives and the document is dirty.
+    @Test(.timeLimit(.minutes(1)))
+    func typingInAnotherViewDuringAClosingSaveSurvives() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let store = LeoEditorDocumentStore()
+            let access = LeoHangingAccess(LeoFileAccessor.local())
+            let closing = LeoEditorPaneModel(makeAccess: { _ in access }, store: store)
+            let other = LeoEditorPaneModel(makeAccess: { _ in LeoFileAccessor.local() }, store: store)
+            let fileID = file(try sandbox.file("a.txt", "a"))
+            try await closing.open(fileID)
+            let document = try #require(closing.document)
+            document.edit("a, edited")
+            closing.confirmUnsaved = { _ in .save }
+            access.hangsWrites = true
+            let close = Task { await closing.close() }
+            await access.waitUntilWriting()
+            #expect(closing.isCommittedToClose)
+
+            try await other.open(fileID)
+            #expect(other.document === document)
+            let (_, typing) = document.buffer.makeViewStack()
+            typing.setSelectedRange(NSRange(location: (document.buffer.text as NSString).length, length: 0))
+            typing.insertText(", typed", replacementRange: typing.selectedRange())
+            access.release()
+
+            #expect(await close.value)
+            #expect(try sandbox.contents("a.txt") == "a, edited", "the close saved what it was asked to")
+            #expect(other.document === document)
+            #expect(document.text == "a, edited, typed")
+            #expect(typing.string == "a, edited, typed")
+            #expect(document.isDirty)
+            await other.release()
+        }
+    }
+
+    /// Only the closing view releases its lock: another view of the
+    /// document letting go of it (or leaving anyway) leaves it locked.
+    @Test(.timeLimit(.minutes(1)))
+    func anotherViewCannotReleaseTheClosingViewsLock() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let store = LeoEditorDocumentStore()
+            let access = LeoHangingAccess(LeoFileAccessor.local())
+            let closing = LeoEditorPaneModel(makeAccess: { _ in access }, store: store)
+            let other = LeoEditorPaneModel(makeAccess: { _ in LeoFileAccessor.local() }, store: store)
+            let fileID = file(try sandbox.file("a.txt", "a"))
+            try await closing.open(fileID)
+            let document = try #require(closing.document)
+            document.edit("a, edited")
+            closing.confirmUnsaved = { _ in .save }
+            access.hangsWrites = true
+            let close = Task { await closing.close() }
+            await access.waitUntilWriting()
+            try await other.open(fileID)
+
+            other.abandon()
+            #expect(document.isEditLocked)
+            try await other.open(fileID)
+            #expect(await other.close())
+            #expect(document.isEditLocked)
+
+            access.release()
+            #expect(await close.value)
+            #expect(!document.isEditLocked)
         }
     }
 

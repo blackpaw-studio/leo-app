@@ -77,6 +77,9 @@ struct LeoEditorReveal: Equatable, Sendable {
     /// Where documents come from: the row's, shared with its other views.
     let store: LeoEditorDocumentStore
     private let queue = LeoEditorSerialQueue()
+    /// This model's hold on its document's view edits while a close of it
+    /// is decided; another view of the document can't release it.
+    private var editLock: LeoEditorEditLock?
 
     /// `makeAccess` gives file access for a host (one per document, which
     /// the document releases when it closes). `store` is the row's; a model
@@ -154,7 +157,7 @@ struct LeoEditorReveal: Equatable, Sendable {
         guard let document else { return }
         self.document = nil
         reveal = nil
-        document.setEditsLocked(false)
+        releaseEditLock()
         store.abandon(document)
     }
 
@@ -227,10 +230,12 @@ struct LeoEditorReveal: Equatable, Sendable {
             guard self.document === document else { return true }
         }
         setWaiting(close, false)
+        // Another view of the document may have typed into it meanwhile: it
+        // stays open with those edits (in that view, or here if that view is
+        // gone too), never reverted or dropped unasked.
+        if releaseEditLock(), !isSharedWithAnotherView { return false }
         self.document = nil
         reveal = nil
-        // Another view may have taken it meanwhile: it mustn't stay locked.
-        document.setEditsLocked(false)
         await store.release(document)
         return true
     }
@@ -274,7 +279,20 @@ struct LeoEditorReveal: Equatable, Sendable {
     private func setCommitted(_ close: UUID, _ isCommitted: Bool = false) {
         if isCommitted { committedCloses.insert(close) } else { committedCloses.remove(close) }
         isCommittedToClose = !committedCloses.isEmpty
-        document?.setEditsLocked(isCommittedToClose)
+        if isCommittedToClose, editLock == nil, let document {
+            editLock = document.lockEdits()
+        } else if !isCommittedToClose {
+            releaseEditLock()
+        }
+    }
+
+    /// Lets go of this model's edit lock, if it holds one. `true` when the
+    /// buffer moved on from the text the close decided about.
+    @discardableResult
+    private func releaseEditLock() -> Bool {
+        guard let editLock else { return false }
+        self.editLock = nil
+        return editLock.release()
     }
 
     private func requestReveal(_ fileID: LeoEditorFileID, line: Int?, column: Int?) {
