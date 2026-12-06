@@ -38,7 +38,11 @@ final class LeoDiffSide {
         let markers = LeoDiffMarkerLane(side: side)
         self.markers = markers
         let band = LeoDiffBandLane()
-        let gutter = LeoEditorGutterView(scrollView: scrollView, textView: textView, lanes: { numbers, _ in [band, numbers, markers] })
+        // The empty line after a final newline is no line of either version.
+        let gutter = LeoEditorGutterView(
+            scrollView: scrollView, textView: textView,
+            rowSource: LeoTextKit2GutterRowSource(textView: textView, numbersTrailingEmptyLine: false),
+            lanes: { numbers, _ in [band, numbers, markers] })
         self.gutter = gutter
         band.gutterWidth = { [weak gutter] in gutter?.bounds.width ?? 0 }
         let stack = stack

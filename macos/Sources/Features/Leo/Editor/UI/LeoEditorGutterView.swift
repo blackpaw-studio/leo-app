@@ -105,9 +105,13 @@ final class LeoEditorGutterView: NSView {
 @MainActor
 final class LeoTextKit2GutterRowSource: LeoGutterRowSource {
     private weak var textView: LeoEditorTextView?
+    /// Whether the empty line a final newline opens gets a row (an editor
+    /// numbers it; a diff, where it is no line of either version, doesn't).
+    private let numbersTrailingEmptyLine: Bool
 
-    init(textView: LeoEditorTextView) {
+    init(textView: LeoEditorTextView, numbersTrailingEmptyLine: Bool = true) {
         self.textView = textView
+        self.numbersTrailingEmptyLine = numbersTrailingEmptyLine
     }
 
     func rows(in rect: NSRect) -> [LeoGutterRow] {
@@ -139,14 +143,15 @@ final class LeoTextKit2GutterRowSource: LeoGutterRowSource {
                 let text = fragment.textLineFragments.first?.typographicBounds
                 let textTop = text?.minY ?? 0
                 rows.append(LeoGutterRow(
-                    line: line, minY: frame.minY + textTop + origin.y, height: frame.height - textTop, firstLineHeight: text?.height ?? frame.height
+                    line: line, minY: frame.minY + textTop + origin.y, height: fragment.linesBottom - textTop,
+                    firstLineHeight: text?.height ?? frame.height
                 ))
             }
             lastLine = line
             return true
         }
         let isLastLineShown = textView.viewStack.map { $0.projection.role(ofLine: index.lineCount - 1) == .visible } ?? true
-        if reachedEnd, isLastLineShown,
+        if numbersTrailingEmptyLine, reachedEnd, isLastLineShown,
            let extra = trailingEmptyLineRow(after: lastLine, in: layoutManager, index: index, origin: origin), extra.minY < rect.maxY {
             rows.append(extra)
         }

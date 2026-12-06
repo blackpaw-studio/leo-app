@@ -17,6 +17,18 @@ struct LeoProjectionStyle {
     }
 }
 
+extension NSTextLayoutFragment {
+    /// The bottom of the fragment's own lines, in its coordinates. After a
+    /// final newline TextKit 2 lays the empty line it opens out inside the
+    /// last paragraph's fragment; that line belongs to no paragraph, so it
+    /// is left out.
+    var linesBottom: CGFloat {
+        let lines = textLineFragments
+        guard lines.count > 1, let last = lines.last, last.characterRange.length == 0 else { return layoutFragmentFrame.height }
+        return last.typographicBounds.minY
+    }
+}
+
 /// A fragment that paints the full width of its text container behind its
 /// text, below any gap above it (the gap belongs to an overlay).
 class LeoFullWidthFragment: NSTextLayoutFragment {
@@ -25,12 +37,12 @@ class LeoFullWidthFragment: NSTextLayoutFragment {
     static let maxBandWidth: CGFloat = 100_000
 
     /// The band in the fragment's own coordinates: from the first text line's
-    /// top to the fragment's bottom, across the container.
+    /// top to the last line's bottom, across the container.
     var bandRect: CGRect {
         let frame = layoutFragmentFrame
         let textTop = textLineFragments.first?.typographicBounds.minY ?? 0
         let containerWidth = min(textLayoutManager?.textContainer?.size.width ?? frame.width, Self.maxBandWidth)
-        return CGRect(x: -frame.minX, y: textTop, width: max(containerWidth, frame.width), height: frame.height - textTop)
+        return CGRect(x: -frame.minX, y: textTop, width: max(containerWidth, frame.width), height: linesBottom - textTop)
     }
 
     override var renderingSurfaceBounds: CGRect {
