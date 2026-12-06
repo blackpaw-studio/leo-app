@@ -207,4 +207,19 @@ struct LeoGitGrepParserTests {
         var parser = LeoGitGrepParser(query: Self.literal)
         #expect(throws: LeoGitParseError.self) { try parser.consume(Data("f.txt\u{0}x\u{0}1\u{0}t\n".utf8)) }
     }
+
+    @Test func nonUTF8NamesAreFlaggedAndKeptApartFromTheirReplacementCharacterTwin() throws {
+        var data = Data("v".utf8)
+        data.append(0xFF)
+        data.append(contentsOf: Data("\u{0}1\u{0}1\u{0}match raw\n".utf8))
+        data.append(Data("v\u{FFFD}\u{0}2\u{0}1\u{0}match twin\n".utf8))
+
+        let results = try Self.parseAll(data, query: Self.literal)
+        #expect(results.count == 2, "two different files must not merge into one result")
+        #expect(results.filter(\.pathIsLossy).count == 1)
+        let lossy = try #require(results.first { $0.pathIsLossy })
+        #expect(lossy.matches.map(\.lineText) == ["match raw"])
+        let twin = try #require(results.first { !$0.pathIsLossy })
+        #expect(twin.matches.map(\.lineText) == ["match twin"])
+    }
 }

@@ -128,4 +128,37 @@ struct LeoGitStatusParserTests {
         let status = try LeoGitStatusParser.parse(Data())
         #expect(status.entries.isEmpty)
     }
+
+    // MARK: Non-UTF-8 names
+
+    private static func ordinaryRecord(path: [UInt8]) -> Data {
+        var record = Data("1 .M N... 100644 100644 100644 \(String(repeating: "a", count: 40)) \(String(repeating: "b", count: 40)) ".utf8)
+        record.append(contentsOf: path)
+        record.append(0)
+        return record
+    }
+
+    @Test func aNonUTF8NameIsFlaggedLossyAndNeverMatchesItsReplacementCharacterTwin() throws {
+        var data = Self.ordinaryRecord(path: Array("victim".utf8) + [0xFF] + Array(".txt".utf8))
+        data.append(Self.ordinaryRecord(path: Array("victim\u{FFFD}.txt".utf8)))
+        data.append(Self.ordinaryRecord(path: Array("plain.txt".utf8)))
+
+        let entries = try LeoGitStatusParser.parse(data).entries
+        #expect(entries.count == 3)
+        let lossy = try #require(entries.first { $0.pathIsLossy })
+        let twin = try #require(entries.first { $0.path == "victim\u{FFFD}.txt" && !$0.pathIsLossy })
+        #expect(lossy != twin, "same decoded text, different files: their identities must differ")
+        #expect(entries.filter(\.pathIsLossy).count == 1)
+        #expect(entries.first { $0.path == "plain.txt" }?.pathIsLossy == false)
+    }
+
+    @Test func aRenameWithANonUTF8SourceIsFlaggedLossy() throws {
+        var data = Data("2 R. N... 100644 100644 100644 \(String(repeating: "a", count: 40)) \(String(repeating: "b", count: 40)) R100 new.txt".utf8)
+        data.append(0)
+        data.append(contentsOf: Array("old".utf8) + [0xFE])
+        data.append(0)
+
+        let entry = try #require(try LeoGitStatusParser.parse(data).entries.first)
+        #expect(entry.pathIsLossy)
+    }
 }

@@ -244,9 +244,12 @@ public actor LeoGitWorkspace {
         }
         let result = try await execute(command)
         guard result.status == 0 else { throw .failed(status: result.status, stderr: result.stderr) }
-        let paths = result.stdout.split(separator: 0, omittingEmptySubsequences: true)
-            .prefix(Self.fileLimit + 1).map { String(decoding: $0, as: UTF8.self) }
-        return LeoFileList(paths: Array(paths.prefix(Self.fileLimit)), isTruncated: paths.count > Self.fileLimit)
+        let decoded = result.stdout.split(separator: 0, omittingEmptySubsequences: true)
+            .prefix(Self.fileLimit + 1).map { LeoGitPathText.decode($0) }
+        let kept = decoded.prefix(Self.fileLimit)
+        return LeoFileList(
+            paths: kept.map(\.text), isTruncated: decoded.count > Self.fileLimit,
+            lossyPaths: Set(kept.filter(\.isLossy).map(\.text)))
     }
 
     /// Project search in the workspace folder: `rg`, falling back to `git grep` inside a

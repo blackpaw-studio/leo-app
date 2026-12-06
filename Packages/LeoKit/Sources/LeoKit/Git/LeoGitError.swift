@@ -16,6 +16,9 @@ public enum LeoGitError: Error, Equatable, Sendable {
     case parse(LeoGitParseError)
     /// A revision, sha or branch name that can't be passed to git safely.
     case invalidRevision(String)
+    /// A path that decoded lossily (it contains U+FFFD) and so can't be handed back to git
+    /// without risking a different file than the one meant.
+    case unaddressablePath(String)
 }
 
 /// What a workspace folder is, as far as git is concerned.
@@ -31,6 +34,15 @@ public struct LeoFileList: Sendable, Equatable {
     public let paths: [String]
     /// True when the listing stopped at `LeoGitWorkspace.fileLimit`.
     public let isTruncated: Bool
+    /// Entries of `paths` whose names weren't valid UTF-8, decoded lossily: listed, but never
+    /// to be opened or rewritten.
+    public let lossyPaths: Set<String>
+
+    public init(paths: [String], isTruncated: Bool, lossyPaths: Set<String> = []) {
+        self.paths = paths
+        self.isTruncated = isTruncated
+        self.lossyPaths = lossyPaths
+    }
 }
 
 public struct LeoSearchResults: Sendable, Equatable {

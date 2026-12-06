@@ -428,6 +428,54 @@ struct LeoGitWorkspaceTests {
         try await Self.workspace(fake).commit(message: "#123 fix")
         #expect(await fake.commands.last?.stdin == Data("#123 fix".utf8))
     }
+
+    // MARK: Non-UTF-8 names
+
+    @Test func listFilesFlagsNamesThatAreNotUTF8() async throws {
+        var listing = Data("ok.txt".utf8)
+        listing.append(0)
+        listing.append(contentsOf: Array("v".utf8) + [0xFF])
+        listing.append(0)
+        let fake = LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
+            switch command.kind {
+            case "version": return .ok(Self.version)
+            case "rev-parse": return .ok("/repo\n")
+            case "ls-files": return LeoCommandResult(status: 0, stdout: listing, stderr: "")
+            default: return .ok()
+            }
+        }
+        let list = try await Self.workspace(fake).listFiles()
+        #expect(list.lossyPaths == ["v\u{FFFD}"])
+        #expect(list.paths.contains("ok.txt"))
+    }
+
+    @Test(arguments: ["victim\u{FFFD}.txt", "dir/v\u{FFFD}"])
+    func mutatingAPathThatCannotBeAddressedExactlyIsRefusedBeforeGitRuns(path: String) async throws {
+        let fake = Self.host()
+        let workspace = Self.workspace(fake)
+        await #expect(throws: LeoGitError.unaddressablePath(path)) { try await workspace.discard(path: path) }
+        await #expect(throws: LeoGitError.unaddressablePath(path)) { try await workspace.stageFile(path) }
+        await #expect(throws: LeoGitError.unaddressablePath(path)) { try await workspace.unstageFile(path) }
+        #expect(await fake.commands.isEmpty, "no git process may start for a lossy path")
+    }
+
+    @Test func aPatchWhoseHeaderNamesAnUnaddressableFileIsRefused() async throws {
+        let patch = Data("diff --git a/v\u{FFFD}.txt b/v\u{FFFD}.txt\n--- a/v\u{FFFD}.txt\n+++ b/v\u{FFFD}.txt\n@@ -1 +1 @@\n-a\n+b\n".utf8)
+        let fake = Self.host()
+        let workspace = Self.workspace(fake)
+        // The error names the offending header line.
+        let header = "diff --git a/v\u{FFFD}.txt b/v\u{FFFD}.txt"
+        await #expect(throws: LeoGitError.unaddressablePath(header)) { try await workspace.stage(patch: patch) }
+        await #expect(throws: LeoGitError.unaddressablePath(header)) { try await workspace.unstage(patch: patch) }
+        #expect(await fake.commands.isEmpty)
+    }
+
+    @Test func aReplacementCharacterInsideAHunkBodyIsNotAPathAndIsAllowed() async throws {
+        let patch = Data("diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-old\u{FFFD}\n+new\u{FFFD}\n".utf8)
+        let fake = Self.host()
+        try await Self.workspace(fake).stage(patch: patch)
+        #expect(await fake.commands.last?.kind == "apply")
+    }
 }
 
 actor LeoCallCounter {

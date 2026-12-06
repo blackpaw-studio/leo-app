@@ -11,8 +11,9 @@ public struct LeoGitGrepParser {
     private let query: LeoSearchQuery
     private let expression: NSRegularExpression?
     private var buffer: [UInt8] = []
-    private var order: [String] = []
-    private var matchesByPath: [String: [LeoSearchMatch]] = [:]
+    // Keyed by the raw name bytes: two names that decode to the same text are different files.
+    private var order: [[UInt8]] = []
+    private var matchesByPath: [[UInt8]: [LeoSearchMatch]] = [:]
 
     public init(query: LeoSearchQuery) {
         self.query = query
@@ -31,8 +32,9 @@ public struct LeoGitGrepParser {
 
     public mutating func finish() throws -> [LeoSearchFileResult] {
         if !buffer.isEmpty { throw LeoGitParseError.truncated("git grep output ends mid-record") }
-        let results = order.map { path in
-            LeoSearchFileResult(path: path, matches: matchesByPath[path] ?? [])
+        let results = order.map { rawPath in
+            let name = LeoGitPathText.decode(rawPath)
+            return LeoSearchFileResult(path: name.text, pathIsLossy: name.isLossy, matches: matchesByPath[rawPath] ?? [])
         }
         order = []
         matchesByPath = [:]
@@ -42,7 +44,7 @@ public struct LeoGitGrepParser {
     // MARK: Records
 
     private struct Record {
-        let path: String
+        let path: [UInt8]
         let line: Int
         let column: Int
         let text: [UInt8]
@@ -56,7 +58,7 @@ public struct LeoGitGrepParser {
             index += 1
         }
         guard nuls.count == 3, let end = buffer[(nuls[2] + 1)...].firstIndex(of: UInt8(ascii: "\n")) else { return nil }
-        let path = String(decoding: buffer[start..<nuls[0]], as: UTF8.self)
+        let path = Array(buffer[start..<nuls[0]])
         guard let line = Int(String(decoding: buffer[(nuls[0] + 1)..<nuls[1]], as: UTF8.self)),
             let column = Int(String(decoding: buffer[(nuls[1] + 1)..<nuls[2]], as: UTF8.self))
         else { throw LeoGitParseError.malformed("git grep line or column is not a number") }

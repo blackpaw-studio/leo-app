@@ -64,6 +64,10 @@ public struct LeoGitStatusEntry: Sendable, Equatable {
     public let modes: LeoGitFileModes?
     public let headOID: String?
     public let indexOID: String?
+    /// True when `path` (or a rename's original) isn't valid UTF-8 and was decoded lossily, so
+    /// it shows as U+FFFD but names a different file than any UTF-8 name with that text. It can
+    /// be shown but must not be opened, staged, discarded or rewritten.
+    public var pathIsLossy = false
 }
 
 public struct LeoGitStatus: Sendable, Equatable {
@@ -74,26 +78,26 @@ public struct LeoGitStatus: Sendable, Equatable {
 /// Parses `git status --porcelain=v2 -z --branch`.
 public enum LeoGitStatusParser {
     public static func parse(_ data: Data) throws -> LeoGitStatus {
-        let records = data.split(separator: 0, omittingEmptySubsequences: true)
-            .map { String(decoding: $0, as: UTF8.self) }
+        let records = data.split(separator: 0, omittingEmptySubsequences: true).map { LeoGitPathText.decode($0) }
         var status = LeoGitStatus(branch: LeoGitBranchStatus(), entries: [])
         var index = 0
         while index < records.count {
-            let record = records[index]
+            let (record, isLossy) = records[index]
             index += 1
             if record.hasPrefix("# ") {
                 try parseHeader(record, into: &status.branch)
                 continue
             }
             switch record.first {
-            case "1": status.entries.append(try ordinary(record))
+            case "1": status.entries.append(try ordinary(record).flagged(isLossy))
             case "2":
                 guard index < records.count else { throw LeoGitParseError.truncated("rename entry without original path") }
-                status.entries.append(try renamed(record, original: records[index]))
+                let (original, originalIsLossy) = records[index]
+                status.entries.append(try renamed(record, original: original).flagged(isLossy || originalIsLossy))
                 index += 1
-            case "u": status.entries.append(try unmerged(record))
-            case "?": status.entries.append(try plain(record, kind: .untracked, marker: "?"))
-            case "!": status.entries.append(try plain(record, kind: .ignored, marker: "!"))
+            case "u": status.entries.append(try unmerged(record).flagged(isLossy))
+            case "?": status.entries.append(try plain(record, kind: .untracked, marker: "?").flagged(isLossy))
+            case "!": status.entries.append(try plain(record, kind: .ignored, marker: "!").flagged(isLossy))
             default: throw LeoGitParseError.malformed("unknown status record: \(record.prefix(40))")
             }
         }
@@ -179,5 +183,13 @@ public enum LeoGitStatusParser {
         guard !path.isEmpty else { throw LeoGitParseError.malformed("\(marker) record without a path") }
         return LeoGitStatusEntry(
             kind: kind, path: path, index: marker, worktree: marker, submodule: nil, modes: nil, headOID: nil, indexOID: nil)
+    }
+}
+
+extension LeoGitStatusEntry {
+    fileprivate func flagged(_ isLossy: Bool) -> LeoGitStatusEntry {
+        var copy = self
+        copy.pathIsLossy = isLossy
+        return copy
     }
 }
