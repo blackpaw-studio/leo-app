@@ -68,6 +68,15 @@ struct LeoReviewAnchorTests {
         #expect(out.line == 14)
     }
 
+    @Test func duplicateWithMatchingContextBeatsNearerDuplicate() throws {
+        // Three lines inserted above; the inserted `}` lands on the old position, the real one moved to 13.
+        let new = ["line 1", "line 2", "line 3", "line 4", "line 5", "line 6", "line 7",
+                   "i1", "i2", "}", "line 8", "line 9", "}", "line 11", "line 12"]
+        let c = comment(line: 10, text: "}", before: ["line 8", "line 9"], after: ["line 11", "line 12"])
+        let out = LeoReviewAnchor.resolve(c, in: try diff(new))
+        #expect(out.line == 13 && !out.isOutdated)
+    }
+
     @Test func resolvedCommentClearsOutdatedFlag() throws {
         var c = comment(line: 5, text: "line 5")
         c.isOutdated = true

@@ -39,7 +39,9 @@ public enum LeoReviewAnchor {
             candidates.min { (abs($0 - comment.line), $0) < (abs($1 - comment.line), $1) }
         }
         let near = matches.filter { abs($0 - comment.line) <= searchRadius }
-        return nearest(near) ?? nearest(matches.filter { contextMatches(comment, at: $0, in: lines) })
+        let withContext = { (candidates: [Int]) in candidates.filter { contextMatches(comment, at: $0, in: lines) } }
+        // Within the window a context match beats a nearer duplicate; outside it, context is required.
+        return nearest(withContext(near)) ?? nearest(near) ?? nearest(withContext(matches))
     }
 
     /// Every stored context line that the diff still shows must match, and at least one must be shown.
