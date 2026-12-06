@@ -342,9 +342,9 @@ final class LeoInlineDiffViewController: NSViewController {
     // MARK: - Comments
 
     /// The cards and boxes below their lines (the outdated ones are listed above the diff, not here).
-    func setComments(_ items: LeoCommentItems) {
+    func setComments(_ items: LeoCommentItems, focusing: UUID? = nil) {
         commentItems = items
-        commentOverlays?.update(items)
+        commentOverlays?.update(items, focusing: focusing)
         if let side { positionComments(side) }
     }
 

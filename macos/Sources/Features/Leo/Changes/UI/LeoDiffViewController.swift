@@ -692,8 +692,15 @@ final class LeoDiffViewController: NSViewController {
         guard isViewLoaded else { return }
         let items = commentPath.map { model.commentItems(for: $0) } ?? LeoCommentItems()
         commentItems = items
-        commentOverlays.update(items)
-        inline.setComments(LeoCommentItems(placed: items.placed, outdated: []))
+        // Only the mode in view has comment views (the other has none to take the caret). The strip of
+        // outdated ones belongs to this view in both modes.
+        let focusing = model.takeFocusRequest()
+        if viewMode == .inline {
+            commentOverlays.update(LeoCommentItems(placed: [], outdated: items.outdated), focusing: focusing)
+            inline.setComments(LeoCommentItems(placed: items.placed, outdated: []), focusing: focusing)
+        } else {
+            commentOverlays.update(items, focusing: focusing)
+        }
         outdatedStripHeight.isActive = items.outdated.isEmpty
         commentWidth = commentWidthEstimate()
         let width = commentWidth

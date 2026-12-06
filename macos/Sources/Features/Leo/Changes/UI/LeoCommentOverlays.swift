@@ -25,8 +25,6 @@ final class LeoCommentOverlays {
     private let actions: Actions
     private var views: [UUID: NSView] = [:]
     private var placedIDs: Set<UUID> = []
-    /// Boxes already given the caret: only a box that is new takes it.
-    private var focused: Set<UUID> = []
 
     init(parent: NSView, strip: NSStackView, agent: @escaping () -> String, actions: Actions) {
         self.parent = parent
@@ -61,13 +59,14 @@ final class LeoCommentOverlays {
     var shownIDs: Set<UUID> { Set(views.keys) }
 
     /// Makes the views match `items`: new ones are made, gone ones removed, kept ones brought up to date.
-    func update(_ items: LeoCommentItems) {
+    /// `focusing` is the box the reviewer just opened: it takes the caret (a box that merely appears,
+    /// restored from a draft or opened in another window, does not).
+    func update(_ items: LeoCommentItems, focusing: UUID? = nil) {
         let all = items.placed + items.outdated
         let ids = Set(all.map(\.id))
         for (id, view) in views where !ids.contains(id) {
             view.removeFromSuperview()
             views[id] = nil
-            focused.remove(id)
         }
         placedIDs = Set(items.placed.map(\.id))
         for item in all {
@@ -75,7 +74,6 @@ final class LeoCommentOverlays {
             if let existing = views[item.id], !Self.isView(existing, for: item) {
                 existing.removeFromSuperview()
                 views[item.id] = nil
-                focused.remove(item.id)
             }
             let view = views[item.id] ?? makeView(for: item)
             if views[item.id] == nil { views[item.id] = view }
@@ -97,7 +95,10 @@ final class LeoCommentOverlays {
         }
         strip.edgeInsets = NSEdgeInsets(top: items.outdated.isEmpty ? 0 : 6, left: 0, bottom: items.outdated.isEmpty ? 0 : 6, right: 0)
         strip.isHidden = items.outdated.isEmpty
-        takeFocus(items)
+        if let focusing, let box = views[focusing] as? LeoCommentBoxView {
+            // Once it is in a window.
+            DispatchQueue.main.async { [weak box] in box?.focus() }
+        }
     }
 
     /// Frames each placed view where `frame` says (nil: its gap is out of view), within `bounds`.
@@ -117,7 +118,6 @@ final class LeoCommentOverlays {
         views.values.forEach { $0.removeFromSuperview() }
         views = [:]
         placedIDs = []
-        focused = []
         strip.isHidden = true
     }
 
@@ -152,15 +152,6 @@ final class LeoCommentOverlays {
             let id = comment.id
             card.onEdit = { [actions] in actions.edit(id) }
             card.onDelete = { [actions] in actions.delete(id) }
-        }
-    }
-
-    /// A box that was just opened takes the caret, once it is in a window.
-    private func takeFocus(_ items: LeoCommentItems) {
-        for item in items.placed + items.outdated {
-            guard case .composer = item.content, !focused.contains(item.id), let box = views[item.id] as? LeoCommentBoxView else { continue }
-            focused.insert(item.id)
-            DispatchQueue.main.async { [weak box] in box?.focus() }
         }
     }
 }
