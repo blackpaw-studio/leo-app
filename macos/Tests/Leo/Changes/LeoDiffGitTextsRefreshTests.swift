@@ -43,4 +43,31 @@ struct LeoDiffGitTextsRefreshTests {
         await rig.controller.settle()
         #expect(rig.controller.content?.headText == LeoRevertRepo.worktree, "HEAD has line 30 now")
     }
+
+    /// A new index changes stage chips, not hunks: the diff isn't worked out again, and an edit's
+    /// pending recompute (a Revert may be waiting on it) survives.
+    @Test func anIndexChangeKeepsTheDiffAndAPendingRecompute() async throws {
+        let sleeper = LeoDebounceSleeper()
+        let rig = LeoDiffViewRig { $0.sleep = sleeper.sleep }
+        defer { Task { await rig.close() } }
+        rig.controller.show(LeoDiffFixtures.content())
+        rig.layOut()
+        let new = try #require(rig.controller.newSide)
+        let head = rig.controller.content?.headText
+
+        let relayouts = rig.controller.relayoutCount
+        rig.controller.setGitTexts(head: head, index: "an index text")
+        #expect(rig.controller.relayoutCount == relayouts, "same hunks: no re-diff on the main actor")
+
+        new.buffer.setText("let typed = 1\n" + new.buffer.text)
+        await leoWaitUntil { sleeper.pending == 1 }
+        rig.controller.setGitTexts(head: head, index: "another index text")
+        #expect(sleeper.pending == 1, "the edit's recompute is still waiting")
+        #expect(rig.controller.relayoutCount == relayouts)
+
+        sleeper.fire()
+        await rig.controller.settle()
+        #expect(rig.controller.recomputeCount == 1)
+        #expect(rig.controller.layout?.newStyles.style(ofLine: 0) == .added, "the typed line is in the diff")
+    }
 }

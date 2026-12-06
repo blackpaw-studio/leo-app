@@ -16,6 +16,7 @@ struct LeoHunkRevertIntegrationTests {
         defer { Task { await rig.close() } }
         try #require(rig.controller.hunks.count == 2, "the committed and the uncommitted edit")
 
+        await rig.controller.settle()
         await rig.controller.revertHunk(at: try LeoRevertRepo.hunk(containingNewLine: 10, in: rig.controller))
         #expect(try repo.read("a.swift") == LeoRevertRepo.text([30: "let thirty = 30"]), "line 10 is main's again; line 30 untouched")
         #expect(rig.controller.revertNotice == .reverted)
@@ -34,7 +35,8 @@ struct LeoHunkRevertIntegrationTests {
         new.typeAsOneEvent("// typed\n")
         try #require(document.isDirty)
 
-        // The uncommitted hunk goes back to HEAD, in the buffer only.
+        // The uncommitted hunk goes back to HEAD, in the buffer only (once its origin is known).
+        await rig.controller.settle()
         await rig.controller.revertHunk(at: try LeoRevertRepo.hunk(containingNewLine: 30, in: rig.controller))
         #expect(document.buffer.text == "// typed\n" + LeoRevertRepo.text([10: "let ten = 10"]))
         #expect(try repo.read("a.swift") == LeoRevertRepo.worktree, "nothing saved")

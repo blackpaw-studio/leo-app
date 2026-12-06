@@ -83,10 +83,8 @@ extension LeoDiffViewController {
     func revertHunk(at index: Int) async {
         guard let content, let document = content.document, let shown = shownText, hunks.indices.contains(index) else { return }
         let hunk = hunks[index]
-        // The table decides whether Revert is offered. A hunk whose chip is still being worked out
-        // is not turned away: Revert reads the index (or classifies the origin) itself, below.
-        let state = revertState(at: index)
-        guard state.isShown, state.reason == nil || state.reason == LeoHunkActions.checkingReason else { return }
+        // The table decides whether Revert is offered: disabled until the stage state is known.
+        guard revertState(at: index) == (true, nil) else { return }
         revertNoticeLine = max(1, LeoPatchBuilder.changedRange(of: hunk, side: .new).lowerBound)
         var head: String?
         switch content.scope {

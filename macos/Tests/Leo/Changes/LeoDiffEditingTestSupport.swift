@@ -74,6 +74,8 @@ final class LeoDiffDocumentRig {
         controller.show(LeoDiffContent(
             file: file, scope: scope, oldText: old, newSide: .document(document), headText: headText, indexText: index))
         rig.layOut()
+        // Revert is offered once the visible headers' chips are known, as for a user who can click it.
+        await controller.settle()
         return document
     }
 

@@ -90,6 +90,8 @@ final class LeoDiffViewController: NSViewController {
     static let recomputeDelay: Duration = .milliseconds(150)
     /// Diffs worked out again after edits, since the view was created (tests).
     private(set) var recomputeCount = 0
+    /// Layouts worked out on the main actor (tests: a git refresh must not cause one).
+    private(set) var relayoutCount = 0
     /// Passes that levelled the two sides, for the current sides (tests).
     var levelPasses: Int { scrollSync?.levelPasses ?? 0 }
     /// Bumps on every edit and every layout from the main actor: a diff
@@ -243,8 +245,13 @@ final class LeoDiffViewController: NSViewController {
         content.headText = head
         content.indexText = index
         self.content = content
-        // Origins and stage chips follow: the headers are rebuilt and the visible ones worked out again.
-        relayout(rebuildingHeaders: true)
+        // Origins and stage chips follow, and only they: the hunks can't change (the old side is the
+        // same), so the diff is not worked out again and an edit's pending recompute is left alone.
+        // Inline has no side-by-side headers to rebuild; it lays itself out again.
+        guard viewMode != .inline else { return relayout(rebuildingHeaders: true) }
+        guard let shownText else { return }
+        rebuildHeaders(content: content, newText: shownText)
+        positionHeaders()
     }
 
     /// Lets go of everything shown: the tab is closing.
@@ -398,6 +405,7 @@ final class LeoDiffViewController: NSViewController {
     /// older than this and is dropped.
     func relayout(rebuildingHeaders: Bool = false) {
         guard let input = diffInput() else { return }
+        relayoutCount += 1
         editGeneration += 1
         recomputeTask?.cancel()
         recomputeTask = nil
