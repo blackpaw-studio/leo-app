@@ -31,6 +31,15 @@ final class LeoDiffViewController: NSViewController {
         didSet { if collapsesUnchanged != oldValue { relayout() } }
     }
 
+    /// How the file's two versions show: beside each other, or as one stack.
+    enum ViewMode { case sideBySide, inline }
+
+    private(set) var viewMode = ViewMode.sideBySide
+    private(set) lazy var inline = LeoInlineDiffViewController(
+        host: LeoInlineDiffViewController.Host(
+            expandRegion: { [weak self] in self?.expandRegion($0) },
+            makeOrigins: { [weak self] in self?.currentOrigins(for: $0) }),
+        headerHeight: metrics.headerHeight)
     private let fileHeader = LeoDiffFileHeaderView()
     private let body = NSView()
     private let divider = NSBox()
@@ -114,11 +123,23 @@ final class LeoDiffViewController: NSViewController {
         fileHeader.onNext = { [weak self] in self?.showNextHunk() }
         fileHeader.onViewed = { [weak self] in self?.toggleViewed() }
         fileHeader.onOpen = { [weak self] in self?.openInEditor() }
+        fileHeader.onMode = { [weak self] in self?.setViewMode($0 == 1 ? .inline : .sideBySide) }
+        addChild(inline)
+        inline.view.translatesAutoresizingMaskIntoConstraints = false
+        inline.view.isHidden = true
+        body.addSubview(inline.view)
+        NSLayoutConstraint.activate([
+            inline.view.topAnchor.constraint(equalTo: body.topAnchor),
+            inline.view.bottomAnchor.constraint(equalTo: body.bottomAnchor),
+            inline.view.leadingAnchor.constraint(equalTo: body.leadingAnchor),
+            inline.view.trailingAnchor.constraint(equalTo: body.trailingAnchor),
+        ])
         view = root
     }
 
     override func viewDidLayout() {
         super.viewDidLayout()
+        guard viewMode == .sideBySide else { return }
         sizeSides()
         positionHeaders()
     }
@@ -183,6 +204,7 @@ final class LeoDiffViewController: NSViewController {
         content = nil
         layout = nil
         hunks = []
+        inline.clear()
         let file = model.files.first { $0.path == path }
         fileHeader.show(path: path, additions: file?.additions, deletions: file?.deletions)
         fileHeader.setViewed(model.isViewed(path))
@@ -251,6 +273,7 @@ final class LeoDiffViewController: NSViewController {
         }
         scrollSync = LeoDiffScrollSync(
             old: old, new: new, layout: { [weak self] in self?.layout }, didScroll: { [weak self] in self?.positionHeaders() })
+        applyViewMode()
         body.layoutSubtreeIfNeeded()
     }
 
@@ -274,6 +297,7 @@ final class LeoDiffViewController: NSViewController {
         newSide = nil
         divider.removeFromSuperview()
         headerLayer.removeFromSuperview()
+        inline.clear()
     }
 
     /// Re-applies on every diff refresh of this file, and when the document's
@@ -340,6 +364,13 @@ final class LeoDiffViewController: NSViewController {
     /// origins worked out again) only when the hunks change.
     private func apply(_ result: LeoDiffComputation, from input: LeoDiffInput, rebuildingHeaders: Bool = false) {
         guard let content, let old = oldSide, let new = newSide else { return }
+        // Inline, the side-by-side views stay as they were (hidden): switching back lays them out again.
+        if viewMode == .inline {
+            hunks = result.hunks
+            layout = result.layout
+            longestLines = result.longestLines
+            return showInline(input, hunks: result.hunks)
+        }
         let hunksChanged = result.hunks != hunks
         hunks = result.hunks
         layout = result.layout
@@ -410,11 +441,7 @@ final class LeoDiffViewController: NSViewController {
     private func rebuildHeaders(content: LeoDiffContent, newText: String) {
         headerViews.forEach { $0.removeFromSuperview() }
         origins?.cancel()
-        let path = content.file.path
-        let texts = dependencies.texts()
-        let origins = LeoDiffOrigins(mode: LeoDiffOrigins.mode(for: content, newText: newText), hunks: hunks, blames: blames) { lines in
-            try await texts?.newestCommit(path: path, lines: lines)
-        }
+        let origins = makeOrigins(for: hunks, content: content, newText: newText)
         origins.onChange = { [weak self] hunk in
             guard let self, headerViews.indices.contains(hunk) else { return }
             headerViews[hunk].setOrigin(self.origins?.chips[hunk])
@@ -428,6 +455,19 @@ final class LeoDiffViewController: NSViewController {
             return header
         }
         refreshSymbols()
+    }
+
+    private func currentOrigins(for hunks: [LeoHunk]) -> LeoDiffOrigins? {
+        guard let content, let new = newSide else { return nil }
+        return makeOrigins(for: hunks, content: content, newText: new.buffer.text)
+    }
+
+    private func makeOrigins(for hunks: [LeoHunk], content: LeoDiffContent, newText: String) -> LeoDiffOrigins {
+        let path = content.file.path
+        let texts = dependencies.texts()
+        return LeoDiffOrigins(mode: LeoDiffOrigins.mode(for: content, newText: newText), hunks: hunks, blames: blames) { lines in
+            try await texts?.newestCommit(path: path, lines: lines)
+        }
     }
 
     /// Names each header's declaration from the grammar, once both sides have parsed.
@@ -474,7 +514,7 @@ final class LeoDiffViewController: NSViewController {
     /// side where the new one has no line there); a header coming into view
     /// has its origin worked out.
     private func positionHeaders() {
-        guard let old = oldSide, let new = newSide else { return }
+        guard viewMode == .sideBySide, let old = oldSide, let new = newSide else { return }
         positionRegionRows(old: old, new: new)
         guard !headerViews.isEmpty else { return }
         let newFrames = new.gapFrames(in: headerLayer)
@@ -533,14 +573,57 @@ final class LeoDiffViewController: NSViewController {
         relayout()
     }
 
+    // MARK: - Inline view
+
+    /// Switches between the side-by-side and inline views, keeping the hunk
+    /// at the top of the view where it was.
+    func setViewMode(_ mode: ViewMode) {
+        fileHeader.setMode(mode == .inline ? 1 : 0)
+        guard mode != viewMode else { return }
+        let keep = (visibleTop ?? 0) > 0 ? currentHunk : nil
+        viewMode = mode
+        applyViewMode()
+        // Coming back, the side-by-side views catch up with every edit made meanwhile.
+        relayout(rebuildingHeaders: mode == .sideBySide)
+        view.layoutSubtreeIfNeeded()
+        if let keep { showHunk(keep) }
+    }
+
+    /// The hunk whose header is at or above the top of the shown view.
+    var currentHunk: Int? {
+        if viewMode == .inline { return inline.currentHunk }
+        guard !hunks.isEmpty else { return nil }
+        // Measured, not estimated: the header's real place below the top of the view.
+        return (0..<hunks.count).last { index in
+            guard let (side, line) = anchorSide(of: index), let offset = side.offsetFromTop(ofLine: line) else { return false }
+            return offset - metrics.headerHeight <= LeoInlineDiffViewController.currentHunkSlack
+        } ?? 0
+    }
+
+    private func applyViewMode() {
+        let isInline = viewMode == .inline
+        inline.view.isHidden = !isInline
+        for view in [oldSide?.container, divider, newSide?.container, headerLayer] as [NSView?] { view?.isHidden = isInline }
+        if !isInline { inline.clear() }
+    }
+
+    private func showInline(_ input: LeoDiffInput, hunks: [LeoHunk]) {
+        guard let content, let old = oldSide, let new = newSide else { return }
+        inline.show(LeoInlineDiffViewController.Input(
+            path: content.file.path, hunks: hunks, oldText: input.oldText, newText: input.newText, options: input.options,
+            oldBuffer: old.buffer, newBuffer: new.buffer))
+    }
+
     // MARK: - Hunk navigation
 
     func showNextHunk() {
+        if viewMode == .inline { return inline.showNextHunk() }
         guard let top = visibleTop else { return }
         if let next = (0..<hunks.count).first(where: { estimatedHeaderTop($0) > top + 1 }) { showHunk(next) }
     }
 
     func showPreviousHunk() {
+        if viewMode == .inline { return inline.showPreviousHunk() }
         guard let top = visibleTop else { return }
         if let previous = (0..<hunks.count).last(where: { estimatedHeaderTop($0) < top - 1 }) { showHunk(previous) }
     }
@@ -549,6 +632,7 @@ final class LeoDiffViewController: NSViewController {
     /// and scrolled to, a few rounds, as TextKit corrects the heights it
     /// estimated above it; the other side is then levelled against it.
     func showHunk(_ index: Int) {
+        if viewMode == .inline { return inline.showHunk(index) }
         guard let layout, layout.hunkAnchors.indices.contains(index), let (side, line) = anchorSide(of: index) else { return }
         let clip = side.scrollView.contentView
         for _ in 0..<LeoEditorViewStack.maxAnchorRounds {
@@ -573,7 +657,9 @@ final class LeoDiffViewController: NSViewController {
         return nil
     }
 
-    private var visibleTop: CGFloat? { newSide?.scrollView.contentView.bounds.minY }
+    private var visibleTop: CGFloat? {
+        (viewMode == .inline ? inline.side : newSide)?.scrollView.contentView.bounds.minY
+    }
 
     /// Where hunk `index`'s header is, from the layout (choosing which hunk
     /// is next; the scroll itself uses real layout).

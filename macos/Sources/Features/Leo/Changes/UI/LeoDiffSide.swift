@@ -22,13 +22,24 @@ final class LeoDiffSide {
     private let markers: LeoDiffMarkerLane
     private var padOverlayIDs: Set<String> = []
     private var scrollerStyleObservation: NSKeyValueObservation?
+    /// A line's own intra-line fill, where the side doesn't decide it.
+    var fillForLine: ((Int) -> NSColor)? {
+        get { decorator.fillForLine }
+        set { decorator.fillForLine = newValue }
+    }
+    /// The number VoiceOver reads for a line of this view's text.
+    var displayNumber: (Int) -> Int = { $0 + 1 }
     /// The changed lines' VoiceOver elements on screen, by line, kept until
     /// the diff is laid out again: VoiceOver keeps its place on an element.
     private var lineElements: [Int: NSAccessibilityElement] = [:]
 
     var stack: LeoEditorViewStack { textView.viewStack! }
 
-    init(side: LeoSideBySideLayout.Side, buffer: LeoEditorBuffer, isEditable: Bool) {
+    /// - Parameter numberLanes: the number columns, when the view's lines aren't
+    ///   the text's own (the inline diff numbers its lines per version).
+    /// - Parameter syntaxDecorator: colours the view draws instead of the buffer's own.
+    init(side: LeoSideBySideLayout.Side, buffer: LeoEditorBuffer, isEditable: Bool, numberLanes: [any LeoGutterLane]? = nil,
+         syntaxDecorator: (any LeoParagraphDecorator)? = nil) {
         self.side = side
         self.buffer = buffer
         let font = buffer.theme.font
@@ -42,13 +53,13 @@ final class LeoDiffSide {
         let gutter = LeoEditorGutterView(
             scrollView: scrollView, textView: textView,
             rowSource: LeoTextKit2GutterRowSource(textView: textView, numbersTrailingEmptyLine: false),
-            lanes: { numbers, _ in [band, numbers, markers] })
+            lanes: { numbers, _ in [band] + (numberLanes ?? [numbers]) + [markers] })
         self.gutter = gutter
         band.gutterWidth = { [weak gutter] in gutter?.bounds.width ?? 0 }
         let stack = stack
         decorator.lineIndex = { [weak buffer] in buffer?.lineIndex ?? LeoLineIndex("") }
         // The pin first: the projection keeps the style it finds and adds its gaps.
-        stack.decorations.setViewDecorators([decorator, stack.projectionDelegate])
+        stack.decorations.setViewDecorators([decorator] + (syntaxDecorator.map { [$0] } ?? []) + [stack.projectionDelegate])
         markers.styles = { [weak stack] in stack?.lineStyles ?? .none }
         band.styles = markers.styles
         configure(isEditable: isEditable)
@@ -213,7 +224,7 @@ final class LeoDiffSide {
                   let range = buffer.lineIndex.range(ofLine: line), let row = rowFrame(ofLine: line, in: container) else { return nil }
             let content = text.substring(with: NSRange(location: range.lowerBound, length: range.count))
                 .trimmingCharacters(in: .newlines)
-            let label = "Line \(line + 1), \(content)"
+            let label = "Line \(displayNumber(line)), \(content)"
             let value = style == .removed ? "Removed" : "Added"
             // An edit the diff hasn't caught up with yet can change a kept line.
             let element = lineElements[line].flatMap { kept in
@@ -281,6 +292,8 @@ final class LeoDiffSideDecorator: LeoParagraphDecorator {
     let tokenFill: NSColor
     var lineIndex: () -> LeoLineIndex = { LeoLineIndex("") }
     private(set) var tokens: [Int: LeoDiffLineTokens] = [:]
+    /// A line's own fill, where its side doesn't decide it (an inline diff's removed and added lines share a view).
+    var fillForLine: ((Int) -> NSColor)?
 
     init(lineHeight: CGFloat, tokenFill: NSColor) {
         self.lineHeight = lineHeight
@@ -305,13 +318,15 @@ final class LeoDiffSideDecorator: LeoParagraphDecorator {
         style.maximumLineHeight = lineHeight
         style.lineBreakMode = .byClipping
         paragraph.addAttribute(.paragraphStyle, value: style, range: whole)
-        guard !tokens.isEmpty, let entry = tokens[lineIndex().line(at: range.location)] else { return }
+        let line = lineIndex().line(at: range.location)
+        guard !tokens.isEmpty, let entry = tokens[line] else { return }
+        let fill = fillForLine?(line) ?? tokenFill
         var text = paragraph.string
         // "\r\n" is one Character, so this drops a CRLF ending whole.
         while let last = text.last, last.isNewline { text.removeLast() }
         guard text == entry.text else { return }
         for token in entry.ranges where token.upperBound <= paragraph.length {
-            paragraph.addAttribute(.backgroundColor, value: tokenFill, range: NSRange(location: token.lowerBound, length: token.count))
+            paragraph.addAttribute(.backgroundColor, value: fill, range: NSRange(location: token.lowerBound, length: token.count))
         }
     }
 }

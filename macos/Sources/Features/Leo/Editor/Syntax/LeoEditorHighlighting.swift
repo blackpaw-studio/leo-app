@@ -215,6 +215,24 @@ final class LeoEditorHighlighting {
         if uncovered { scheduleRepaint() }
     }
 
+    /// Ranges a view of another text needs coloured (the inline diff shows this
+    /// text's lines inside its own), kept coloured like a viewport until replaced.
+    private(set) var requestedRanges: [NSRange] = []
+
+    /// Asks for `ranges` to be coloured, besides the views' viewports; an empty
+    /// list withdraws the request. Colour that lands is announced as any other.
+    func request(_ ranges: [NSRange]) {
+        guard let buffer else { return }
+        let whole = NSRange(location: 0, length: buffer.textStorage.length)
+        let clamped = ranges.map { NSIntersectionRange($0, whole) }.filter { $0.length > 0 }
+        guard clamped != requestedRanges else { return }
+        requestedRanges = clamped
+        // Before a document is open, the first pass takes the request along; regex colours it all.
+        guard engine == .treeSitter else { return }
+        let uncovered = clamped.contains { wanted in !paintedRanges.contains { NSIntersectionRange($0, wanted) == wanted } }
+        if uncovered { scheduleRepaint() }
+    }
+
     /// Waits for the colouring in flight to land (tests).
     func settled() async {
         while let task = grammarTask ?? paintTask { await task.value }
@@ -282,7 +300,7 @@ final class LeoEditorHighlighting {
         guard let buffer else { return [] }
         let length = buffer.textStorage.length
         let viewports = buffer.viewportCharacterRanges
-        let visible = viewports.isEmpty ? [NSRange(location: 0, length: min(length, Self.viewportPadding))] : viewports
+        let visible = (viewports.isEmpty ? [NSRange(location: 0, length: min(length, Self.viewportPadding))] : viewports) + requestedRanges
         let padded = visible.map { range -> NSRange in
             let lower = max(0, range.location - Self.viewportPadding)
             let upper = min(length, NSMaxRange(range) + Self.viewportPadding)

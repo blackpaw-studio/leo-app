@@ -28,6 +28,9 @@ final class LeoEditorBuffer {
     /// observers (a diff view of the file recomputes after a pause).
     let textEdits = PassthroughSubject<LeoTextEditObserver.Edit, Never>()
 
+    /// Ranges whose colour changed, for views of other texts that borrow them (the inline diff).
+    let highlightChanges = PassthroughSubject<NSRange, Never>()
+
     /// The colour spans every view's paragraphs are displayed with.
     private(set) lazy var syntaxDecorator = LeoSyntaxDecorator(theme: theme)
     /// Picks and drives the highlighter (tree-sitter, regex, or none).
@@ -207,6 +210,7 @@ final class LeoEditorBuffer {
     /// The colour of `range` changed: every view regenerates those
     /// paragraphs (no storage edit, no undo, no display call).
     func highlightsDidChange(in range: NSRange) {
+        highlightChanges.send(range)
         for stack in viewStacks { stack.refresh(range) }
     }
 
