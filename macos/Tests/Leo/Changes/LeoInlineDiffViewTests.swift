@@ -61,8 +61,29 @@ struct LeoInlineDiffViewTests {
         #expect(inline.oldNumbers.maximum == LeoDiffFixtures.oldLines.count)
         #expect(inline.newNumbers.maximum == LeoDiffFixtures.newLines.count)
 
-        // The gutter makes room for both columns.
-        #expect(side.gutter.bounds.width >= inline.oldNumbers.width + inline.newNumbers.width)
+        // The gutter is exactly its lanes: both number columns, the band and the markers.
+        #expect(side.gutter.bounds.width == side.gutter.fittingWidth)
+        #expect(side.gutter.fittingWidth >= inline.oldNumbers.width + inline.newNumbers.width + LeoDiffMarkerLane.laneWidth)
+    }
+
+    @Test func theGutterFitsEachFileShown() throws {
+        let rig = LeoDiffViewRig(size: NSSize(width: 1000, height: 320))
+        defer { Task { await rig.close() } }
+        rig.controller.setViewMode(.inline)
+        func lines(_ count: Int, changing line: Int) -> (old: String, new: String) {
+            let old = (1...count).map { "let value\($0) = \($0)" }
+            var new = old
+            new[line] = "let changed = true"
+            return (LeoDiffFixtures.text(old), LeoDiffFixtures.text(new))
+        }
+        for count in [10, 12_000, 10] {
+            let texts = lines(count, changing: 5)
+            rig.controller.show(LeoDiffFixtures.content(old: texts.old, new: texts.new))
+            Self.layOut(rig)
+            let gutter = try #require(rig.controller.inline.side?.gutter)
+            #expect(gutter.bounds.width == gutter.fittingWidth, "\(count) lines: \(gutter.bounds.width) vs \(gutter.fittingWidth)")
+            #expect(rig.controller.inline.newNumbers.maximum == count, "\(count) lines")
+        }
     }
 
     @Test func toggleKeepsCurrentHunk() throws {

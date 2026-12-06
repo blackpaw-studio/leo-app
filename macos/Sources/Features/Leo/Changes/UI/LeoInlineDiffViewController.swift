@@ -149,7 +149,8 @@ final class LeoInlineDiffViewController: NSViewController {
         newNumbers.maximum = lines.compactMap(\.newNumber).max() ?? 1
         side?.displayNumber = { lines.indices.contains($0) ? (lines[$0].newNumber ?? lines[$0].oldNumber ?? $0 + 1) : $0 + 1 }
         side?.fillForLine = { lines.indices.contains($0) && lines[$0].kind == .removed ? LeoDiffColors.tokenFill(.old) : LeoDiffColors.tokenFill(.new) }
-        side?.gutter.needsDisplay = true
+        // The columns' widths follow the numbers: the gutter takes the new width.
+        side?.gutter.contentChanged()
     }
 
     /// Intra-line changes of each removed line and the added line it became.
