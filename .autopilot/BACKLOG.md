@@ -4077,3 +4077,6 @@ Done: 58eca3bfd 3664b5e85 3d2c6034e (lane merge b667daa62). Decisions D-1138, D-
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-486-1.png (launch smoke of the Xcode 27.2 build; geolocation prompt not driven; Mac 5526 pass on 26.3, iOS browser tests 27.2 + 26.5 pass)
 Done: 6c18cc2a2 7bee01005 ae72ef87d (lane merge eb3973d4d). Decisions D-1148..D-1152.
 Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/shots/B-512-0.png (14.4+ menus on screen; the 13.0–14.3 NSMenu fallback is covered only by the leoUsesHostedMenu seam test; Mac 5529 pass)
+## B-513 · iOS: review what an agent changed (Changes review on iOS)   [idea]
+Note: the Mac IDE Changes review (docs/specs/2026-12-05-ide-changes-review.md) keeps its scope/diff model, hunk classification, patch building, review comments and message formatting in LeoKit, so an iOS surface (read the diff, comment on lines, Send Review to the agent) can reuse them; the UI would be UIKit + TCA with touch-first hunk and comment affordances. Mac only for now.
+Source: Changes review spec (platform call)

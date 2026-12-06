@@ -50,14 +50,16 @@ Last turn (later phase), push/pull/fetch, branches, amend, stash, line-level sta
     - Commit: `git show -M --format=… <sha> --`.
     - Hide Whitespace adds `-w`.
   - `versions(of path:) -> LeoFileVersions`: the merge-base, HEAD and index blobs (`git show <rev>:<path>`, `git show :<path>`), each fetched when first needed.
-  - Mutations, serialized: `stage(_ patch:)` = `git apply --cached --recount -` (patch on stdin); `unstage(_ patch:)` = the same with `-R`; `stageFile`/`unstageFile` = `git add -- p` / `git restore --staged -- p`; `commit(message:)` = `git commit -F -`; `discard(path:)` = `git restore --source=HEAD --staged --worktree -- p`, and for an untracked file, `LeoFileAccess.remove`.
+  - Mutations, serialized: `stage(_ patch:)` = `git apply --cached --recount -` (patch on stdin); `unstage(_ patch:)` = the same with `-R`; `stageFile`/`unstageFile` = `git add -- p` / `git restore --staged -- p`; `commit(message:expectingIndex:)` = `git commit -F -`, refused when the index signature (HEAD oid plus `git diff --cached --raw`) no longer matches the one the form showed; `discard(path:oldPath:expecting:)` = `git restore --source=HEAD --staged --worktree -- p` (both paths for a rename), and for an untracked file, `LeoFileAccess.remove`, refused when the file's fingerprint (`LeoGitFingerprint`) no longer matches the one the sheet showed.
 - `LeoUnifiedDiffParser` → `[LeoFileDiff]`: path, old path (rename), status, mode change, binary flag, submodule flag, and `[LeoHunk]` (ranges, header symbol text, lines with kind and old/new numbers).
 - `LeoHunkClassifier`:
   - In All changes, each hunk's origin is classified from the file's three versions (merge-base B, HEAD H, working tree W): `committed` when H equals W over the hunk's new range, `uncommitted` when H equals B over the mapped range, and `mixed` otherwise. Mixed hunks show the Uncommitted chip and actions.
   - In Uncommitted, the stage state is classified from H, the index I, and W: `staged` (I = W over the range), `unstaged` (I = H), or `partly`.
   - The committed chip's SHA comes from `git blame --porcelain -L a,b HEAD -- p` over the hunk's new lines (the newest commit wins). It is fetched lazily when the hunk scrolls into view.
+- `LeoHunkGuard`: the shared stale check run right before Revert, Stage and Unstage. It compares the shown hunk's lines with a fresh read, and the action is refused when they differ. `LeoHunkActions` holds the Revert, Stage and Unstage hunk logic (it absorbed the earlier `LeoDiffEditRule`, now deleted).
+- `LeoTextDecoding` (`Text/`): decodes file bytes for diffing and editing, shared with `LeoFileVersions`.
 - `LeoPatchBuilder`: builds a valid unified patch for a chosen set of hunks (index→worktree for Stage, HEAD→index for Unstage), and a reverse patch for Revert.
-- `LeoReviewComment`: id, path, side (old/new), line, the anchored line's text and its ±2 context lines, body, state (`draft` / `pending`), and created-at.
+- `LeoReviewComment`: id, path, side (old/new), line, the anchored line's text and its ±2 context lines, body, state (`.draft` / `.pending`, with `pendingBody` holding the words being reworded while a reword box is open), and created-at.
 - `LeoReviewAnchor.resolve(_:in:)`: re-finds a comment after the diff refreshes. It tries the exact line text within ±20 lines of the old position, then context matching. If both fail, the comment is marked **outdated**; it is kept, shown at the top of its file, and still sent.
 - `LeoReviewMessage.format(comments:note:scope:agent:)` → `String`. Comments are grouped by file in path order, and each has its location and up to 6 quoted lines of code. A fixture test pins the format:
 
@@ -97,6 +99,10 @@ Last turn (later phase), push/pull/fetch, branches, amend, stash, line-level sta
   - `.sent`: the drafts clear, and a "Sent to <agent>" notice appears.
   - `.unreachable` / `.unauthorized`: the drafts stay and the review is marked "queued". It is sent automatically when the machine's registry status next becomes connected, and the user can Cancel the queue.
   - `.agentMissing`: the drafts stay, and the bar shows "<agent> isn't available".
+
+### App git seam
+
+`LeoChangesGitActions` (app, `Changes/`): the protocol through which `LeoChangesGitController` calls the stage, unstage, commit and discard mutations above; `LeoGitChangesSource` conforms.
 
 ### Existing types changed
 
@@ -149,3 +155,13 @@ Agent writes a file → the status poll (or the agent going idle) → `LeoGitWor
 ## Open questions
 
 1. ~~Comments in the Uncommitted scope~~ — **decided (Evan, 2026-12-05): Comment and Viewed are available in every scope**, Uncommitted included.
+
+## Decisions made during build
+
+- Revert is disabled in the Inline view (Inline is read-only).
+- A review with only an overall note can't be sent: the review bar appears once there is a comment or draft.
+- Send delivers a comment's saved words while a reword box is open.
+- An unknown stage state in Uncommitted disables Revert with "Can't tell whether this hunk is staged".
+- Revert is disabled on deleted files.
+- Discard refuses, rather than re-prompting, when the file changed while the sheet was open.
+- Esc or Cancel on a comment box with text asks "Discard this comment?".
