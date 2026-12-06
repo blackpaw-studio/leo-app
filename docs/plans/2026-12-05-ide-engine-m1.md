@@ -262,3 +262,9 @@ The orchestrator should confirm it (Q2). The alternative is twelve remote `XCRem
 8. **Change bars:** only files inside the agent's repo in M1. Confirmed.
 9. **Navigator:** only Files in M1. Confirmed.
 10. **Sequencing:** steps 1–7, 9, 10, 11, 13a and 13b don't need step 1 (exec layer). Steps 8 and 12 (branch, HEAD blob) wait until feat/ide-exec-layer is merged, then rebase onto it. M1 runs on branch `feat/ide-engine-m1`.
+11. **Highlights are display attributes, not rendering attributes** (2026-12-05, supersedes "rendering attributes" in steps 5 and 9 and the R2 note). `NSTextView` does not repaint fragments that are already laid out when `NSTextLayoutManager` rendering attributes change (Apple DTS reproduced it, developer.apple.com/forums/thread/817471; Neon issue #20). Measured here: colour showed 5–7 s after open in 2 of 3 opens and never in the third.
+    - Syntax colours live in a span model (sorted, non-overlapping, shifted by edits). The `NSTextContentStorageDelegate` implements `textContentStorage(_:textParagraphWith:)` and returns an `NSTextParagraph` with `.foregroundColor` applied: storage stays clean and the paragraph keeps the source's length.
+    - After a pass, the changed range is regenerated with `contentStorage.processEditing(for:edited: .editedAttributes, range:…)` (what the projection spike needed); `invalidateLayout(for:)` only if that proves not enough. The `displayIfNeeded` workaround is deleted.
+    - One delegate composes paragraph decorators in order. M1 has one (syntax); the M2 projection adapter (engine spec line 57) becomes a second decorator. M1 does not build projection.
+    - Find match highlights stay per view and are not attributes at all: an overlay drawn by the text view from `textLayoutManager.enumerateTextSegments`, viewport only.
+    - Markdown headings stay colour-only (decision 6).
