@@ -39,7 +39,9 @@ struct LeoReviewDraft: Codable, Equatable, Sendable {
     /// What the comments were written against; nil for a draft saved before this was recorded.
     var context: LeoReviewContext?
 
-    var isEmpty: Bool { comments.isEmpty && note.isEmpty }
+    /// A note of only whitespace says nothing.
+    var hasNote: Bool { !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var isEmpty: Bool { comments.isEmpty && !hasNote }
 
     /// What a restart restores: a box with nothing typed in it is not worth bringing back.
     func droppingEmptyBoxes() -> LeoReviewDraft {

@@ -206,7 +206,7 @@ import LeoKit
     /// draft from before that was recorded says Uncommitted rather than name a base it can't vouch for.
     func reviewPayload() -> LeoReviewPayload? {
         let pending = draft.comments.filter { $0.state == .pending }
-        guard !pending.isEmpty || !draft.note.isEmpty else { return nil }
+        guard !pending.isEmpty || draft.hasNote else { return nil }
         let context = draft.context ?? LeoReviewContext(scope: .uncommitted, base: nil)
         return LeoReviewPayload(comments: pending, note: draft.note, scope: context.scope, base: context.base)
     }

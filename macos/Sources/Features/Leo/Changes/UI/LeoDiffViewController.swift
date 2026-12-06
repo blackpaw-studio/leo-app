@@ -904,14 +904,15 @@ final class LeoDiffViewController: NSViewController {
         return LeoHunkActions.actions(for: context)
     }
 
-    /// A header's Revert, Stage or Unstage, on the hunk as shown. Stage and Unstage go through
+    /// A header's Revert, Stage, Unstage or Comment, on the hunk as shown. Stage and Unstage go through
     /// the model, Revert through `revertHunk`; each re-reads git and refuses (through
     /// `LeoHunkGuard`) a hunk the file moved out from. The action's state is checked again first.
     func perform(_ action: LeoHunkAction, hunk index: Int) {
-        if action == .comment { return commentOnHunk(index) }
-        guard let content, hunks.indices.contains(index), actionTask == nil,
+        guard let content, hunks.indices.contains(index),
             actionItems(for: index, content: content).first(where: { $0.action == action })?.isEnabled == true
         else { return }
+        if action == .comment { return commentOnHunk(index) }
+        guard actionTask == nil else { return }
         let hunk = hunks[index]
         let path = content.file.path
         actionTask = Task { [weak self] in

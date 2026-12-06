@@ -106,7 +106,7 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
     private func confirmDiscard(_ prompt: String) async -> Bool {
         let alert = NSAlert()
         alert.messageText = prompt
-        alert.informativeText = "This clears every comment and the overall note. You can't undo this."
+        alert.informativeText = "This clears every comment, draft and the overall note. You can't undo this."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Discard").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")

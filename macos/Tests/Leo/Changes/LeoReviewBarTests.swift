@@ -132,4 +132,53 @@ struct LeoReviewBarTests {
         #expect(rig.model.reviewBar.statusLine == "alfred isn't available")
         #expect(rig.model.draft.comments.count == 2)
     }
+
+    // MARK: Discard and the note
+
+    @Test func discardCoversPendingCommentsAndDraftsAndClosesOpenBoxes() async throws {
+        let rig = try await rig()
+        let box = try #require(rig.model.openComposer(path: "a.swift", side: .new, line: 1))
+        rig.model.setComposerText(box.id, "unfinished")
+        let other = rig.makeModel()
+        var asked: [String] = []
+
+        _ = await rig.model.discardReview { prompt in
+            asked.append(prompt)
+            return true
+        }
+
+        #expect(asked == ["Discard 2 comments and 1 draft?"])
+        #expect(rig.model.draft.comments.isEmpty, "drafts go with the pending comments")
+        #expect(rig.model.composers.isEmpty, "the open box closes")
+        #expect(other.composers.isEmpty)
+        #expect(rig.makeReopenedModel().draft.isEmpty)
+    }
+
+    @Test func aDraftAloneCanBeDiscarded() async throws {
+        let rig = try await rig(comments: 0)
+        let box = try #require(rig.model.openComposer(path: "a.swift", side: .new, line: 1))
+        rig.model.setComposerText(box.id, "only a draft")
+
+        #expect(rig.model.reviewBar.canDiscard)
+        #expect(rig.model.reviewBar.discardPrompt == "Discard 1 draft?")
+    }
+
+    @Test func aNoteAloneAsksAboutTheNote() async throws {
+        let rig = try await rig(comments: 0)
+        rig.model.setNote("just a note")
+
+        #expect(rig.model.reviewBar.canDiscard)
+        #expect(rig.model.reviewBar.discardPrompt == "Discard the note?")
+    }
+
+    @Test func aNoteOfOnlyWhitespaceIsNotContent() async throws {
+        let rig = try await rig(comments: 0)
+        rig.model.setNote("  \n\t ")
+
+        #expect(!rig.model.reviewBar.isVisible)
+        #expect(!rig.model.reviewBar.canDiscard)
+        #expect(!rig.model.reviewBar.isSendEnabled)
+        #expect(rig.model.draft.isEmpty)
+        #expect(rig.model.session.reviewPayload() == nil)
+    }
 }

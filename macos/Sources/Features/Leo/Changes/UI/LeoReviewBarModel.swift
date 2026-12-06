@@ -22,6 +22,18 @@ struct LeoReviewBarModel: Equatable {
 
     static let tooLongText = "Review too long, send in parts"
 
+    static func draftsText(_ count: Int) -> String { count == 1 ? "1 draft" : "\(count) drafts" }
+
+    /// What Discard asks: it clears the comments, the boxes with words in them, and the note.
+    static func discardPrompt(commentCount: Int, draftCount: Int) -> String {
+        switch (commentCount > 0, draftCount > 0) {
+        case (true, true): "Discard \(commentsText(commentCount)) and \(draftsText(draftCount))?"
+        case (true, false): "Discard \(commentsText(commentCount))?"
+        case (false, true): "Discard \(draftsText(draftCount))?"
+        case (false, false): "Discard the note?"
+        }
+    }
+
     static func commentsText(_ count: Int) -> String { count == 1 ? "1 comment" : "\(count) comments" }
 
     init() {}
@@ -37,8 +49,8 @@ struct LeoReviewBarModel: Equatable {
         draftSuffix = draftCount > 0 ? "+ \(draftCount) draft" : nil
         sendTitle = "Send Review to \(agent)"
         self.isSendEnabled = isSendEnabled
-        discardPrompt = "Discard \(comments)?"
-        canDiscard = commentCount > 0 || hasNote
+        discardPrompt = Self.discardPrompt(commentCount: commentCount, draftCount: draftCount)
+        canDiscard = commentCount > 0 || draftCount > 0 || hasNote
         showsCancelQueue = status == .queued
         switch status {
         case .sent(let agent):
@@ -68,7 +80,7 @@ struct LeoReviewBarModel: Equatable {
 extension LeoChangesModel {
     var reviewBar: LeoReviewBarModel {
         LeoReviewBarModel(
-            commentCount: pendingComments.count, draftCount: draftCount, hasNote: !draft.note.isEmpty, agent: session.agent,
+            commentCount: pendingComments.count, draftCount: draftCount, hasNote: draft.hasNote, agent: session.agent,
             offlineMachine: isStale ? git.machineName : nil, status: sendStatus, isSendEnabled: isSendEnabled)
     }
 
