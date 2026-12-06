@@ -20,8 +20,13 @@ struct LeoExecProcess: Sendable {
     static let killGrace: TimeInterval = 1
 
     let scheduler: LeoProcessScheduler
+    /// Test seam: called with each run as it is created, so a test can watch it deallocate.
+    let onRunCreated: (@Sendable (AnyObject) -> Void)?
 
-    init(scheduler: LeoProcessScheduler = .dispatch) { self.scheduler = scheduler }
+    init(scheduler: LeoProcessScheduler = .dispatch, onRunCreated: (@Sendable (AnyObject) -> Void)? = nil) {
+        self.scheduler = scheduler
+        self.onRunCreated = onRunCreated
+    }
 
     /// What to launch and the limits to enforce.
     struct Request: Sendable {
@@ -37,6 +42,7 @@ struct LeoExecProcess: Sendable {
 
     func run(_ request: Request) async throws(LeoCommandError) -> LeoCommandResult {
         let run = LeoExecRun(scheduler: scheduler, outputLimit: request.outputLimit)
+        onRunCreated?(run)
         let outcome: Result<LeoCommandResult, LeoCommandError> = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in run.start(request, continuation: continuation) }
         } onCancel: {
@@ -112,7 +118,8 @@ private final class LeoExecRun: @unchecked Sendable {
             return
         }
 
-        scheduler.after(launch.timeout.seconds) { [self] in timeoutFired() }
+        // Weak: the pending deadline must not keep a finished run (and its output buffers) alive.
+        scheduler.after(launch.timeout.seconds) { [weak self] in self?.timeoutFired() }
         if let data = launch.stdin { writeAndClose(data, to: stdin.fileHandleForWriting) }
         DispatchQueue.global(qos: .userInitiated).async { [self] in readOutput(stdout.fileHandleForReading) }
         DispatchQueue.global(qos: .userInitiated).async { [self] in readErrors(stderr.fileHandleForReading) }
@@ -201,7 +208,7 @@ private final class LeoExecRun: @unchecked Sendable {
         if let process { terminate(process) }
         // A grandchild holding a pipe open must not hang the caller: stop waiting after the
         // SIGKILL grace has also passed.
-        scheduler.after(LeoExecProcess.killGrace * 2) { [self] in complete(.failure(.timedOut)) }
+        scheduler.after(LeoExecProcess.killGrace * 2) { [weak self] in self?.complete(.failure(.timedOut)) }
     }
 
     func cancel() {

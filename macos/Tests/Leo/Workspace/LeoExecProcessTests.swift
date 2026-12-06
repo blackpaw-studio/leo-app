@@ -159,4 +159,17 @@ struct LeoExecProcessTests {
         #expect(await run.value.failure == .cancelled)
         #expect(manual.delays.isEmpty, "no timeout was scheduled, so nothing was launched")
     }
+
+    // MARK: Release
+
+    @Test func aCompletedRunIsReleasedBeforeItsDeadline() async throws {
+        let manual = LeoManualScheduler()
+        let created = LeoWeakBox()
+        let process = LeoExecProcess(scheduler: manual.scheduler, onRunCreated: { created.value = $0 })
+
+        let result = try #require(await Self.run(process, ["-c", "echo hi"], timeout: .seconds(3600)).success)
+        #expect(result.stdout == Data("hi\n".utf8))
+        #expect(manual.delays == [3600], "the deadline is still pending")
+        await awaitCondition(timeout: Self.hangGuard, message: "the finished run (and its output buffers) is still held") { created.value == nil }
+    }
 }

@@ -26,6 +26,16 @@ final class LeoManualScheduler: @unchecked Sendable {
     }
 }
 
+/// A weak reference a test can poll to see an object go away.
+final class LeoWeakBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private weak var stored: AnyObject?
+    var value: AnyObject? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}
+
 /// A run's typed outcome, filled in when it ends.
 actor LeoRunOutcome {
     private(set) var value: Result<LeoCommandResult, LeoCommandError>?
