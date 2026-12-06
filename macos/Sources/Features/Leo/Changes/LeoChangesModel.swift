@@ -355,6 +355,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// Waits for every refresh a save or the agent going idle started, and the load in flight, so a
     /// test can say that something did not happen without guessing how long to wait.
     func settle() async {
+        // A poll that was just let go (its sleep ended) resumes on the main actor's next turn and
+        // has no load yet: one turn first, so everything already queued runs before this looks.
+        await Task.yield()
         while pendingTriggers > 0 || loadTask != nil { await Task.yield() }
         await git.settle()
     }
