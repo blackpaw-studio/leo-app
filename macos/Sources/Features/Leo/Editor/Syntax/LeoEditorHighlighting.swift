@@ -42,6 +42,15 @@ final class LeoEditorHighlighting {
     var makeDocument: DocumentFactory = LeoEditorHighlighting.defaultFactory
     var log: (String) -> Void = { LeoEditorHighlighting.logger.error("\($0, privacy: .public)") }
     var queryBudget = LeoEditorHighlighting.defaultQueryBudget
+    /// The clock the budget runs on, and how a pending query is awaited:
+    /// seams for tests (a clock that has run out, a query that never answers).
+    var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var readyHighlights: @MainActor (LeoTreeSitterDocument, NSRange) throws -> [LeoTreeSitterDocument.Highlight]? = { document, range in
+        try document.highlightsIfReady(in: range)
+    }
+    var waitForHighlights: @MainActor (LeoTreeSitterDocument, NSRange) async throws -> [LeoTreeSitterDocument.Highlight] = { document, range in
+        try await document.highlights(in: range)
+    }
 
     private(set) var engine = Engine.plain
     private weak var textView: LeoEditorTextView?
@@ -257,17 +266,48 @@ final class LeoEditorHighlighting {
 
     /// The highlights, from the parse if it is current, else once it is;
     /// a query slower than `queryBudget` counts as a failure.
+    ///
+    /// The query and the clock race as separate tasks and the first to finish
+    /// resumes the caller: Neon's query does not check for cancellation, so
+    /// awaiting it inside a task group would wait out a hung query.
     private func fetch(from document: LeoTreeSitterDocument, in range: NSRange) async throws -> [LeoTreeSitterDocument.Highlight] {
-        if let ready = try document.highlightsIfReady(in: range) { return ready }
+        if let ready = try readyHighlights(document, range) { return ready }
         let budget = queryBudget
-        return try await withThrowingTaskGroup(of: [LeoTreeSitterDocument.Highlight]?.self) { group in
-            group.addTask { @MainActor in try await document.highlights(in: range) }
-            group.addTask { try await Task.sleep(for: budget); return nil }
-            defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw LeoHighlightingError.noResult }
-            guard let highlights = first else { throw LeoHighlightingError.timedOut }
-            return highlights
+        let wait = waitForHighlights
+        let sleep = sleep
+        return try await withCheckedThrowingContinuation { continuation in
+            let race = LeoQueryRace(continuation)
+            let query = Task { @MainActor in
+                do { race.finish(.success(try await wait(document, range))) } catch { race.finish(.failure(error)) }
+            }
+            let timer = Task { @MainActor in
+                try? await sleep(budget)
+                guard !Task.isCancelled else { return }
+                race.finish(.failure(LeoHighlightingError.timedOut))
+            }
+            race.onFinish = {
+                query.cancel()
+                timer.cancel()
+            }
         }
+    }
+}
+
+/// Resumes a continuation once, with whichever of two racing tasks finishes first.
+@MainActor
+private final class LeoQueryRace {
+    private var continuation: CheckedContinuation<[LeoTreeSitterDocument.Highlight], Error>?
+    var onFinish: (() -> Void)?
+
+    init(_ continuation: CheckedContinuation<[LeoTreeSitterDocument.Highlight], Error>) {
+        self.continuation = continuation
+    }
+
+    func finish(_ result: Result<[LeoTreeSitterDocument.Highlight], Error>) {
+        guard let continuation else { return }
+        self.continuation = nil
+        continuation.resume(with: result)
+        onFinish?()
     }
 }
 

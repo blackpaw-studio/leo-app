@@ -65,4 +65,31 @@ struct LeoHighlightingLifecycleTests {
 
         #expect(textView.syntaxDecorator.spans.all.isEmpty)
     }
+
+    /// A query that never answers (Neon does not check for cancellation)
+    /// must still hit the budget, hand over to the regex highlighter and
+    /// leave nothing in flight.
+    @Test func aQueryThatNeverAnswersFallsBackToRegex() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        var logged: [String] = []
+        var parked: CheckedContinuation<[LeoTreeSitterDocument.Highlight], Error>?
+        defer { parked?.resume(throwing: CancellationError()) }
+        textView.highlighting.log = { logged.append($0) }
+        // The clock: the budget has always already run out.
+        textView.highlighting.sleep = { _ in }
+        // The parse is never current, so the query has to be waited for.
+        textView.highlighting.readyHighlights = { _, _ in nil }
+        textView.highlighting.waitForHighlights = { _, _ in
+            try await withCheckedThrowingContinuation { parked = $0 }
+        }
+
+        textView.load(Self.source, keepingSelection: false)
+        await textView.highlighting.settled()
+
+        #expect(textView.highlighting.engine == .regex)
+        #expect(logged.count == 1)
+        #expect(logged.first?.contains("timedOut") == true)
+        #expect(textView.syntaxDecorator.spans.all.contains { $0.token == .keyword })
+    }
 }
