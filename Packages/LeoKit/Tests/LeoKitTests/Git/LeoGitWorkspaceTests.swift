@@ -472,6 +472,45 @@ struct LeoGitWorkspaceTests {
         #expect(await fake.commands.isEmpty)
     }
 
+    /// git C-quotes header paths with `core.quotepath` on: a path holding U+FFFD arrives as
+    /// `"v\357\277\275.txt"`, which `git apply` resolves to the real `v\u{FFFD}.txt`.
+    private static func quotedPatch(_ path: String, header: String = "diff --git") -> Data {
+        let prefix = header == "diff --git" ? "diff --git \"a/\(path)\" \"b/\(path)\"\n" : "\(header) \"\(path)\"\n"
+        return Data("\(prefix)--- \"a/\(path)\"\n+++ \"b/\(path)\"\n@@ -1 +1 @@\n-a\n+b\n".utf8)
+    }
+
+    @Test(arguments: [#"v\357\277\275.txt"#, #"dir/\357\277\275"#, #"bad\377.txt"#])
+    func aQuotedHeaderPathThatIsLossyIsRefused(escaped: String) async throws {
+        let fake = Self.host()
+        let workspace = Self.workspace(fake)
+        let patch = Self.quotedPatch(escaped)
+        await #expect(throws: LeoGitError.self) { try await workspace.stage(patch: patch) }
+        await #expect(throws: LeoGitError.self) { try await workspace.unstage(patch: patch) }
+        #expect(await fake.commands.isEmpty, "no git process may start for a lossy path, quoted or not")
+    }
+
+    @Test(arguments: ["rename from", "rename to", "copy from", "copy to"])
+    func aQuotedRenameOrCopyHeaderIsCheckedToo(header: String) async throws {
+        let fake = Self.host()
+        let patch = Data("diff --git a/x b/y\n\(header) \"v\\357\\277\\275.txt\"\n".utf8)
+        await #expect(throws: LeoGitError.self) { try await Self.workspace(fake).stage(patch: patch) }
+        #expect(await fake.commands.isEmpty)
+    }
+
+    @Test(arguments: [#"caf\303\251.txt"#, #"we\"ird.txt"#, #"tab\there.txt"#, #"back\\slash.txt"#, #"new\nline.txt"#])
+    func aQuotedHeaderPathThatIsValidTextStillWorks(escaped: String) async throws {
+        let fake = Self.host()
+        try await Self.workspace(fake).stage(patch: Self.quotedPatch(escaped))
+        #expect(await fake.commands.last?.kind == "apply")
+    }
+
+    @Test func aMalformedQuotedHeaderIsRefusedRatherThanGuessed() async throws {
+        let fake = Self.host()
+        let patch = Data("diff --git \"a/unterminated b/x\n--- \"a/x\n+++ b/x\n".utf8)
+        await #expect(throws: LeoGitError.self) { try await Self.workspace(fake).stage(patch: patch) }
+        #expect(await fake.commands.isEmpty)
+    }
+
     @Test func aReplacementCharacterInsideAHunkBodyIsNotAPathAndIsAllowed() async throws {
         let patch = Data("diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-old\u{FFFD}\n+new\u{FFFD}\n".utf8)
         let fake = Self.host()
