@@ -56,22 +56,36 @@ struct LeoChangesIntegrationTests {
             deletions: numstat.reduce(0) { $0 + ($1.deleted ?? 0) }))
     }
 
-    @Test func untrackedFilesAreAddedDiffsInAllChangesAndUncommitted() async throws {
+    /// The synthesized untracked diff must be what git itself says once the file is intent-to-add.
+    @Test(arguments: [LeoDiffScope.allChanges, .uncommitted])
+    func untrackedDiffsMatchWhatGitShowsAfterAddIntent(scope: LeoDiffScope) async throws {
         let repo = try await Self.featureRepo()
         try FileManager.default.createDirectory(at: repo.root.appendingPathComponent("notes"), withIntermediateDirectories: true)
-        try repo.write("notes/new.txt", "one\ntwo\nthree\n")
-        let workspace = Self.workspace(repo)
+        try repo.write("notes/new.txt", Self.lines(30))
+        try repo.write("run.sh", "#!/bin/sh\necho hi\n")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: repo.root.appendingPathComponent("run.sh").path)
+        try repo.write("no-newline.txt", "last line has no newline")
+        try repo.write("crlf.txt", "one\r\ntwo\r\n")
+        try repo.write("empty.txt", "")
+        try FileManager.default.createSymbolicLink(
+            atPath: repo.root.appendingPathComponent("link").path, withDestinationPath: "notes/new.txt")
+        let paths = ["notes/new.txt", "run.sh", "no-newline.txt", "crlf.txt", "empty.txt", "link"]
 
-        for scope in [LeoDiffScope.allChanges, .uncommitted] {
-            let set = try await workspace.changes(in: scope)
-            let file = try #require(set.files.first { $0.path == "notes/new.txt" }, "\(scope)")
-            #expect(file.diff.status == .added && file.additions == 3 && file.state == .loaded)
-            #expect(file.diff.hunks.first?.lines.map(\.text) == ["one", "two", "three"])
+        let set = try await Self.workspace(repo).changes(in: scope)
+        let synthesized = Dictionary(uniqueKeysWithValues: set.files.map { ($0.path, $0.diff) })
+        try await repo.git("add", "-N", "--", paths[0], paths[1], paths[2], paths[3], paths[4], paths[5])
+
+        for path in paths {
+            let mine = try #require(synthesized[path], "\(path) is in the review")
+            let git = try #require(try await repo.workspace.diff(from: "HEAD", paths: [path]).first, "\(path)")
+            #expect(mine.status == .added && git.status == .added, "\(path)")
+            #expect(mine.newMode == git.newMode && mine.newMode != nil, "\(path) mode")
+            #expect(mine.hunks == git.hunks, "\(path) hunk headers and lines")
+            #expect(mine.isBinary == git.isBinary && mine.isValidUTF8 == git.isValidUTF8, "\(path)")
         }
-        // It matches what git itself says once the file is intent-to-add.
-        try await repo.git("add", "-N", "notes/new.txt")
-        let viaGit = try await repo.workspace.diff(from: "HEAD", paths: ["notes/new.txt"])
-        #expect(viaGit.first?.hunks.first?.lines.map(\.text) == ["one", "two", "three"])
+        #expect(synthesized["run.sh"]?.newMode == "100755" && synthesized["link"]?.newMode == "120000")
+        #expect(synthesized["notes/new.txt"]?.hunks.first?.newCount == 30)
     }
 
     @Test(arguments: [LeoDiffScope.allChanges, .uncommitted])
@@ -240,18 +254,38 @@ struct LeoChangesIntegrationTests {
         #expect(try await workspace.status().entries.isEmpty, "no deleted-old-name left staged")
     }
 
-    @Test func discardNeverDeletesATrackedFileOrASymlinkTarget() async throws {
+    @Test func discardRefusesAnUntrackedSymlinkAndKeepsBothTheLinkAndItsTarget() async throws {
         let repo = try await Self.featureRepo()
         let outside = repo.temp.url.appendingPathComponent("outside.txt")
         try "precious".write(to: outside, atomically: true, encoding: .utf8)
-        try FileManager.default.createSymbolicLink(
-            atPath: repo.root.appendingPathComponent("link.txt").path, withDestinationPath: outside.path)
+        let link = repo.root.appendingPathComponent("link.txt")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: outside.path)
         let workspace = Self.workspace(repo)
 
-        try? await workspace.discard(path: "link.txt")
+        var refusal: LeoGitError?
+        do { try await workspace.discard(path: "link.txt") } catch { refusal = error }
 
+        guard case .failed(_, let stderr)? = refusal else {
+            Issue.record("the refusal must be reported, got \(String(describing: refusal))")
+            return
+        }
+        #expect(!stderr.isEmpty)
         #expect(try String(contentsOf: outside, encoding: .utf8) == "precious")
-        #expect(try repo.read("a.txt") == Self.lines(20, edits: [3: "committed edit"]))
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == outside.path, "the link itself survives")
+        #expect(try repo.read("a.txt") == Self.lines(20, edits: [3: "committed edit"]), "tracked files are untouched")
+    }
+
+    @Test func discardRefusesAnUntrackedDirectoryEntryPointedAtByAFolderSymlink() async throws {
+        let repo = try await Self.featureRepo()
+        let outside = repo.temp.url.appendingPathComponent("elsewhere")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try "keep".write(to: outside.appendingPathComponent("file.txt"), atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            atPath: repo.root.appendingPathComponent("folder").path, withDestinationPath: outside.path)
+
+        await #expect(throws: LeoGitError.self) { try await Self.workspace(repo).discard(path: "folder") }
+
+        #expect(try String(contentsOf: outside.appendingPathComponent("file.txt"), encoding: .utf8) == "keep")
     }
 }
 #endif
