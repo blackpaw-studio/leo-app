@@ -91,26 +91,37 @@ final class LeoProjectionLayoutDelegate: NSObject, LeoParagraphDecorator, LeoTex
         }
     }
 
-    // MARK: - Gaps
+    // MARK: - Gaps and placeholder rows
 
-    /// A gap above line 0 isn't paragraph spacing (TextKit ignores it on the
-    /// first paragraph); the view's top inset holds it instead.
+    /// A gap is paragraph spacing above its line, except above line 0
+    /// (TextKit ignores it on the first paragraph; the view's top inset
+    /// holds it instead). A placeholder row is laid out as one line, however
+    /// long the line it stands on.
     func decorates(_ range: NSRange) -> Bool {
-        guard !projection.gaps.isEmpty, range.location > 0 else { return false }
+        guard !projection.isIdentity else { return false }
         let index = lineIndex()
         let line = index.line(at: range.location)
-        return index.range(ofLine: line)?.lowerBound == range.location && projection.gapHeight(beforeLine: line) > 0
+        guard index.range(ofLine: line)?.lowerBound == range.location else { return false }
+        return isPlaceholder(line) || (range.location > 0 && projection.gapHeight(beforeLine: line) > 0)
     }
 
     func decorate(_ paragraph: NSMutableAttributedString, at range: NSRange) {
-        guard paragraph.length > 0, range.location > 0 else { return }
-        let height = projection.gapHeight(beforeLine: lineIndex().line(at: range.location))
-        guard height > 0 else { return }
+        guard paragraph.length > 0 else { return }
+        let line = lineIndex().line(at: range.location)
+        let gap = range.location > 0 ? projection.gapHeight(beforeLine: line) : 0
+        let isPlaceholder = isPlaceholder(line)
+        guard gap > 0 || isPlaceholder else { return }
         // Keeps any style the paragraph has (a diff pins its line height).
         let existing = paragraph.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle ?? .default
         guard let style = existing.mutableCopy() as? NSMutableParagraphStyle else { return }
-        style.paragraphSpacingBefore = height
+        if gap > 0 { style.paragraphSpacingBefore = gap }
+        if isPlaceholder { style.lineBreakMode = .byClipping }
         paragraph.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: paragraph.length))
+    }
+
+    private func isPlaceholder(_ line: Int) -> Bool {
+        if case .placeholder = projection.role(ofLine: line) { return true }
+        return false
     }
 
     // MARK: - Fragments

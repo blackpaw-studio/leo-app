@@ -115,6 +115,24 @@ extension LeoEditorViewStack {
         return NSRange(location: start, length: max(end - start, 0))
     }
 
+    /// The parts of `range` outside the text this view hides (what a find
+    /// highlight may draw: hidden text shows only as its placeholder row).
+    func visibleParts(of range: NSRange) -> [NSRange] {
+        guard let buffer, !projection.hiddenRanges.isEmpty, range.location != NSNotFound, range.length > 0 else { return [range] }
+        let index = buffer.lineIndex
+        let lines = index.line(at: range.location)...index.line(at: NSMaxRange(range) - 1)
+        var parts: [NSRange] = []
+        var start = range.location
+        for hidden in projection.hiddenRanges(intersecting: lines) {
+            let characters = index.characterRange(ofLines: hidden.lines)
+            let end = min(characters.location, NSMaxRange(range))
+            if end > start { parts.append(NSRange(location: start, length: end - start)) }
+            start = max(start, NSMaxRange(characters))
+        }
+        if start < NSMaxRange(range) { parts.append(NSRange(location: start, length: NSMaxRange(range) - start)) }
+        return parts
+    }
+
     /// The characters of the hidden range `offset` lies strictly inside.
     private func hiddenCharacters(strictlyContaining offset: Int, in index: LeoLineIndex) -> NSRange? {
         let hidden: LeoTextProjection.HiddenRange
