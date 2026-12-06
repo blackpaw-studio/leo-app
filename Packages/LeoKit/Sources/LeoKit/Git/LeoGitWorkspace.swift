@@ -75,7 +75,7 @@ public actor LeoGitWorkspace {
         _ = try await root()
         let result = try await execute(LeoGitCommand(directory: directory).showPrefix())
         guard result.status == 0 else { throw .failed(status: result.status, stderr: result.stderr) }
-        var prefix = String(decoding: result.stdout, as: UTF8.self)
+        var prefix = String(lossyUTF8: result.stdout)
         if prefix.hasSuffix("\n") { prefix.removeLast() }
         cachedPrefix = prefix
         return prefix
