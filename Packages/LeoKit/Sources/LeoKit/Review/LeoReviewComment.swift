@@ -10,7 +10,7 @@ public struct LeoReviewComment: Sendable, Equatable, Codable, Identifiable {
     public var path: String
     public var side: Side
     public var line: Int
-    /// The anchored line's text. Several lines (joined with `\n`) when a comment spans a range.
+    /// The anchored line's text. A comment is on one line, never a range.
     public var lineText: String
     /// Up to two lines before the anchor, nearest last.
     public var contextBefore: [String]

@@ -9,7 +9,6 @@ public enum LeoReviewMessageResult: Sendable, Equatable {
 /// Formats review comments into the message sent to the agent.
 public enum LeoReviewMessage {
     public static let limitBytes = 32 * 1024
-    public static let maxQuoteLines = 6
 
     /// `agent` is part of the spec's signature but the message text doesn't name it.
     public static func format(
@@ -79,11 +78,9 @@ public enum LeoReviewMessage {
     }
 
     private static func quote(_ comment: LeoReviewComment) -> [String]? {
-        let code = comment.lineText.components(separatedBy: "\n").prefix(maxQuoteLines)
         guard !comment.lineText.isEmpty else { return nil }
-        let longestRun = code.map(backtickRun).max() ?? 0
-        let fence = String(repeating: "`", count: max(3, longestRun + 1))
-        return ["  \(fence)\(language(forPath: comment.path))"] + code.map { "  \($0)" } + ["  \(fence)"]
+        let fence = String(repeating: "`", count: max(3, backtickRun(comment.lineText) + 1))
+        return ["  \(fence)\(language(forPath: comment.path))", "  \(comment.lineText)", "  \(fence)"]
     }
 
     private static func backtickRun(_ line: String) -> Int {

@@ -77,12 +77,6 @@ struct LeoReviewMessageTests {
         #expect(out.components(separatedBy: "## a.swift").count == 2)
     }
 
-    @Test func quotesAtMostSixLines() {
-        let text = (1...9).map { "l\($0)" }.joined(separator: "\n")
-        let out = ok(format([comment("a.txt", line: 1, text: text, body: "x")]))
-        #expect(out.contains("l6") && !out.contains("l7"))
-    }
-
     @Test func scopePhrases() {
         let c = [comment("a.swift", line: 1, text: "a", body: "x")]
         #expect(ok(format(c, scope: .uncommitted)).hasPrefix("Review of your changes (Uncommitted changes,"))
