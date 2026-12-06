@@ -630,7 +630,7 @@ final class LeoWorkspaceCellView: NSTableCellView {
             textField?.textColor = .secondaryLabelColor
             textField?.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         }
-        let status = badge.map { ", git \($0.letter)" } ?? (hasChangesBelow ? ", has changes" : "")
+        let status = badge.map { ", \($0.accessibilityName)" } ?? (hasChangesBelow ? ", has changes" : "")
         setAccessibilityLabel(item.title + status)
     }
 

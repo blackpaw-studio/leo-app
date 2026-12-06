@@ -14,6 +14,17 @@ enum LeoGitBadge: Equatable, Sendable {
         }
     }
 
+    /// What VoiceOver says instead of the letter.
+    var accessibilityName: String {
+        switch self {
+        case .modified: "modified"
+        case .added: "added"
+        case .deleted: "deleted"
+        case .renamed: "renamed"
+        case .untracked: "untracked"
+        }
+    }
+
     /// The badge for a `git status` entry; nil for one that shows nothing (ignored). A deletion
     /// outranks a rename, which outranks an addition, which outranks a modification, so a file
     /// added and then edited reads A, and one staged for deletion reads D.

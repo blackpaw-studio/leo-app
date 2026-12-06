@@ -65,4 +65,25 @@ struct LeoWorkspaceBrowserGitBadgeTests {
         #expect(cell.badgeLetter == nil)
         #expect(cell.showsFolderDot)
     }
+
+    @Test(arguments: [
+        (LeoGitBadge.modified, "modified"), (.added, "added"), (.deleted, "deleted"), (.renamed, "renamed"), (.untracked, "untracked"),
+    ])
+    func voiceOverReadsTheStatusInWords(badge: LeoGitBadge, word: String) {
+        let cell = LeoWorkspaceCellView(identifier: NSUserInterfaceItemIdentifier("x"))
+        let file = LeoWorkspaceOutlineItem(.entry(LeoWorkspaceEntry(name: "a.swift", path: "/repo/a.swift", isFolder: false)))
+
+        cell.show(file, isUploading: false, badge: badge, hasChangesBelow: false)
+
+        #expect(cell.accessibilityLabel() == "a.swift, \(word)")
+    }
+
+    @Test func aFolderWithChangesBelowIsReadAsSuch() {
+        let cell = LeoWorkspaceCellView(identifier: NSUserInterfaceItemIdentifier("x"))
+        let folder = LeoWorkspaceOutlineItem(.entry(LeoWorkspaceEntry(name: "src", path: "/repo/src", isFolder: true)))
+
+        cell.show(folder, isUploading: false, badge: nil, hasChangesBelow: true)
+
+        #expect(cell.accessibilityLabel() == "src, has changes")
+    }
 }
