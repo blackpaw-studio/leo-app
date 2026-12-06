@@ -105,7 +105,7 @@ If a spike fails, its feature is cut from M2 and the failure goes back to Evan w
 
 ## Error and edge cases
 
-- **Huge files:** over 5 MB, read-only and plain (no tree-sitter, no change bars). Lines over 10,000 characters are highlighted only up to that point (the existing `longLineLimit`).
+- **Huge files:** over 5 MB, read-only and plain (no tree-sitter, no change bars). Lines over 4,096 characters stay plain (the existing `longLineLimit`).
 - **Binary / non-UTF-8:** unchanged from today (preview or unavailable view). The engine never opens them.
 - **Non-git folder, or HEAD blob unavailable** (untracked, unborn HEAD): no change bars. An untracked file shows every line as added.
 - **Remote disconnect:** editing continues (spec 5). Change bars freeze at their last state, and the status bar shows `<machine> · offline`.
@@ -122,7 +122,7 @@ If a spike fails, its feature is cut from M2 and the failure goes back to Evan w
 
 1. Opening a Swift file shows tree-sitter highlighting, line numbers, and change bars that match `git diff HEAD` for that file. Typing updates the bars within 300 ms.
 2. `textLayoutManager` is non-nil for every editor in every test path.
-3. A language without a grammar (for example Ruby) still highlights with the regex highlighter.
+3. A document whose tree-sitter grammar is missing or fails still highlights with the regex highlighter (tested by injecting a failing grammar; Leo has no regex-only language today).
 4. Find with `.*` and `$1` replacement matches mockup 02's behaviour; Replace All is one undo.
 5. Layout 1a puts the agent terminal in the dock as **Agent**; the toggle switches to 1b and back without restarting the terminal session.
 6. Open to the Side shows two groups; a file open in both shares one buffer.
