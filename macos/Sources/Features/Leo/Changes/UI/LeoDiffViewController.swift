@@ -58,6 +58,8 @@ final class LeoDiffViewController: NSViewController {
     required init?(coder: NSCoder) { nil }
 
     var path: String? { content?.file.path }
+    /// Why no diff is shown, while one isn't.
+    var messageText: String? { messageLabel.isHidden ? nil : messageLabel.stringValue }
     private var model: LeoChangesModel { dependencies.model }
 
     // MARK: - Views

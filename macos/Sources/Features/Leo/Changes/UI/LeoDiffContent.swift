@@ -125,6 +125,11 @@ enum LeoDiffLoader {
             case .none:
                 return (.message(undecodable), nil)
             case .some(let side):
+                // A working file opened read-only (not UTF-8, too large) can't be diffed or edited here.
+                if case .document(let document) = side, let message = message(forReadOnly: document.readOnlyReason) {
+                    await dependencies.documents.release(document)
+                    return (.message(message), nil)
+                }
                 let content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head)
                 return (.content(content), content.document)
             }
@@ -134,6 +139,18 @@ enum LeoDiffLoader {
     }
 
     static let undecodable = "Can't show a diff for this encoding"
+    static let tooLargeMessage = "Large diff"
+    static let binaryMessage = "Binary file changed"
+
+    /// Why a working file that opened read-only gets no diff.
+    static func message(forReadOnly reason: LeoEditorReadOnlyReason?) -> String? {
+        switch reason {
+        case .none: nil
+        case .notUTF8: undecodable
+        case .tooLarge: tooLargeMessage
+        case .binary: binaryMessage
+        }
+    }
 
     /// HEAD's text for telling origins apart: a file HEAD doesn't have is empty there.
     private static func classifiable(_ blob: LeoFileBlob) -> String? {
@@ -148,11 +165,12 @@ enum LeoDiffLoader {
     static func message(for file: LeoChangedFile) -> String? {
         switch file.state {
         case .listed: return "Loading…"
-        case .large: return "Large diff"
+        case .large: return tooLargeMessage
         case .failed(let reason): return reason
         case .loaded: break
         }
-        if file.diff.isBinary { return "Binary file changed" }
+        if file.diff.isBinary { return binaryMessage }
+        if !file.diff.isValidUTF8 { return undecodable }
         if file.diff.isSubmodule { return "Submodule changed" }
         if file.path.contains("\u{FFFD}") || file.diff.oldPath?.contains("\u{FFFD}") == true { return lossyPathMessage }
         if file.diff.hunks.isEmpty, file.diff.oldMode != file.diff.newMode { return "File mode changed" }
