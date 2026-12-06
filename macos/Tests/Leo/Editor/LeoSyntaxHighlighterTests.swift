@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import LeoSyntax
 import Testing
 
 @testable import Ghostty

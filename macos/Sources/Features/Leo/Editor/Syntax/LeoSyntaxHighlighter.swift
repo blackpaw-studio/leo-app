@@ -1,8 +1,5 @@
 import AppKit
-
-enum LeoSyntaxToken: String, CaseIterable, Sendable {
-    case keyword, type, string, comment, number, literal, attribute, variable, key, heading, code, emphasis, link
-}
+import LeoSyntax
 
 struct LeoSyntaxSpan: Equatable, Sendable {
     let range: NSRange
