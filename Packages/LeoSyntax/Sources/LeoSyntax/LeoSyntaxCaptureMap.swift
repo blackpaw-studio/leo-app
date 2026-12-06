@@ -40,6 +40,8 @@ public enum LeoSyntaxCaptureMap {
         let plain = [
             "operator", "punctuation", "delimiter", "function", "method", "variable", "property", "label",
             "module", "namespace", "parameter", "field", "spell", "none", "embedded", "cImport", "nospell",
+            // JSX element names (TSX): the theme has no tag colour.
+            "tag",
         ]
         var result: [String: Resolution] = [:]
         for (token, names) in tokens {

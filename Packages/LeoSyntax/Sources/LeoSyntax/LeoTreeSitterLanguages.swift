@@ -57,18 +57,37 @@ public enum LeoTreeSitterLanguages {
         case .go: load(tree_sitter_go(), "Go", "TreeSitterGo_TreeSitterGo")
         case .python: load(tree_sitter_python(), "Python", "LeoSyntax_TreeSitterPython")
         case .javascript: load(tree_sitter_javascript(), "JavaScript", "LeoSyntax_TreeSitterJavaScript")
-        case .typescript:
-            if fileExtension?.lowercased() == "tsx" {
-                load(tree_sitter_tsx(), "TSX", "TreeSitterTypeScript_TreeSitterTSX")
-            } else {
-                load(tree_sitter_typescript(), "TypeScript", "TreeSitterTypeScript_TreeSitterTypeScript")
-            }
+        case .typescript: loadTypeScript(isTSX: fileExtension?.lowercased() == "tsx")
         case .json: load(tree_sitter_json(), "JSON", "TreeSitterJSON_TreeSitterJSON")
         case .markdown: load(tree_sitter_markdown(), "Markdown", "TreeSitterMarkdown_TreeSitterMarkdown")
         case .shell: load(tree_sitter_bash(), "Bash", "TreeSitterBash_TreeSitterBash")
         case .yaml: load(tree_sitter_yaml(), "YAML", "LeoSyntax_TreeSitterYAML")
         case .toml: load(tree_sitter_toml(), "TOML", "TreeSitterTOML_TreeSitterTOML")
         case .c: load(tree_sitter_c(), "C", "TreeSitterC_TreeSitterC")
+        }
+    }
+
+    /// tree-sitter-typescript's highlights.scm only adds the TypeScript-specific
+    /// nodes: the JavaScript queries (plus the JSX ones for TSX) have to come
+    /// with it, in front so the TypeScript patterns win (the order upstream's
+    /// own highlight list is meant to produce).
+    private static func loadTypeScript(isTSX: Bool) -> LanguageConfiguration? {
+        let bundleName = isTSX ? "TreeSitterTypeScript_TreeSitterTSX" : "TreeSitterTypeScript_TreeSitterTypeScript"
+        let base = isTSX
+            ? load(tree_sitter_tsx(), "TSX", bundleName)
+            : load(tree_sitter_typescript(), "TypeScript", bundleName)
+        guard let base, let typeScript = queriesURL(inBundleNamed: bundleName),
+              let javaScript = queriesURL(inBundleNamed: "LeoSyntax_TreeSitterJavaScript") else { return nil }
+        let sources = ["highlights.scm"].map { javaScript.appendingPathComponent($0) }
+            + (isTSX ? [javaScript.appendingPathComponent("highlights-jsx.scm")] : [])
+            + [typeScript.appendingPathComponent("highlights.scm")]
+        do {
+            let combined = try sources.map { try Data(contentsOf: $0) }.joined(separator: Data("\n".utf8))
+            var queries = base.queries
+            queries[.highlights] = try Query(language: base.language, data: Data(combined))
+            return LanguageConfiguration(base.language, name: base.name, queries: queries)
+        } catch {
+            return nil
         }
     }
 

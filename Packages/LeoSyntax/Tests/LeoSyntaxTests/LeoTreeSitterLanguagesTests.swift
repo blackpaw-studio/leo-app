@@ -1,3 +1,4 @@
+import Foundation
 import SwiftTreeSitter
 import Testing
 
@@ -30,5 +31,23 @@ struct LeoTreeSitterLanguagesTests {
     func markdownInlineLoads() throws {
         let inline = try #require(LeoTreeSitterLanguages.markdownInlineConfiguration())
         #expect(inline.queries[.highlights] != nil)
+    }
+
+    /// tree-sitter-typescript's own highlights.scm only adds the TS-specific
+    /// nodes on top of JavaScript's, so the JS queries have to come with it.
+    @MainActor
+    @Test("TypeScript and TSX get strings, comments and keywords", arguments: [
+        ("ts", "// note\nconst name: string = \"leo\"\n"),
+        ("tsx", "// note\nconst view = <div className=\"a\">{\"leo\"}</div>\n"),
+    ])
+    func typeScriptGetsTheJavaScriptQueries(fileExtension: String, source: String) async throws {
+        let document = try #require(LeoTreeSitterDocument(
+            language: .typescript, fileExtension: fileExtension, content: { source }, onInvalidate: { _ in }))
+        document.didChange(in: NSRange(location: 0, length: 0), delta: source.utf16.count)
+
+        let highlights = try await document.highlights(in: NSRange(location: 0, length: source.utf16.count))
+
+        let tokens = Set(highlights.compactMap(\.token))
+        #expect(tokens.isSuperset(of: [.string, .comment, .keyword]), "\(fileExtension) tokens: \(tokens)")
     }
 }
