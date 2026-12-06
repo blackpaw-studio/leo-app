@@ -179,6 +179,25 @@ final class LeoEditorTextView: LeoFindableTextView {
         let selection = selectionBeforeEdit ?? selectedRange()
         selectionBeforeEdit = nil
         load(text, selecting: selection)
+        // The edit being refused is still finishing: once `textDidChange`
+        // returns, the view moves its selection for it (the edit the shared
+        // storage forwarded), so the restored selection is put back after.
+        restoredSelection = selectedRange()
+        DispatchQueue.main.async { [weak self] in self?.reapplyRestoredSelection() }
+    }
+
+    /// The selection `revertEdit` restored, until the refused edit has finished.
+    private var restoredSelection: NSRange?
+
+    private func reapplyRestoredSelection() {
+        guard let restored = restoredSelection else { return }
+        restoredSelection = nil
+        if selectedRange() != restored { setSelectedRange(restored) }
+    }
+
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        super.insertText(string, replacementRange: replacementRange)
+        reapplyRestoredSelection()
     }
 
     /// Sets `text` and selects `selection`, clamped to it and widened to
