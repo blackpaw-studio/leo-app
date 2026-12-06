@@ -6,12 +6,7 @@ import Testing
 
 @MainActor
 struct LeoIDELayoutTests {
-    private func defaults() -> UserDefaults {
-        let name = "LeoIDELayoutTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
+    private func defaults() -> UserDefaults { LeoInMemoryDefaults() }
 
     @Test(arguments: [LeoIDELayout.dock, .split])
     func placementIsClassicUnlessFilesIsOpenOnAnAgentRow(_ layout: LeoIDELayout) {
