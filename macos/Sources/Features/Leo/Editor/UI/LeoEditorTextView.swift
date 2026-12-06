@@ -35,6 +35,15 @@ final class LeoEditorTextView: LeoFindableTextView {
     var onLineIndexChange: (() -> Void)?
     /// Picks and drives the highlighter (tree-sitter, regex, or none).
     private(set) lazy var highlighting = LeoEditorHighlighting(textView: self)
+    /// The content storage's delegate: displays paragraphs decorated (syntax
+    /// colour today, projection later) without touching the storage.
+    private(set) var paragraphDecorations = LeoParagraphDecorations()
+    /// The find bar's matches, drawn behind the text (`drawBackground`).
+    var findHighlights = LeoFindHighlights() {
+        didSet { if findHighlights != oldValue { needsDisplay = true } }
+    }
+    /// Syntax colours: the spans paragraphs are displayed with.
+    private(set) lazy var syntaxDecorator = LeoSyntaxDecorator(theme: theme)
 
     /// Builds the TextKit 2 stack explicitly (content storage, layout
     /// manager, container, then the view) so a shared buffer can supply its
@@ -86,11 +95,14 @@ final class LeoEditorTextView: LeoFindableTextView {
         textColor = theme.plainColor
         backgroundColor = .textBackgroundColor
         typingAttributes = [.font: theme.font, .foregroundColor: theme.plainColor]
+        paragraphDecorations.add(syntaxDecorator)
+        textContentStorage?.delegate = paragraphDecorations
         let observer = LeoTextEditObserver { [weak self] in self?.textContentStorage?.textStorage }
         editObserver = observer
         cancelEditTracking = observer.observe { [weak self] edit in
             MainActor.assumeIsolated {
                 self?.apply(edit)
+                self?.syntaxDecorator.applyEdit(range: edit.range, delta: edit.delta)
                 self?.highlighting.textEdited(edit)
             }
         }
@@ -124,9 +136,10 @@ final class LeoEditorTextView: LeoFindableTextView {
         assert(isTextKit2, "LeoEditorTextView fell back to TextKit 1")
     }
 
-    /// The rendering-attribute sink highlighters write through.
-    var highlightSink: LeoRenderingAttributeSink {
-        LeoRenderingAttributeSink(layoutManager: textLayoutManager, view: self, theme: theme)
+    /// The sink highlighters write colours through.
+    private(set) lazy var highlightSink = LeoDisplayAttributeSink(decorator: syntaxDecorator) { [weak self] range in
+        guard let contentStorage = self?.textContentStorage else { return }
+        LeoParagraphDecorations.refresh(range, in: contentStorage)
     }
 
     /// Replaces the whole text (a newly opened or reloaded file), keeping
@@ -264,6 +277,11 @@ final class LeoEditorTextView: LeoFindableTextView {
     override func layout() {
         super.layout()
         highlighting.viewportMayHaveChanged()
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        drawFindHighlights(in: rect)
     }
 
     /// Replaces each of `ranges` (ascending, disjoint) with the matching

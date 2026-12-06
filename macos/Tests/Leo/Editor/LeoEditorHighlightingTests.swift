@@ -25,62 +25,65 @@ struct LeoEditorHighlightingTests {
         return (window, textView)
     }
 
-    /// The colour a character is drawn in: its rendering attribute, else the
-    /// plain text colour.
+    /// The colour a character is displayed in: what the layout fragment's
+    /// paragraph carries, which is what the text view draws (laid out first,
+    /// so the fragment exists).
     private func color(at offset: Int, in textView: LeoEditorTextView) -> NSColor? {
-        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
-              let location = content.location(layoutManager.documentRange.location, offsetBy: offset) else { return nil }
-        var colour: NSColor?
-        layoutManager.enumerateRenderingAttributes(from: location, reverse: false) { _, attributes, _ in
-            colour = attributes[.foregroundColor] as? NSColor
-            return false
-        }
-        return colour
+        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager else { return nil }
+        layoutManager.ensureLayout(for: layoutManager.documentRange)
+        guard let location = content.location(layoutManager.documentRange.location, offsetBy: offset),
+              let fragment = layoutManager.textLayoutFragment(for: location),
+              let paragraph = fragment.textElement as? NSTextParagraph,
+              let start = fragment.textElement?.elementRange?.location else { return nil }
+        let inParagraph = content.offset(from: start, to: location)
+        guard inParagraph < paragraph.attributedString.length else { return nil }
+        return paragraph.attributedString.attribute(.foregroundColor, at: inParagraph, effectiveRange: nil) as? NSColor
     }
 
-    /// Rendering attributes change nothing on screen by themselves: text already
-    /// drawn (a late tree-sitter result, the regex fallback) stays plain until
-    /// the view draws again, and in the live window a dirty flag alone did not
-    /// get it drawn. Committing leaves nothing pending.
-    @Test func committingColoursDrawsTheViewNow() {
+    /// A pass the sink commits is what the next paragraph TextKit lays out
+    /// carries: the colour is a display attribute, not something the layout
+    /// manager has to be told to redraw.
+    @Test func aCommittedPassIsWhatTheFragmentDisplays() throws {
         let (window, textView) = hosted()
         defer { window.close() }
+        textView.language = .plainText
         textView.load(Self.source, keepingSelection: false)
-        window.orderFrontRegardless()
-        textView.displayIfNeeded()
-
-        let sink = textView.highlightSink
-        sink.paint(NSRange(location: 0, length: 3), token: .keyword)
-        sink.commit(NSRange(location: 0, length: 3))
-
-        #expect(!textView.needsDisplay)
-    }
-
-    /// What the view draws, not what the layout manager holds: text that was
-    /// already drawn changes colour when painted afterwards.
-    @Test func paintingAfterFirstDrawChangesThePixels() throws {
-        let (window, textView) = hosted()
-        defer { window.close() }
-        textView.load(Self.source, keepingSelection: false)
-        textView.layoutSubtreeIfNeeded()
-        let before = try pixels(of: textView)
+        #expect(color(at: 0, in: textView) != textView.theme.color(for: .keyword))
 
         let sink = textView.highlightSink
         let whole = NSRange(location: 0, length: textView.textLength)
-        sink.paint(whole, token: .keyword)
+        sink.reset(whole)
+        sink.paint(NSRange(location: 0, length: 3), token: .keyword)
+        sink.paint(NSRange(location: 10, length: 7), token: .comment)
         sink.commit(whole)
-        let after = try pixels(of: textView)
 
-        #expect(before != after)
+        #expect(color(at: 0, in: textView) == textView.theme.color(for: .keyword))
+        #expect(color(at: 2, in: textView) == textView.theme.color(for: .keyword))
+        #expect(color(at: 3, in: textView) != textView.theme.color(for: .keyword))
+        #expect(color(at: 12, in: textView) == textView.theme.color(for: .comment))
     }
 
-    private func pixels(of view: NSView) throws -> Data {
-        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: rep)
-        return try #require(rep.representation(using: .tiff, properties: [:]))
+    /// Re-colouring a paragraph that was already laid out replaces it.
+    @Test func recolouringAnAlreadyLaidOutParagraphChangesIt() throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        textView.language = .plainText
+        textView.load(Self.source, keepingSelection: false)
+        let sink = textView.highlightSink
+        let whole = NSRange(location: 0, length: textView.textLength)
+        sink.reset(whole)
+        sink.paint(NSRange(location: 0, length: 3), token: .keyword)
+        sink.commit(whole)
+        #expect(color(at: 0, in: textView) == textView.theme.color(for: .keyword))
+
+        sink.reset(whole)
+        sink.paint(NSRange(location: 0, length: 3), token: .string)
+        sink.commit(whole)
+
+        #expect(color(at: 0, in: textView) == textView.theme.color(for: .string))
     }
 
-    @Test func swiftKeywordGetsKeywordColorAsRenderingAttribute() async throws {
+    @Test func swiftKeywordGetsKeywordColour() async throws {
         let (window, textView) = hosted()
         defer { window.close() }
         textView.load(Self.source, keepingSelection: false)
@@ -150,7 +153,7 @@ struct LeoEditorHighlightingTests {
         await textView.highlighting.settled()
 
         #expect(textView.highlighting.engine == .plain)
-        #expect(color(at: 0, in: textView) == nil)
+        #expect(color(at: 0, in: textView) != textView.theme.color(for: .keyword))
     }
 
     @Test func storageCarriesNoColourAttributes() async throws {

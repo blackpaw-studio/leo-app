@@ -82,7 +82,7 @@ struct LeoFindBarRoutingTests {
         #expect(rig.window.firstResponder === rig.textView)
     }
 
-    @Test func matchesAreHighlightedAsRenderingAttributes() async throws {
+    @Test func matchesAreHighlightedByTheOverlay() async throws {
         let rig = try rig()
         defer { rig.window.close() }
         rig.textView.find(nil)

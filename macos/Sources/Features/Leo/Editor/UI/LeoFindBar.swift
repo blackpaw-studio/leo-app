@@ -16,12 +16,9 @@ protocol LeoFindInterface: AnyObject {
 /// `.*` / `Aa` / `W` toggles, the match count, previous / next and Done, and
 /// a replace row. It sits at the top of the content host, replaces the
 /// system find bar (`usesFindBar` is off while it is there) and highlights
-/// matches as rendering attributes, so it never edits the text to show them.
+/// matches with the text view's overlay, so it never edits the text to show them.
 @MainActor
 final class LeoFindBar: NSView, LeoFindInterface, NSTextFieldDelegate {
-    static let matchColor = NSColor.systemYellow.withAlphaComponent(0.32)
-    static let currentMatchColor = NSColor.systemYellow.withAlphaComponent(0.85)
-
     private(set) weak var textView: LeoEditorTextView?
     let queryField = NSTextField()
     let replaceField = NSTextField()
@@ -168,17 +165,12 @@ final class LeoFindBar: NSView, LeoFindInterface, NSTextFieldDelegate {
 
     private func paintHighlights() {
         guard let textView else { return }
-        let sink = textView.highlightSink
-        sink.clearBackground(NSRange(location: 0, length: textView.textLength))
-        for (index, range) in matches.enumerated() {
-            sink.paintBackground(range, color: index == currentIndex ? Self.currentMatchColor : Self.matchColor)
-        }
+        textView.findHighlights = LeoFindHighlights(ranges: matches, current: currentIndex)
         highlightedRanges = matches
     }
 
     private func clearHighlights() {
-        guard let textView else { return }
-        textView.highlightSink.clearBackground(NSRange(location: 0, length: textView.textLength))
+        textView?.findHighlights = LeoFindHighlights()
         highlightedRanges = []
     }
 
