@@ -57,10 +57,12 @@ extension LeoRuntime {
             .removeDuplicates().eraseToAnyPublisher()
     }
 
-    /// Whether `host` is connected, as machine states change.
+    /// Whether `host` is connected, as machine states change. This Mac is always connected: its files and
+    /// git run in this process, so the daemon connection dropping says nothing about them.
     static func connectionFeed(
         _ states: AnyPublisher<[LeoHostID: LeoHostConnectionState], Never>, host: LeoHostID
     ) -> AnyPublisher<Bool, Never> {
-        states.map { states in if case .connected? = states[host] { true } else { false } }.eraseToAnyPublisher()
+        if host == .local { return Just(true).eraseToAnyPublisher() }
+        return states.map { states in if case .connected? = states[host] { true } else { false } }.eraseToAnyPublisher()
     }
 }
