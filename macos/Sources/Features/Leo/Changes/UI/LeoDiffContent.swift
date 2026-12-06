@@ -52,10 +52,14 @@ extension LeoGitChangesSource: LeoDiffTextSource {
 }
 
 /// The row's documents, as a diff view takes them: the working tree's file is
-/// the one every editor tab of it shares (one buffer per file).
+/// the one every editor tab of it shares (one buffer per file). The diff's hold is
+/// not one the unsaved-edit gates ask about (`LeoEditorDocumentStore.acquire`).
 struct LeoDiffDocuments {
     var acquire: @MainActor (LeoEditorFileID) async throws -> LeoEditorDocument
     var release: @MainActor (LeoEditorDocument) async -> Void
+    /// Hands a document with unsaved edits to a background editor tab, before the diff lets go of
+    /// it: the diff is never the last holder of edits nobody has saved. `false` when no tab took it.
+    var keepEdits: @MainActor (LeoEditorDocument) async -> Bool = { _ in true }
 
     /// Documents from a row's store, opened the way an editor tab opens them.
     static func store(
@@ -64,7 +68,7 @@ struct LeoDiffDocuments {
     ) -> LeoDiffDocuments {
         LeoDiffDocuments(
             acquire: { fileID in
-                try await store.acquire(fileID) {
+                try await store.acquire(fileID, isGated: false) {
                     let access = try makeAccess(fileID.host)
                     do {
                         return try await LeoEditorDocument.open(fileID, access: access, policy: policy)
@@ -74,7 +78,7 @@ struct LeoDiffDocuments {
                     }
                 }
             },
-            release: { await store.release($0) })
+            release: { await store.release($0, isGated: false) })
     }
 }
 
@@ -102,11 +106,14 @@ extension LeoDiffViewDependencies {
     static func row(
         model: LeoChangesModel, documents: LeoEditorDocumentStore,
         makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
-        openInEditor: @escaping @MainActor (String, Int?) -> Void
+        openInEditor: @escaping @MainActor (String, Int?) -> Void,
+        keepEdits: @escaping @MainActor (LeoEditorDocument) async -> Bool = { _ in true }
     ) -> LeoDiffViewDependencies {
-        LeoDiffViewDependencies(
+        var documents = LeoDiffDocuments.store(documents, makeAccess: makeAccess)
+        documents.keepEdits = keepEdits
+        return LeoDiffViewDependencies(
             model: model, texts: { model.dependencies.source() as? any LeoDiffTextSource },
-            documents: .store(documents, makeAccess: makeAccess), openInEditor: openInEditor)
+            documents: documents, openInEditor: openInEditor)
     }
 }
 

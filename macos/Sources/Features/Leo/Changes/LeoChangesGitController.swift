@@ -463,7 +463,8 @@ import LeoKit
         let file = model?.files.first { $0.path == path }
         if path.unicodeScalars.contains("\u{FFFD}") || file.map { Self.isLossy($0.diff) } == true { return LeoHunkActions.lossyPathReason }
         if needs == .hunk, model?.hideWhitespace == true { return LeoHunkActions.hideWhitespaceReason }
-        if needs != .discard, isDirty(path) { return LeoHunkActions.saveToStageReason }
+        if needs == .discard { return LeoHunkActions.discardReason(isLossyPath: false, isBufferDirty: isDirty(path)) }
+        if isDirty(path) { return LeoHunkActions.saveToStageReason }
         return nil
     }
 
@@ -476,7 +477,8 @@ import LeoKit
         model?.dependencies.source() as? any LeoChangesGitActions
     }
 
-    private func isDirty(_ path: String) -> Bool {
+    /// Whether `path`'s buffer has unsaved edits.
+    func isDirty(_ path: String) -> Bool {
         guard let root = model?.root else { return false }
         return dependencies.isDirty(LeoEditorFileID(host: dependencies.host, path: (root as NSString).appendingPathComponent(path)))
     }

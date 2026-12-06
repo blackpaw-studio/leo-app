@@ -38,6 +38,9 @@ struct LeoReviewPayload: Equatable, Sendable {
     private let payload: @MainActor () -> LeoReviewPayload?
     private let didSend: @MainActor ([LeoReviewComment], String) -> Void
     private let queuedChanged: @MainActor (Bool) -> Void
+    /// What must stay alive while an attempt runs (the session the hooks above reach through a weak
+    /// reference): taken when an attempt begins, dropped when it ends.
+    private let retainer: @Sendable () -> AnyObject?
     private var subscription: AnyCancellable?
     /// Connections seen (counted as they arrive) and handled (counted when their send attempt ends),
     /// so a test can wait for every attempt to finish and then say what did or didn't happen.
@@ -47,6 +50,7 @@ struct LeoReviewPayload: Equatable, Sendable {
     private var cancelRequested = false
 
     /// - Parameters:
+    ///   - retainer: the object the hooks report to, kept alive for the length of every attempt.
     ///   - payload: the review as it is now; nil when there is nothing to send.
     ///   - didSend: called after a send landed, with the comments and note that message held, so the
     ///     model clears only what is still exactly that and keeps anything typed or edited meanwhile.
@@ -60,20 +64,28 @@ struct LeoReviewPayload: Equatable, Sendable {
         didSend: @escaping @MainActor (_ comments: [LeoReviewComment], _ note: String) -> Void,
         queuedChanged: @escaping @MainActor (Bool) -> Void,
         connection: AnyPublisher<Bool, Never>,
-        isQueued: Bool
+        isQueued: Bool,
+        retainer: @escaping @Sendable () -> AnyObject? = { nil }
     ) {
         self.agent = agent
         self.send = send
         self.payload = payload
         self.didSend = didSend
         self.queuedChanged = queuedChanged
+        self.retainer = retainer
         status = isQueued ? .queued : .idle
         subscription = connection.removeDuplicates().sink { [weak self] isConnected in
             guard isConnected, let self else { return }
             connectionsSeen.withLock { $0 += 1 }
+            // Held from here, not from the hop below: the last window closing in between must not
+            // end the session the send reports to.
+            let held = retainer()
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                defer { connectionsHandled += 1 }
+                defer {
+                    connectionsHandled += 1
+                    withExtendedLifetime(held) {}
+                }
                 guard status == .queued else { return }
                 await submit()
             }
@@ -123,6 +135,9 @@ struct LeoReviewPayload: Equatable, Sendable {
 
     private func submit() async {
         guard status != .sending else { return }
+        // The review's hooks reach the session weakly; it stays until the send is recorded.
+        let held = retainer()
+        defer { withExtendedLifetime(held) {} }
         guard let payload = payload(), payload.hasContent else {
             // Discard emptied the drafts while the review waited: there is nothing left to queue.
             if status == .queued {
@@ -132,6 +147,8 @@ struct LeoReviewPayload: Equatable, Sendable {
             return
         }
         guard case .ok(let text) = Self.message(for: payload) else {
+            // Too long to ever go out as one message: shown as such, not left queued (and held at every launch).
+            if status == .queued { queuedChanged(false) }
             status = .tooLong
             return
         }

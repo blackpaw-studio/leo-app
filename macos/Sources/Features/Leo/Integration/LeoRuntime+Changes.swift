@@ -37,15 +37,21 @@ extension LeoRuntime {
     /// The review every window on this agent shares, made when none is open. Windows match by the
     /// machine's stable key and the agent's name.
     func reviewSession(for host: LeoHostID, agent: String) -> LeoReviewSession {
-        let hostKey = LeoAgentMachineID.id(for: host)
-        return reviewSessions.session(hostKey: hostKey, agent: agent) {
-            let sender = makeAgentMessageSender()
-            let target = LeoAgentTarget(machineID: hostKey, machineName: LeoAgentMachineID.name(for: host), agent: agent)
-            return LeoReviewSession(
-                hostKey: hostKey, agent: agent, drafts: reviewDrafts,
-                send: { text in await sender.send(target, text: text) },
-                connection: Self.connectionFeed(machines.connectionStates, host: host))
+        _ = queuedReviews  // watching sessions as they are made, before the first one is
+        return reviewSessions.session(hostKey: LeoAgentMachineID.id(for: host), agent: agent) {
+            makeReviewSession(for: host, agent: agent)
         }
+    }
+
+    /// A review session for `agent` on `host`: its draft from disk, sending through the daemon.
+    func makeReviewSession(for host: LeoHostID, agent: String) -> LeoReviewSession {
+        let hostKey = LeoAgentMachineID.id(for: host)
+        let sender = makeAgentMessageSender()
+        let target = LeoAgentTarget(machineID: hostKey, machineName: LeoAgentMachineID.name(for: host), agent: agent)
+        return LeoReviewSession(
+            hostKey: hostKey, agent: agent, drafts: reviewDrafts,
+            send: { text in await sender.send(target, text: text) },
+            connection: Self.connectionFeed(machines.connectionStates, host: host))
     }
 
     /// Whether `name` on `host` is Working, as the sidebar's snapshots change.

@@ -88,6 +88,16 @@ struct LeoReviewDraftStore: Sendable {
     private struct Envelope: Codable {
         var version: Int
         var draft: LeoReviewDraft
+        /// Whose draft this is, so a launch can find the queued ones without decoding file names
+        /// (a long name is cut in the file's). Absent from files written before this was recorded.
+        var host: String?
+        var agent: String?
+    }
+
+    /// Whose draft a file holds.
+    struct Key: Equatable, Hashable, Sendable {
+        var host: String
+        var agent: String
     }
 
     /// Letters, digits, `-` and `_` stay; every other byte is `%XX`; then `~` and a short hash of
@@ -136,10 +146,52 @@ struct LeoReviewDraftStore: Sendable {
                 return
             }
             try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(Envelope(version: Self.version, draft: draft)).write(to: url, options: .atomic)
+            try JSONEncoder().encode(Envelope(version: Self.version, draft: draft, host: host, agent: agent)).write(to: url, options: .atomic)
         } catch {
             throw LeoReviewDraftError.unreadable(error.localizedDescription)
         }
+    }
+
+    /// The drafts waiting to be sent: whose they are, in no particular order. A file that can't be
+    /// read or named is skipped (loading that draft reports it).
+    func queued() -> [Key] {
+        let fileManager = FileManager.default
+        let hosts = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return hosts.flatMap { hostDirectory -> [Key] in
+            let files = (try? fileManager.contentsOfDirectory(at: hostDirectory, includingPropertiesForKeys: nil)) ?? []
+            return files.filter { $0.pathExtension == "json" }.compactMap { file in
+                guard let data = try? Data(contentsOf: file), let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
+                    envelope.draft.queued,
+                    let key = Self.key(of: envelope, hostName: hostDirectory.lastPathComponent, fileName: file.deletingPathExtension().lastPathComponent)
+                else { return nil }
+                return key
+            }
+        }
+    }
+
+    private static func key(of envelope: Envelope, hostName: String, fileName: String) -> Key? {
+        if let host = envelope.host, let agent = envelope.agent { return Key(host: host, agent: agent) }
+        guard let host = decode(hostName), let agent = decode(fileName) else { return nil }
+        return Key(host: host, agent: agent)
+    }
+
+    /// Undoes `encode` for a name that was not cut short; nil for one that was (or isn't ours).
+    private static func decode(_ stem: String) -> String? {
+        guard let tilde = stem.lastIndex(of: "~") else { return nil }
+        var bytes: [UInt8] = []
+        var rest = stem[..<tilde][...]
+        while let first = rest.popFirst() {
+            guard first == "%" else {
+                guard let ascii = first.asciiValue else { return nil }
+                bytes.append(ascii)
+                continue
+            }
+            guard rest.count >= 2, let byte = UInt8(rest.prefix(2), radix: 16) else { return nil }
+            bytes.append(byte)
+            rest = rest.dropFirst(2)
+        }
+        guard let key = String(bytes: bytes, encoding: .utf8), encode(key) == stem else { return nil }
+        return key
     }
 
     /// Defence in depth: whatever the encoding did, the file is inside `directory`.

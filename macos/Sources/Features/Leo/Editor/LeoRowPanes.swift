@@ -221,6 +221,16 @@ enum LeoRowKey: Hashable, Sendable {
         }
     }
 
+    /// Opens `document`'s file in a tab of the focused group without taking focus or the selection
+    /// from the user (the diff is letting go of a buffer with unsaved edits). `false` when no tab
+    /// holds it afterwards.
+    func keepInBackgroundTab(_ document: LeoEditorDocument) async -> Bool {
+        // A tab of either group holds it already: nothing to open.
+        if groups.contains(where: { $0.tab(for: document.fileID)?.document === document }) { return true }
+        let outcome = try? await focused.open(document.fileID, mode: .background)
+        return outcome == .opened || outcome == .alreadyOpen
+    }
+
     func setNavigatorMode(_ mode: LeoNavigatorMode) {
         guard navigatorMode != mode else { return }
         navigatorMode = mode
@@ -630,7 +640,8 @@ enum LeoEditorGroup: Equatable, Sendable {
             guard let pane else { return LeoChangesPlaceholderViewController(model: model) }
             return LeoChangesDiffHostViewController(dependencies: .row(
                 model: model, documents: pane.tabs.store, makeAccess: makeAccess,
-                openInEditor: { [weak pane] path, line in pane?.openChangedFile(path, line: line) }))
+                openInEditor: { [weak pane] path, line in pane?.openChangedFile(path, line: line) },
+                keepEdits: { [weak pane] document in await pane?.keepInBackgroundTab(document) ?? false }))
         }
         pane.setOnScreen(key == activeKey)
         pane.tabs.store.workspaceRoot = { [weak pane] in pane?.browser.root?.path }

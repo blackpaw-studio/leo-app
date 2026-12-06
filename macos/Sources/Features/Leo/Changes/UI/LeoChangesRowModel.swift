@@ -28,6 +28,8 @@ struct LeoChangesRowModel: Equatable, Identifiable {
     /// A submodule has no file to discard (it can still be staged and viewed).
     let isSubmodule: Bool
     var canDiscard: Bool { !isSubmodule }
+    /// The file's editor buffer has unsaved edits: Discard waits until they are saved or undone.
+    var isBufferDirty = false
     /// The Uncommitted scope's checkbox: how much of the file is staged; nil in other scopes.
     var stage: LeoFileStageState?
     /// "2 of 3 hunks staged" under a partly staged row.
@@ -78,6 +80,7 @@ struct LeoChangesRowModel: Equatable, Identifiable {
             var row = LeoChangesRowModel(
                 file: file, hasUncommittedEdits: model.gitBadges[file.path] != nil, commentCount: comments[file.path] ?? 0,
                 isViewed: model.isViewed(file.path), isUntracked: model.git.isUntracked(file.path))
+            row.isBufferDirty = model.git.isDirty(file.path)
             if showsStages {
                 let stage = model.git.stages[file.path] ?? .unstaged
                 let count = model.git.hunkCounts[file.path]

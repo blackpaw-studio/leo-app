@@ -57,7 +57,8 @@ struct LeoChangesNavigatorGitTests {
     }
 
     static func shown(
-        _ stages: [String: LeoFileStageState], head: LeoChangeHeadState = .branch("feat/reopen-tab")
+        _ stages: [String: LeoFileStageState], head: LeoChangeHeadState = .branch("feat/reopen-tab"),
+        configure: @escaping (inout LeoChangesDependencies) -> Void = { _ in }
     ) async -> Shown {
         let files = stages.keys.sorted().map { ($0, Self.head, Self.worktree) }
         let inner = LeoFakeChangesSource {
@@ -69,7 +70,7 @@ struct LeoChangesNavigatorGitTests {
             for file in LeoGitFixtures.uncommitted(files).files { $0.loaded[file.path] = file }
         }
         let git = LeoFakeGitSource(inner)
-        return Shown(rig: await LeoChangesRig.uncommitted(git), git: git)
+        return Shown(rig: await LeoChangesRig.uncommitted(git, configure: configure), git: git)
     }
 
     @Test func theHeaderAndRowsShowHowMuchIsStaged() async {
@@ -128,6 +129,21 @@ struct LeoChangesNavigatorGitTests {
         shown.answer = true
         await shown.navigator.discard(row: 1)
         #expect(shown.git.calls == [.discard("b.txt", oldPath: nil)])
+    }
+
+    @Test func aRowWithUnsavedEditsHasItsDiscardDisabledWithTheReason() async {
+        let shown = await Self.shown(["a.txt": .unstaged, "b.txt": .unstaged]) { $0.isDirty = { $0.path.hasSuffix("/b.txt") } }
+        defer { shown.close() }
+        shown.navigator.selectRow(0)
+        await shown.synced()
+        #expect(shown.navigator.discardButton(row: 0)?.isEnabled == true, "a saved file can be discarded")
+
+        shown.navigator.selectRow(1)
+        await shown.synced()
+        #expect(shown.navigator.discardButton(row: 1)?.isEnabled == false)
+        #expect(shown.navigator.discardButton(row: 1)?.toolTip == LeoHunkActions.saveOrUndoFirstReason)
+        await shown.navigator.discard(row: 1)
+        #expect(shown.prompts.isEmpty && shown.git.calls.isEmpty)
     }
 
     @Test func theCommitFormReplacesTheFooterInUncommitted() async {

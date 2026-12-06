@@ -18,6 +18,33 @@ struct LeoReviewDraftStoreTests {
         (FileManager.default.enumerator(atPath: url.path)?.allObjects as? [String]) ?? []
     }
 
+    @Test func listsOnlyTheQueuedDraftsWithWhoseTheyAre() throws {
+        let directory = root()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = LeoReviewDraftStore(directory: directory)
+        let longName = String(repeating: "é/", count: 200)  // its file name is cut short
+        try store.save(draft("a", queued: true), host: "remote:box", agent: "alfred")
+        try store.save(draft("b", queued: true), host: "local", agent: longName)
+        try store.save(draft("c"), host: "local", agent: "rocket")
+
+        #expect(Set(store.queued()) == [.init(host: "remote:box", agent: "alfred"), .init(host: "local", agent: longName)])
+    }
+
+    @Test func aQueuedDraftWrittenBeforeNamesWereRecordedIsStillListed() throws {
+        let directory = root()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = LeoReviewDraftStore(directory: directory)
+        try store.save(draft("a", queued: true), host: "remote:box", agent: "al fred")
+        // Strip the names, as an older build wrote the file.
+        let url = store.url(host: "remote:box", agent: "al fred")
+        var object = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["host"] = nil
+        object["agent"] = nil
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+
+        #expect(store.queued() == [.init(host: "remote:box", agent: "al fred")])
+    }
+
     @Test func roundTripsPerHostAndAgent() throws {
         let directory = root()
         defer { try? FileManager.default.removeItem(at: directory) }

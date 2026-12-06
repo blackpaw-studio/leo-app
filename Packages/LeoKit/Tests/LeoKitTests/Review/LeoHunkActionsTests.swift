@@ -180,3 +180,16 @@ struct LeoHunkActionsRevertRuleTests {
     }
 }
 
+struct LeoHunkActionsDiscardTests {
+    @Test func aBufferWithUnsavedEditsCannotBeDiscarded() {
+        #expect(LeoHunkActions.discardReason(isLossyPath: false, isBufferDirty: true) == "Save or undo your edits first")
+    }
+
+    @Test func aLossyNameIsRefusedBeforeTheBufferIsLookedAt() {
+        #expect(LeoHunkActions.discardReason(isLossyPath: true, isBufferDirty: true) == LeoHunkActions.lossyPathReason)
+    }
+
+    @Test func aSavedFileWithAUsableNameCanBeDiscarded() {
+        #expect(LeoHunkActions.discardReason(isLossyPath: false, isBufferDirty: false) == nil)
+    }
+}

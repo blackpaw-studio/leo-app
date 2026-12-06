@@ -163,6 +163,17 @@ struct LeoReviewSenderTests {
         #expect(rig.sender.status == .tooLong)
     }
 
+    @Test func aQueuedReviewThatIsTooLongLeavesTheQueue() async {
+        let rig = Rig(
+            results: [.sent(target)], payload: payload(String(repeating: "x", count: LeoReviewMessage.limitBytes + 1)), queued: true)
+
+        await rig.sender.settle()
+
+        #expect(rig.sender.status == .tooLong, "shown as too long, not left waiting")
+        #expect(rig.queuedChanges == [false], "so a restart does not hold it queued again")
+        #expect(rig.texts.isEmpty)
+    }
+
     @Test func withNoCommentsAndNoNoteThereIsNothingToSend() async {
         let rig = Rig(results: [.sent(target)], payload: LeoReviewPayload(comments: [], note: "", scope: .allChanges, base: "main"))
 

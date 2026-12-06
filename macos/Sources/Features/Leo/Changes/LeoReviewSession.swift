@@ -20,7 +20,10 @@ import LeoKit
     private var holders = 0
     private(set) var isStopped = false
 
-    private final class Owner { weak var session: LeoReviewSession? }
+    private final class Owner: @unchecked Sendable {
+        // A weak load is safe from any thread; the sender reads it as a connection arrives.
+        weak var session: LeoReviewSession?
+    }
 
     /// - Parameters:
     ///   - send: delivers the review text to the agent.
@@ -48,7 +51,7 @@ import LeoKit
             payload: { owner.session?.reviewPayload() },
             didSend: { comments, note in owner.session?.didSend(comments: comments, note: note) },
             queuedChanged: { owner.session?.setQueued($0) },
-            connection: connection, isQueued: loaded.queued)
+            connection: connection, isQueued: loaded.queued, retainer: { owner.session })
         owner.session = self
         senderChanges = sender.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
     }
@@ -187,6 +190,12 @@ import LeoKit
     // MARK: Sending
 
     var sendStatus: LeoReviewSender.Status { sender.status }
+
+    /// Whether a review is in flight or waiting for its machine, as it changes: the session has to
+    /// stay alive (and listening for the connection) while it is.
+    var hasPendingDelivery: AnyPublisher<Bool, Never> {
+        sender.$status.map { $0 == .sending || $0 == .queued }.removeDuplicates().eraseToAnyPublisher()
+    }
     var isSendEnabled: Bool { sender.isSendEnabled }
 
     /// Sends the review. `context` is what the window sending it knows the diff to be; without one
