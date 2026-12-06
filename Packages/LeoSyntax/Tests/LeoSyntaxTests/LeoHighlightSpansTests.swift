@@ -86,6 +86,20 @@ struct LeoHighlightSpansTests {
         #expect(spans.all.map(\.token) == [.string])
     }
 
+    @Test("pruning with several windows keeps the spans touching any of them")
+    func pruneKeepsEveryWindow() {
+        var spans = LeoHighlightSpans()
+        spans.replace(in: NSRange(location: 0, length: 100), with: [
+            LeoColourSpan(range: NSRange(location: 0, length: 10), token: .keyword),
+            LeoColourSpan(range: NSRange(location: 40, length: 20), token: .string),
+            LeoColourSpan(range: NSRange(location: 90, length: 10), token: .comment),
+        ])
+
+        spans.prune(keeping: [NSRange(location: 5, length: 10), NSRange(location: 85, length: 10)])
+
+        #expect(spans.all.map(\.token) == [.keyword, .comment])
+    }
+
     @Test("painting windows across a large document keeps the span count bounded")
     func windowsDoNotAccumulate() {
         var spans = LeoHighlightSpans()

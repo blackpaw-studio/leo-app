@@ -106,6 +106,13 @@ public struct LeoHighlightSpans: Equatable, Sendable {
         all = Array(all[lower..<upper])
     }
 
+    /// Drops the spans that touch none of `windows` (sorted, disjoint): one
+    /// painted window per view of the document.
+    public mutating func prune(keeping windows: [NSRange]) {
+        guard windows.count != 1 else { return prune(keeping: windows[0]) }
+        all = all.filter { span in windows.contains { NSIntersectionRange(span.range, $0).length > 0 } }
+    }
+
     public mutating func removeAll() { all.removeAll() }
 
     /// The first span ending after `offset` (the lower bound of a search).
