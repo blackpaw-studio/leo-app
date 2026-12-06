@@ -80,10 +80,18 @@ final class LeoInlineDiffViewController: NSViewController {
         let document = LeoInlineDiffDocument(hunks: input.hunks, oldText: input.oldText, newText: input.newText, options: input.options)
         let linesChanged = document.lines != self.document?.lines
         let textChanged = side == nil || document.text != self.document?.text
-        let scrollTop = side?.scrollView.contentView.bounds.minY
         self.document = document
-        if textChanged { install(document, input: input) }
+        // The view is kept across edits (its scroll, selection and accessibility focus stay); only its text moves.
+        if side == nil {
+            install(document, input: input)
+        } else if textChanged, let side {
+            side.buffer.setText(document.text)
+        }
         guard let side else { return }
+        // Re-anchoring on the top line scrolls to its start: the horizontal offset is put back after.
+        let clip = side.scrollView.contentView
+        let scrollX = clip.bounds.minX
+        defer { restoreScroll(x: scrollX) }
         syncSyntax(document, input: input, linesChanged: linesChanged || textChanged)
         configureNumbers(document)
         let tokens = Self.tokens(for: document)
@@ -92,8 +100,14 @@ final class LeoInlineDiffViewController: NSViewController {
         if hunks != input.hunks || headerViews.count != input.hunks.count { rebuildHeaders(input) }
         rebuildRegionRows(document.regions.filter(\.isCollapsed))
         sizeSide()
-        if textChanged, let scrollTop { side.scroll(to: NSPoint(x: 0, y: scrollTop)) }
         positionHeaders()
+    }
+
+    private func restoreScroll(x: CGFloat) {
+        guard let side else { return }
+        let clip = side.scrollView.contentView
+        guard clip.bounds.minX != x else { return }
+        side.scroll(to: NSPoint(x: x, y: clip.bounds.minY))
     }
 
     /// Lets go of the shown file (the host shows something else).
