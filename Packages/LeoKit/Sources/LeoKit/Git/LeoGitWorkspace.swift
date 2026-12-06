@@ -139,7 +139,8 @@ public actor LeoGitWorkspace {
         if baseRefLoaded { return cachedBaseRef }
         var found: String?
         let origin = try await runGit { $0.symbolicRef("refs/remotes/origin/HEAD") }
-        if origin.status == 0, !text(origin).isEmpty {
+        // origin/HEAD can name a remote branch that was never fetched or has been deleted.
+        if origin.status == 0, !text(origin).isEmpty, try await resolves(text(origin)) {
             found = text(origin)
         } else {
             for name in ["main", "master"] {
@@ -153,6 +154,11 @@ public actor LeoGitWorkspace {
         cachedBaseRef = found
         baseRefLoaded = true
         return found
+    }
+
+    private func resolves(_ rev: String) async throws(LeoGitError) -> Bool {
+        guard LeoGitCommand.isSafeRevision(rev) else { return false }
+        return try await runGit(revision: rev) { $0.verify(rev) }.status == 0
     }
 
     public func setBaseRef(_ ref: String) throws(LeoGitError) {

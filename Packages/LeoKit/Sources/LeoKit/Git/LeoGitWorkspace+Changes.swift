@@ -55,8 +55,9 @@ extension LeoGitWorkspace {
     private func comparison(_ scope: LeoDiffScope, head: LeoChangeHeadState, base: String?) async throws(LeoGitError) -> Comparison {
         if head == .unborn { return Comparison(rev: try await emptyTree(), mergeBase: nil, fallback: nil) }
         guard scope == .allChanges else { return Comparison(rev: "HEAD", mergeBase: nil, fallback: nil) }
-        guard let base, let found = try await mergeBase(with: base) else {
-            return Comparison(rev: "HEAD", mergeBase: nil, fallback: .noCommonAncestor(base: base ?? ""))
+        guard let base else { return Comparison(rev: "HEAD", mergeBase: nil, fallback: .noBaseBranch) }
+        guard let found = try await mergeBase(with: base) else {
+            return Comparison(rev: "HEAD", mergeBase: nil, fallback: .noCommonAncestor(base: base))
         }
         return Comparison(rev: found, mergeBase: found, fallback: nil)
     }

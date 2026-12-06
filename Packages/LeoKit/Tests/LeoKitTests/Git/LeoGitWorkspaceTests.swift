@@ -193,6 +193,14 @@ struct LeoGitWorkspaceTests {
         #expect(try await Self.workspace(none).baseRef() == nil)
     }
 
+    @Test func aDanglingOriginHeadFallsThroughToMain() async throws {
+        let fake = Self.host(["symbolic-ref": .ok("origin/gone\n")]) { command in
+            guard command.argv.contains("--verify") else { return nil }
+            return command.argv.contains("origin/gone") ? .ok(status: 1) : .ok("abc\n")
+        }
+        #expect(try await Self.workspace(fake).baseRef() == "main", "origin/HEAD names a branch that doesn't exist")
+    }
+
     @Test func currentBranchAsksSymbolicRefAndNeverWalksStatus() async throws {
         let fake = Self.host(["symbolic-ref": .ok("feature/x\n")])
         #expect(try await Self.workspace(fake).currentBranch() == "feature/x")

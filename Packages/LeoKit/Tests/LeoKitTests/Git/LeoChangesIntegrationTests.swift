@@ -168,6 +168,27 @@ struct LeoChangesIntegrationTests {
         #expect(try await versions.head() == .text("one\n"))
     }
 
+    @Test func aRepoWithNoBaseBranchShowsUncommittedAndSaysSo() async throws {
+        let repo = try await Repo.make(initialBranch: "trunk")
+        try repo.write("a.txt", Self.lines(5))
+        try await repo.commitAll("base")
+        try repo.write("a.txt", Self.lines(5, edits: [2: "edited"]))
+
+        let set = try await Self.workspace(repo).changes(in: .allChanges)
+
+        #expect(set.fallback == .noBaseBranch && set.base == nil)
+        #expect(set.files.map(\.path) == ["a.txt"])
+    }
+
+    @Test func aDanglingOriginHeadIsNotTheBase() async throws {
+        let repo = try await Self.featureRepo()
+        try await repo.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone")
+
+        let set = try await Self.workspace(repo).changeList(in: .allChanges)
+
+        #expect(set.base == "main" && set.fallback == nil, "falls through to the local main")
+    }
+
     @Test func commitLeavesOnlyRemainder() async throws {
         let repo = try await Self.featureRepo()
         try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))

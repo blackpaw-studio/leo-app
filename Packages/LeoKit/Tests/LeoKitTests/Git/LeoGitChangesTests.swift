@@ -215,8 +215,8 @@ struct LeoGitChangesTests {
             }
         }
         let set = try await Self.workspace(fake).changeList(in: .allChanges)
-        #expect(set.fallback == .noCommonAncestor(base: ""))
-        #expect(set.base == nil)
+        #expect(set.fallback == .noBaseBranch)
+        #expect(set.base == nil && set.mergeBase == nil)
     }
 
     @Test func unbornDiffsAgainstEmptyTree() async throws {
