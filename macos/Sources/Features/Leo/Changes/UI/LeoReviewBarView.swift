@@ -36,7 +36,7 @@ final class LeoReviewBarView: NSVisualEffectView, NSTextFieldDelegate {
         draftLabel.stringValue = bar.draftSuffix ?? ""
         draftLabel.isHidden = bar.draftSuffix == nil
         noteField.placeholderString = "Add an overall note for \(agent)\u{2026}"
-        if noteField.currentEditor() == nil, noteField.stringValue != note { noteField.stringValue = note }
+        syncNote(note)
         // The shortcut is shown while Send owns it; a box that is open has it.
         sendButton.style(title: bar.sendTitle + (hasOpenBox ? "" : "  \u{2318}\u{21A9}"))
         sendButton.isEnabled = bar.isSendEnabled
@@ -49,6 +49,15 @@ final class LeoReviewBarView: NSVisualEffectView, NSTextFieldDelegate {
         statusRow.isHidden = bar.statusLine == nil
         setAccessibilityLabel("Review: \(bar.summary)\(bar.draftSuffix.map { ", " + $0 } ?? "")")
         sendButton.setAccessibilityLabel(bar.sendTitle)
+    }
+
+    /// The field follows the saved note. Typing saves each keystroke, so the field already matches it;
+    /// a difference means the note changed from outside (Send or Discard cleared it, or another
+    /// window did): editing ends and the text is replaced, so the next keystroke can't save old words back.
+    private func syncNote(_ note: String) {
+        guard noteField.stringValue != note else { return }
+        if noteField.currentEditor() != nil { noteField.abortEditing() }
+        noteField.stringValue = note
     }
 
     private func build() {

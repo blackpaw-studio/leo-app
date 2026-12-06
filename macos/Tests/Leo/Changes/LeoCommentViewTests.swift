@@ -110,4 +110,28 @@ struct LeoCommentViewTests {
         #expect(!bar.cancelQueueButton.isHidden)
         #expect(bar.statusLabel.stringValue.hasPrefix("Queued"))
     }
+
+    @Test func theNoteFieldTakesAChangeFromOutsideWhileItIsBeingEdited() throws {
+        let bar = LeoReviewBarView()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = bar
+        let model = LeoReviewBarModel(
+            commentCount: 1, draftCount: 0, hasNote: true, agent: "a", offlineMachine: nil, status: .sent(agent: "a"), isSendEnabled: false)
+        var saved: [String] = []
+        bar.onNote = { saved.append($0) }
+        bar.apply(model, note: "old note", agent: "a", hasOpenBox: false)
+        window.makeFirstResponder(bar.noteField)
+        #expect(bar.noteField.currentEditor() != nil)
+
+        // Send cleared the note while the field still had the caret.
+        bar.apply(model, note: "", agent: "a", hasOpenBox: false)
+
+        #expect(bar.noteField.stringValue.isEmpty)
+        #expect((bar.noteField.currentEditor() as? NSTextView)?.string ?? "" == "")
+        window.makeFirstResponder(bar.noteField)
+        let editor = try #require(bar.noteField.currentEditor() as? NSTextView)
+        editor.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(saved == ["x"], "the next keystroke starts from nothing")
+    }
 }
