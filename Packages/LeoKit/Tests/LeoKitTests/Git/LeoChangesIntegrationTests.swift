@@ -195,7 +195,7 @@ struct LeoChangesIntegrationTests {
         process.standardError = errors
         process.standardOutput = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return false }
-        let text = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let text = String(bytes: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
         process.waitUntilExit()
         return !text.isEmpty && !text.hasPrefix("fatal:")
     }()
