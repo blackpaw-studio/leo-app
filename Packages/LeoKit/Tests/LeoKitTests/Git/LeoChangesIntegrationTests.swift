@@ -446,6 +446,32 @@ struct LeoChangesIntegrationTests {
         #expect(commitScope.files.map(\.path) == ["a.txt"])
     }
 
+    @Test func aFailingPreCommitHookReportsItsOutputAndCommitsNothing() async throws {
+        let repo = try await Self.featureRepo()
+        let hook = repo.root.appendingPathComponent(".git/hooks/pre-commit")
+        try "#!/bin/sh\necho 'lint: trailing space in a.txt'\necho 'blocked by policy' >&2\nexit 1\n".write(to: hook, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))
+        let workspace = Self.workspace(repo)
+        let before = try await repo.git("rev-parse", "HEAD")
+
+        try await workspace.stageFiles(["a.txt"])
+        do {
+            try await workspace.commit(message: "Blocked")
+            Issue.record("the hook should have refused the commit")
+        } catch {
+            guard case .commitFailed(let status, let output) = error else {
+                Issue.record("unexpected \(error)")
+                return
+            }
+            #expect(status != 0)
+            #expect(output.contains("lint: trailing space in a.txt"))
+            #expect(output.contains("blocked by policy"))
+        }
+        #expect(try await repo.git("rev-parse", "HEAD") == before, "nothing was committed")
+        #expect(try await repo.git("diff", "--cached", "--name-only").trimmingCharacters(in: .newlines) == "a.txt", "the index is kept")
+    }
+
     @Test func discardTrackedAndUntracked() async throws {
         let repo = try await Self.featureRepo()
         try repo.write("b.txt", Self.lines(20, edits: [10: "to discard"]))
@@ -510,6 +536,119 @@ struct LeoChangesIntegrationTests {
         await #expect(throws: LeoGitError.self) { try await Self.workspace(repo).discard(path: "folder") }
 
         #expect(try String(contentsOf: outside.appendingPathComponent("file.txt"), encoding: .utf8) == "keep")
+    }
+    // MARK: Refusing what moved since it was shown
+
+    @Test func discardRefusesAFileThatChangedSinceItsFingerprint() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "seen in the sheet"]))
+        let workspace = Self.workspace(repo)
+        let shown = try await workspace.fingerprint(of: ["b.txt"])
+
+        // The agent edits again while the sheet is up.
+        try repo.write("b.txt", Self.lines(20, edits: [10: "seen in the sheet", 12: "never seen"]))
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.discard(path: "b.txt", expecting: shown)
+        }
+        #expect(try repo.read("b.txt") == Self.lines(20, edits: [10: "seen in the sheet", 12: "never seen"]), "nothing discarded")
+
+        // Staging alone moves it too: discard would throw the index version away.
+        let again = try await workspace.fingerprint(of: ["b.txt"])
+        try await repo.git("add", "b.txt")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.discard(path: "b.txt", expecting: again)
+        }
+
+        try await workspace.discard(path: "b.txt", expecting: try await workspace.fingerprint(of: ["b.txt"]))
+        #expect(try repo.read("b.txt") == Self.lines(20))
+    }
+
+    @Test func discardRefusesAnUntrackedFileThatChangedOrWasRemadeSinceItsFingerprint() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("new.txt", "first\n")
+        let workspace = Self.workspace(repo)
+        let shown = try await workspace.fingerprint(of: ["new.txt"])
+
+        try repo.write("new.txt", "first\nand more\n")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.discard(path: "new.txt", expecting: shown)
+        }
+        #expect(FileManager.default.fileExists(atPath: repo.root.appendingPathComponent("new.txt").path))
+    }
+
+    @Test func commitRefusesAnIndexThatMovedSinceItsSignature() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))
+        try repo.write("b.txt", Self.lines(20, edits: [10: "staged behind the preview"]))
+        let workspace = Self.workspace(repo)
+        try await workspace.stageFiles(["a.txt"])
+        let shown = try await workspace.indexSignature()
+        let before = try await repo.git("rev-parse", "HEAD")
+
+        try await repo.git("add", "b.txt")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.commit(message: "Only a", expectingIndex: shown)
+        }
+        #expect(try await repo.git("rev-parse", "HEAD") == before, "nothing was committed")
+
+        try await workspace.commit(message: "Both", expectingIndex: try await workspace.indexSignature())
+        #expect(try await repo.git("rev-parse", "HEAD") != before)
+    }
+
+    @Test func aCommitBehindTheFormMovesTheSignature() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "staged"]))
+        let workspace = Self.workspace(repo)
+        try await workspace.stageFiles(["b.txt"])
+        let shown = try await workspace.indexSignature()
+
+        try await repo.git("commit", "-q", "-m", "the agent commits first")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.commit(message: "Mine", expectingIndex: shown)
+        }
+    }
+
+    @Test func stagingAnotherHunkOfAStagedFileMovesTheSignature() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "first hunk"]))
+        let workspace = Self.workspace(repo)
+        try await workspace.stageFiles(["b.txt"])
+        let shown = try await workspace.indexSignature()
+        let before = try await repo.git("rev-parse", "HEAD")
+
+        // Same staged file list, a different blob.
+        try repo.write("b.txt", Self.lines(20, edits: [2: "second hunk", 10: "first hunk"]))
+        try await repo.git("add", "b.txt")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.commit(message: "First hunk", expectingIndex: shown)
+        }
+        #expect(try await repo.git("rev-parse", "HEAD") == before)
+    }
+
+    @Test func theFirstCommitOfANewRepositoryIsSignedAndGuarded() async throws {
+        let repo = try await Repo.make()
+        try repo.write("a.txt", "a\n")
+        try repo.write("b.txt", "b\n")
+        let workspace = Self.workspace(repo)
+        try await workspace.stageFiles(["a.txt"])
+        let shown = try await workspace.indexSignature()
+
+        try await repo.git("add", "b.txt")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.commit(message: "Only a", expectingIndex: shown)
+        }
+        try await workspace.commit(message: "Both", expectingIndex: try await workspace.indexSignature())
+        #expect(try await repo.git("log", "--format=%s").trimmingCharacters(in: .newlines) == "Both")
+    }
+
+    @Test func theIndexSignatureMovesWithTheIndexNotTheWorktree() async throws {
+        let repo = try await Self.featureRepo()
+        let workspace = Self.workspace(repo)
+        let clean = try await workspace.indexSignature()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "unstaged"]))
+        #expect(try await workspace.indexSignature() == clean, "a worktree edit isn't the index")
+        try await repo.git("add", "b.txt")
+        #expect(try await workspace.indexSignature() != clean)
     }
 }
 #endif

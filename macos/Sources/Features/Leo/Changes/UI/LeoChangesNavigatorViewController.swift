@@ -3,7 +3,9 @@ import Combine
 import LeoKit
 
 /// The navigator column in Changes mode: the scope card (its menu is the Compare menu), a summary,
-/// one row per changed file, and the footer that offers to commit what is uncommitted.
+/// one row per changed file, and the footer that offers to commit what is uncommitted. In
+/// Uncommitted the rows get stage checkboxes under a Changes header with Stage All, the selected
+/// row offers Open and Discard, and the commit form takes the footer's place.
 final class LeoChangesNavigatorViewController: NSViewController {
     let model: LeoChangesModel
     private weak var rowPane: LeoRowPane?
@@ -21,7 +23,19 @@ final class LeoChangesNavigatorViewController: NSViewController {
     private let footerLabel = NSTextField(labelWithString: "")
     private let commitButton = NSButton(title: "Commit\u{2026}", target: nil, action: nil)
     private let footer = NSStackView()
+    private let stagingCheckbox = NSButton(checkboxWithTitle: "Changes", target: nil, action: nil)
+    private let stageAllButton = NSButton(title: "Stage All", target: nil, action: nil)
+    private let stagingHeader = NSStackView()
+    private let stagingNoteLabel = NSTextField(labelWithString: "")
+    private let commitFormView = LeoCommitFormView()
+    private let confirmDiscard: @MainActor (LeoChangesGitController.DiscardPrompt, NSWindow?) async -> Bool
+    private let presentCommitFailure: @MainActor (String, NSWindow?) -> Void
     private var rows: [LeoChangesRowModel] = []
+    /// What the file list last showed: a sync that would show the same (a keystroke in the
+    /// commit form) leaves the table alone.
+    private var shownList: ShownList?
+    /// How often the file list has been reloaded (tests: a keystroke in the commit form shouldn't).
+    private(set) var tableReloads = 0
     private var isSyncing = false
     private var subscriptions: Set<AnyCancellable> = []
     private let ageFormatter: RelativeDateTimeFormatter = {
@@ -30,13 +44,23 @@ final class LeoChangesNavigatorViewController: NSViewController {
         return formatter
     }()
 
-    init(model: LeoChangesModel, rowPane: LeoRowPane? = nil) {
+    init(
+        model: LeoChangesModel, rowPane: LeoRowPane? = nil,
+        confirmDiscard: @escaping @MainActor (LeoChangesGitController.DiscardPrompt, NSWindow?) async -> Bool = LeoChangesGitSheets.confirmDiscard,
+        presentCommitFailure: @escaping @MainActor (String, NSWindow?) -> Void = LeoChangesGitSheets.presentCommitFailure
+    ) {
         self.model = model
         self.rowPane = rowPane
+        self.confirmDiscard = confirmDiscard
+        self.presentCommitFailure = presentCommitFailure
         super.init(nibName: nil, bundle: nil)
         model.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.sync() }
+            .store(in: &subscriptions)
+        model.git.$commitFailure
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.showCommitFailure() }
             .store(in: &subscriptions)
     }
 
@@ -65,6 +89,28 @@ final class LeoChangesNavigatorViewController: NSViewController {
         }
     }
 
+    /// The Changes header's checkbox; nil when the header isn't shown (outside Uncommitted).
+    var stagingState: NSControl.StateValue? {
+        guard isViewLoaded, !stagingHeader.isHidden else { return nil }
+        return stagingCheckbox.state
+    }
+
+    /// The note under the header about files Leo can't stage; nil while hidden.
+    var stagingNote: String? { isViewLoaded && !stagingNoteLabel.isHidden ? stagingNoteLabel.stringValue : nil }
+
+    /// Each row's stage checkbox; nil where the row shows Viewed instead.
+    var rowStageStates: [NSControl.StateValue?] { rows.indices.map { cell(at: $0)?.stageState } }
+
+    /// The rows showing Open and Discard: only the selected one, in Uncommitted.
+    var rowsOfferingDiscard: [Int] { rows.indices.filter { cell(at: $0)?.offersDiscard == true } }
+
+    /// The commit form, while it is shown.
+    var commitForm: LeoCommitFormView? { isViewLoaded && !commitFormView.isHidden ? commitFormView : nil }
+
+    private func cell(at row: Int) -> LeoChangesRowCell? {
+        table.view(atColumn: 0, row: row, makeIfNecessary: true) as? LeoChangesRowCell
+    }
+
     // MARK: Actions
 
     func focusList() {
@@ -82,6 +128,38 @@ final class LeoChangesNavigatorViewController: NSViewController {
         let rows = LeoChangesRowModel.rows(for: model)
         guard rows.indices.contains(row) else { return }
         model.toggleViewed(rows[row].path)
+    }
+
+    /// The Changes header's checkbox: stages what is left, or unstages everything once all is staged.
+    func toggleStaging() async {
+        await model.git.toggleAll()
+    }
+
+    /// The selected row's Discard: asks first (as a sheet), then throws the file's changes away.
+    func discard(row: Int) async {
+        guard rows.indices.contains(row) else { return }
+        let window = view.window
+        await model.git.discard(rows[row].path) { [confirmDiscard] in await confirmDiscard($0, window) }
+    }
+
+    /// The form's Commit; a refusal's output (a hook's) goes to the failure sheet.
+    func commitClickedInForm() async {
+        await model.git.commit()
+        showCommitFailure()
+    }
+
+    private func showCommitFailure() {
+        guard let output = model.git.commitFailure else { return }
+        model.git.dismissCommitFailure()
+        presentCommitFailure(output, view.window)
+    }
+
+    @objc private func stagingCheckboxClicked(_ sender: Any?) {
+        Task { await toggleStaging() }
+    }
+
+    @objc private func stageAllClicked(_ sender: Any?) {
+        Task { await model.git.stageAll() }
     }
 
     /// "Commit…": the Uncommitted scope, where the commit form lives.
@@ -155,7 +233,34 @@ final class LeoChangesNavigatorViewController: NSViewController {
         footer.spacing = 6
         footer.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 10)
 
-        let content = NSStackView(views: [scopeCard, summary, scrollView, emptyLabel, separator, footer])
+        stagingCheckbox.allowsMixedState = true
+        stagingCheckbox.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        stagingCheckbox.target = self
+        stagingCheckbox.action = #selector(stagingCheckboxClicked(_:))
+        stagingCheckbox.setAccessibilityLabel("Stage all changes")
+        stageAllButton.isBordered = false
+        stageAllButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        stageAllButton.contentTintColor = .controlAccentColor
+        stageAllButton.target = self
+        stageAllButton.action = #selector(stageAllClicked(_:))
+        stagingNoteLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize - 1)
+        stagingNoteLabel.textColor = .secondaryLabelColor
+        stagingNoteLabel.toolTip = LeoHunkActions.lossyPathReason
+        stagingNoteLabel.lineBreakMode = .byTruncatingTail
+        stagingNoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let headerRow = NSStackView(views: [stagingCheckbox, NSView(), stageAllButton])
+        headerRow.orientation = .horizontal
+        stagingHeader.setViews([headerRow, stagingNoteLabel], in: .leading)
+        stagingHeader.orientation = .vertical
+        stagingHeader.alignment = .leading
+        stagingHeader.spacing = 1
+        stagingHeader.edgeInsets = NSEdgeInsets(top: 4, left: 12, bottom: 2, right: 10)
+        headerRow.widthAnchor.constraint(equalTo: stagingHeader.widthAnchor, constant: -22).isActive = true
+        commitFormView.onSummaryChange = { [weak self] in self?.model.git.summary = $0 }
+        commitFormView.onDetailsChange = { [weak self] in self?.model.git.details = $0 }
+        commitFormView.onCommit = { [weak self] in Task { await self?.commitClickedInForm() } }
+
+        let content = NSStackView(views: [scopeCard, summary, stagingHeader, scrollView, emptyLabel, separator, footer, commitFormView])
         content.orientation = .vertical
         content.spacing = 0
         content.alignment = .width
@@ -180,16 +285,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
         countsLabel.setAccessibilityLabel(summary.countsText)
         viewedLabel.stringValue = summary.viewedText
 
-        let selected = model.selectedPath
-        rows = LeoChangesRowModel.rows(for: model)
-        isSyncing = true
-        table.reloadData()
-        if let selected, let index = rows.firstIndex(where: { $0.path == selected }) {
-            table.selectRowIndexes([index], byExtendingSelection: false)
-        } else {
-            table.deselectAll(nil)
-        }
-        isSyncing = false
+        syncList()
 
         let empty = emptyContent
         emptyLabel.stringValue = empty ?? ""
@@ -198,6 +294,57 @@ final class LeoChangesNavigatorViewController: NSViewController {
         let text = footerContent
         footerLabel.stringValue = text ?? ""
         footer.isHidden = text == nil
+        syncGit()
+    }
+
+    private struct ShownList: Equatable {
+        var rows: [LeoChangesRowModel]
+        var selected: String?
+        var isBusy: Bool
+    }
+
+    /// The rows and their selection, reloaded only when something they show changed.
+    private func syncList() {
+        let list = ShownList(rows: LeoChangesRowModel.rows(for: model), selected: model.selectedPath, isBusy: model.git.isBusy)
+        guard list != shownList else { return }
+        shownList = list
+        rows = list.rows
+        isSyncing = true
+        tableReloads += 1
+        table.reloadData()
+        if let selected = list.selected, let index = rows.firstIndex(where: { $0.path == selected }) {
+            table.selectRowIndexes([index], byExtendingSelection: false)
+        } else {
+            table.deselectAll(nil)
+        }
+        isSyncing = false
+    }
+
+    /// Uncommitted's header and commit form; hidden in every other scope.
+    private func syncGit() {
+        let git = model.git
+        let isUncommitted = model.scope == .uncommitted
+        let overall = isUncommitted ? git.overallStage : nil
+        stagingHeader.isHidden = !isUncommitted || model.files.isEmpty
+        stagingCheckbox.state = Self.checkboxState(overall)
+        stagingCheckbox.isEnabled = !git.isBusy && overall != nil
+        stageAllButton.isEnabled = !git.isBusy && overall != nil && overall != .staged
+        let note = git.unstageableNote
+        stagingNoteLabel.stringValue = note ?? ""
+        stagingNoteLabel.isHidden = note == nil
+        commitFormView.isHidden = !isUncommitted || model.files.isEmpty
+        guard !commitFormView.isHidden else { return }
+        commitFormView.show(LeoCommitFormView.Content(
+            summary: git.summary, details: git.details, scopeLine: git.commitScopeLine, note: git.workingNote,
+            error: git.actionError, disabledReason: git.commitDisabledReason, isBusy: git.isBusy))
+    }
+
+    static func checkboxState(_ stage: LeoFileStageState?) -> NSControl.StateValue {
+        switch stage {
+        case .staged: .on
+        case .partly: .mixed
+        case .unstaged, nil: .off
+        }
     }
 
     // MARK: Scope menu
@@ -230,8 +377,14 @@ extension LeoChangesNavigatorViewController: NSTableViewDataSource, NSTableViewD
         guard rows.indices.contains(row) else { return nil }
         let identifier = NSUserInterfaceItemIdentifier("LeoChangesRowCell")
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? LeoChangesRowCell ?? LeoChangesRowCell(identifier: identifier)
-        cell.show(rows[row])
+        cell.show(rows[row], isSelected: rows[row].path == model.selectedPath, isBusy: model.git.isBusy)
         cell.onToggleViewed = { [weak self] path in self?.model.toggleViewed(path) }
+        cell.onToggleStage = { [weak self] path in Task { await self?.model.git.toggle(path) } }
+        cell.onOpen = { [weak self] path in self?.rowPane?.openChangedFile(path, line: nil) }
+        cell.onDiscard = { [weak self] path in
+            guard let self, let index = self.rows.firstIndex(where: { $0.path == path }) else { return }
+            Task { await self.discard(row: index) }
+        }
         return cell
     }
 

@@ -63,6 +63,10 @@ final class LeoDiffViewController: NSViewController {
     private var longestLines = (old: 0, new: 0)
     private var loadGeneration = 0
     private var loadTask: Task<Void, Never>?
+    /// Re-reading the index (and HEAD) after a git action or a status change.
+    private var indexTask: Task<Void, Never>?
+    /// A hunk action that was pressed and is running.
+    private var actionTask: Task<Void, Never>?
     private var isRelayoutScheduled = false
 
     init(dependencies: LeoDiffViewDependencies, metrics: Metrics = .standard) {
@@ -224,6 +228,8 @@ final class LeoDiffViewController: NSViewController {
     /// Waits for the load, classifications and blame in flight.
     func settle() async {
         await loadTask?.value
+        await actionTask?.value
+        await indexTask?.value
         await recomputeTask?.value
         await origins?.settle()
         await symbolsTask?.value
@@ -279,6 +285,8 @@ final class LeoDiffViewController: NSViewController {
 
     private func tearDownSides() {
         contentSubscriptions = []
+        indexTask?.cancel()
+        indexTask = nil
         scrollSync = nil
         recomputeTask?.cancel()
         recomputeTask = nil
@@ -316,8 +324,17 @@ final class LeoDiffViewController: NSViewController {
             relayout(rebuildingHeaders: changed)
         }.store(in: &contentSubscriptions)
         newSide?.buffer.textEdits.sink { [weak self] _ in self?.textDidChange() }.store(in: &contentSubscriptions)
+        // Published values arrive before they are stored: the hop reads the stored state.
+        model.git.$isBusy.combineLatest(model.$isStale).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateHeaderActions() }.store(in: &contentSubscriptions)
+        model.git.$actionError.receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.fileHeader.setNotice($0) }.store(in: &contentSubscriptions)
+        model.git.$indexRevision.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.reloadIndex() }.store(in: &contentSubscriptions)
         guard let document = content.document else { return }
         document.$isDirty.sink { [weak self] in self?.fileHeader.setEdited($0) }.store(in: &contentSubscriptions)
+        document.$isDirty.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateHeaderActions() }.store(in: &contentSubscriptions)
         document.$contentRevision.dropFirst().sink { [weak self] _ in self?.scheduleRelayout() }
             .store(in: &contentSubscriptions)
     }
@@ -445,15 +462,18 @@ final class LeoDiffViewController: NSViewController {
         origins.onChange = { [weak self] hunk in
             guard let self, headerViews.indices.contains(hunk) else { return }
             headerViews[hunk].setOrigin(self.origins?.chips[hunk])
+            updateHeaderActions(hunk)
         }
         self.origins = origins
-        headerViews = hunks.map { hunk in
+        headerViews = hunks.enumerated().map { index, hunk in
             let header = LeoDiffHunkHeaderView(hunk: hunk)
             header.scrollTarget = newSide?.scrollView
             header.isHidden = true
+            header.onAction = { [weak self] in self?.perform($0, hunk: index) }
             headerLayer.addSubview(header)
             return header
         }
+        updateHeaderActions()
         refreshSymbols()
     }
 
@@ -673,6 +693,84 @@ final class LeoDiffViewController: NSViewController {
     func hunkHeaderView(at index: Int) -> LeoDiffHunkHeaderView? {
         headerViews.indices.contains(index) ? headerViews[index] : nil
     }
+
+    // MARK: - Hunk actions
+
+    static let revertPendingReason = "Revert isn\u{2019}t available in this build yet"
+
+    /// Each header's actions as `LeoHunkActions` decides from what is known now; one header
+    /// (a chip just changed) or all.
+    private func updateHeaderActions(_ only: Int? = nil) {
+        guard let content else { return }
+        let indices = only.map { [$0] } ?? Array(headerViews.indices)
+        for index in indices where headerViews.indices.contains(index) {
+            headerViews[index].setActions(actionItems(for: index, content: content), isBusy: model.git.isBusy)
+        }
+    }
+
+    /// What hunk `index`'s header offers. Lossy paths never get this far (the loader shows why).
+    func actionItems(for index: Int, content: LeoDiffContent) -> [LeoHunkActionItem] {
+        let context = LeoHunkActionContext(
+            kind: origins?.actionKind(of: index, scope: content.scope) ?? LeoDiffOrigins.unknownKind(content.scope),
+            offlineMachine: model.isStale ? model.git.machineName : nil,
+            isLossyPath: LeoDiffLoader.message(for: content.file) == LeoDiffLoader.lossyPathMessage,
+            isBufferDirty: content.document?.isDirty == true, hidesWhitespace: model.hideWhitespace,
+            hasWorkingFile: content.document != nil)
+        let items = LeoHunkActions.actions(for: context)
+        guard dependencies.revertHunk == nil else { return items }
+        return items.map { item in
+            item.action == .revert && item.isEnabled ? LeoHunkActionItem(action: .revert, disabledReason: Self.revertPendingReason) : item
+        }
+    }
+
+    /// A header's Revert, Stage or Unstage, on the hunk as shown. The model re-reads git and
+    /// refuses a hunk the file moved out from; the action's state is checked again first.
+    func perform(_ action: LeoHunkAction, hunk index: Int) {
+        guard let content, hunks.indices.contains(index), actionTask == nil,
+            actionItems(for: index, content: content).first(where: { $0.action == action })?.isEnabled == true
+        else { return }
+        let hunk = hunks[index]
+        let path = content.file.path
+        let kind = origins?.actionKind(of: index, scope: content.scope) ?? LeoDiffOrigins.unknownKind(content.scope)
+        actionTask = Task { [weak self] in
+            defer { self?.actionTask = nil }
+            guard let self else { return }
+            switch action {
+            case .stage: await model.git.stageHunk(hunk, path: path)
+            case .unstage: await model.git.unstageHunk(hunk, path: path)
+            case .revert: await dependencies.revertHunk?(LeoHunkRevertRequest(path: path, hunkIndex: index, hunk: hunk, kind: kind))
+            case .comment: break
+            }
+        }
+    }
+
+    /// The index (or HEAD) may have moved: Uncommitted's chips are worked out again from a fresh
+    /// read, and a moved HEAD (a commit) loads the file again, since its old side changed.
+    private func reloadIndex() {
+        guard let content, content.scope == .uncommitted, let texts = dependencies.texts(), let set = model.changeSet,
+            let file = set.files.first(where: { $0.path == content.file.path }), file.state == .loaded
+        else { return }
+        indexTask?.cancel()
+        let path = file.path
+        indexTask = Task { [weak self] in
+            guard let fresh = await LeoDiffLoader.reloadIndex(of: file, in: set, texts: texts) else { return }
+            guard let self, !Task.isCancelled, self.content?.file.path == path else { return }
+            guard fresh.old == self.content?.oldText else {
+                await load(path: path)
+                return
+            }
+            guard fresh.index != self.content?.indexText else { return }
+            self.content?.indexText = fresh.index
+            relayout(rebuildingHeaders: true)
+        }
+    }
+
+    /// The header for hunk `index`'s write actions while it isn't known yet.
+    func hunkActionState(_ action: LeoHunkAction, hunk index: Int) -> (isEnabled: Bool, reason: String?)? {
+        hunkHeaderView(at: index)?.actionState(action)
+    }
+
+    var noticeText: String? { fileHeader.noticeText }
 
     // MARK: - File actions
 

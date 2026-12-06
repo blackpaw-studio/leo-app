@@ -22,12 +22,13 @@ extension LeoRuntime {
                     sleep: { try? await Task.sleep(for: $0) })
                 return (workspace, files)
             })
-        let dependencies = LeoChangesDependencies(
+        var dependencies = LeoChangesDependencies(
             host: host, source: { provider.source() }, session: reviewSession(for: host, agent: name),
             sleep: { try await Task.sleep(for: $0) },
             agentWorking: Self.agentWorkingFeed(model.$snapshots.eraseToAnyPublisher(), host: host, name: name),
             documentSaves: pane.tabs.store.didSave.eraseToAnyPublisher(),
             teardown: { provider.invalidate() })
+        dependencies.isDirty = { [weak pane] in pane?.tabs.store.document(for: $0)?.isDirty == true }
         return LeoChangesModel(dependencies)
     }
 

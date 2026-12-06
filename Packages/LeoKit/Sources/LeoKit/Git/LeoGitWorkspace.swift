@@ -313,7 +313,7 @@ public actor LeoGitWorkspace {
     }
 
     /// The NUL-terminated `<fields...> TAB <path>` records of `ls-tree -z` / `ls-files -z`.
-    private static func records(_ output: Data) -> [(fields: [String], path: String)] {
+    static func records(_ output: Data) -> [(fields: [String], path: String)] {
         output.split(separator: 0, omittingEmptySubsequences: true).compactMap { record in
             guard let tab = record.firstIndex(of: UInt8(ascii: "\t")) else { return nil }
             let fields = LeoGitPathText.decode(record[record.startIndex..<tab]).text.split(separator: " ").map(String.init)

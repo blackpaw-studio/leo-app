@@ -2,8 +2,9 @@ import AppKit
 import LeoKit
 
 /// A hunk's header across both sides of the diff: `@@` ranges, the enclosing
-/// symbol, the origin chip, and the action slot (Comment until the hunk
-/// actions step fills the rest). It sits in the header gap both sides open.
+/// symbol, the origin or stage chip, and the action slot (Revert, Stage,
+/// Unstage and Comment, as `LeoHunkActions` decides). It sits in the header
+/// gap both sides open.
 final class LeoDiffHunkHeaderView: NSView {
     private let rangesLabel = NSTextField(labelWithString: "")
     private let symbolLabel = NSTextField(labelWithString: "")
@@ -14,6 +15,10 @@ final class LeoDiffHunkHeaderView: NSView {
     /// Scroll gestures over the header scroll the diff under it.
     weak var scrollTarget: NSScrollView?
     var onComment: () -> Void = {}
+    /// Revert, Stage or Unstage was pressed.
+    var onAction: (LeoHunkAction) -> Void = { _ in }
+    /// The write actions shown, in order, before Comment.
+    private(set) var actionButtons: [(action: LeoHunkAction, button: NSButton)] = []
 
     init(hunk: LeoHunk) {
         commentButton = NSButton(title: "Comment", image: NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
@@ -89,6 +94,50 @@ final class LeoDiffHunkHeaderView: NSView {
 
     @objc private func comment() { onComment() }
 
+    /// Shows `items`' write actions before Comment; a disabled one says why in its tooltip.
+    /// While `isBusy` (a git action is running) none can be pressed.
+    func setActions(_ items: [LeoHunkActionItem], isBusy: Bool) {
+        let writes = items.filter { $0.action != .comment }
+        if writes.map(\.action) != actionButtons.map(\.action) {
+            actionButtons.forEach { $0.button.removeFromSuperview() }
+            actionButtons = writes.map { item in
+                let button = Self.button(for: item.action)
+                button.target = self
+                button.action = #selector(actionPressed(_:))
+                return (item.action, button)
+            }
+            for (index, entry) in actionButtons.enumerated() { actions.insertArrangedSubview(entry.button, at: index) }
+        }
+        for (item, entry) in zip(writes, actionButtons) {
+            entry.button.isEnabled = item.isEnabled && !isBusy
+            entry.button.toolTip = item.disabledReason
+        }
+    }
+
+    /// An action's enabled state and tooltip, for tests and accessibility.
+    func actionState(_ action: LeoHunkAction) -> (isEnabled: Bool, reason: String?)? {
+        actionButtons.first { $0.action == action }.map { ($0.button.isEnabled, $0.button.toolTip) }
+    }
+
+    @objc private func actionPressed(_ sender: NSButton) {
+        guard let entry = actionButtons.first(where: { $0.button === sender }) else { return }
+        onAction(entry.action)
+    }
+
+    private static func button(for action: LeoHunkAction) -> NSButton {
+        let (title, symbol) = switch action {
+        case .revert: ("Revert", "arrow.uturn.backward")
+        case .stage: ("Stage", "plus.circle")
+        case .unstage: ("Unstage", "minus.circle")
+        case .comment: ("Comment", "text.bubble")
+        }
+        let button = NSButton(title: title, image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
+        button.bezelStyle = .accessoryBarAction
+        button.imagePosition = .imageLeading
+        button.controlSize = .small
+        return button
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         NSColor.controlBackgroundColor.blended(withFraction: 0.5, of: .quaternaryLabelColor)?.setFill()
         bounds.fill()
@@ -127,9 +176,13 @@ final class LeoDiffChipView: NSView {
 
     func show(_ chip: LeoDiffOrigins.Chip) {
         label.stringValue = chip.text
-        let isUncommitted = chip == .uncommitted
-        label.textColor = isUncommitted ? .systemOrange : .secondaryLabelColor
-        layer?.backgroundColor = (isUncommitted ? NSColor.systemOrange.withAlphaComponent(0.15) : NSColor.quaternaryLabelColor).cgColor
+        let tint: NSColor? = switch chip {
+        case .uncommitted, .partlyStaged: .systemOrange
+        case .staged: .systemGreen
+        case .committed, .unstaged: nil
+        }
+        label.textColor = tint ?? .secondaryLabelColor
+        layer?.backgroundColor = (tint?.withAlphaComponent(0.15) ?? NSColor.quaternaryLabelColor).cgColor
     }
 }
 
@@ -152,6 +205,8 @@ final class LeoDiffFileHeaderView: NSView {
     private let pathLabel = NSTextField(labelWithString: "")
     private let countsLabel = NSTextField(labelWithString: "")
     private let editedChip = NSTextField(labelWithString: "Edited by you · unsaved")
+    /// Why the last git action didn't happen ("Can't stage this hunk on its own").
+    private let noticeLabel = NSTextField(labelWithString: "")
     let modeControl = NSSegmentedControl(labels: ["Side by Side", "Inline"], trackingMode: .selectOne, target: nil, action: nil)
     let previousButton = NSButton()
     let nextButton = NSButton()
@@ -186,7 +241,12 @@ final class LeoDiffFileHeaderView: NSView {
         viewedButton.target = self
         viewedButton.action = #selector(viewed)
         viewedButton.controlSize = .small
-        let leading = NSStackView(views: [pathLabel, countsLabel, editedChip])
+        noticeLabel.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        noticeLabel.textColor = .systemRed
+        noticeLabel.lineBreakMode = .byTruncatingTail
+        noticeLabel.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
+        noticeLabel.isHidden = true
+        let leading = NSStackView(views: [pathLabel, countsLabel, editedChip, noticeLabel])
         leading.spacing = 8
         let trailing = NSStackView(views: [modeControl, previousButton, nextButton, viewedButton, openButton])
         trailing.spacing = 8
@@ -237,6 +297,15 @@ final class LeoDiffFileHeaderView: NSView {
 
     func setMode(_ segment: Int) { modeControl.selectedSegment = segment }
     func setEdited(_ edited: Bool) { editedChip.isHidden = !edited }
+
+    /// The last git action's refusal or error; nil hides it.
+    func setNotice(_ notice: String?) {
+        noticeLabel.stringValue = notice ?? ""
+        noticeLabel.toolTip = notice
+        noticeLabel.isHidden = notice == nil
+    }
+
+    var noticeText: String? { noticeLabel.isHidden ? nil : noticeLabel.stringValue }
     func setViewed(_ viewed: Bool) { viewedButton.state = viewed ? .on : .off }
 
     @objc private func previous() { onPrevious() }

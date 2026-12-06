@@ -12,6 +12,12 @@ struct LeoChangesProbe: Equatable, Sendable {
     var oids: [String: String] = [:]
     /// Repo-relative path to its git status letter, for the Files navigator and the row dots.
     var badges: [String: LeoGitBadge] = [:]
+    /// Repo-relative path to how much of it is staged (the Uncommitted rows' checkboxes).
+    var stages: [String: LeoFileStageState] = [:]
+    /// The modes git status reports per path: an Unstage patch that recreates or deletes an index entry needs them.
+    var modes: [String: LeoGitFileModes] = [:]
+    /// Untracked paths: their index → worktree diff is synthesized, not git's.
+    var untracked: Set<String> = []
 
     /// The files whose bytes differ from what `earlier` saw (or that it hadn't hashed).
     func pathsWhoseBytesMoved(since earlier: LeoChangesProbe?) -> Set<String> {
@@ -58,6 +64,8 @@ struct LeoChangesDependencies {
     var agentWorking: AnyPublisher<Bool, Never>
     /// Every save in this row's document store.
     var documentSaves: AnyPublisher<LeoEditorFileID, Never>
+    /// Whether the file's buffer has unsaved edits (Stage and Unstage would take the disk, not what is shown).
+    var isDirty: @MainActor (LeoEditorFileID) -> Bool = { _ in false }
     /// Called when the model stops: releases what `source` built.
     var teardown: @MainActor () -> Void = {}
 }
@@ -89,7 +97,14 @@ struct LeoGitChangesSource: LeoChangesSource {
             }
             let oids = try await workspace.worktreeOIDs(of: Self.pathsToHash(status.entries, skipping: skipping))
             let badges = Dictionary(status.entries.compactMap { entry in LeoGitBadge(entry: entry).map { (entry.path, $0) } }, uniquingKeysWith: { first, _ in first })
-            return LeoChangesProbe(head: head, entries: entries, oids: oids, badges: badges)
+            let tracked = status.entries.filter { $0.kind != .untracked && $0.kind != .ignored }
+            let stages = Dictionary(
+                tracked.map { ($0.path, LeoFileStageState(index: $0.index, worktree: $0.worktree)) }, uniquingKeysWith: { first, _ in first })
+            let modes = Dictionary(tracked.compactMap { entry in entry.modes.map { (entry.path, $0) } }, uniquingKeysWith: { first, _ in first })
+            let untracked = Set(status.entries.filter { $0.kind == .untracked }.map(\.path))
+            return LeoChangesProbe(
+                head: head, entries: entries, oids: oids, badges: badges,
+                stages: stages.merging(untracked.map { ($0, .unstaged) }) { first, _ in first }, modes: modes, untracked: untracked)
         }
     }
 
@@ -136,7 +151,8 @@ struct LeoGitChangesSource: LeoChangesSource {
         return stat.size
     }
 
-    private func guarded<T>(_ body: () async throws -> T) async throws -> T {
+    /// Runs a git call; one that couldn't run at all tells the owner to build a fresh runner.
+    func guarded<T>(_ body: () async throws -> T) async throws -> T {
         do { return try await body() } catch let error as LeoGitError {
             if case .command = error { onTransportFailure() }
             throw error

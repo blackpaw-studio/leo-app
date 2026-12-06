@@ -1,7 +1,8 @@
 import Foundation
 import LeoKit
 
-/// Each hunk header's origin chip: Committed · <sha> or Uncommitted. Nothing
+/// Each hunk header's chip: Committed · <sha> or Uncommitted (All changes), or
+/// Staged / Unstaged / Partly staged (Uncommitted, once the index is known). Nothing
 /// is worked out for a header until it first scrolls into view: in All
 /// changes the hunk is classified from the merge-base, HEAD and working-tree
 /// texts, and a committed one's sha comes from `git blame` over its HEAD
@@ -14,12 +15,17 @@ final class LeoDiffOrigins {
         case uncommitted
         /// The newest commit's abbreviated sha, once blame has answered.
         case committed(String?)
+        /// Uncommitted scope: how much of the hunk is in the index.
+        case staged, unstaged, partlyStaged
 
         var text: String {
             switch self {
             case .uncommitted: "Uncommitted"
             case .committed(let sha?): "Committed · \(sha)"
             case .committed(nil): "Committed"
+            case .staged: "Staged"
+            case .unstaged: "Unstaged"
+            case .partlyStaged: "Partly staged"
             }
         }
     }
@@ -28,8 +34,10 @@ final class LeoDiffOrigins {
     enum Mode {
         /// All changes: three texts to compare.
         case classify(mergeBase: String, head: String, worktree: String)
-        /// Uncommitted (or a fallback to it): nothing is committed.
+        /// Uncommitted (or a fallback to it) with no index text: nothing is committed.
         case uncommitted
+        /// Uncommitted with the index: each hunk's stage state from HEAD, the index and the worktree.
+        case stage(head: String, index: String, worktree: String)
         /// One commit: every hunk is that commit's.
         case commit(String)
         /// HEAD couldn't be read: no chip.
@@ -67,7 +75,9 @@ final class LeoDiffOrigins {
     static func mode(for content: LeoDiffContent, newText: String) -> Mode {
         switch content.scope {
         case .commit(let sha): return .commit(sha)
-        case .uncommitted: return .uncommitted
+        case .uncommitted:
+            guard let index = content.indexText else { return .uncommitted }
+            return .stage(head: content.oldText, index: index, worktree: newText)
         case .allChanges:
             guard let head = content.headText else { return .unknown }
             return .classify(mergeBase: content.oldText, head: head, worktree: newText)
@@ -81,6 +91,15 @@ final class LeoDiffOrigins {
         case .uncommitted: set(.uncommitted, for: hunk)
         case .commit(let sha): set(.committed(Self.short(sha)), for: hunk)
         case .unknown: break
+        case .stage(let head, let index, let worktree):
+            let target = hunks[hunk]
+            track(Task { [weak self] in
+                let state = await Task.detached(priority: .userInitiated) {
+                    (try? LeoHunkClassifier.stageState(hunk: target, head: head, index: index, worktree: worktree)) ?? .partly
+                }.value
+                guard let self, !isCancelled else { return }
+                set(Self.chip(for: state), for: hunk)
+            })
         case .classify(let mergeBase, let head, let worktree):
             let target = hunks[hunk]
             track(Task { [weak self] in
@@ -142,6 +161,44 @@ final class LeoDiffOrigins {
                 if let sha, !isCancelled { set(.committed(Self.short(sha)), for: next.hunk) }
                 startBlames()
             })
+        }
+    }
+
+    private static func chip(for state: LeoHunkStageState) -> Chip {
+        switch state {
+        case .staged: .staged
+        case .unstaged: .unstaged
+        case .partly: .partlyStaged
+        }
+    }
+
+    /// The kind of a hunk with no chip yet.
+    static func unknownKind(_ scope: LeoDiffScope) -> LeoHunkActionContext.Kind {
+        switch scope {
+        case .commit: .commit
+        case .allChanges: .allChanges(nil)
+        case .uncommitted: .uncommitted(nil)
+        }
+    }
+
+    /// What hunk `hunk`'s actions depend on, as far as it is known yet.
+    func actionKind(of hunk: Int, scope: LeoDiffScope) -> LeoHunkActionContext.Kind {
+        let chip = chips[hunk]
+        switch scope {
+        case .commit: return .commit
+        case .allChanges:
+            switch chip {
+            case .committed: return .allChanges(.committed)
+            case .uncommitted: return .allChanges(.uncommitted)
+            default: return .allChanges(nil)
+            }
+        case .uncommitted:
+            switch chip {
+            case .staged: return .uncommitted(.staged)
+            case .unstaged: return .uncommitted(.unstaged)
+            case .partlyStaged: return .uncommitted(.partly)
+            default: return .uncommitted(nil)
+            }
         }
     }
 

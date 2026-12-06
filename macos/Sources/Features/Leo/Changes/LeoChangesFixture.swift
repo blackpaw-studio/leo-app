@@ -8,11 +8,13 @@ import OSLog
 /// with the Changes review in a chosen state, so GUI captures of the navigator, the pinned tab and
 /// the Compare menu needn't click through.
 ///
-///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit
+///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit|discard
+///
+/// `menu=discard` puts up the selected row's Discard sheet; its buttons only close it.
 ///
 /// Everything after the path is optional; `mode` defaults to `changes`.
 struct LeoChangesFixtureSpec: Equatable {
-    enum Menu: String, Equatable { case compare, commit }
+    enum Menu: String, Equatable { case compare, commit, discard }
 
     static let environmentKey = "LEO_CHANGES_FIXTURE"
     /// The fake agent's name: its row is the only one in the sidebar.
@@ -116,11 +118,12 @@ extension LeoChangesNavigatorViewController {
     func presentFixtureMenu(_ kind: LeoChangesFixtureSpec.Menu) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            if kind == .discard { return presentFixtureDiscard() }
             let choices = await model.scopeChoices()
             let root = makeScopeMenu(commits: choices.commits, branches: choices.branches)
             let shown: NSMenu
             switch kind {
-            case .compare:
+            case .compare, .discard:
                 shown = root
             case .commit:
                 guard let item = root.items.first(where: { $0.title.hasPrefix("Commit") && $0.submenu != nil }), let submenu = item.submenu else { return }
@@ -129,6 +132,13 @@ extension LeoChangesNavigatorViewController {
             }
             fixtureMenuAnchor.map { shown.popUp(positioning: nil, at: NSPoint(x: 0, y: $0.bounds.height + 4), in: $0) }
         }
+    }
+
+    /// The selected row's Discard question as the real sheet. Nothing is wired to its answer: a
+    /// capture never discards.
+    private func presentFixtureDiscard() {
+        guard let path = model.selectedPath, let prompt = model.git.discardPrompt(for: path), let window = view.window else { return }
+        LeoChangesGitSheets.discardAlert(prompt).beginSheetModal(for: window) { _ in }
     }
 }
 #endif

@@ -18,6 +18,8 @@ struct LeoDiffContent {
     var newSide: NewSide
     /// HEAD's text, in All changes; nil elsewhere (no origin to tell).
     var headText: String?
+    /// The index's text, in Uncommitted (the hunks' stage chips); nil elsewhere.
+    var indexText: String?
 
     var document: LeoEditorDocument? {
         if case .document(let document) = newSide { return document }
@@ -84,6 +86,17 @@ struct LeoDiffViewDependencies {
     var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     /// Works a diff out from a snapshot, off the main actor.
     var compute: @MainActor (LeoDiffInput) async -> LeoDiffComputation = { await LeoDiffComputation.detached($0) }
+    /// Reverts one hunk (editing in the diff supplies it); nil until then, and Revert says so.
+    var revertHunk: (@MainActor (LeoHunkRevertRequest) async -> Void)?
+}
+
+/// What the hunk header's Revert hands the revert operation: the hunk as shown, and what is
+/// known of it (its origin in All changes; its stage state in Uncommitted).
+struct LeoHunkRevertRequest {
+    var path: String
+    var hunkIndex: Int
+    var hunk: LeoHunk
+    var kind: LeoHunkActionContext.Kind
 }
 
 extension LeoDiffViewDependencies {
@@ -125,6 +138,7 @@ enum LeoDiffLoader {
         do {
             guard let old = try await oldText(of: file, versions: versions) else { return (.message(undecodable), nil) }
             let head = scope == .allChanges ? classifiable(try await versions.head()) : nil
+            let index = scope == .uncommitted ? classifiable(try await versions.index()) : nil
             switch try await newSide(of: file, scope: scope, versions: versions, root: root, dependencies: dependencies) {
             case .none:
                 return (.message(undecodable), nil)
@@ -134,7 +148,7 @@ enum LeoDiffLoader {
                     await dependencies.documents.release(document)
                     return (.message(message), nil)
                 }
-                let content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head)
+                let content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head, indexText: index)
                 return (.content(content), content.document)
             }
         } catch {
@@ -156,8 +170,19 @@ enum LeoDiffLoader {
         }
     }
 
+    /// A fresh read of the old side and the index, after the index or HEAD moved: the old text
+    /// (nil when it can't be shown) and the index text for the chips.
+    static func reloadIndex(of file: LeoChangedFile, in set: LeoChangeSet, texts: any LeoDiffTextSource) async -> (old: String?, index: String?)? {
+        let versions = await texts.versions(of: file.diff, in: set)
+        do {
+            return (try await oldText(of: file, versions: versions), classifiable(try await versions.index()))
+        } catch {
+            return nil
+        }
+    }
+
     /// HEAD's text for telling origins apart: a file HEAD doesn't have is empty there.
-    private static func classifiable(_ blob: LeoFileBlob) -> String? {
+    static func classifiable(_ blob: LeoFileBlob) -> String? {
         switch blob {
         case .absent: ""
         case .text(let text): text
