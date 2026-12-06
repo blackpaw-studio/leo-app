@@ -58,7 +58,6 @@ extension LeoChangesModel {
     /// too; a file whose diff isn't loaded (large, failed, listed) is left alone until it is.
     func reanchorComments() {
         let byPath = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        reanchorComposers()
         session.replaceComments(
             draft.comments.map { comment -> LeoReviewComment in
                 guard let file = byPath[comment.path] else { return LeoReviewAnchor.resolve(comment, in: nil) }

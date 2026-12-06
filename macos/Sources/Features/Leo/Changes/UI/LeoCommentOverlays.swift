@@ -71,6 +71,12 @@ final class LeoCommentOverlays {
         }
         placedIDs = Set(items.placed.map(\.id))
         for item in all {
+            // A box that was added is the same comment as the card that takes its place: a new view.
+            if let existing = views[item.id], !Self.isView(existing, for: item) {
+                existing.removeFromSuperview()
+                views[item.id] = nil
+                focused.remove(item.id)
+            }
             let view = views[item.id] ?? makeView(for: item)
             if views[item.id] == nil { views[item.id] = view }
             configure(view, for: item)
@@ -116,6 +122,13 @@ final class LeoCommentOverlays {
     }
 
     // MARK: Views
+
+    private static func isView(_ view: NSView, for item: LeoCommentItem) -> Bool {
+        switch item.content {
+        case .composer: view is LeoCommentBoxView
+        case .card: view is LeoCommentCardView
+        }
+    }
 
     private func makeView(for item: LeoCommentItem) -> NSView {
         switch item.content {

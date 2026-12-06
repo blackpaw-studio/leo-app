@@ -68,7 +68,7 @@ struct LeoReviewBarModel: Equatable {
 extension LeoChangesModel {
     var reviewBar: LeoReviewBarModel {
         LeoReviewBarModel(
-            commentCount: draft.comments.count, draftCount: draftCount, hasNote: !draft.note.isEmpty, agent: session.agent,
+            commentCount: pendingComments.count, draftCount: draftCount, hasNote: !draft.note.isEmpty, agent: session.agent,
             offlineMachine: isStale ? git.machineName : nil, status: sendStatus, isSendEnabled: isSendEnabled)
     }
 

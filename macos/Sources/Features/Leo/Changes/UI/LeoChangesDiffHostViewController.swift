@@ -92,7 +92,14 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
 
     private func updateReviewBar() {
         guard isViewLoaded else { return }
-        reviewBar.apply(model.reviewBar, note: model.draft.note, agent: model.session.agent, hasOpenBox: !model.composers.isEmpty)
+        reviewBar.apply(model.reviewBar, note: model.draft.note, agent: model.session.agent, hasOpenBox: hasOpenBoxInShownFile)
+    }
+
+    /// Whether the file shown has a comment box open: only then does the box own ⌘↩ (a draft left in
+    /// another file does not).
+    private var hasOpenBoxInShownFile: Bool {
+        guard let shownPath else { return false }
+        return model.composers.contains { $0.path == shownPath }
     }
 
     /// "Discard N comments?" as a sheet; the comments stay until it is answered.
@@ -139,6 +146,7 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
         }
         shownPath = path
         updateVisibility()
+        updateReviewBar()
         if let path { load(path, key: key) }
     }
 

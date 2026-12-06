@@ -40,6 +40,19 @@ struct LeoReviewDraft: Codable, Equatable, Sendable {
     var context: LeoReviewContext?
 
     var isEmpty: Bool { comments.isEmpty && note.isEmpty }
+
+    /// What a restart restores: a box with nothing typed in it is not worth bringing back.
+    func droppingEmptyBoxes() -> LeoReviewDraft {
+        var out = self
+        out.comments = comments.compactMap { comment in
+            func isBlank(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            var kept = comment
+            if kept.state == .draft { return isBlank(kept.body) ? nil : kept }
+            if let words = kept.pendingBody, isBlank(words) { kept.pendingBody = nil }
+            return kept
+        }
+        return out
+    }
 }
 
 enum LeoReviewDraftError: Error, Equatable {

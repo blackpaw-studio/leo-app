@@ -2,8 +2,9 @@ import Foundation
 import LeoKit
 
 /// A comment box open on a line: the reviewer is typing a new comment, or rewording a pending one.
-/// It carries its own copy of the line it is on, so the box survives a refresh that no longer
-/// shows the line (an agent deleting the file) and the comment still says what it was about.
+/// It is a view of a comment in the shared review (`init(box:)`), which carries its own copy of the
+/// line it is on, so the box survives a refresh that no longer shows the line (an agent deleting
+/// the file) and the comment still says what it was about.
 struct LeoCommentComposer: Identifiable, Equatable {
     enum Kind: Equatable {
         case new
@@ -26,6 +27,26 @@ struct LeoCommentComposer: Identifiable, Equatable {
 
     /// Whether there is anything to add: a box with only whitespace is not a draft.
     var hasText: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+extension LeoCommentComposer {
+    /// The box a review comment is: a draft with its words, or a pending comment being reworded with
+    /// the reword so far. Nil for a comment that has no box open. The box's id is the comment's.
+    init?(box comment: LeoReviewComment) {
+        let kind: Kind
+        let text: String
+        switch (comment.state, comment.pendingBody) {
+        case (.draft, _):
+            (kind, text) = (.new, comment.body)
+        case (.pending, let words?):
+            (kind, text) = (.editing(comment.id), words)
+        case (.pending, nil):
+            return nil
+        }
+        self.init(
+            id: comment.id, kind: kind, path: comment.path, side: comment.side, line: comment.line, text: text, lineText: comment.lineText,
+            contextBefore: comment.contextBefore, contextAfter: comment.contextAfter, isOutdated: comment.isOutdated)
+    }
 }
 
 /// One thing the diff shows for a comment: a pending card, or an open box.

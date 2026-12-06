@@ -9,27 +9,27 @@ import Testing
 /// belongs to, and the hunks around it still navigate.
 @MainActor
 struct LeoDiffViewCommentTests {
-    private static let path = "Sources/Value.swift"
+    static let path = "Sources/Value.swift"
 
-    private func rig(size: NSSize = NSSize(width: 1000, height: 420)) async -> LeoDiffViewRig {
+    func rig(size: NSSize = NSSize(width: 1000, height: 420), configure: (inout LeoDiffViewDependencies) -> Void = { _ in }) async -> LeoDiffViewRig {
         let source = LeoFakeChangesSource { state in
             state.lists[.allChanges] = LeoChangesFixtures.set([LeoChangesFixtures.listed(Self.path)])
             state.loaded[Self.path] = LeoDiffFixtures.file(Self.path)
         }
-        let rig = LeoDiffViewRig(size: size, source: source)
+        let rig = LeoDiffViewRig(size: size, source: source, configure: configure)
         await rig.changes.model!.open()
         rig.controller.show(LeoDiffFixtures.content())
         rig.layOut()
         return rig
     }
 
-    private func waitForBox(_ rig: LeoDiffViewRig, _ id: UUID) async {
+    func waitForBox(_ rig: LeoDiffViewRig, _ id: UUID) async {
         await leoWaitUntil { rig.controller.commentItems.placed.contains { $0.id == id } }
         rig.layOut()
     }
 
     /// The new line numbers of the fixture's first hunk's added lines.
-    private func firstAddedLine(_ rig: LeoDiffViewRig, hunk: Int = 0) throws -> Int {
+    func firstAddedLine(_ rig: LeoDiffViewRig, hunk: Int = 0) throws -> Int {
         let model: LeoChangesModel = rig.changes.model
         let file = try #require(model.files.first)
         return try #require(file.diff.hunks[hunk].lines.first { $0.kind == .added }?.newNumber)
@@ -92,7 +92,10 @@ struct LeoDiffViewCommentTests {
         model.submitComposer(box.id)
 
         let comment = try #require(model.draft.comments.first)
-        await leoWaitUntil { rig.controller.commentItems.placed.map(\.id) == [comment.id] }
+        await leoWaitUntil {
+            if case .card = rig.controller.commentItems.placed.first?.content { return true }
+            return false
+        }
         rig.layOut()
 
         #expect(rig.descendants().contains { ($0 as? LeoCommentCardView)?.commentID == comment.id })
@@ -205,5 +208,10 @@ struct LeoDiffViewCommentTests {
         rig.controller.openComment(side: .new, line: 1)
         #expect(model.composers.count == 1)
         _ = new
+    }
+
+    /// The copy of a box the user can see: each mode has its own views for the same comment.
+    func shownBox(_ rig: LeoDiffViewRig, _ id: UUID) -> LeoCommentBoxView? {
+        rig.descendants().compactMap { $0 as? LeoCommentBoxView }.first { $0.composerID == id && !$0.isHiddenOrHasHiddenAncestor }
     }
 }

@@ -50,9 +50,10 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     @Published var scrollAnchor: LeoChangesScrollAnchor?
     /// Region ids the user expanded, per file. The view defines them.
     @Published var expandedRegions: [String: Set<Int>] = [:]
-    /// The comment boxes open in this window (typing a comment, or rewording one). Changed only by
-    /// `LeoChangesModel+Comments`.
-    @Published var composers: [LeoCommentComposer] = []
+    /// The box the reviewer just opened, waiting for the diff view to give it the caret. View state
+    /// only (the boxes themselves are comments in the shared review); not published, so taking it
+    /// back doesn't announce a change.
+    var focusRequest: UUID?
     /// The review this window shares with every other window on the agent.
     let session: LeoReviewSession
     /// Stage, unstage, commit and discard (the Uncommitted scope's light git).

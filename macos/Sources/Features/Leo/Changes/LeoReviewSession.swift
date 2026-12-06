@@ -36,7 +36,7 @@ import LeoKit
         var loaded = LeoReviewDraft()
         var issue: String?
         do {
-            loaded = try drafts.load(host: hostKey, agent: agent)
+            loaded = try drafts.load(host: hostKey, agent: agent).droppingEmptyBoxes()
         } catch {
             issue = LeoChangesModel.describe(draftError: error)
         }
@@ -92,6 +92,63 @@ import LeoKit
         save()
     }
 
+    // MARK: Boxes
+
+    /// Opens a box on a line: a draft comment, shared by every window and saved with the review.
+    func openBox(_ comment: LeoReviewComment, context: LeoReviewContext?) {
+        var draftComment = comment
+        draftComment.state = .draft
+        add(draftComment, context: context)
+    }
+
+    /// Opens an Edit box on a pending comment, with its words in it.
+    func beginReword(_ id: UUID) {
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }), draft.comments[index].state == .pending,
+            draft.comments[index].pendingBody == nil
+        else { return }
+        draft.comments[index].pendingBody = draft.comments[index].body
+        save()
+    }
+
+    /// What is typed in the box of comment `id`: a draft's words, or the reword's.
+    func setBoxText(_ id: UUID, _ text: String) {
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }) else { return }
+        switch draft.comments[index].state {
+        case .draft:
+            guard draft.comments[index].body != text else { return }
+            draft.comments[index].body = text
+        case .pending:
+            guard draft.comments[index].pendingBody != nil, draft.comments[index].pendingBody != text else { return }
+            draft.comments[index].pendingBody = text
+        }
+        save()
+    }
+
+    /// Add to Review (or Save): the draft becomes pending, or the reword becomes the comment's words.
+    func commitBox(_ id: UUID, context: LeoReviewContext?) {
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }) else { return }
+        switch draft.comments[index].state {
+        case .draft:
+            draft.comments[index].state = .pending
+        case .pending:
+            guard let words = draft.comments[index].pendingBody else { return }
+            draft.comments[index].body = words
+            draft.comments[index].pendingBody = nil
+        }
+        if let context { draft.context = context }
+        save()
+    }
+
+    /// Cancel: a draft is deleted, an Edit box closes and the comment keeps its words.
+    func cancelBox(_ id: UUID) {
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }) else { return }
+        switch draft.comments[index].state {
+        case .draft: draft.comments.remove(at: index)
+        case .pending: draft.comments[index].pendingBody = nil
+        }
+        save()
+    }
+
     func setNote(_ note: String, context: LeoReviewContext?) {
         draft.note = note
         if draft.context == nil { draft.context = context }
@@ -141,9 +198,10 @@ import LeoKit
     /// from disk (or sent from a window that has not loaded a diff) still says what it is about; a
     /// draft from before that was recorded says Uncommitted rather than name a base it can't vouch for.
     func reviewPayload() -> LeoReviewPayload? {
-        guard !draft.isEmpty else { return nil }
+        let pending = draft.comments.filter { $0.state == .pending }
+        guard !pending.isEmpty || !draft.note.isEmpty else { return nil }
         let context = draft.context ?? LeoReviewContext(scope: .uncommitted, base: nil)
-        return LeoReviewPayload(comments: draft.comments, note: draft.note, scope: context.scope, base: context.base)
+        return LeoReviewPayload(comments: pending, note: draft.note, scope: context.scope, base: context.base)
     }
 
     /// Clears what a delivered message held. A comment edited since it was sent stays, as it now
