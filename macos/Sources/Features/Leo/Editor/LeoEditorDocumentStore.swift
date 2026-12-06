@@ -22,6 +22,9 @@ import Foundation
     private var entries: [LeoEditorFileID: Entry] = [:]
     private var pending: [LeoEditorFileID: Pending] = [:]
 
+    /// The row's change bars (nil for a store with no git workspace to ask).
+    var changeBars: LeoChangeBarsModel?
+
     init() {}
 
     /// Every open document.

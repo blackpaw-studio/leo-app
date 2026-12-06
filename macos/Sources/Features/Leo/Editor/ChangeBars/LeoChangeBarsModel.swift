@@ -48,7 +48,7 @@ final class LeoChangeBarsModel {
     let updates = PassthroughSubject<Update, Never>()
 
     private struct Entry {
-        let text: @MainActor () -> String
+        var text: @MainActor () -> String
         var head: LeoHeadBlob?
         /// `HEAD` may have moved: fetch it again before the next diff.
         var needsHead = true
@@ -78,10 +78,14 @@ final class LeoChangeBarsModel {
 
     func changes(for file: LeoEditorFileID) -> [LeoLineChange] { entries[file]?.changes ?? [] }
 
-    /// Starts tracking `file` (idempotent): fetches its `HEAD` and diffs `text()` now.
+    /// Starts tracking `file`: fetches its `HEAD` and diffs `text()` now. A file already tracked
+    /// (shown again, or by a second group) keeps its bars and refetches `HEAD`, which may have
+    /// moved since it was last shown.
     func open(_ file: LeoEditorFileID, text: @escaping @MainActor () -> String) {
-        guard entries[file] == nil else { return }
-        entries[file] = Entry(text: text)
+        var entry = entries[file] ?? Entry(text: text)
+        entry.text = text
+        entry.needsHead = true
+        entries[file] = entry
         schedule(file, debounced: false)
     }
 

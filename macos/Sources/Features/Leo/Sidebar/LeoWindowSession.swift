@@ -124,6 +124,33 @@ struct LeoWindowVisibilityState: Equatable {
     /// The IDE layout, app-wide (wired by the runtime like `paneDock`).
     var ideLayout: LeoIDELayoutStore
 
+    /// Git for a row's change bars: a workspace on a host's folder (nil while that host has no
+    /// runner), and whether the host is offline (bars freeze). Unset in tests and previews.
+    var gitWorkspace: (@MainActor (LeoHostID, String) -> LeoGitWorkspace?)? {
+        didSet { installChangeBars() }
+    }
+    var isHostOffline: @MainActor (LeoHostID) -> Bool = { _ in false }
+
+    private func installChangeBars() {
+        guard let gitWorkspace else {
+            panes.makeChangeBars = nil
+            return
+        }
+        panes.makeChangeBars = { [weak self] pane in
+            let source = LeoGitHeadBlobSource(
+                scope: { [weak pane] in
+                    if let root = pane?.browser.root, let path = root.path { return (root.host, path) }
+                    #if DEBUG
+                    return LeoOpenFileFixture.workspace().map { (LeoHostID.local, $0) }
+                    #else
+                    return nil
+                    #endif
+                },
+                makeWorkspace: gitWorkspace)
+            return LeoChangeBarsModel(source: source, isFrozen: { [weak self] in self?.isHostOffline($0.host) ?? false })
+        }
+    }
+
     func adopt(_ container: LeoRowPaneContainerViewController) {
         switch container.role {
         case .editor: editorContainer = container

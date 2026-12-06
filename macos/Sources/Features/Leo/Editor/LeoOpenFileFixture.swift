@@ -13,6 +13,8 @@ import LeoKit
     static let environmentKey = "LEO_OPEN_FILE"
     /// A second file, opened to the side of the first (a second editor group).
     static let sideEnvironmentKey = "LEO_OPEN_FILE_SIDE"
+    /// The folder git runs in for a fixture file, as if an agent's workspace were open there.
+    static let workspaceEnvironmentKey = "LEO_OPEN_FILE_REPO"
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
 
     /// Cleared once the first window has opened it.
@@ -37,6 +39,11 @@ import LeoKit
             return nil
         }
         return path
+    }
+
+    /// The fixture's workspace folder, when `LEO_OPEN_FILE_REPO` names an absolute one.
+    nonisolated static func workspace(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        environment[workspaceEnvironmentKey].flatMap { $0.hasPrefix("/") ? $0 : nil }
     }
 
     nonisolated static func isRegularFile(_ path: String) -> Bool {

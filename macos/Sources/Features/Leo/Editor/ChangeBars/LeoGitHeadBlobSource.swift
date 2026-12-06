@@ -19,8 +19,9 @@ final class LeoGitHeadBlobSource: LeoHeadBlobSource {
     }
 
     func head(for file: LeoEditorFileID) async -> LeoHeadBlob {
-        guard let scope = scope(), scope.host == file.host, Self.contains(file.path, in: scope.directory),
-              let workspace = workspace(host: scope.host, directory: scope.directory) else { return .unavailable }
+        guard let scope = scope(), scope.host == file.host, Self.contains(file.path, in: scope.directory) else { return .unavailable }
+        // No workspace means no runner right now (the machine is disconnected): not a verdict.
+        guard let workspace = workspace(host: scope.host, directory: scope.directory) else { return .failed }
         do {
             guard case .repository(let root) = try await workspace.repository() else { return .unavailable }
             guard let relative = Self.relativePath(of: file.path, root: root, isLocal: file.host == .local) else { return .unavailable }
@@ -28,17 +29,25 @@ final class LeoGitHeadBlobSource: LeoHeadBlobSource {
             guard let text = String(data: data, encoding: .utf8) else { return .unavailable }
             return .text(text)
         } catch {
-            if case .command = error { return .failed }
+            if case .command = error {
+                // The runner may be bound to a connection that is gone; build a fresh one next time.
+                workspaces[Self.key(host: scope.host, directory: scope.directory)] = nil
+                return .failed
+            }
             return .unavailable
         }
     }
 
     private func workspace(host: LeoHostID, directory: String) -> LeoGitWorkspace? {
-        let key = "\(host.displayName)\u{0}\(directory)"
+        let key = Self.key(host: host, directory: directory)
         if let existing = workspaces[key] { return existing }
         guard let made = makeWorkspace(host, directory) else { return nil }
         workspaces[key] = made
         return made
+    }
+
+    private static func key(host: LeoHostID, directory: String) -> String {
+        "\(host.displayName)\u{0}\(directory)"
     }
 
     static func contains(_ path: String, in directory: String) -> Bool {

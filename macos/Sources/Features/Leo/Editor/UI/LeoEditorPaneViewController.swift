@@ -33,6 +33,8 @@ final class LeoEditorPaneViewController: NSViewController {
     private var previewState: LeoFilePreview.State?
     private var modelSubscriptions: Set<AnyCancellable> = []
     private var documentSubscriptions: Set<AnyCancellable> = []
+    var changeBarsSubscription: AnyCancellable?
+    var shownDirty = false
     private var keyWindowObserver: NSObjectProtocol?
     private weak var shownDocument: LeoEditorDocument?
     private var shownRevision = 0
@@ -164,6 +166,7 @@ final class LeoEditorPaneViewController: NSViewController {
             shownDocument = nil
             // Let go of the old buffer (its document is closing).
             textView.show(LeoEditorBuffer())
+            unbindChangeBars()
             observePreview(of: nil)
             // Its preview may delete its folder any moment now.
             contentHost.clear()
@@ -182,6 +185,7 @@ final class LeoEditorPaneViewController: NSViewController {
             textView.assertTextKit2()
             presentation = LeoEditorPresentation()
             observePreview(of: document)
+            bindChangeBars(for: document)
             appliedReveal = nil
             apply(model.reveal)
             refreshContent(rerender: true)
@@ -201,7 +205,9 @@ final class LeoEditorPaneViewController: NSViewController {
             observePreview(of: document)
             refreshContent()
         }
-        if document.contentRevision != shownRevision {
+        let textReplaced = document.contentRevision != shownRevision
+        updateChangeBars(for: document, textReplaced: textReplaced)
+        if textReplaced {
             shownRevision = document.contentRevision
             // The buffer took the new text (once, for every view); each view
             // keeps its own caret, inside it.
@@ -284,6 +290,7 @@ final class LeoEditorPaneViewController: NSViewController {
             MainActor.assumeIsolated {
                 guard let self, self.isViewLoaded, let window = self.view.window, notification.object as? NSWindow === window,
                       let document = self.model.document else { return }
+                self.refreshChangeBarsHead(for: document)
                 Task { await document.checkDisk() }
             }
         }
@@ -363,5 +370,6 @@ extension LeoEditorPaneViewController: NSTextViewDelegate {
             return
         }
         textView.highlightEdits()
+        changeBarsTextDidChange()
     }
 }

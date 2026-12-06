@@ -739,6 +739,16 @@ import LeoKit
         session.ideLayout = ideLayout
         session.agentActivity = { [weak model] in model?.activityLines(for: $0) ?? Just(nil).eraseToAnyPublisher() }
         session.pluginSurfaces = pluginSurfaces
+        session.isHostOffline = { [weak machines] host in
+            guard case .failed = machines?.connectionState(for: host) else { return false }
+            return true
+        }
+        session.gitWorkspace = { [weak machines] host, directory in
+            guard let machines, let runner = try? machines.makeCommandRunner(for: host) else { return nil }
+            return LeoGitWorkspace(
+                runner: runner, directory: directory, versionCache: machines.gitVersionCache(for: host),
+                sleep: { try? await Task.sleep(for: $0) })
+        }
         session.drawerEnvironment = LeoDrawerEnvironment(
             shells: LeoDrawerShells(app: { [weak controller] in controller?.ghostty.app }),
             launch: { [weak self] identity in

@@ -308,6 +308,12 @@ enum LeoEditorGroup: Equatable, Sendable {
         didSet { all.forEach { $0.pluginHost = pluginHost } }
     }
 
+    /// Builds a pane's change bars (wired by the session once it has git); applied to the
+    /// panes made before and after.
+    var makeChangeBars: (@MainActor (LeoRowPane) -> LeoChangeBarsModel)? {
+        didSet { all.forEach { $0.tabs.store.changeBars = makeChangeBars?($0) } }
+    }
+
     init(
         makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess, confirm: @escaping Confirm,
         presence: (any LeoAgentBrowserPresence)? = nil
@@ -466,6 +472,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         panes[key] = pane
         order.append(key)
         pane.pluginHost = pluginHost
+        pane.tabs.store.changeBars = makeChangeBars?(pane)
         pane.requestCloseAgentBrowser = { [weak self, weak pane] in
             guard let self, let browserKey = self.key(holding: pane)?.agentBrowserKey else { return }
             presence?.closeBrowser(for: browserKey)
