@@ -224,6 +224,19 @@ struct LeoCommitFormTests {
         #expect(rig.source.listCalls == 1)
     }
 
+    @Test func aSignatureThatCantBeReadSaysSoAndCommitsNothing() async {
+        let (rig, git) = await Self.rig()
+        git.update { $0.signatureFailure = LeoGitError.command(.timedOut) }
+        await rig.model.refresh(.manual)
+        rig.source.clearCalls()
+        rig.model.git.summary = "Skip missing files"
+
+        await rig.model.git.commit()
+
+        #expect(git.calls.isEmpty)
+        #expect(rig.model.git.actionError == LeoChangesGitController.cantCheckStagedReason)
+    }
+
     @Test func summaryRequired() async {
         let (rig, git) = await Self.rig()
         rig.model.git.summary = "   "

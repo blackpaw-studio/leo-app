@@ -23,6 +23,8 @@ final class LeoFakeGitSource: LeoChangesSource, LeoChangesGitActions, @unchecked
         var previewCounts: [String: (additions: Int, deletions: Int)] = [:]
         /// The index's signature now; a commit expecting another is refused.
         var indexSignature = "index-1"
+        /// Reading the signature throws this, every time.
+        var signatureFailure: Error?
         /// The next mutation throws this (once).
         var nextFailure: Error?
         /// The mutations after that throw these, in order, once each.
@@ -78,7 +80,11 @@ final class LeoFakeGitSource: LeoChangesSource, LeoChangesGitActions, @unchecked
     func unstage(patch: Data) async throws { try mutate(.unstage(String(bytes: patch, encoding: .utf8) ?? "")) }
     func stageFiles(_ paths: [String]) async throws { try mutate(.stageFiles(paths)) }
     func unstageFiles(_ paths: [String]) async throws { try mutate(.unstageFiles(paths)) }
-    func indexSignature() async throws -> String { lock.withLock { git.indexSignature } }
+    func indexSignature() async throws -> String {
+        let (signature, failure) = lock.withLock { (git.indexSignature, git.signatureFailure) }
+        if let failure { throw failure }
+        return signature
+    }
 
     func commit(message: String, expectingIndex: String) async throws {
         let moved = lock.withLock { git.indexSignature != expectingIndex }

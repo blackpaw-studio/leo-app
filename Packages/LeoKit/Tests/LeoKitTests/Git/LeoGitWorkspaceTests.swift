@@ -573,6 +573,17 @@ struct LeoGitWorkspaceTests {
         #expect(command.directory == "/repo")
     }
 
+    @Test func indexSignatureReadsWhatIsStagedNotTheWholeIndex() async throws {
+        let fake = Self.host()
+        _ = try await Self.workspace(fake).indexSignature()
+        let commands = await fake.commands
+        #expect(!commands.contains { $0.kind == "ls-files" }, "never the whole index: it is read on every poll")
+        let diff = try #require(commands.first { $0.kind == "diff" })
+        for flag in ["--cached", "--raw", "-z", "--no-renames", "--no-abbrev", "--no-optional-locks"] {
+            #expect(diff.argv.contains(flag), "\(flag)")
+        }
+    }
+
     @Test func commitFailureCarriesTheHookOutputTail() async throws {
         let fake = Self.host(["commit": .ok("lint: 2 problems\n", status: 1, stderr: "pre-commit hook failed\n")])
         await #expect(throws: LeoGitError.commitFailed(status: 1, output: "lint: 2 problems\npre-commit hook failed")) {

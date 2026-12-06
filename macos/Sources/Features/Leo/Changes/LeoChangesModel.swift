@@ -183,7 +183,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     }
 
     /// The index's signature for the commit form, when the source can commit; nil when it can't
-    /// be read (Commit then refuses rather than guess).
+    /// be read (Commit then says it couldn't check what's staged, rather than guess).
     private static func indexSignature(of source: any LeoChangesSource) async -> String? {
         guard let git = source as? any LeoChangesGitActions else { return nil }
         return try? await git.indexSignature()

@@ -27,6 +27,7 @@ import LeoKit
     static let nothingToUnstageReason = "Nothing in this hunk is staged"
     static let someFilesChangedReason = "Some files changed; try again"
     static let indexChangedReason = "The index changed since this was shown"
+    static let cantCheckStagedReason = "Couldn\u{2019}t check what\u{2019}s staged. Try again"
 
     /// How much of each file is staged, from the last status probe.
     @Published private(set) var stages: [String: LeoFileStageState] = [:]
@@ -359,7 +360,7 @@ import LeoKit
     func commit() async {
         guard !isBusy, commitDisabledReason == nil, let message = LeoCommitForm.message(summary: summary, description: details) else { return }
         await run {
-            guard let expected = self.shownIndex else { throw Refusal(Self.indexChangedReason) }
+            guard let expected = self.shownIndex else { throw Refusal(Self.cantCheckStagedReason) }
             do {
                 try await $0.commit(message: message, expectingIndex: expected)
             } catch LeoGitError.changedSinceShown {

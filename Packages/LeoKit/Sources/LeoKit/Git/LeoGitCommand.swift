@@ -120,11 +120,15 @@ public struct LeoGitCommand: Sendable, Equatable {
         command(readOnly: true, literalPathspecs: true, ["ls-files", "-s", "-z", "--"] + paths)
     }
 
-    /// Every index entry (`<mode> <oid> <stage>\t<path>`, NUL terminated): what a commit would
-    /// record, without the stat data that moves when nothing staged did. Read-only: unlike
+    /// Everything staged against `rev` as raw entries (`:<modes> <full ids> <status>`, NUL
+    /// separated; a rename as a delete and an add): with `rev`'s tree, exactly what a commit would
+    /// record. It grows with what is staged, not with the repository. Read-only: unlike
     /// `write-tree`, it never takes `index.lock` from the agent.
-    public func lsFilesStagedAll() -> LeoCommand {
-        command(readOnly: true, ["ls-files", "-s", "-z"], outputLimit: LeoCommandOutputLimit.fileList)
+    public func stagedRaw(against rev: String) -> LeoCommand? {
+        guard Self.isSafeRevision(rev) else { return nil }
+        return command(
+            readOnly: true, ["diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev", "--no-ext-diff", rev, "--"],
+            outputLimit: LeoCommandOutputLimit.status)
     }
 
     /// An object's raw bytes (no textconv, no filters), by the oid `lsTree`/`lsFilesStaged` printed.

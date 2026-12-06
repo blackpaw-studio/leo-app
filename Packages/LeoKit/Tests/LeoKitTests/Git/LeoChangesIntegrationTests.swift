@@ -595,6 +595,52 @@ struct LeoChangesIntegrationTests {
         #expect(try await repo.git("rev-parse", "HEAD") != before)
     }
 
+    @Test func aCommitBehindTheFormMovesTheSignature() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "staged"]))
+        let workspace = Self.workspace(repo)
+        try await workspace.stageFiles(["b.txt"])
+        let shown = try await workspace.indexSignature()
+
+        try await repo.git("commit", "-q", "-m", "the agent commits first")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.commit(message: "Mine", expectingIndex: shown)
+        }
+    }
+
+    @Test func stagingAnotherHunkOfAStagedFileMovesTheSignature() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("b.txt", Self.lines(20, edits: [10: "first hunk"]))
+        let workspace = Self.workspace(repo)
+        try await workspace.stageFiles(["b.txt"])
+        let shown = try await workspace.indexSignature()
+        let before = try await repo.git("rev-parse", "HEAD")
+
+        // Same staged file list, a different blob.
+        try repo.write("b.txt", Self.lines(20, edits: [2: "second hunk", 10: "first hunk"]))
+        try await repo.git("add", "b.txt")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.commit(message: "First hunk", expectingIndex: shown)
+        }
+        #expect(try await repo.git("rev-parse", "HEAD") == before)
+    }
+
+    @Test func theFirstCommitOfANewRepositoryIsSignedAndGuarded() async throws {
+        let repo = try await Repo.make()
+        try repo.write("a.txt", "a\n")
+        try repo.write("b.txt", "b\n")
+        let workspace = Self.workspace(repo)
+        try await workspace.stageFiles(["a.txt"])
+        let shown = try await workspace.indexSignature()
+
+        try await repo.git("add", "b.txt")
+        await #expect(throws: LeoGitError.changedSinceShown) {
+            try await workspace.commit(message: "Only a", expectingIndex: shown)
+        }
+        try await workspace.commit(message: "Both", expectingIndex: try await workspace.indexSignature())
+        #expect(try await repo.git("log", "--format=%s").trimmingCharacters(in: .newlines) == "Both")
+    }
+
     @Test func theIndexSignatureMovesWithTheIndexNotTheWorktree() async throws {
         let repo = try await Self.featureRepo()
         let workspace = Self.workspace(repo)

@@ -98,11 +98,26 @@ extension LeoGitWorkspace {
         return LeoGitFingerprint(worktree: worktree, index: index)
     }
 
-    /// A digest of every index entry: equal while nothing staged has moved. Commit compares it to
-    /// the one taken when the user saw "Commits N files…", so it never commits more than that said.
+    /// A digest of what a commit would record now: HEAD's id (or "unborn") and every staged change
+    /// against it (against the empty tree before the first commit). Equal while neither HEAD nor
+    /// anything staged has moved. Commit compares it to the one taken when the user saw
+    /// "Commits N files…", so it never commits more, or onto another HEAD, than that said.
     public func indexSignature() async throws(LeoGitError) -> String {
-        let listing = try await runGitChecked { $0.lsFilesStagedAll() }
-        return SHA256.hash(data: listing.stdout).map { String(format: "%02x", $0) }.joined()
+        let head = try await runGit { $0.verify("HEAD") }
+        let oid: String?
+        switch head.status {
+        case 0: oid = String(lossyUTF8: head.stdout).trimmingCharacters(in: .whitespacesAndNewlines)
+        case 1: oid = nil  // unborn: no commits yet
+        default: throw .failed(status: head.status, stderr: head.stderr)
+        }
+        let base: String
+        if let oid { base = oid } else { base = try await emptyTree() }
+        let staged = try await runGitChecked(revision: base) { $0.stagedRaw(against: base) }
+        var digest = SHA256()
+        digest.update(data: Data((oid.map { "head \($0)" } ?? "unborn").utf8))
+        digest.update(data: Data([0]))
+        digest.update(data: staged.stdout)
+        return digest.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: Serialization
