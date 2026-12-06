@@ -152,7 +152,11 @@ final class LeoChangeBarsModel {
         let base: String
         switch head {
         case .text(let text): base = text
-        case .untracked: base = ""
+        case .untracked:
+            // Every line is added, however many: no diff to give up on.
+            guard let text = entries[file]?.text() else { return }
+            apply(Self.allAdded(text), to: file)
+            return
         case .unavailable: apply([], to: file); return
         case .failed: return
         }
@@ -164,6 +168,13 @@ final class LeoChangeBarsModel {
         case .changes(let changes): apply(changes, to: file)
         case .tooLarge: apply([], to: file)
         }
+    }
+
+    /// One added bar over every line of `text`; a final line without a terminator counts.
+    private static func allAdded(_ text: String) -> [LeoLineChange] {
+        let newlines = text.utf8.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) }
+        let lines = newlines + (text.utf8.last.map { $0 != 0x0A ? 1 : 0 } ?? 0)
+        return lines == 0 ? [] : [.added(lines: 0..<lines)]
     }
 
     private func apply(_ changes: [LeoLineChange], to file: LeoEditorFileID) {

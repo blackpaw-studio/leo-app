@@ -255,4 +255,26 @@ struct LeoChangeBarsModelTests {
         rig.model.close(file)
         #expect(rig.model.changes(for: file).isEmpty)
     }
+
+    @Test func anUntrackedFileOverTheDiffLimitIsStillAllAdded() async throws {
+        let text = (1...3000).map { "line \($0)\n" }.joined()
+        let rig = Rig(head: .untracked, text: text, file: file, diff: { _, _ in .tooLarge })
+        rig.model.open(file) { [rig] in rig.text }
+        await settle()
+        #expect(rig.model.changes(for: file) == [.added(lines: 0..<3000)])
+    }
+
+    @Test func anUntrackedFileCountsAFinalLineWithoutANewline() async throws {
+        let rig = Rig(head: .untracked, text: "a\r\nb\nc", file: file, diff: { _, _ in .tooLarge })
+        rig.model.open(file) { [rig] in rig.text }
+        await settle()
+        #expect(rig.model.changes(for: file) == [.added(lines: 0..<3)])
+    }
+
+    @Test func anEmptyUntrackedFileHasNoBars() async throws {
+        let rig = Rig(head: .untracked, text: "", file: file, diff: { _, _ in .tooLarge })
+        rig.model.open(file) { [rig] in rig.text }
+        await settle()
+        #expect(rig.model.changes(for: file).isEmpty)
+    }
 }
