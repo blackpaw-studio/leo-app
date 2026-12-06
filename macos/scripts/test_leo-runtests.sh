@@ -59,5 +59,12 @@ expect_listed "lists a multi-argument failure" "theSelectedRowIsDistinctFromTheO
 # One line per failed test: no issue lines, suites, run summary, or passes.
 expect_count "lists each failed test exactly once" 4
 
+# The changes-review group names the Changes review's suites and nothing else (run from macos/).
+group="$(cd "$here/.." && group_filter changes-review)"
+for suite in LeoDiffViewCommentTests LeoHunkRevertTests LeoChangesGitGapTests LeoInlineDiffViewTests LeoReviewBarTests; do
+  if [[ ",$group," == *",$suite,"* ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: group lacks $suite"; fi
+done
+if [[ ",$group," == *",LeoSidebarTerminalScrollTests,"* ]]; then fail=$((fail + 1)); echo "FAIL: group includes an unrelated suite"; else pass=$((pass + 1)); fi
+
 echo "test_leo-runtests: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

@@ -1,11 +1,26 @@
 #!/bin/bash
 # Build + run the Leo Swift test suite headlessly (works with a locked console).
 # Usage: macos/scripts/leo-runtests.sh [label]   (from any checkout or lane root)
+#        macos/scripts/leo-runtests.sh --group changes-review   (only that group's suites, host tier on)
 # Logs: /tmp/leo-build-<label>.log, /tmp/leo-tests-<label>.log.
 # Sourcing this file only defines its functions (see test_leo-runtests.sh).
 set -uo pipefail
 
 readonly FAILURE_LIST_LIMIT=30
+
+# The plan's `changes-review` group (docs/plans/2026-12-06-ide-changes-review.md): every suite of the
+# Changes review. Run it with `macos/scripts/leo-runtests.sh --group changes-review` (host tier on).
+readonly CHANGES_REVIEW_GROUP_PATTERN='^(LeoChanges|LeoDiff|LeoInlineDiff|LeoComment|LeoReviewBar|LeoReview|LeoHunk|LeoGit|LeoEdge|LeoUncommitted)'
+
+# The test suites of `group`, comma-separated for LEO_TEST_FILTER; empty for an unknown group.
+group_filter() {
+  case "$1" in
+    changes-review)
+      grep -rhE '^(@MainActor )?(final )?(struct|class) [A-Za-z0-9]+Tests?\b' Tests/Leo \
+        | sed -E 's/^(@MainActor )?(final )?(struct|class) ([A-Za-z0-9]+).*/\4/' \
+        | grep -E "$CHANGES_REVIEW_GROUP_PATTERN" | sort -u | paste -sd, - ;;
+  esac
+}
 
 # Print the failed tests named in a Swift Testing log, one line each:
 # plain `foo() failed after ...` and parameterized
@@ -33,9 +48,19 @@ build_for_testing() {
   echo "build ok"
 }
 
+# Only a group's suites, through the filtered runner (the injected host below can't filter).
+run_group() {
+  local filter
+  filter="$(group_filter "$1")"
+  [ -n "$filter" ] || { echo "unknown or empty test group: $1" >&2; exit 2; }
+  DERIVED_DATA="$PWD/build/DD" LOG="/tmp/leo-tests-$1.log" LEO_HOST_TESTS=1 LEO_TEST_FILTER="$filter" \
+    bash ../.github/scripts/leo/run-unit-tests.sh
+}
+
 main() {
   export DEVELOPER_DIR=/Applications/Xcode-26.3.0.app/Contents/Developer
   cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+  if [ "${1:-}" = "--group" ]; then run_group "${2:?usage: --group NAME}"; exit $?; fi
   local label="${1:-run}"
   local log="/tmp/leo-tests-$label.log"
 

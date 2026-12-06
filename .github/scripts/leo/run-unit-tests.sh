@@ -169,6 +169,16 @@ if [[ -n "${LEO_TEST_FILTER:-}" ]]; then
     only+=("-only-testing:$id")
   done
   run_filtered "$log" "$result_bundle" "${only[@]}"
+  if [[ $rc -ne 0 && -d "$result_bundle" ]]; then
+    # xcodebuild ran the tests and some failed: the bundle has the totals and the names. (Without
+    # a bundle the build or the host never got that far, and check-test-log.sh below says so.
+    # It must not judge this case: a filtered run prints no Swift Testing summary, so it would
+    # report "exited without a summary" for an ordinary test failure.)
+    "$script_dir/check-filtered-run.sh" "$result_bundle" "$log" || true
+    dump_failures
+    echo "::error::the filtered run failed (xcodebuild status $rc); see the failures above"
+    exit "$rc"
+  fi
   if [[ $rc -ne 0 ]]; then dump_failures; fi
   # The filtered xcodebuild path prints no Swift Testing summary line, so a
   # clean exit is judged from the result bundle's counts instead.
