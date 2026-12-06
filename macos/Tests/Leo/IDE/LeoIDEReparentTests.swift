@@ -131,6 +131,25 @@ struct LeoIDEReparentTests {
         }
     }
 
+    /// 1b's drawer never collapses, so it has no chevron to collapse it with.
+    @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
+    func theSplitDrawerHasNoChevron() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make()
+            defer { harness.close() }
+            let pane = harness.column.paneViewController
+            #expect(pane.isChevronShown, "classic")
+            await harness.openFiles(in: sandbox)
+            #expect(pane.isChevronShown, "dock")
+            harness.ideLayout.set(.split)
+            await harness.settle()
+            #expect(!pane.isChevronShown, "split")
+            harness.ideLayout.set(.dock)
+            await harness.settle()
+            #expect(pane.isChevronShown, "dock again")
+        }
+    }
+
     @Test(
         .enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } },
         arguments: [true, false])

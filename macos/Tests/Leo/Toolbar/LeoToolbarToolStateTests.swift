@@ -25,6 +25,13 @@ struct LeoToolbarToolStateTests {
         #expect(state(filesOpen: true, layout: .split).ideLayout.isOn)
     }
 
+    /// 1b's drawer is the agent's full-height column: it never collapses, so there is nothing to toggle.
+    @Test func theAgentPaneToggleIsDisabledInTheSplitLayoutOnly() {
+        #expect(!state(filesOpen: true, paneShown: true, paneExpanded: true, layout: .split).agentPane.isEnabled)
+        #expect(state(filesOpen: true, paneShown: true, layout: .dock).agentPane.isEnabled)
+        #expect(state(filesOpen: false, paneShown: true, layout: .split).agentPane.isEnabled, "no Files, no IDE layout")
+    }
+
     @Test func withNoAgentEveryToggleIsDisabledAndOff() {
         let none = state(hasAgent: false, filesOpen: true, browserFront: true, paneShown: true, paneExpanded: true)
         for tool in [none.files, none.browser, none.agentPane] { #expect(!tool.isEnabled) }

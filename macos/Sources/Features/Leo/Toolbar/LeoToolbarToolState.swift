@@ -45,8 +45,10 @@ struct LeoToolbarToolState: Equatable {
         files = Tool(isPresent: true, isEnabled: hasAgent, isOn: hasAgent && filesOpen)
         browser = Tool(
             isPresent: browserSettingOn, isEnabled: hasAgent && browserSettingOn, isOn: hasAgent && browserSettingOn && browserFront)
-        agentPane = Tool(isPresent: true, isEnabled: hasAgent && paneShown, isOn: paneShown && paneExpanded)
         let ideShown = hasAgent && filesOpen
+        // 1b's drawer is the agent's full-height column and never collapses.
+        let isSplit = ideShown && layout == .split
+        agentPane = Tool(isPresent: true, isEnabled: hasAgent && paneShown && !isSplit, isOn: paneShown && paneExpanded)
         ideLayout = Tool(isPresent: ideShown, isEnabled: ideShown, isOn: ideShown && layout == .split)
         self.layout = layout
         filesStep = filesOpen ? .close : .open

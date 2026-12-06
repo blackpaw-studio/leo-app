@@ -16,7 +16,7 @@ import LeoKit
     @Published private(set) var agent: LeoAgentPaneAgent?
     /// Where the row sits: the IDE placements add the Agent tab. Set by the
     /// detail column, which owns the layout (step 13b).
-    private(set) var placement: LeoIDEPlacement = .classic
+    @Published private(set) var placement: LeoIDEPlacement = .classic
     /// The drawer as it was before an IDE placement took it, given back on leaving.
     private var classicState: LeoAgentPaneState?
     /// The Agent tab's summary: the agent's activity line as it changes.

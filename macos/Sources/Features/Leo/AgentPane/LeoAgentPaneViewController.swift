@@ -46,6 +46,7 @@ import LeoKit
 
     /// The tabs as drawn now (for tests and the visual check).
     var shownTabs: [LeoAgentPaneTab] { tabBar.tabViews.map(\.tab) }
+    var isChevronShown: Bool { tabBar.isChevronShown }
     var isBodyShown: Bool { (bodyHost != nil || terminalBody != nil || isAgentBodyMounted) && !bodyContainer.isHidden }
     private var isAgentBodyMounted: Bool { agentBody.map { $0.isViewLoaded && $0.view.superview === bodyContainer } ?? false }
 
@@ -152,7 +153,10 @@ import LeoKit
         }
         tabViews = next
         summaryMounts = Dictionary(uniqueKeysWithValues: zip(model.tabs.map(\.id), summaries))
-        tabBar.setTabs(model.tabs.compactMap { next[$0.id] }, selected: model.selectedTabID, isExpanded: model.isExpanded)
+        // 1b's drawer never collapses: no chevron to collapse it with.
+        tabBar.setTabs(
+            model.tabs.compactMap { next[$0.id] }, selected: model.selectedTabID, isExpanded: model.isExpanded,
+            showsChevron: model.placement != .split)
         // The drawer tip points at the Terminal tab, once it is in the window and laid out.
         for (tab, mount) in zip(model.tabs, summaries) {
             guard case .terminal = mount, let tabView = next[tab.id] else { continue }
