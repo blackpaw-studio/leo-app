@@ -35,8 +35,8 @@ public enum LeoTreeSitterLanguages {
         case .swift: load(tree_sitter_swift(), "Swift", "TreeSitterSwift_TreeSitterSwift")
         case .zig: load(tree_sitter_zig(), "Zig", "TreeSitterZig_TreeSitterZig")
         case .go: load(tree_sitter_go(), "Go", "TreeSitterGo_TreeSitterGo")
-        case .python: load(tree_sitter_python(), "Python", "TreeSitterPython_TreeSitterPython")
-        case .javascript: load(tree_sitter_javascript(), "JavaScript", "TreeSitterJavaScript_TreeSitterJavaScript")
+        case .python: load(tree_sitter_python(), "Python", "LeoSyntax_TreeSitterPython")
+        case .javascript: load(tree_sitter_javascript(), "JavaScript", "LeoSyntax_TreeSitterJavaScript")
         case .typescript:
             if fileExtension?.lowercased() == "tsx" {
                 load(tree_sitter_tsx(), "TSX", "TreeSitterTypeScript_TreeSitterTSX")
@@ -46,7 +46,7 @@ public enum LeoTreeSitterLanguages {
         case .json: load(tree_sitter_json(), "JSON", "TreeSitterJSON_TreeSitterJSON")
         case .markdown: load(tree_sitter_markdown(), "Markdown", "TreeSitterMarkdown_TreeSitterMarkdown")
         case .shell: load(tree_sitter_bash(), "Bash", "TreeSitterBash_TreeSitterBash")
-        case .yaml: load(tree_sitter_yaml(), "YAML", "TreeSitterYAML_TreeSitterYAML")
+        case .yaml: load(tree_sitter_yaml(), "YAML", "LeoSyntax_TreeSitterYAML")
         case .toml: load(tree_sitter_toml(), "TOML", "TreeSitterTOML_TreeSitterTOML")
         case .c: load(tree_sitter_c(), "C", "TreeSitterC_TreeSitterC")
         }
