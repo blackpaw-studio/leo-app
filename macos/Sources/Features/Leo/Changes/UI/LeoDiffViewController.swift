@@ -489,6 +489,13 @@ final class LeoDiffScrollSync {
 
 /// Intra-line changes for a diff's changed pairs, and line measures.
 enum LeoDiffTokens {
+    /// Past this share of a line's words changed, the pair gets no intra-line highlights.
+    static let maxChangedShare = 0.5
+
+    private static func withoutCR(_ line: String) -> String {
+        line.utf16.last == 0x0D ? String(line.utf16.dropLast()) ?? line : line
+    }
+
     /// Each changed pair's differing characters, by line, per side.
     static func tokens(for pairs: [LeoSideBySideLayout.Pair], old: String, new: String) -> (old: [Int: LeoDiffLineTokens], new: [Int: LeoDiffLineTokens]) {
         let changed = pairs.filter(\.isChange)
@@ -497,8 +504,9 @@ enum LeoDiffTokens {
         let newLines = new.components(separatedBy: "\n")
         var result: (old: [Int: LeoDiffLineTokens], new: [Int: LeoDiffLineTokens]) = ([:], [:])
         for pair in changed where oldLines.indices.contains(pair.old) && newLines.indices.contains(pair.new) {
-            let (oldText, newText) = (oldLines[pair.old], newLines[pair.new])
-            let ranges = LeoLineDiff.tokenChanges(from: oldText, to: newText)
+            // A CRLF line keeps its "\r" after the split; the highlight is for the text before it.
+            let (oldText, newText) = (withoutCR(oldLines[pair.old]), withoutCR(newLines[pair.new]))
+            let ranges = LeoLineDiff.tokenChanges(from: oldText, to: newText, maxChangedShare: maxChangedShare)
             if !ranges.old.isEmpty { result.old[pair.old] = LeoDiffLineTokens(text: oldText, ranges: ranges.old) }
             if !ranges.new.isEmpty { result.new[pair.new] = LeoDiffLineTokens(text: newText, ranges: ranges.new) }
         }

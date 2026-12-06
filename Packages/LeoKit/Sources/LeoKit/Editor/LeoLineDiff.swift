@@ -50,14 +50,22 @@ public enum LeoLineDiff {
     }
 
     /// UTF-16 ranges that differ within a line, per side, from a word-level
-    /// diff (runs of word characters, whitespace, or single symbols).
-    public static func tokenChanges(from old: String, to new: String) -> (old: [Range<Int>], new: [Range<Int>]) {
+    /// diff (runs of word characters, whitespace, or single symbols). With
+    /// `maxChangedShare`, a pair where more than that share of either line's
+    /// non-whitespace tokens changed gets no ranges: highlighting most of a
+    /// rewritten line is noise.
+    public static func tokenChanges(from old: String, to new: String, maxChangedShare: Double? = nil) -> (old: [Range<Int>], new: [Range<Int>]) {
         let oldTokens = tokens(of: old)
         let newTokens = tokens(of: new)
         let (oldIDs, newIDs) = identifiers(oldTokens.map(\.text), newTokens.map(\.text))
         // Unbounded cap: a line's token count is small and never cancelled.
         let hunks = (try? LeoMyersDiff.hunks(old: oldIDs, new: newIDs, maxEditDistance: Int.max)) ?? nil
         guard let hunks else { return ([], []) }
+        if let maxChangedShare,
+           changedShare(oldTokens, hunks.map(\.oldRange)) > maxChangedShare
+            || changedShare(newTokens, hunks.map(\.newRange)) > maxChangedShare {
+            return ([], [])
+        }
         return (
             hunks.compactMap { span(oldTokens, $0.oldRange) },
             hunks.compactMap { span(newTokens, $0.newRange) }
@@ -143,6 +151,15 @@ public enum LeoLineDiff {
             else if character.isLetter || character.isNumber || character == "_" { self = .word }
             else { self = .symbol }
         }
+    }
+
+    /// The share of `tokens` that aren't whitespace and fall in `changed`.
+    private static func changedShare(_ tokens: [Token], _ changed: [Range<Int>]) -> Double {
+        let isWord = tokens.map { !$0.text.allSatisfy(\.isWhitespace) }
+        let total = isWord.filter { $0 }.count
+        guard total > 0 else { return 0 }
+        let hit = changed.reduce(0) { sum, range in sum + range.filter { isWord[$0] }.count }
+        return Double(hit) / Double(total)
     }
 
     private static func span(_ tokens: [Token], _ range: Range<Int>) -> Range<Int>? {

@@ -86,4 +86,15 @@ struct LeoLineDiffTests {
         let result = LeoLineDiff.tokenChanges(from: "same", to: "same")
         #expect(result.old.isEmpty && result.new.isEmpty)
     }
+
+    @Test("token diff of a mostly rewritten line is empty past the share")
+    func tokenDiffPastTheShare() {
+        let old = "/// The buffer as of the last `edit` (the view owns the live text, so"
+        let new = "/// The text, its undo and colours, shared by every view of the document"
+        let result = LeoLineDiff.tokenChanges(from: old, to: new, maxChangedShare: 0.5)
+        #expect(result.old.isEmpty && result.new.isEmpty)
+        // Half the words changed is still a few words.
+        let few = LeoLineDiff.tokenChanges(from: "let count = 1", to: "let total = 12", maxChangedShare: 0.5)
+        #expect(few.old == [4..<9, 12..<13])
+    }
 }

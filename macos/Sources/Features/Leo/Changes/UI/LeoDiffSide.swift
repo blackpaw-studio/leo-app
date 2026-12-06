@@ -188,7 +188,8 @@ final class LeoDiffSideDecorator: LeoParagraphDecorator {
         paragraph.addAttribute(.paragraphStyle, value: style, range: whole)
         guard !tokens.isEmpty, let entry = tokens[lineIndex().line(at: range.location)] else { return }
         var text = paragraph.string
-        if text.hasSuffix("\n") { text.removeLast() }
+        // "\r\n" is one Character, so this drops a CRLF ending whole.
+        while let last = text.last, last.isNewline { text.removeLast() }
         guard text == entry.text else { return }
         for token in entry.ranges where token.upperBound <= paragraph.length {
             paragraph.addAttribute(.backgroundColor, value: tokenFill, range: NSRange(location: token.lowerBound, length: token.count))
