@@ -1,9 +1,10 @@
 import AppKit
 
-/// Fans a text storage's edits out to any number of observers. A storage has
+/// Fans one text storage's edits out to any number of observers. A storage has
 /// one delegate (and the content storage may want it), so the highlighters
-/// share this instead: it listens for `didProcessEditing` and filters to the
-/// storage the view shows right now, which follows a buffer swap.
+/// share this instead: it listens for that storage's `didProcessEditing`
+/// only, synchronously on the thread that edits (the main one).
+@MainActor
 final class LeoTextEditObserver {
     struct Edit: Equatable {
         /// The edited range, in the text after the edit.
@@ -12,19 +13,24 @@ final class LeoTextEditObserver {
         let delta: Int
     }
 
-    typealias Handler = (Edit) -> Void
+    typealias Handler = @MainActor (Edit) -> Void
 
     private var handlers: [UUID: Handler] = [:]
-    private var token: NSObjectProtocol?
+    /// Written once in `init`; `deinit` only removes it (thread-safe).
+    private nonisolated(unsafe) var token: NSObjectProtocol?
 
-    init(storage: @escaping () -> NSTextStorage?) {
+    init(storage: NSTextStorage) {
+        // No queue: the handlers must run inside the edit (the line index
+        // is read by layout right after it), and storage edits are main-thread.
         token = NotificationCenter.default.addObserver(
-            forName: NSTextStorage.didProcessEditingNotification, object: nil, queue: nil
+            forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil
         ) { [weak self] notification in
-            guard let self, let edited = notification.object as? NSTextStorage, edited === storage(),
-                  edited.editedMask.contains(.editedCharacters) else { return }
-            let edit = Edit(range: edited.editedRange, delta: edited.changeInLength)
-            for handler in handlers.values { handler(edit) }
+            MainActor.assumeIsolated {
+                guard let self, let edited = notification.object as? NSTextStorage,
+                      edited.editedMask.contains(.editedCharacters) else { return }
+                let edit = Edit(range: edited.editedRange, delta: edited.changeInLength)
+                for handler in self.handlers.values { handler(edit) }
+            }
         }
     }
 
@@ -37,6 +43,6 @@ final class LeoTextEditObserver {
     func observe(_ handler: @escaping Handler) -> () -> Void {
         let id = UUID()
         handlers[id] = handler
-        return { [weak self] in self?.handlers[id] = nil }
+        return { [weak self] in MainActor.assumeIsolated { self?.handlers[id] = nil } }
     }
 }

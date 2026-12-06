@@ -97,10 +97,10 @@ final class LeoEditorTextView: LeoFindableTextView {
         typingAttributes = [.font: theme.font, .foregroundColor: theme.plainColor]
         paragraphDecorations.add(syntaxDecorator)
         textContentStorage?.delegate = paragraphDecorations
-        let observer = LeoTextEditObserver { [weak self] in self?.textContentStorage?.textStorage }
-        editObserver = observer
-        cancelEditTracking = observer.observe { [weak self] edit in
-            MainActor.assumeIsolated {
+        if let storage = textContentStorage?.textStorage {
+            let observer = LeoTextEditObserver(storage: storage)
+            editObserver = observer
+            cancelEditTracking = observer.observe { [weak self] edit in
                 self?.apply(edit)
                 self?.syntaxDecorator.applyEdit(range: edit.range, delta: edit.delta)
                 self?.highlighting.textEdited(edit)
