@@ -50,6 +50,10 @@ import OSLog
     private var backoffs: [LeoHostID: LeoReconnectBackoff] = [:]
     /// Consecutive `/health` misses on each machine's current connection.
     private var healthFailures: [LeoHostID: Int] = [:]
+    /// Per-host command limiters and `git version` caches (`LeoMachineRegistry+Exec`),
+    /// dropped with the machine's connection.
+    var commandLimiters: [LeoHostID: LeoCommandLimiter] = [:]
+    var gitVersionCaches: [LeoHostID: LeoGitVersionCache] = [:]
     /// The connections with a `/health` probe outstanding: at most one each,
     /// so reports that arrive together (a Wi-Fi drop fires wake, path and
     /// activation) share one answer and one miss.
@@ -328,6 +332,8 @@ import OSLog
         cancelRetry(for: host)
         backoffs[host] = nil
         healthFailures[host] = nil
+        commandLimiters[host] = nil
+        gitVersionCaches[host] = nil
         redialing.remove(host)
         states[host] = nil
         guard let connection = connections.removeValue(forKey: host) else { return }

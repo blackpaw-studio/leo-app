@@ -2,7 +2,7 @@ import Foundation
 
 /// Wraps a runner so it respects a per-host limiter.
 public struct LeoLimitedCommandRunner: LeoCommandRunner {
-    private let inner: any LeoCommandRunner
+    public let inner: any LeoCommandRunner
     public let limiter: LeoCommandLimiter
 
     public init(wrapping inner: any LeoCommandRunner, limiter: LeoCommandLimiter) {

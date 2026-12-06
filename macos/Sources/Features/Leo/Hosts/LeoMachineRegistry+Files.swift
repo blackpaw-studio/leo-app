@@ -12,6 +12,19 @@ extension LeoMachineRegistry {
     /// socket has vanished -- recovered by reconnecting, never automatically.
     func makeFileAccess(for host: LeoHostID) throws -> any LeoFileAccess {
         guard case .remote = host else { return LeoFileAccessor.local() }
+        let (configuration, path) = try validatedRemoteControlPath(for: host)
+        let command = LeoSSHCommand(configuration: configuration)
+        let launcher = LeoSFTPProcessLauncher(
+            executable: environment.sshExecutable,
+            arguments: try command.sftpArguments(controlPath: path),
+            fallbackArguments: try command.sftpBootstrapArguments(controlPath: path)
+        )
+        return LeoFileAccessor.sftp(launcher: launcher)
+    }
+
+    /// A remote machine's configuration and the path of its ControlMaster socket, after the
+    /// checks both file access and command execution need before they multiplex over it.
+    func validatedRemoteControlPath(for host: LeoHostID) throws -> (configuration: LeoHostConfiguration, controlPath: String) {
         guard let configuration = configuration(for: host), configuration.isEnabled else {
             throw LeoFileAccessError.disconnected
         }
@@ -32,13 +45,7 @@ extension LeoMachineRegistry {
         case .absent where status(for: host) == .connected: throw LeoFileAccessError.unavailable(reason: Self.missingControlSocket)
         case .absent, .live, .stale, .unknown: break
         }
-        let command = LeoSSHCommand(configuration: configuration)
-        let launcher = LeoSFTPProcessLauncher(
-            executable: environment.sshExecutable,
-            arguments: try command.sftpArguments(controlPath: path),
-            fallbackArguments: try command.sftpBootstrapArguments(controlPath: path)
-        )
-        return LeoFileAccessor.sftp(launcher: launcher)
+        return (configuration, path)
     }
 
     static let unsupportedControlPath: LeoFileAccessReason = "control path unsupported"
