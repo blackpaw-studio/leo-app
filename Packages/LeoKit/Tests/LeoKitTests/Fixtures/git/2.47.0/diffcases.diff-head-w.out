@@ -104,12 +104,12 @@ similarity index 100%
 rename from rename-same-old.txt
 rename to rename-same-new.txt
 diff --git a/sub b/sub
-index a8fa567..c1f2494 160000
+index 0b268b2..b3701ed 160000
 --- a/sub
 +++ b/sub
 @@ -1 +1 @@
--Subproject commit a8fa567b124d0c1ab8035358c13c19288d4a56f5
-+Subproject commit c1f2494cf79245bca9372e7d19639ad7b82cf972
+-Subproject commit 0b268b2c08042819fdcfffacb249b7cf3351ceb2
++Subproject commit b3701edeb153c26d7b6483ed242e60c40eb24c59
 diff --git a/ünï.txt b/ünï.txt
 index 4de4f93..780cb1d 100644
 --- a/ünï.txt

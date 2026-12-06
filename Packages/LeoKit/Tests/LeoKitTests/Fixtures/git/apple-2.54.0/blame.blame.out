@@ -1,28 +1,28 @@
-dce1ae67a828e87b67e8960048a7f8899dfe836d 1 1 1
+b047283a81732bc71d5cf4a6068955945ada0bec 1 1 1
 author Fixture Author
 author-mail <author@example.com>
-author-time 1579219200
+author-time 1577923200
 author-tz +0000
 committer Fixture Committer
 committer-mail <committer@example.com>
-committer-time 1579219200
+committer-time 1577923200
 committer-tz +0000
 summary first
 boundary
 filename b.txt
 	alpha
-9b7356484a6a715c0e4feaead5a53c0121e87ffc 2 2 1
+4df563ca631f5b685b4769db92a063fbb2e25502 2 2 1
 author Fixture Author
 author-mail <author@example.com>
-author-time 1579305600
+author-time 1578009600
 author-tz +0000
 committer Fixture Committer
 committer-mail <committer@example.com>
-committer-time 1579305600
+committer-time 1578009600
 committer-tz +0000
 summary second
-previous dce1ae67a828e87b67e8960048a7f8899dfe836d b.txt
+previous b047283a81732bc71d5cf4a6068955945ada0bec b.txt
 filename b.txt
 	BETA
-dce1ae67a828e87b67e8960048a7f8899dfe836d 3 3 1
+b047283a81732bc71d5cf4a6068955945ada0bec 3 3 1
 	gamma

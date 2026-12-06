@@ -36,6 +36,7 @@ REPO=""
 
 new_repo() {
   SCEN=$1
+  TICK=0  # every scenario starts at the same fixed date, so dates don't depend on scenario order
   REPO="$WORK/$1"
   mkdir -p "$REPO"
   cd "$REPO"
