@@ -25,7 +25,10 @@ struct LeoEditorReveal: Equatable, Sendable {
     let column: Int?
 }
 
-/// One editor tab (B-273): at most one open document. `LeoEditorTabs`
+/// One editor tab (B-273): at most one open document, taken from the row's
+/// `LeoEditorDocumentStore` and shared with any other view of the same file.
+/// Closing a document another view still shows only lets go of it: the
+/// unsaved-changes prompt and the close lock apply to the last view. `LeoEditorTabs`
 /// opens each file in a tab of its own, so a tab's document is never
 /// replaced there; the replace path (asking first when the document has
 /// unsaved edits) remains for a model used on its own. Closing a document
@@ -71,16 +74,32 @@ struct LeoEditorReveal: Equatable, Sendable {
 
     private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let policy: LeoEditorContentPolicy
+    /// Where documents come from: the row's, shared with its other views.
+    let store: LeoEditorDocumentStore
     private let queue = LeoEditorSerialQueue()
 
     /// `makeAccess` gives file access for a host (one per document, which
-    /// the document releases when it closes).
-    init(makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess, policy: LeoEditorContentPolicy = .default) {
+    /// the document releases when it closes). `store` is the row's; a model
+    /// on its own gets one of its own.
+    init(
+        makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess, policy: LeoEditorContentPolicy = .default,
+        store: LeoEditorDocumentStore? = nil
+    ) {
         self.makeAccess = makeAccess
         self.policy = policy
+        self.store = store ?? LeoEditorDocumentStore()
     }
 
     var isOpen: Bool { document != nil }
+
+    /// Whether another view holds this model's document too: closing this
+    /// one then only lets go of it.
+    private var isSharedWithAnotherView: Bool {
+        document.map { store.referenceCount(of: $0) > 1 } ?? false
+    }
+
+    /// Whether the user's typing is taken: not once a close is decided.
+    var acceptsEdits: Bool { !isCommittedToClose }
 
     /// Opens `fileID`, replacing the current document. The new file is read
     /// before anything is asked, so a file that can't open (the error is
@@ -135,7 +154,8 @@ struct LeoEditorReveal: Equatable, Sendable {
         guard let document else { return }
         self.document = nil
         reveal = nil
-        Task { await document.abandon() }
+        document.setEditsLocked(false)
+        store.abandon(document)
     }
 
     /// The user's edit to the document, unless a close is decided
@@ -153,7 +173,7 @@ struct LeoEditorReveal: Equatable, Sendable {
 
     private func performOpen(
         _ fileID: LeoEditorFileID, line: Int?, column: Int?,
-        makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess,
+        makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
         isStillWanted: @MainActor () -> Bool
     ) async throws -> LeoEditorOpenOutcome {
         if let document, document.fileID == fileID {
@@ -161,16 +181,18 @@ struct LeoEditorReveal: Equatable, Sendable {
             requestReveal(fileID, line: line, column: column)
             return .alreadyOpen
         }
-        let access = try makeAccess(fileID.host)
-        let opened: LeoEditorDocument
-        do {
-            opened = try await LeoEditorDocument.open(fileID, access: access, policy: policy)
-        } catch {
-            await access.close()
-            throw error
+        let policy = policy
+        let opened = try await store.acquire(fileID) {
+            let access = try makeAccess(fileID.host)
+            do {
+                return try await LeoEditorDocument.open(fileID, access: access, policy: policy)
+            } catch {
+                await access.close()
+                throw error
+            }
         }
         guard isStillWanted(), await resolveUnsavedChanges(), isStillWanted() else {
-            await opened.close()
+            await store.release(opened)
             return .cancelled
         }
         let previous = document
@@ -178,13 +200,20 @@ struct LeoEditorReveal: Equatable, Sendable {
         reveal = nil
         requestReveal(fileID, line: line, column: column)
         remember(fileID)
-        await previous?.close()
+        if let previous { await store.release(previous) }
         return .opened
     }
 
     private func performClose(_ close: UUID) async -> Bool {
         setWaiting(close, false)
         guard let document else { return true }
+        guard !isSharedWithAnotherView else {
+            // Another view keeps it open, edits and all: nothing to ask.
+            self.document = nil
+            reveal = nil
+            await store.release(document)
+            return true
+        }
         guard await resolveUnsavedChanges(closing: close) else { return false }
         setCommitted(close, true)
         // Something in flight on the document's own queue (⌘S, a disk
@@ -200,7 +229,9 @@ struct LeoEditorReveal: Equatable, Sendable {
         setWaiting(close, false)
         self.document = nil
         reveal = nil
-        await document.close()
+        // Another view may have taken it meanwhile: it mustn't stay locked.
+        document.setEditsLocked(false)
+        await store.release(document)
         return true
     }
 
@@ -208,7 +239,7 @@ struct LeoEditorReveal: Equatable, Sendable {
         guard let document else { return }
         self.document = nil
         reveal = nil
-        await document.close()
+        await store.release(document)
     }
 
     // MARK: - Helpers
@@ -216,7 +247,7 @@ struct LeoEditorReveal: Equatable, Sendable {
     /// `closing`: a Save waits on the disk or connection for that close
     /// (`isWaitingToClose`).
     private func resolveUnsavedChanges(closing close: UUID? = nil) async -> Bool {
-        guard let document, document.isDirty else { return true }
+        guard let document, document.isDirty, !isSharedWithAnotherView else { return true }
         isConfirming = true
         let choice = await confirmUnsaved(document)
         isConfirming = false
@@ -243,6 +274,7 @@ struct LeoEditorReveal: Equatable, Sendable {
     private func setCommitted(_ close: UUID, _ isCommitted: Bool = false) {
         if isCommitted { committedCloses.insert(close) } else { committedCloses.remove(close) }
         isCommittedToClose = !committedCloses.isEmpty
+        document?.setEditsLocked(isCommittedToClose)
     }
 
     private func requestReveal(_ fileID: LeoEditorFileID, line: Int?, column: Int?) {

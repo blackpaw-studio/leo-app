@@ -51,9 +51,11 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
 @MainActor final class LeoEditorDocument: ObservableObject {
     let fileID: LeoEditorFileID
     let language: LeoEditorLanguage
-    /// The buffer as of the last `edit` (the view owns the live text, so
-    /// keystrokes publish nothing unless the dirty state flips).
-    private(set) var text: String
+    /// The text, its undo and colours, shared by every view of the document
+    /// (decision 13). Keystrokes publish nothing unless the dirty state flips.
+    let buffer: LeoEditorBuffer
+    /// The text: the buffer's, or what it was when edits were locked.
+    var text: String { lockedText ?? buffer.text }
     @Published private(set) var isDirty = false
     @Published private(set) var diskState = LeoEditorDiskState.inSync
     @Published private(set) var readOnlyReason: LeoEditorReadOnlyReason?
@@ -77,9 +79,8 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     private let evaluate: Evaluate
     private let cache: LeoFilePreviewCache
     private let queue = LeoEditorSerialQueue()
-    /// The on-disk text the buffer matches when clean; nil after Keep Mine,
-    /// when nothing on disk matches it.
-    private var savedText: String?
+    /// Set while edits are locked (a close is decided): the text then.
+    private var lockedText: String?
     /// The disk version the buffer is based on (or that Keep Mine accepted
     /// overwriting); saving expects exactly this.
     private var base: DiskVersion
@@ -112,10 +113,14 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         self.cache = cache
         kind = LeoFilePreviewKind(path: fileID.path)
         language = LeoEditorLanguage(path: fileID.path)
-        text = ""
+        buffer = LeoEditorBuffer(language: language, fileExtension: (fileID.path as NSString).pathExtension)
         readOnlyReason = nil
         base = .version(version)
         show(content)
+        buffer.onDirtyChange = { [weak self] dirty in
+            guard let self, lockedText == nil, dirty != isDirty else { return }
+            isDirty = dirty
+        }
     }
 
     /// Reads the file (failing for folders, missing files and files over
@@ -148,15 +153,33 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         )
     }
 
-    /// The view's buffer changed. `revision` is the `contentRevision` the
-    /// view shows: an edit of text a reload has since replaced (the view
-    /// catches up a run-loop turn later) is ignored, so it can't mark the
-    /// buffer dirty with stale text. Ignored for read-only documents too.
+    /// Replaces the text from outside the views (no undo: the history is
+    /// forgotten). `revision` is the `contentRevision` the caller saw: an
+    /// edit of text a reload has since replaced is ignored, so it can't mark
+    /// the buffer dirty with stale text. Ignored for read-only documents.
+    /// It goes through while view edits are locked, and is what `text` is
+    /// locked to from then on.
     func edit(_ newText: String, revision: Int) {
         guard !isReadOnly, revision == contentRevision else { return }
-        text = newText
-        let dirty = savedText != newText
-        if dirty != isDirty { isDirty = dirty }
+        buffer.setText(newText)
+        buffer.undoManager.removeAllActions()
+        guard lockedText != nil else { return }
+        lockedText = newText
+        if isDirty != buffer.isDirty { isDirty = buffer.isDirty }
+    }
+
+    /// Locks view edits while a close is decided: `text` and `isDirty` stay
+    /// as they are now, whatever a view puts in the buffer (the view puts it
+    /// back). Unlocking restores the text, should anything have got through.
+    func setEditsLocked(_ isLocked: Bool) {
+        guard isLocked != (lockedText != nil) else { return }
+        guard !isLocked, let lockedText else {
+            lockedText = buffer.text
+            return
+        }
+        self.lockedText = nil
+        if buffer.text != lockedText { buffer.setText(lockedText) }
+        if isDirty != buffer.isDirty { isDirty = buffer.isDirty }
     }
 
     /// Compares the disk with the buffer's base: a clean buffer reloads
@@ -184,8 +207,7 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         guard !isPreview, diskState != .inSync, let observed else { return }
         base = observed
         self.observed = nil
-        savedText = nil
-        isDirty = true
+        buffer.markSaved(nil)
         diskState = .inSync
     }
 
@@ -289,8 +311,9 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
         do {
             let written = try await access.write(Data(snapshot.utf8), to: fileID.path, expecting: expected)
             base = .version(written.version)
-            savedText = snapshot
-            isDirty = text != snapshot
+            buffer.markSaved(snapshot)
+            // Locked edits don't follow the buffer: the text then was saved.
+            if lockedText != nil { isDirty = text != snapshot }
             errorMessage = nil
             return .saved
         } catch LeoFileAccessError.conflict {
@@ -327,7 +350,6 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
             show(content)
             base = .version(contents.stat.version)
             observed = nil
-            isDirty = false
             diskState = .inSync
             errorMessage = nil
             contentRevision += 1
@@ -344,11 +366,13 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     // MARK: - Previews
 
     /// Shows `content` as text, or -- binary by sniff -- as Can't Preview
-    /// (B-278), never as garbled text.
+    /// (B-278), never as garbled text. The buffer takes it once, after any
+    /// input-method composition in a view of it.
     private func show(_ content: LeoEditorContent) {
         let isBinary = content.readOnlyReason == .binary
-        text = isBinary ? "" : content.text
-        savedText = text
+        let text = isBinary ? "" : content.text
+        buffer.markSaved(text)
+        buffer.applyExternalText(text)
         readOnlyReason = content.readOnlyReason
         if !isBinary {
             if preview != nil { preview = nil }

@@ -2,15 +2,16 @@ import AppKit
 import LeoSyntax
 import os
 
-/// Picks and drives the highlighter for one editor text view:
+/// Picks and drives the highlighter for one buffer, for every view of it:
 /// - tree-sitter (Neon's incremental parse) when a grammar is bundled and the
 ///   text is at most `treeSitterLimit`;
 /// - the regex highlighter when it is at most `LeoEditorTextView.highlightLimit`
 ///   (and always as the fallback if tree-sitter fails: one log line per load);
 /// - nothing (plain text) beyond that.
 ///
-/// Colours are rendering attributes on the layout manager (`LeoHighlightSink`):
-/// the text storage never carries one, so highlighting is never an edit.
+/// Colours go to the buffer's span model through its sink, and every view
+/// displays them: the text storage never carries one, so highlighting is never
+/// an edit. Each view's viewport (padded) is kept coloured.
 @MainActor
 final class LeoEditorHighlighting {
     enum Engine: Equatable {
@@ -61,60 +62,52 @@ final class LeoEditorHighlighting {
     }
 
     private(set) var engine = Engine.plain
-    private weak var textView: LeoEditorTextView?
+    private weak var buffer: LeoEditorBuffer?
     private var document: LeoTreeSitterDocument?
     /// Bumps on every edit and load: a highlight fetched before it is stale.
     private var generation = 0
     /// Where edits landed since the last regex pass.
     private var pendingRegexRange: NSRange?
-    private(set) var paintedRange: NSRange?
+    /// The windows the last pass painted, one per run of overlapping viewports.
+    private(set) var paintedRanges: [NSRange] = []
     /// The language of the last `reload`.
     private var loadedLanguage: LeoEditorLanguage?
     private var paintTask: Task<Void, Never>?
     /// Compiling the grammar of the language being loaded.
     private var grammarTask: Task<Void, Never>?
     private var needsAnotherPaint = false
-    private var scrollObserver: NSObjectProtocol?
     private(set) var loggedFallback = false
 
-    init(textView: LeoEditorTextView) {
-        self.textView = textView
+    init(buffer: LeoEditorBuffer) {
+        self.buffer = buffer
     }
 
-    deinit {
-        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+    /// Everything the last pass painted, as one range (nil before any).
+    var paintedRange: NSRange? {
+        guard let first = paintedRanges.first, let last = paintedRanges.last else { return nil }
+        return NSRange(location: first.location, length: NSMaxRange(last) - first.location)
     }
 
-    /// Follows the scroll view, so what scrolls into view gets coloured.
-    func observeScrolling(of scrollView: NSScrollView) {
-        scrollView.contentView.postsBoundsChangedNotifications = true
-        scrollObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.viewportMayHaveChanged() }
-        }
-    }
-
-    // MARK: - Events from the text view
+    // MARK: - Events from the buffer and its views
 
     /// A whole new text is in the view (opened, reloaded, or reverted).
     func reload(language: LeoEditorLanguage, fileExtension: String?) {
-        guard let textView else { return }
+        guard let buffer else { return }
         grammarTask?.cancel()
         grammarTask = nil
         let previousLanguage = loadedLanguage
         loadedLanguage = language
         generation += 1
         pendingRegexRange = nil
-        paintedRange = nil
+        paintedRanges = []
         document = nil
         loggedFallback = false
-        let length = textView.textLength
+        let length = buffer.textStorage.length
         engine = .plain
         if language != .plainText {
             if length <= Self.treeSitterLimit, let syntax = LeoSyntaxLanguage(rawValue: language.rawValue) {
                 if isGrammarReady(syntax, fileExtension) {
-                    openDocument(syntax, language: language, fileExtension: fileExtension, textView: textView)
+                    openDocument(syntax, language: language, fileExtension: fileExtension, buffer: buffer)
                 } else {
                     // Regex colours it meanwhile; this reloads once the grammar is ready.
                     awaitGrammar(syntax, language: language, fileExtension: fileExtension)
@@ -137,9 +130,9 @@ final class LeoEditorHighlighting {
         }
     }
 
-    private func openDocument(_ syntax: LeoSyntaxLanguage, language: LeoEditorLanguage, fileExtension: String?, textView: LeoEditorTextView) {
-        let content: @MainActor () -> String = { [weak textView] in textView?.string ?? "" }
-        let documentLength: @MainActor () -> Int = { [weak textView] in textView?.textLength ?? 0 }
+    private func openDocument(_ syntax: LeoSyntaxLanguage, language: LeoEditorLanguage, fileExtension: String?, buffer: LeoEditorBuffer) {
+        let content: @MainActor () -> String = { [weak buffer] in buffer?.text ?? "" }
+        let documentLength: @MainActor () -> Int = { [weak buffer] in buffer?.textStorage.length ?? 0 }
         document = makeDocument(syntax, fileExtension, content, documentLength) { [weak self] set in self?.invalidated(set) }
         if document != nil {
             engine = .treeSitter
@@ -170,16 +163,16 @@ final class LeoEditorHighlighting {
 
     /// Re-highlights after a user edit has landed.
     func highlightEdits() {
-        guard let textView, let edited = pendingRegexRange else { return }
+        guard let buffer, let edited = pendingRegexRange else { return }
         pendingRegexRange = nil
         switch engine {
         case .plain: break
         case .treeSitter: scheduleRepaint()
         case .regex:
-            let length = textView.textLength
+            let length = buffer.textStorage.length
             guard length <= LeoEditorTextView.fullHighlightLimit else {
                 let clamped = NSIntersectionRange(edited, NSRange(location: 0, length: length))
-                return paintRegex(range: (textView.string as NSString).paragraphRange(for: clamped))
+                return paintRegex(range: buffer.textStorage.mutableString.paragraphRange(for: clamped))
             }
             paintRegex(range: nil)
         }
@@ -190,17 +183,19 @@ final class LeoEditorHighlighting {
         switch engine {
         case .plain: break
         case .treeSitter:
-            paintedRange = nil
+            paintedRanges = []
             scheduleRepaint()
         case .regex: paintRegex(range: nil)
         }
     }
 
-    /// The viewport moved or resized: colour what is newly in view.
+    /// A viewport moved or resized: colour what is newly in view.
     func viewportMayHaveChanged() {
-        guard engine == .treeSitter, let visible = textView?.viewportCharacterRange else { return }
-        if let paintedRange, NSIntersectionRange(paintedRange, visible) == visible { return }
-        scheduleRepaint()
+        guard engine == .treeSitter, let buffer else { return }
+        let uncovered = buffer.viewportCharacterRanges.contains { visible in
+            !paintedRanges.contains { NSIntersectionRange($0, visible) == visible }
+        }
+        if uncovered { scheduleRepaint() }
     }
 
     /// Waits for the colouring in flight to land (tests).
@@ -219,32 +214,31 @@ final class LeoEditorHighlighting {
     /// Gives up on tree-sitter for this document (a failed or too slow
     /// query): the regex highlighter takes over, one log line per load.
     func fallBackToRegex(because reason: String) {
-        guard engine == .treeSitter, let textView else { return }
+        guard engine == .treeSitter, let buffer else { return }
         logFallbackOnce(because: reason)
         document = nil
-        engine = textView.textLength <= LeoEditorTextView.highlightLimit ? .regex : .plain
+        engine = buffer.textStorage.length <= LeoEditorTextView.highlightLimit ? .regex : .plain
         if engine == .regex { paintRegex(range: nil) } else { clearAll() }
     }
 
     // MARK: - Painting
 
     private func clearAll() {
-        guard let textView else { return }
-        let sink = textView.highlightSink
-        let whole = NSRange(location: 0, length: textView.textLength)
+        guard let buffer else { return }
+        let sink = buffer.highlightSink
+        let whole = NSRange(location: 0, length: buffer.textStorage.length)
         sink.reset(whole)
         sink.commit(whole)
     }
 
     private func paintRegex(range: NSRange?) {
-        guard let textView else { return }
-        let whole = NSRange(location: 0, length: textView.textLength)
-        let language = textView.language
-        LeoSyntaxHighlighter.apply(to: textView.highlightSink, text: textView.string, language: language, in: range ?? whole)
+        guard let buffer else { return }
+        let whole = NSRange(location: 0, length: buffer.textStorage.length)
+        LeoSyntaxHighlighter.apply(to: buffer.highlightSink, text: buffer.text, language: buffer.language, in: range ?? whole)
     }
 
     private func invalidated(_ set: IndexSet) {
-        guard engine == .treeSitter, let visible = paddedVisibleRange(), set.intersects(integersIn: visible) else { return }
+        guard engine == .treeSitter, paddedVisibleRanges().contains(where: { set.intersects(integersIn: Range($0)!) }) else { return }
         scheduleRepaint()
     }
 
@@ -265,28 +259,46 @@ final class LeoEditorHighlighting {
         }
     }
 
-    private func paddedVisibleRange() -> Range<Int>? {
-        guard let textView else { return nil }
-        let length = textView.textLength
-        let visible = textView.viewportCharacterRange ?? NSRange(location: 0, length: min(length, Self.viewportPadding))
-        let lower = max(0, visible.location - Self.viewportPadding)
-        let upper = min(length, NSMaxRange(visible) + Self.viewportPadding)
-        return lower < upper ? lower..<upper : nil
+    /// Each view's viewport, padded and clamped, overlapping ones merged
+    /// (sorted). Before any view has laid out, the start of the text.
+    private func paddedVisibleRanges() -> [NSRange] {
+        guard let buffer else { return [] }
+        let length = buffer.textStorage.length
+        let viewports = buffer.viewportCharacterRanges
+        let visible = viewports.isEmpty ? [NSRange(location: 0, length: min(length, Self.viewportPadding))] : viewports
+        let padded = visible.map { range -> NSRange in
+            let lower = max(0, range.location - Self.viewportPadding)
+            let upper = min(length, NSMaxRange(range) + Self.viewportPadding)
+            return NSRange(location: lower, length: max(0, upper - lower))
+        }.filter { $0.length > 0 }.sorted { $0.location < $1.location }
+        return padded.reduce(into: []) { merged, range in
+            if let last = merged.last, range.location <= NSMaxRange(last) {
+                merged[merged.count - 1] = NSUnionRange(last, range)
+            } else {
+                merged.append(range)
+            }
+        }
     }
 
     private func paint() async {
-        guard let textView, let document, let padded = paddedVisibleRange() else { return }
-        let range = NSRange(location: padded.lowerBound, length: padded.count)
+        guard let buffer, let document else { return }
+        let windows = paddedVisibleRanges()
+        guard !windows.isEmpty else { return }
         let startedAt = generation
+        let length = buffer.textStorage.length
         // Lines over the long-line limit stay plain, as for the regex
         // highlighter: the query is only asked about the runs between them.
-        let segments = LeoSyntaxHighlighter.highlightableRanges(
-            in: textView.textStorage?.mutableString ?? "", range: NSIntersectionRange(range, NSRange(location: 0, length: textView.textLength))
-        )
-        var collected: [(segment: NSRange, highlights: [LeoTreeSitterDocument.Highlight])] = []
+        var collected: [(window: NSRange, highlights: [(segment: NSRange, highlights: [LeoTreeSitterDocument.Highlight])])] = []
         do {
-            for segment in segments {
-                collected.append((segment, try await fetch(from: document, in: segment)))
+            for window in windows {
+                let segments = LeoSyntaxHighlighter.highlightableRanges(
+                    in: buffer.textStorage.mutableString, range: NSIntersectionRange(window, NSRange(location: 0, length: length))
+                )
+                var found: [(segment: NSRange, highlights: [LeoTreeSitterDocument.Highlight])] = []
+                for segment in segments {
+                    found.append((segment, try await fetch(from: document, in: segment)))
+                }
+                collected.append((window, found))
             }
         } catch {
             return fallBackToRegex(because: String(describing: error))
@@ -296,21 +308,23 @@ final class LeoEditorHighlighting {
             needsAnotherPaint = true
             return
         }
-        let sink = textView.highlightSink
-        sink.reset(range)
-        for (segment, highlights) in collected {
-            for highlight in highlights {
-                let clamped = NSIntersectionRange(highlight.range, segment)
-                guard clamped.length > 0 else { continue }
-                if let token = highlight.token { sink.paint(clamped, token: token) } else { sink.reset(clamped) }
+        let sink = buffer.highlightSink
+        for (window, found) in collected {
+            sink.reset(window)
+            for (segment, highlights) in found {
+                for highlight in highlights {
+                    let clamped = NSIntersectionRange(highlight.range, segment)
+                    guard clamped.length > 0 else { continue }
+                    if let token = highlight.token { sink.paint(clamped, token: token) } else { sink.reset(clamped) }
+                }
             }
+            sink.commit(window)
         }
-        sink.commit(range)
-        // Colour is kept for the painted window only, so scrolling through a
+        // Colour is kept for the painted windows only, so scrolling through a
         // big file doesn't pile spans up (every edit walks them all). What was
         // pruned is off screen; scrolling back repaints it.
-        textView.syntaxDecorator.prune(keeping: range)
-        paintedRange = range
+        buffer.syntaxDecorator.prune(keeping: windows)
+        paintedRanges = windows
     }
 
     /// The highlights, from the parse if it is current, else once it is;

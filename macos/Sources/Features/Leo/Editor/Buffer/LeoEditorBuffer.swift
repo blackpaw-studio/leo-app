@@ -1,0 +1,246 @@
+import AppKit
+import LeoKit
+
+/// One open file's text, shared by every view of it (decision 13): one
+/// `NSTextStorage` and, with it, the undo manager, the colour spans and the
+/// highlighter that writes them, the line index and the dirty state. Each
+/// view is a `LeoEditorViewStack` with its own content storage, fed every
+/// edit by the buffer's fan-out. External edits (a load or reload) wait out
+/// any view's input-method composition.
+@MainActor
+final class LeoEditorBuffer {
+    let textStorage = NSTextStorage()
+    let undoManager = UndoManager()
+    let theme: LeoSyntaxTheme
+    var language: LeoEditorLanguage
+    /// The file's extension, which picks TSX over TypeScript.
+    var fileExtension: String?
+    /// Line starts, updated inside each edit before any view sees it.
+    private(set) var lineIndex = LeoLineIndex("")
+    /// Whether the text differs from what was last saved (or loaded).
+    private(set) var isDirty = false
+    /// Called after `isDirty` flips.
+    var onDirtyChange: ((Bool) -> Void)?
+    /// Called after every character edit, once every view has it.
+    var onTextEdit: ((LeoTextEditObserver.Edit) -> Void)?
+
+    /// The colour spans every view's paragraphs are displayed with.
+    private(set) lazy var syntaxDecorator = LeoSyntaxDecorator(theme: theme)
+    /// Picks and drives the highlighter (tree-sitter, regex, or none).
+    private(set) lazy var highlighting = LeoEditorHighlighting(buffer: self)
+    /// The sink highlighters write colours through.
+    private(set) lazy var highlightSink = LeoDisplayAttributeSink(
+        decorator: syntaxDecorator,
+        isComposing: { [weak self] in self?.hasMarkedText ?? false },
+        refresh: { [weak self] range in self?.highlightsDidChange(in: range) }
+    )
+
+    private let fanOut = LeoStorageFanOut()
+    private var stacks: [WeakStack] = []
+    /// The text last saved or loaded; nil when nothing on disk matches it.
+    private var savedText: NSString?
+    /// A load that waits for a composition to end.
+    private var pendingExternalText: String?
+    private var isHighlightingStarted = false
+    private var isHighlightEditsScheduled = false
+    /// Whether the edit being forwarded moved a line start.
+    private var lineIndexChanged = false
+
+    private struct WeakStack {
+        weak var value: LeoEditorViewStack?
+    }
+
+    init(text: String = "", language: LeoEditorLanguage = .plainText, fileExtension: String? = nil, theme: LeoSyntaxTheme = .system()) {
+        self.language = language
+        self.fileExtension = fileExtension
+        self.theme = theme
+        textStorage.setAttributedString(NSAttributedString(string: text, attributes: baseAttributes))
+        lineIndex = LeoLineIndex(text)
+        savedText = text as NSString
+        fanOut.textStorage = textStorage
+        fanOut.willForward = { [unowned self] edit in MainActor.assumeIsolated { willForward(edit) } }
+        fanOut.didForward = { [unowned self] edit in MainActor.assumeIsolated { didForward(edit) } }
+        textStorage.textStorageObserver = fanOut
+    }
+
+    var baseAttributes: [NSAttributedString.Key: Any] {
+        [.font: theme.font, .foregroundColor: theme.plainColor]
+    }
+
+    /// The text, as a Swift string (a copy: avoid per keystroke).
+    var text: String { textStorage.string }
+
+    var viewStacks: [LeoEditorViewStack] { stacks.compactMap(\.value) }
+
+    /// Whether any view has input-method marked text: external edits wait.
+    var hasMarkedText: Bool { viewStacks.contains { $0.textView?.hasMarkedText() == true } }
+
+    /// Whether the fan-out still holds the storage's observer slot (a
+    /// content storage attaching takes it; `attach` takes it back).
+    var ownsStorageObserver: Bool { textStorage.textStorageObserver === fanOut }
+
+    /// The viewports of the views, for the highlighter.
+    var viewportCharacterRanges: [NSRange] { viewStacks.compactMap(\.viewportCharacterRange) }
+
+    // MARK: - Views
+
+    /// A new view of this buffer: its own content storage, layout manager
+    /// and text view, configured before it is attached (spike Gotcha 8).
+    /// The caller owns the views; the text view owns its stack.
+    func makeViewStack() -> (NSScrollView, LeoEditorTextView) {
+        LeoEditorTextView.make(buffer: self)
+    }
+
+    /// Shows this buffer in `stack`'s view, taking it from the buffer it
+    /// showed before (if any).
+    func attach(_ stack: LeoEditorViewStack) {
+        guard stack.buffer !== self else { return }
+        stack.buffer?.detach(stack, keepingStorage: true)
+        stacks.removeAll { $0.value == nil }
+        stacks.append(WeakStack(value: stack))
+        stack.decorations.setDecorators([syntaxDecorator])
+        // Attaching makes the content storage the storage's (single, weak)
+        // observer: take the slot back for the fan-out (spike Gotcha 2).
+        stack.contentStorage.textStorage = textStorage
+        textStorage.textStorageObserver = fanOut
+        fanOut.add(stack.contentStorage)
+        stack.didAttach(to: self)
+        stack.textView?.typingAttributes = baseAttributes
+        stack.textView?.onLineIndexChange?()
+        if !isHighlightingStarted {
+            isHighlightingStarted = true
+            highlighting.reload(language: language, fileExtension: fileExtension)
+        }
+    }
+
+    /// Stops forwarding edits to `stack`. Unless it is moving to another
+    /// buffer, its content storage lets go of this text storage too.
+    func detach(_ stack: LeoEditorViewStack, keepingStorage: Bool = false) {
+        guard stack.buffer === self else { return }
+        fanOut.remove(stack.contentStorage)
+        stacks.removeAll { $0.value == nil || $0.value === stack }
+        stack.didAttach(to: nil)
+        stack.decorations.setDecorators([])
+        if !keepingStorage { stack.contentStorage.textStorage = NSTextStorage() }
+        textStorage.textStorageObserver = fanOut
+    }
+
+    // MARK: - Edits
+
+    /// Makes the storage hold `text` by editing only what differs, so the
+    /// colours of untouched paragraphs survive. No undo, no user edit.
+    func setText(_ text: String) {
+        let change = LeoTextDiff.change(from: textStorage.mutableString, to: text as NSString)
+        guard !change.isEmpty else { return }
+        let inserted = (text as NSString).substring(with: change.new)
+        undoManager.disableUndoRegistration()
+        defer { undoManager.enableUndoRegistration() }
+        performEditing {
+            textStorage.replaceCharacters(in: change.old, with: NSAttributedString(string: inserted, attributes: baseAttributes))
+        }
+    }
+
+    /// Runs `edit`, which changes the storage directly (not through a text
+    /// view's typing), inside every view's editing transaction: otherwise a
+    /// view adjusts its selection for the edit again a run-loop turn later.
+    func performEditing(_ edit: () -> Void) {
+        fanOut.performEditingTransaction(for: textStorage) {
+            textStorage.beginEditing()
+            edit()
+            textStorage.endEditing()
+        }
+    }
+
+    /// A load or reload from outside the views: the text is replaced once
+    /// (undo forgets what came before) and recoloured. While any view
+    /// composes, it waits and applies when the composition ends (spike
+    /// Gotcha 6); a later one replaces a waiting one.
+    func applyExternalText(_ text: String) {
+        guard !hasMarkedText else {
+            pendingExternalText = text
+            return
+        }
+        pendingExternalText = nil
+        setText(text)
+        undoManager.removeAllActions()
+        if isHighlightingStarted { highlighting.reload(language: language, fileExtension: fileExtension) }
+    }
+
+    /// A view's composition may have ended: colour the pass that was held
+    /// back, and apply a load that waited.
+    func compositionMayHaveEnded() {
+        guard !hasMarkedText else { return }
+        if let pending = pendingExternalText { applyExternalText(pending) }
+        if highlightSink.takeSkippedPass() { highlighting.repaintAll() }
+    }
+
+    /// The text matching the disk is now `text` (nil: nothing on disk
+    /// matches the buffer, as after Keep Mine).
+    func markSaved(_ text: String?) {
+        savedText = text.map { $0 as NSString }
+        updateDirty()
+    }
+
+    // MARK: - Colour
+
+    /// The colour of `range` changed: every view regenerates those
+    /// paragraphs (no storage edit, no undo, no display call).
+    func highlightsDidChange(in range: NSRange) {
+        for stack in viewStacks { stack.refresh(range) }
+    }
+
+    // MARK: - Fan-out
+
+    private func willForward(_ edit: LeoStorageFanOut.Edit) {
+        guard edit.mask.contains(.editedCharacters) else { return }
+        let change = LeoTextEditObserver.Edit(range: edit.range, delta: edit.delta)
+        let previous = lineIndex
+        updateLineIndex(for: change)
+        lineIndexChanged = lineIndex != previous
+        syntaxDecorator.applyEdit(range: change.range, delta: change.delta)
+        highlighting.textEdited(change)
+    }
+
+    private func didForward(_ edit: LeoStorageFanOut.Edit) {
+        guard edit.mask.contains(.editedCharacters) else { return }
+        let change = LeoTextEditObserver.Edit(range: edit.range, delta: edit.delta)
+        updateDirty()
+        for stack in viewStacks { stack.textView?.bufferDidEdit(change, lineIndexChanged: lineIndexChanged) }
+        onTextEdit?(change)
+        scheduleHighlightEdits()
+    }
+
+    /// A view's own edits re-highlight from its `didChangeText`; an edit no
+    /// view announces (an undo of a closed view's edit) still does, a turn
+    /// later. A second call finds nothing pending.
+    private func scheduleHighlightEdits() {
+        guard !isHighlightEditsScheduled else { return }
+        isHighlightEditsScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isHighlightEditsScheduled = false
+            highlighting.highlightEdits()
+        }
+    }
+
+    /// Brings `lineIndex` up to date, rescanning only the replacement;
+    /// rebuilds it if the two have drifted apart.
+    private func updateLineIndex(for edit: LeoTextEditObserver.Edit) {
+        let text = textStorage.mutableString
+        let replaced = edit.range.length - edit.delta
+        guard replaced >= 0, lineIndex.length - replaced + edit.range.length == text.length else {
+            lineIndex = LeoLineIndex(text as String)
+            return
+        }
+        lineIndex = lineIndex.applying(LeoLineEdit(
+            range: edit.range.location..<(edit.range.location + replaced), replacement: text.substring(with: edit.range)
+        ))
+    }
+
+    private func updateDirty() {
+        let dirty = savedText.map { !textStorage.mutableString.isEqual(to: $0 as String) } ?? true
+        guard dirty != isDirty else { return }
+        isDirty = dirty
+        onDirtyChange?(dirty)
+    }
+}

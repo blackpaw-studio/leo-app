@@ -15,40 +15,60 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// Rounds of lay out and scroll a reveal makes before giving up.
     private static let maxRevealRounds = 6
 
-    var language = LeoEditorLanguage.plainText
+    /// The buffer this view shows (the text, its undo, colours and line
+    /// index). Every view made by `make` has one; a bare `init(frame:)` view
+    /// gets a private, unattached one.
+    var buffer: LeoEditorBuffer { viewStack?.buffer ?? fallbackBuffer }
+    private lazy var fallbackBuffer = LeoEditorBuffer()
+    /// This view's content storage, layout manager and paragraph delegate.
+    private(set) var viewStack: LeoEditorViewStack?
+
+    var language: LeoEditorLanguage {
+        get { buffer.language }
+        set { buffer.language = newValue }
+    }
+
     /// The file's extension, which picks TSX over TypeScript.
-    var fileExtension: String?
-    let theme = LeoSyntaxTheme.system()
-    /// Set per document, so switching files never undoes into another file.
-    var documentUndoManager = UndoManager()
+    var fileExtension: String? {
+        get { buffer.fileExtension }
+        set { buffer.fileExtension = newValue }
+    }
+
+    var theme: LeoSyntaxTheme { buffer.theme }
+    /// The buffer's: one undo stack per document, shared by its views.
+    var documentUndoManager: UndoManager { buffer.undoManager }
     /// The selection when the pending user edit began.
     private var selectionBeforeEdit: NSRange?
-    /// Shared by the highlighters: a storage has one delegate.
-    private(set) var editObserver: LeoTextEditObserver?
-    private var cancelEditTracking: (() -> Void)?
-    /// Line starts of the text, kept current by the edit observer: the gutter,
-    /// and later the status bar, ask it which line an offset is on.
-    private(set) var lineIndex = LeoLineIndex("") {
-        didSet { if lineIndex != oldValue { onLineIndexChange?() } }
-    }
+    /// Announces the buffer's character edits to this view's helpers (the
+    /// find bar); stays the same across a move to another buffer.
+    let editObserver = LeoTextEditObserver()
+    /// Line starts of the text: the gutter, and later the status bar, ask
+    /// it which line an offset is on.
+    var lineIndex: LeoLineIndex { buffer.lineIndex }
     /// Called after `lineIndex` changed (the gutter's width follows it).
     var onLineIndexChange: (() -> Void)?
     /// Picks and drives the highlighter (tree-sitter, regex, or none).
-    private(set) lazy var highlighting = LeoEditorHighlighting(textView: self)
+    var highlighting: LeoEditorHighlighting { buffer.highlighting }
     /// The content storage's delegate: displays paragraphs decorated (syntax
     /// colour today, projection later) without touching the storage.
-    private(set) var paragraphDecorations = LeoParagraphDecorations()
+    var paragraphDecorations: LeoParagraphDecorations? { viewStack?.decorations }
     /// The find bar's matches, drawn behind the text (`drawBackground`).
     var findHighlights = LeoFindHighlights() {
         didSet { if findHighlights != oldValue { needsDisplay = true } }
     }
+
     /// Syntax colours: the spans paragraphs are displayed with.
-    private(set) lazy var syntaxDecorator = LeoSyntaxDecorator(theme: theme)
+    var syntaxDecorator: LeoSyntaxDecorator { buffer.syntaxDecorator }
 
     /// Builds the TextKit 2 stack explicitly (content storage, layout
-    /// manager, container, then the view) so a shared buffer can supply its
-    /// own `contentStorage`; `textLayoutManager` is never nil.
-    static func make(contentStorage: NSTextContentStorage? = nil) -> (NSScrollView, LeoEditorTextView) {
+    /// manager, container, then the view) and attaches it to `buffer` (a
+    /// new, empty one by default); `textLayoutManager` is never nil. The
+    /// view is configured before the buffer's storage is attached, so
+    /// nothing it sets rewrites the shared text (spike Gotcha 8).
+    static func make(
+        contentStorage: NSTextContentStorage? = nil, buffer: LeoEditorBuffer? = nil
+    ) -> (NSScrollView, LeoEditorTextView) {
+        let buffer = buffer ?? LeoEditorBuffer()
         let scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -56,13 +76,15 @@ final class LeoEditorTextView: LeoFindableTextView {
         scrollView.drawsBackground = true
         scrollView.backgroundColor = .textBackgroundColor
 
-        let storage = contentStorage ?? NSTextContentStorage()
-        if storage.textStorage == nil { storage.textStorage = NSTextStorage() }
+        let storage = contentStorage ?? LeoEditorContentStorage()
+        storage.textStorage = NSTextStorage()
         let layoutManager = NSTextLayoutManager()
         storage.addTextLayoutManager(layoutManager)
+        storage.primaryTextLayoutManager = layoutManager
         let container = NSTextContainer(size: NSSize(width: scrollView.contentSize.width, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         layoutManager.textContainer = container
+        let stack = LeoEditorViewStack(contentStorage: storage, layoutManager: layoutManager)
 
         let textView = LeoEditorTextView(frame: NSRect(origin: .zero, size: scrollView.contentSize), textContainer: container)
         textView.minSize = NSSize(width: 0, height: 0)
@@ -70,13 +92,15 @@ final class LeoEditorTextView: LeoFindableTextView {
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
-        textView.configure()
+        textView.viewStack = stack
+        stack.bind(textView: textView, scrollView: scrollView)
+        textView.configure(theme: buffer.theme)
         scrollView.documentView = textView
-        textView.highlighting.observeScrolling(of: scrollView)
+        buffer.attach(stack)
         return (scrollView, textView)
     }
 
-    private func configure() {
+    private func configure(theme: LeoSyntaxTheme) {
         isRichText = false
         importsGraphics = false
         allowsUndo = true
@@ -95,36 +119,22 @@ final class LeoEditorTextView: LeoFindableTextView {
         textColor = theme.plainColor
         backgroundColor = .textBackgroundColor
         typingAttributes = [.font: theme.font, .foregroundColor: theme.plainColor]
-        paragraphDecorations.add(syntaxDecorator)
-        textContentStorage?.delegate = paragraphDecorations
-        if let storage = textContentStorage?.textStorage {
-            let observer = LeoTextEditObserver(storage: storage)
-            editObserver = observer
-            cancelEditTracking = observer.observe { [weak self] edit in
-                self?.apply(edit)
-                self?.syntaxDecorator.applyEdit(range: edit.range, delta: edit.delta)
-                self?.highlighting.textEdited(edit)
-            }
-        }
         setAccessibilityLabel("Editor")
     }
 
-    deinit { cancelEditTracking?() }
+    /// Shows `buffer` from now on (another document in this tab).
+    func show(_ buffer: LeoEditorBuffer) {
+        guard let viewStack, viewStack.buffer !== buffer else { return }
+        // A selection in the old text may not exist in the new one.
+        setSelectedRange(NSRange(location: 0, length: 0))
+        buffer.attach(viewStack)
+    }
 
-    /// Brings `lineIndex` up to date with an edit just made, rescanning only
-    /// the replacement; rebuilds it if the two have drifted apart.
-    private func apply(_ edit: LeoTextEditObserver.Edit) {
-        // The storage's own string: `string` would build a Swift String of the
-        // whole file on every keystroke.
-        guard let text = textStorage?.mutableString else { return }
-        let replaced = edit.range.length - edit.delta
-        guard replaced >= 0, lineIndex.length - replaced + edit.range.length == text.length else {
-            lineIndex = LeoLineIndex(text as String)
-            return
-        }
-        lineIndex = lineIndex.applying(LeoLineEdit(
-            range: edit.range.location..<(edit.range.location + replaced), replacement: text.substring(with: edit.range)
-        ))
+    /// The buffer edited characters (from any view, or from outside):
+    /// called once every view has the edit.
+    func bufferDidEdit(_ edit: LeoTextEditObserver.Edit, lineIndexChanged: Bool) {
+        editObserver.emit(edit)
+        if lineIndexChanged { onLineIndexChange?() }
     }
 
     /// Whether the view still runs on TextKit 2. Anything that touches
@@ -139,24 +149,13 @@ final class LeoEditorTextView: LeoFindableTextView {
     }
 
     /// The sink highlighters write colours through.
-    private(set) lazy var highlightSink = LeoDisplayAttributeSink(
-        decorator: syntaxDecorator,
-        isComposing: { [weak self] in self?.hasMarkedText() ?? false },
-        refresh: { [weak self] range in
-            guard let contentStorage = self?.textContentStorage else { return }
-            LeoParagraphDecorations.refresh(range, in: contentStorage)
-        }
-    )
+    var highlightSink: LeoDisplayAttributeSink { buffer.highlightSink }
 
-    /// The composition ended: colour the pass that was held back.
+    /// The composition ended: colour the pass that was held back, and apply
+    /// a load that waited for it.
     override func unmarkText() {
         super.unmarkText()
-        resumeHighlighting()
-    }
-
-    private func resumeHighlighting() {
-        guard !hasMarkedText(), highlightSink.takeSkippedPass() else { return }
-        highlighting.repaintAll()
+        buffer.compositionMayHaveEnded()
     }
 
     /// Replaces the whole text (a newly opened or reloaded file), keeping
@@ -168,18 +167,10 @@ final class LeoEditorTextView: LeoFindableTextView {
         if !keepingSelection { scrollToBeginningOfDocument(nil) }
     }
 
-    /// Makes the storage hold `text` by editing only what differs, so the
-    /// colours of the paragraphs a rewrite left alone survive it (the span
-    /// model shifts with the edit; `string =` would replace, and so drop, all
-    /// of it). Like `string =` it is no user edit: no undo, no change notice.
-    private func replaceText(with text: String) {
-        guard let storage = textStorage else { return string = text }
-        let change = LeoTextDiff.change(from: storage.mutableString, to: text as NSString)
-        guard !change.isEmpty else { return }
-        let inserted = (text as NSString).substring(with: change.new)
-        storage.replaceCharacters(in: change.old, with: NSAttributedString(
-            string: inserted, attributes: [.font: theme.font, .foregroundColor: theme.plainColor]
-        ))
+    /// Keeps the selection inside the text (after a reload replaced it),
+    /// widened to whole composed characters.
+    func clampSelection() {
+        select(selectedRange(), in: buffer.textStorage.mutableString)
     }
 
     /// Undoes a refused user edit: back to `text`, with the selection the
@@ -193,16 +184,20 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// Sets `text` and selects `selection`, clamped to it and widened to
     /// whole composed characters (never half a surrogate pair).
     private func load(_ text: String, selecting selection: NSRange) {
-        replaceText(with: text)
+        buffer.setText(text)
         highlighting.reload(language: language, fileExtension: fileExtension)
-        let nsText = text as NSString
+        select(selection, in: text as NSString)
+        assertTextKit2()
+    }
+
+    /// Selects `selection` clamped to `nsText`, never half a surrogate pair.
+    private func select(_ selection: NSRange, in nsText: NSString) {
         let location = min(selection.location, nsText.length)
         let clamped = NSRange(location: location, length: min(selection.length, nsText.length - location))
         let snapped = clamped.length > 0
             ? nsText.rangeOfComposedCharacterSequences(for: clamped)
             : NSRange(location: location < nsText.length ? nsText.rangeOfComposedCharacterSequence(at: location).location : location, length: 0)
         setSelectedRange(snapped)
-        assertTextKit2()
     }
 
     /// Records the selection before the first step of a user edit (a
@@ -221,7 +216,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     override func didChangeText() {
         super.didChangeText()
         selectionBeforeEdit = nil
-        resumeHighlighting()
+        buffer.compositionMayHaveEnded()
         assertTextKit2()
     }
 
@@ -299,12 +294,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     var textLength: Int { textContentStorage?.textStorage?.length ?? 0 }
 
     /// The characters TextKit 2 has in its viewport (nil before layout).
-    var viewportCharacterRange: NSRange? {
-        guard let layoutManager = textLayoutManager, let content = layoutManager.textContentManager,
-              let viewport = layoutManager.textViewportLayoutController.viewportRange else { return nil }
-        let range = NSRange(viewport, provider: content)
-        return range.length > 0 ? range : nil
-    }
+    var viewportCharacterRange: NSRange? { viewStack?.viewportCharacterRange }
 
     override func layout() {
         super.layout()
@@ -326,11 +316,11 @@ final class LeoEditorTextView: LeoFindableTextView {
         documentUndoManager.beginUndoGrouping()
         defer { documentUndoManager.endUndoGrouping() }
         guard shouldChangeText(inRanges: ranges.map { NSValue(range: $0) }, replacementStrings: replacements) else { return }
-        storage.beginEditing()
-        for (range, replacement) in zip(ranges, replacements).reversed() {
-            storage.replaceCharacters(in: range, with: replacement)
+        buffer.performEditing {
+            for (range, replacement) in zip(ranges, replacements).reversed() {
+                storage.replaceCharacters(in: range, with: replacement)
+            }
         }
-        storage.endEditing()
         // The caret goes after the last replacement, so a "next" search
         // starts past what was just inserted rather than inside it.
         if let last = zip(ranges, replacements).max(by: { $0.0.location < $1.0.location }) {

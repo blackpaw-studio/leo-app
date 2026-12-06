@@ -56,7 +56,7 @@ final class LeoFindBar: NSView, LeoFindInterface, NSTextFieldDelegate {
         super.init(frame: .zero)
         isHidden = true
         build()
-        cancelEditTracking = textView.editObserver?.observe { [weak self] _ in
+        cancelEditTracking = textView.editObserver.observe { [weak self] _ in
             MainActor.assumeIsolated { if self?.isShown == true { self?.refresh() } }
         }
     }

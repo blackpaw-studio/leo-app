@@ -11,9 +11,10 @@ protocol LeoParagraphDecorator: AnyObject {
     func decorate(_ paragraph: NSMutableAttributedString, at range: NSRange)
 }
 
-/// The one `NSTextContentStorageDelegate` of a content storage, composing
-/// paragraph decorators in order. M1 has the syntax decorator; the projection
-/// adapter (folds, placeholders) becomes another one later.
+/// The one `NSTextContentStorageDelegate` of a view's content storage,
+/// composing paragraph decorators in order. M1 has the buffer's syntax
+/// decorator, shared by every view of it; the per-view projection adapter
+/// (folds, placeholders) becomes another one in M2.
 ///
 /// A decorator that changes what it would vend calls `refresh` for the range:
 /// `NSTextContentStorage` caches the paragraphs it has vended, and only an
@@ -21,13 +22,25 @@ protocol LeoParagraphDecorator: AnyObject {
 @MainActor
 final class LeoParagraphDecorations: NSObject, NSTextContentStorageDelegate {
     private(set) var decorators: [any LeoParagraphDecorator] = []
+    /// Paragraphs the content storage asked for since the last reset: a probe
+    /// that edits regenerate only about a screenful (spike Gotcha 1).
+    private(set) var vendedParagraphs = 0
 
     func add(_ decorator: any LeoParagraphDecorator) {
         decorators.append(decorator)
     }
 
+    func setDecorators(_ decorators: [any LeoParagraphDecorator]) {
+        self.decorators = decorators
+    }
+
+    func resetVendedParagraphs() {
+        vendedParagraphs = 0
+    }
+
     nonisolated func textContentStorage(_ textContentStorage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
         MainActor.assumeIsolated {
+            vendedParagraphs += 1
             guard let storage = textContentStorage.textStorage,
                   decorators.contains(where: { $0.decorates(range) }) else { return nil }
             let paragraph = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
