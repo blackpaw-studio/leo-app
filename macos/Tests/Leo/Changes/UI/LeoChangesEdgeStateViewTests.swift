@@ -29,11 +29,11 @@ struct LeoChangesEdgeStateViewTests {
 
     // MARK: Navigator
 
-    @Test func aChangeSetPastTheLimitSaysHowManyAreLeftOff() async {
+    @Test func aChangeSetPastTheLimitSaysHowManyAreLeftOffAndOffersShowAll() async {
         let files = (0..<1_037).map { Fx.listed(String(format: "f%04d.swift", $0)) }
         let (navigator, _) = await navigator(files, loaded: false)
 
-        #expect(navigator.moreText == "and 37 more \u{00B7} narrow with Search")
+        #expect(navigator.moreText == "and 37 more \u{00B7} Show All")
         #expect(navigator.rowTitles.count == 1_000)
     }
 

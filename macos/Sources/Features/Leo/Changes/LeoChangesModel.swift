@@ -31,6 +31,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     enum RefreshReason: Equatable {
         case open, agentIdle, manual, poll, scope
+        /// "Show All": the files past the list's limit are fetched now; the rest keep what they have.
+        case showAll
         /// A file in this row was saved; `path` is repository-relative.
         case save(path: String)
     }
@@ -81,6 +83,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// Paths whose diffs were listed but not fetched yet (a fetch failed or was overtaken): the next
     /// refresh fetches them whatever the list says.
     private var unloaded: Set<String> = []
+    /// "Show All" was pressed for this list: the 1,000-file cap is off until the scope or whitespace changes.
+    private var showsAllFiles = false
     private var listSignatures: [String: LeoChangesMerge.Signature] = [:]
     private var isOpen = false
     /// The row is gone: nothing builds a runner or fetches again, whatever trigger was already queued.
@@ -140,9 +144,11 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     var files: [LeoChangedFile] { changeSet?.files ?? [] }
     /// The first `LeoChangesFileLimit.maxFiles` files: what the navigator lists.
-    var visibleFiles: [LeoChangedFile] { LeoChangesFileLimit.apply(files).shown }
+    var visibleFiles: [LeoChangedFile] { fileLimit.shown }
     /// Files left off the list for its limit; the scope line still counts them.
-    var hiddenFileCount: Int { LeoChangesFileLimit.apply(files).hidden }
+    var hiddenFileCount: Int { fileLimit.hidden }
+    /// The list cut at its limit: what is shown, fetched and waited on.
+    var fileLimit: LeoChangesFileLimit { LeoChangesFileLimit.apply(files, limit: showsAllFiles ? .max : LeoChangesFileLimit.maxFiles) }
 
     // MARK: Offline
 
@@ -166,8 +172,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     /// How many diffs have arrived while the rest are still being fetched; nil when none are waiting.
     var loadProgress: LeoChangesLoadProgress? {
-        guard isLoading, files.contains(where: { $0.state == .listed }) else { return nil }
-        return LeoChangesLoadProgress(done: files.filter { $0.state != .listed }.count, total: files.count)
+        let shown = visibleFiles
+        guard isLoading, shown.contains(where: { $0.state == .listed }) else { return nil }
+        return LeoChangesLoadProgress(done: shown.filter { $0.state != .listed }.count, total: shown.count)
     }
     /// Files in the shown set that have uncommitted edits (a status entry for a file outside the set doesn't count).
     var uncommittedFileCount: Int { files.filter { gitBadges[$0.path] != nil }.count }
@@ -244,6 +251,14 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private static func indexSignature(of source: any LeoChangesSource) async -> String? {
         guard let git = source as? any LeoChangesGitActions else { return nil }
         return try? await git.indexSignature()
+    }
+
+    /// "and 37 more · Show All": lifts the cap for this list and fetches only the files past it.
+    func showAllFiles() async {
+        guard !isStopped, !showsAllFiles else { return }
+        showsAllFiles = true
+        objectWillChange.send()
+        await refresh(.showAll)
     }
 
     func setHideWhitespace(_ hide: Bool) async {
@@ -367,6 +382,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         changeSet = nil
         listSignatures = [:]
         unloaded = []
+        showsAllFiles = false
         lastProbe = nil
         await refresh(.scope)
     }
@@ -437,11 +453,15 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
             forceAll = headMoved
             forced.insert(path)
         case .open, .agentIdle, .manual, .scope: forceAll = true
+        case .showAll: forceAll = false
         }
         let merged = LeoChangesMerge.merge(
             list: list.files, previous: files, previousSignatures: listSignatures, forceAll: forceAll, forced: forced)
         listSignatures = merged.signatures
-        unloaded = Set(merged.toLoad.map(\.path))
+        // Past the limit a file stays listed (with its numstat totals): nobody sees it, so nothing fetches it.
+        let allowed = Set(LeoChangesFileLimit.apply(list.files, limit: showsAllFiles ? .max : LeoChangesFileLimit.maxFiles).shown.map(\.path))
+        let toLoad = merged.toLoad.filter { allowed.contains($0.path) }
+        unloaded = Set(toLoad.map(\.path))
         publish(list, files: merged.display)
 
         var loaded: [LeoChangedFile] = []
@@ -450,8 +470,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         #else
         let batchFiles = max(1, dependencies.batchFiles)
         #endif
-        for start in stride(from: 0, to: merged.toLoad.count, by: batchFiles) {
-            let batch = Array(merged.toLoad[start..<min(start + batchFiles, merged.toLoad.count)])
+        for start in stride(from: 0, to: toLoad.count, by: batchFiles) {
+            let batch = Array(toLoad[start..<min(start + batchFiles, toLoad.count)])
             #if DEBUG
             if let delay = debugBatchDelay { try await Task.sleep(for: delay) }
             #endif

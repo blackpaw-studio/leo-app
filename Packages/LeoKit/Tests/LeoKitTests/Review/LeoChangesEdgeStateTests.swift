@@ -92,7 +92,7 @@ struct LeoChangesEdgeStateTests {
         #expect(limited.shown.count == 1_000)
         #expect(limited.shown.first?.path == "f0.txt")
         #expect(limited.hidden == 37)
-        #expect(limited.moreText == "and 37 more \u{00B7} narrow with Search")
+        #expect(limited.moreText == "and 37 more \u{00B7} Show All")
     }
 
     @Test func listWithinTheLimitHidesNothing() {

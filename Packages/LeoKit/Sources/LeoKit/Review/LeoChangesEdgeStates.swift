@@ -114,9 +114,9 @@ public struct LeoChangesFileLimit: Sendable, Equatable {
         LeoChangesFileLimit(shown: Array(files.prefix(limit)), hidden: max(0, files.count - limit))
     }
 
-    /// "and 37 more · narrow with Search"; nil when nothing was left out.
+    /// "and 37 more · Show All" (Show All is the button's label); nil when nothing was left out.
     public var moreText: String? {
-        hidden > 0 ? "and \(hidden) more \u{00B7} narrow with Search" : nil
+        hidden > 0 ? "and \(hidden) more \u{00B7} Show All" : nil
     }
 }
 

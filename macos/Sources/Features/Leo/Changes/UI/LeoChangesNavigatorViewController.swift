@@ -20,7 +20,8 @@ final class LeoChangesNavigatorViewController: NSViewController {
     private let scrollView = NSScrollView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
     /// "and 37 more · narrow with Search": under the list past its limit.
-    private let moreLabel = NSTextField(labelWithString: "")
+    /// "and 37 more · Show All": one borderless button, so the whole line is the click target.
+    private let moreLabel = NSButton(title: "", target: nil, action: nil)
     private let footerDot = NSView()
     private let footerLabel = NSTextField(labelWithString: "")
     private let commitButton = NSButton(title: "Commit\u{2026}", target: nil, action: nil)
@@ -79,7 +80,11 @@ final class LeoChangesNavigatorViewController: NSViewController {
     var footerText: String? { footerContent }
     var emptyMessage: String? { emptyContent }
     /// The line under a list that was cut at its limit; nil while hidden.
-    var moreText: String? { isViewLoaded && !moreLabel.isHidden ? moreLabel.stringValue : nil }
+    /// The More line's button.
+    func pressShowAll() { showAllPressed() }
+
+    @objc private func showAllPressed() { Task { await model.showAllFiles() } }
+    var moreText: String? { isViewLoaded && !moreLabel.isHidden ? moreLabel.title : nil }
     /// The summary line's words while diffs are still arriving ("Loading 6 files…"); nil otherwise.
     var loadingSummaryText: String? { model.loadProgress.map { "Loading \($0.total) \($0.total == 1 ? "file" : "files")\u{2026}" } }
 
@@ -224,8 +229,12 @@ final class LeoChangesNavigatorViewController: NSViewController {
         emptyLabel.textColor = .secondaryLabelColor
         emptyLabel.alignment = .center
         moreLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        moreLabel.textColor = .secondaryLabelColor
+        moreLabel.isBordered = false
+        moreLabel.contentTintColor = .secondaryLabelColor
         moreLabel.alignment = .center
+        moreLabel.target = self
+        moreLabel.action = #selector(showAllPressed)
+        moreLabel.setAccessibilityLabel("Show all files")
         moreLabel.isHidden = true
 
         let separator = NSBox()
@@ -307,8 +316,8 @@ final class LeoChangesNavigatorViewController: NSViewController {
             countsLabel.setAccessibilityLabel(summary.countsText)
             viewedLabel.stringValue = summary.viewedText
         }
-        let more = LeoChangesFileLimit.apply(model.files).moreText
-        moreLabel.stringValue = more ?? ""
+        let more = model.fileLimit.moreText
+        moreLabel.title = more ?? ""
         moreLabel.isHidden = more == nil
 
         syncList()
