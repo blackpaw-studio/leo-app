@@ -95,6 +95,14 @@ struct LeoChangesNavigatorGitTests {
         #expect(shown.git.calls == [.unstageFiles(["a.txt", "b.txt"])])
     }
 
+    @Test func theHeaderSaysHowManyFilesCantBeStaged() async {
+        let shown = await Self.shown(["bad\u{FFFD}.txt": .unstaged, "a.txt": .staged])
+        defer { shown.close() }
+
+        #expect(shown.navigator.stagingState == .on)
+        #expect(shown.navigator.stagingNote == "1 file can\u{2019}t be staged from Leo")
+    }
+
     @Test func theHeaderCheckboxStagesEverythingWhileAnyIsLeft() async {
         let shown = await Self.shown(["a.txt": .staged, "b.txt": .unstaged])
         defer { shown.close() }

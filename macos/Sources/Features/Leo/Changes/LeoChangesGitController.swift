@@ -261,11 +261,27 @@ import LeoKit
         }
     }
 
-    /// The Changes header's checkbox: every file staged, none, or some; nil with no files.
+    /// The files Leo can stage: every listed file but those with lossy names.
+    private var stageableFiles: [LeoChangedFile] { model?.files.filter { !Self.isLossy($0.diff) } ?? [] }
+
+    /// The Changes header's checkbox over the files Leo can stage: every one staged, none, or
+    /// some; nil when there are none. A lossy name is left out: it could never be staged from
+    /// here, so it would hold the box at "some" for good.
     var overallStage: LeoFileStageState? {
-        guard let files = model?.files, !files.isEmpty else { return nil }
+        let files = stageableFiles
+        guard !files.isEmpty else { return nil }
         let states = Set(files.map { stages[$0.path] ?? .unstaged })
         return states.count == 1 ? states.first : .partly
+    }
+
+    /// "2 files can't be staged from Leo", under the header; nil when every listed file can be.
+    var unstageableNote: String? {
+        let count = (model?.files.count ?? 0) - stageableFiles.count
+        switch count {
+        case ...0: return nil
+        case 1: return "1 file can\u{2019}t be staged from Leo"
+        default: return "\(count) files can\u{2019}t be staged from Leo"
+        }
     }
 
     /// The header's checkbox: everything staged unstages it all; anything less stages the rest.

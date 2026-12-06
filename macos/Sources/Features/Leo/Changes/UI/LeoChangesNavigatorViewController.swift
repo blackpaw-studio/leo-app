@@ -26,6 +26,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
     private let stagingCheckbox = NSButton(checkboxWithTitle: "Changes", target: nil, action: nil)
     private let stageAllButton = NSButton(title: "Stage All", target: nil, action: nil)
     private let stagingHeader = NSStackView()
+    private let stagingNoteLabel = NSTextField(labelWithString: "")
     private let commitFormView = LeoCommitFormView()
     private let confirmDiscard: @MainActor (LeoChangesGitController.DiscardPrompt, NSWindow?) async -> Bool
     private let presentCommitFailure: @MainActor (String, NSWindow?) -> Void
@@ -88,6 +89,9 @@ final class LeoChangesNavigatorViewController: NSViewController {
         guard isViewLoaded, !stagingHeader.isHidden else { return nil }
         return stagingCheckbox.state
     }
+
+    /// The note under the header about files Leo can't stage; nil while hidden.
+    var stagingNote: String? { isViewLoaded && !stagingNoteLabel.isHidden ? stagingNoteLabel.stringValue : nil }
 
     /// Each row's stage checkbox; nil where the row shows Viewed instead.
     var rowStageStates: [NSControl.StateValue?] { rows.indices.map { cell(at: $0)?.stageState } }
@@ -234,9 +238,19 @@ final class LeoChangesNavigatorViewController: NSViewController {
         stageAllButton.contentTintColor = .controlAccentColor
         stageAllButton.target = self
         stageAllButton.action = #selector(stageAllClicked(_:))
-        stagingHeader.setViews([stagingCheckbox, NSView(), stageAllButton], in: .leading)
-        stagingHeader.orientation = .horizontal
+        stagingNoteLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize - 1)
+        stagingNoteLabel.textColor = .secondaryLabelColor
+        stagingNoteLabel.toolTip = LeoHunkActions.lossyPathReason
+        stagingNoteLabel.lineBreakMode = .byTruncatingTail
+        stagingNoteLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let headerRow = NSStackView(views: [stagingCheckbox, NSView(), stageAllButton])
+        headerRow.orientation = .horizontal
+        stagingHeader.setViews([headerRow, stagingNoteLabel], in: .leading)
+        stagingHeader.orientation = .vertical
+        stagingHeader.alignment = .leading
+        stagingHeader.spacing = 1
         stagingHeader.edgeInsets = NSEdgeInsets(top: 4, left: 12, bottom: 2, right: 10)
+        headerRow.widthAnchor.constraint(equalTo: stagingHeader.widthAnchor, constant: -22).isActive = true
         commitFormView.onSummaryChange = { [weak self] in self?.model.git.summary = $0 }
         commitFormView.onDetailsChange = { [weak self] in self?.model.git.details = $0 }
         commitFormView.onCommit = { [weak self] in Task { await self?.commitClickedInForm() } }
@@ -292,10 +306,13 @@ final class LeoChangesNavigatorViewController: NSViewController {
         let git = model.git
         let isUncommitted = model.scope == .uncommitted
         let overall = isUncommitted ? git.overallStage : nil
-        stagingHeader.isHidden = overall == nil
+        stagingHeader.isHidden = !isUncommitted || model.files.isEmpty
         stagingCheckbox.state = Self.checkboxState(overall)
-        stagingCheckbox.isEnabled = !git.isBusy
-        stageAllButton.isEnabled = !git.isBusy && overall != .staged
+        stagingCheckbox.isEnabled = !git.isBusy && overall != nil
+        stageAllButton.isEnabled = !git.isBusy && overall != nil && overall != .staged
+        let note = git.unstageableNote
+        stagingNoteLabel.stringValue = note ?? ""
+        stagingNoteLabel.isHidden = note == nil
         commitFormView.isHidden = !isUncommitted || model.files.isEmpty
         guard !commitFormView.isHidden else { return }
         commitFormView.show(LeoCommitFormView.Content(
