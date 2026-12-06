@@ -119,4 +119,31 @@ struct LeoReviewSessionTests {
 
         #expect(rig.sentTexts.last?.contains("Uncommitted changes") == true)
     }
+
+    /// A window that has not loaded a diff knows nothing about scope, so it must not overwrite the one saved.
+    @Test func sendingFromAWindowWithNoDiffLoadedKeepsTheSavedScope() async {
+        let rig = LeoChangesRig(source())
+        rig.connection.send(false)
+        rig.sendResults = [.unreachable(rig.target, text: "t"), .unreachable(rig.target, text: "t")]
+        await rig.model.open()
+        rig.model.addComment(path: "a.swift", side: .new, line: 2, body: "why?")
+        await rig.model.sendReview()
+        rig.model.stop()
+
+        let restarted = rig.makeReopenedModel()  // never opened: no diff
+        await restarted.sendReview()
+        #expect(restarted.draft.context == LeoReviewContext(scope: .allChanges, base: "main"))
+
+        rig.connection.send(true)
+        await leoWaitUntil { restarted.sendStatus == .sent(agent: "alfred") }
+        #expect(rig.sentTexts.last?.contains("All changes vs main") == true)
+    }
+
+    @Test func aNoteTypedBeforeAnyDiffLoadedDoesNotInventAScope() {
+        let rig = LeoChangesRig(source())
+
+        rig.model.setNote("overall")
+
+        #expect(rig.model.draft.context == nil)
+    }
 }

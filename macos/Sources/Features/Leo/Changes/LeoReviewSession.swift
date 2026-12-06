@@ -75,9 +75,9 @@ import LeoKit
 
     // MARK: Comments
 
-    func add(_ comment: LeoReviewComment, context: LeoReviewContext) {
+    func add(_ comment: LeoReviewComment, context: LeoReviewContext?) {
         draft.comments.append(comment)
-        draft.context = context
+        if let context { draft.context = context }
         save()
     }
 
@@ -92,7 +92,7 @@ import LeoKit
         save()
     }
 
-    func setNote(_ note: String, context: LeoReviewContext) {
+    func setNote(_ note: String, context: LeoReviewContext?) {
         draft.note = note
         if draft.context == nil { draft.context = context }
         save()

@@ -28,8 +28,11 @@ extension LeoChangesModel {
 
     // MARK: Comments
 
-    /// What the diff this window shows is: the scope as it really is, with a fallback applied.
-    private var reviewContext: LeoReviewContext { LeoReviewContext(scope: effectiveScope, base: changeSet?.base) }
+    /// What the diff this window shows is: the scope as it really is, with a fallback applied. Nil
+    /// until a diff has loaded, when this window knows nothing a saved scope should give way to.
+    private var reviewContext: LeoReviewContext? {
+        changeSet.map { LeoReviewContext(scope: effectiveScope, base: $0.base) }
+    }
 
     /// A comment on one line of a loaded diff; nil when the diff doesn't show that line (a comment
     /// outside a hunk isn't allowed) or the body is empty.
