@@ -92,6 +92,8 @@ struct LeoDiffViewDependencies {
     var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     /// Works a diff out from a snapshot, off the main actor.
     var compute: @MainActor (LeoDiffInput) async -> LeoDiffComputation = { await LeoDiffComputation.detached($0) }
+    /// Asks "Discard this comment?" before a box with words in it closes; true to discard. The window is where the sheet goes.
+    var confirmDiscardComment: @MainActor (NSWindow?) async -> Bool = { await LeoCommentDiscardPrompt.confirm(in: $0) }
 }
 
 extension LeoDiffViewDependencies {

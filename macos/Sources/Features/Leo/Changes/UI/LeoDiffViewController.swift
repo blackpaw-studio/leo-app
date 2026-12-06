@@ -58,6 +58,8 @@ final class LeoDiffViewController: NSViewController {
     private(set) var commentItems = LeoCommentItems()
     /// The file the comments are of (also while a message shows instead of its diff).
     private var commentPath: String?
+    /// The "Discard this comment?" sheet is up (one at a time).
+    private var isAskingToDiscard = false
     private let outdatedStrip = NSStackView()
     private lazy var outdatedStripHeight = outdatedStrip.heightAnchor.constraint(equalToConstant: 0)
     private lazy var commentOverlays = LeoCommentOverlays(
@@ -671,10 +673,23 @@ final class LeoDiffViewController: NSViewController {
     private var commentActions: LeoCommentOverlays.Actions {
         LeoCommentOverlays.Actions(
             setText: { [weak self] in self?.model.setComposerText($0, $1) },
-            cancel: { [weak self] in self?.model.cancelComposer($0) },
+            cancel: { [weak self] in self?.closeComment($0) },
             submit: { [weak self] in self?.model.submitComposer($0) },
             edit: { [weak self] in self?.model.editComposer(for: $0) },
             delete: { [weak self] in self?.model.removeComment($0) })
+    }
+
+    /// Esc or Cancel on a box: it closes, after asking when that would lose words.
+    private func closeComment(_ id: UUID) {
+        guard model.composerNeedsDiscardConfirmation(id) else { return model.cancelComposer(id) }
+        guard !isAskingToDiscard else { return }
+        isAskingToDiscard = true
+        Task { [weak self, confirm = dependencies.confirmDiscardComment] in
+            let discard = await confirm(self?.view.window)
+            guard let self else { return }
+            isAskingToDiscard = false
+            if discard { model.cancelComposer(id) }
+        }
     }
 
     private func makeInlineCommentOverlays(parent: NSView) -> LeoCommentOverlays {

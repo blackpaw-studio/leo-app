@@ -48,6 +48,16 @@ extension LeoChangesModel {
     /// Closes the box and drops what was typed (a reworded comment keeps its words).
     func cancelComposer(_ id: UUID) { session.cancelBox(id) }
 
+    /// Whether closing the box loses something: words typed in a new box, or a reword that differs
+    /// from the comment. An empty box, or a reword left as it was, closes without asking.
+    func composerNeedsDiscardConfirmation(_ id: UUID) -> Bool {
+        guard let composer = composers.first(where: { $0.id == id }), composer.hasText else { return false }
+        switch composer.kind {
+        case .new: return true
+        case .editing: return composer.text != draft.comments.first { $0.id == id }?.body
+        }
+    }
+
     /// Adds the typed words to the review (or rewords the comment) and closes the box. A box with
     /// nothing in it stays open.
     @discardableResult
