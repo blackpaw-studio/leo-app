@@ -35,7 +35,8 @@ final class LeoReviewBarView: NSVisualEffectView, NSTextFieldDelegate {
         summaryLabel.stringValue = bar.summary
         draftLabel.stringValue = bar.draftSuffix ?? ""
         draftLabel.isHidden = bar.draftSuffix == nil
-        noteField.placeholderString = "Add an overall note for \(agent)\u{2026}"
+        noteField.placeholderString = "Overall note\u{2026}"
+        noteField.toolTip = "Overall note for \(agent)"
         syncNote(note)
         // The shortcut is shown while Send owns it; a box that is open has it.
         sendButton.style(title: bar.sendTitle + (hasOpenBox ? "" : "  \u{2318}\u{21A9}"))

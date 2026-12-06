@@ -45,6 +45,24 @@ import LeoKit
         return item
     }
 
+    /// A commit's mark in the graph: a ring with the line passing through it (05b). A template, so it
+    /// takes the row's text colour, white on the highlighted row.
+    static let commitGlyph: NSImage = {
+        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
+            NSColor.black.setStroke()
+            let line = NSBezierPath()
+            line.move(to: NSPoint(x: 0, y: rect.midY))
+            line.line(to: NSPoint(x: rect.maxX, y: rect.midY))
+            line.lineWidth = 1.2
+            line.stroke()
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 4, dy: 4)).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
     private func commitsItem() -> NSMenuItem {
         let item = NSMenuItem(title: "Commit", action: nil, keyEquivalent: "")
         item.isEnabled = menuModel.commitsEnabled
@@ -62,7 +80,7 @@ import LeoKit
             row.target = self
             row.representedObject = commit.sha
             row.state = commit.isSelected ? .on : .off
-            row.image = NSImage(systemSymbolName: "smallcircle.filled.circle", accessibilityDescription: nil)
+            row.image = Self.commitGlyph
             row.attributedTitle = Self.twoLines(commit.subject, "\(commit.shortSha) \u{00B7} \(commit.author) \u{00B7} \(age)", badge: nil, isEnabled: true)
             submenu.addItem(row)
         }

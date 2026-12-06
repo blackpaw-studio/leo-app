@@ -27,6 +27,7 @@ import LeoKit
     static let nothingToUnstageReason = "Nothing in this hunk is staged"
     static let someFilesChangedReason = "Some files changed; try again"
     static let indexChangedReason = "The index changed since this was shown"
+    static let countingReason = "Counting what\u{2019}s staged\u{2026}"
     static let cantCheckStagedReason = "Couldn\u{2019}t check what\u{2019}s staged. Try again"
 
     /// How much of each file is staged, from the last status probe.
@@ -49,6 +50,8 @@ import LeoKit
     private var modes: [String: LeoGitFileModes] = [:]
     private var untracked: Set<String> = []
     private var countTask: Task<Void, Never>?
+    /// The index revision the hunk counts were last worked out for.
+    private var countedRevision = -1
     /// HEAD and the status entries the last probe saw: any change may have moved the index.
     private var lastSignature: [String] = []
     /// The index's signature, read just before the probe the scope line counts; nil until read.
@@ -61,6 +64,9 @@ import LeoKit
     func attach(to model: LeoChangesModel) { self.model = model }
 
     var machineName: String { LeoAgentMachineID.name(for: dependencies.host) }
+
+    /// git status lists the file as untracked (its row says "?", not "A").
+    func isUntracked(_ path: String) -> Bool { untracked.contains(path) }
 
     // MARK: Inputs from the model
 
@@ -75,21 +81,34 @@ import LeoKit
         guard signature != lastSignature else { return }
         lastSignature = signature
         indexRevision += 1
-        if !hunkCounts.isEmpty { hunkCounts = [:] }
+        // The old counts stay until the new ones are in (the scope line would flicker between
+        // "part of 1 file" and "2 hunks" on every poll); a file no longer partly staged has none.
+        let partly = hunkCounts.filter { probe.stages[$0.key] == .partly }
+        if partly.count != hunkCounts.count { hunkCounts = partly }
     }
 
     /// Diffs landed (`paths` were loaded): the staged hunks of partly staged files are counted
     /// again, in the background, from fresh HEAD, index and working-tree texts.
     func diffsLoaded(_ paths: [String]) {
-        guard let model, model.scope == .uncommitted, model.effectiveScope == .uncommitted, !model.hideWhitespace,
-            let set = model.changeSet, let actions = actions()
-        else { return }
+        guard let model, model.scope == .uncommitted, let set = model.changeSet else { return }
+        guard model.effectiveScope == .uncommitted, !model.hideWhitespace, let actions = actions() else {
+            // The shown hunks aren't git's (or git can't be asked): no count will come, and none is shown.
+            if !hunkCounts.isEmpty { hunkCounts = [:] }
+            countedRevision = indexRevision
+            return
+        }
         let reloaded = Set(paths)
+        let needsRecount = countedRevision != indexRevision
         let targets = set.files.filter { file in
             stages[file.path] == .partly && file.state == .loaded && !file.diff.hunks.isEmpty && file.diff.isValidUTF8
-                && !Self.isLossy(file.diff) && (reloaded.contains(file.path) || hunkCounts[file.path] == nil)
+                && !Self.isLossy(file.diff) && (needsRecount || reloaded.contains(file.path) || hunkCounts[file.path] == nil)
         }
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty else {
+            // Nothing to count, once every partly staged file's diff is in (until then, it is still coming).
+            let waiting = set.files.contains { stages[$0.path] == .partly && $0.state == .listed }
+            if !waiting { countedRevision = indexRevision }
+            return
+        }
         countTask?.cancel()
         let revision = indexRevision
         countTask = Task { [weak self] in
@@ -99,6 +118,8 @@ import LeoKit
                 guard let self, !Task.isCancelled, revision == indexRevision else { return }
                 if let count { hunkCounts[file.path] = count }
             }
+            guard let self, !Task.isCancelled, revision == indexRevision else { return }
+            countedRevision = revision
         }
     }
 
@@ -335,15 +356,28 @@ import LeoKit
 
     // MARK: Commit
 
+    /// Whether the hunk counts were worked out for the index as it is now. `hunkCounts` itself stays
+    /// across an index change (the row subtitles would flicker); the commit line and guard don't use it
+    /// until this holds.
+    var isCountCurrent: Bool { countedRevision == indexRevision }
+
     /// What the index holds, from status: whole files, and the counted hunks of partly staged ones.
+    /// A count from an older index is not a count: the file reads as partly staged until it is redone.
     var staged: LeoCommitForm.Staged {
-        LeoCommitForm.Staged(rows: stages.map { LeoCommitForm.Staged.Row(state: $0.value, stagedHunks: hunkCounts[$0.key]?.staged) })
+        let counts = isCountCurrent ? hunkCounts : [:]
+        return LeoCommitForm.Staged(rows: stages.map { LeoCommitForm.Staged.Row(state: $0.value, stagedHunks: counts[$0.key]?.staged) })
     }
+
+    /// A partly staged file is waiting for its hunks to be counted for the current index.
+    private var isCounting: Bool { !isCountCurrent && stages.values.contains(.partly) }
 
     private var head: LeoChangeHeadState { model?.changeSet?.head ?? .unborn }
 
     var commitDisabledReason: String? {
-        LeoCommitForm.disabledReason(summary: summary, staged: staged, head: head, offlineMachine: offlineReason().map { _ in machineName })
+        let reason = LeoCommitForm.disabledReason(
+            summary: summary, staged: staged, head: head, offlineMachine: offlineReason().map { _ in machineName })
+        // The count is the one reason that passes by itself; every other one outranks it.
+        return reason ?? (isCounting ? Self.countingReason : nil)
     }
 
     var commitScopeLine: String { LeoCommitForm.scopeLine(staged: staged, head: head) }
@@ -434,7 +468,7 @@ import LeoKit
     }
 
     private func offlineReason() -> String? {
-        guard model?.isStale != true, actions() != nil else { return LeoHunkActions.offlineReason(machineName) }
+        guard model?.isOffline != true, actions() != nil else { return LeoHunkActions.offlineReason(machineName) }
         return nil
     }
 

@@ -363,7 +363,7 @@ final class LeoInlineDiffViewController: NSViewController {
     private func positionComments(_ side: LeoDiffSide) {
         guard !commentItems.placed.isEmpty else { return }
         let gaps = side.gapFrames(in: headerLayer)
-        let container = side.container.convert(side.container.bounds, to: headerLayer)
+        let container = side.commentContainer(in: headerLayer)
         commentOverlays?.position { id in
             gaps[LeoSideBySideLayout.commentGapID(id.uuidString)].flatMap { LeoCommentOverlays.boxFrame(gap: $0, container: container) }
         }

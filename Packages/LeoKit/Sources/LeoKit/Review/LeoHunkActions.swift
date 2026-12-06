@@ -103,11 +103,12 @@ public enum LeoHunkActions {
         } + [comment]
     }
 
-    /// Why the diff's new side can't take typing (nor a revert): nil when it can. Lossy names
-    /// first, then one commit's version, the Inline view, and Hide Whitespace.
+    /// Why the diff's new side can't take typing (nor a revert): nil when it can. A machine that is
+    /// offline first, then lossy names, then one commit's version, the Inline view, and Hide Whitespace.
     public static func editReadOnlyReason(
-        scope: LeoDiffScope, isInline: Bool, hidesWhitespace: Bool, isLossyPath: Bool
+        scope: LeoDiffScope, isInline: Bool, hidesWhitespace: Bool, isLossyPath: Bool, offlineMachine: String? = nil
     ) -> String? {
+        if let offlineMachine { return offlineReason(offlineMachine) }
         if isLossyPath { return lossyPathReason }
         if case .commit = scope { return commitReason }
         if isInline { return inlineReason }

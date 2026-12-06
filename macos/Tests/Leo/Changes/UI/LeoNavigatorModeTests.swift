@@ -155,7 +155,7 @@ struct LeoNavigatorModeTests {
         rig.browser.setMode(.changes)
         let navigator = try #require(rig.browser.changesNavigator)
 
-        #expect(navigator.emptyMessage == "This folder isn\u{2019}t a git repository.")
+        #expect(navigator.emptyMessage == "Not a git repository")
     }
 
     @Test func noFilesChangedSaysSo() async throws {

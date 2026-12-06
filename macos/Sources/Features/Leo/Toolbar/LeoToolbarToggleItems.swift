@@ -92,7 +92,7 @@ final class LeoToolbarToggleItems: NSObject {
         let label = LeoAgentToolbarItems.paletteLabel(for: spec.identifier) ?? ""
         if spec.identifier == .leoChanges, let info = state.changesInfo {
             // The button's face carries the totals ("Changes +142 −37"); it is drawn, not a symbol.
-            item.image = LeoChangesToolbarImage.make(info: info)
+            item.image = LeoChangesToolbarImage.make(info: info, isOn: tool.isOn)
         } else {
             item.image = Self.image(spec.symbol, label: label, isOn: tool.isOn)
         }

@@ -30,6 +30,27 @@ struct LeoDiffGitTextsRefreshTests {
         #expect(rig.controller.revertAvailability(at: 0) == .enabled, "unstaged again")
     }
 
+    /// The reread after a stage can fail: what was known then must not stand in for what is true now.
+    @Test func anIndexRereadThatFailsLeavesStageAndRevertDisabledNotTheOldState() async throws {
+        let repo = try await LeoRevertRepo.make()
+        defer { repo.cleanup() }
+        let gate = LeoIndexReadGate()
+        let rig = await repo.show(scope: .uncommitted) { LeoGatedIndexTexts(base: $0, gate: gate) }
+        defer { Task { await rig.close() } }
+        await rig.controller.settle()
+        try #require(rig.controller.revertAvailability(at: 0) == .enabled)
+        try #require(rig.controller.hunkActionState(.stage, hunk: 0)?.isEnabled == true)
+
+        try await repo.git(["add", "a.swift"])
+        gate.failsReads = true
+        await rig.changes.model.refresh()
+        await rig.controller.settle()
+
+        #expect(rig.controller.revertAvailability(at: 0) == .disabled(LeoHunkActions.stageUnknownReason))
+        #expect(rig.controller.hunkActionState(.stage, hunk: 0)?.isEnabled == false, "Stage waits until the index is known")
+        #expect(rig.controller.hunkActionState(.revert, hunk: 0)?.isEnabled == false)
+    }
+
     @Test func commitRefreshesHeadForOrigins() async throws {
         let repo = try await LeoRevertRepo.make()
         defer { repo.cleanup() }
@@ -88,5 +109,47 @@ struct LeoDiffGitTextsRefreshTests {
 
         rig.controller.setViewMode(.sideBySide)
         #expect(rig.controller.content?.headText == "a new HEAD", "side by side builds its headers from them")
+    }
+}
+
+/// Flips whether the index can be read.
+final class LeoIndexReadGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var failing = false
+    var failsReads: Bool {
+        get { lock.withLock { failing } }
+        set { lock.withLock { failing = newValue } }
+    }
+}
+
+/// The row's real git, except that the index can't be read once the gate says so.
+struct LeoGatedIndexTexts: LeoDiffTextSource {
+    struct Unreadable: Error {}
+    let base: LeoGitChangesSource
+    let gate: LeoIndexReadGate
+
+    private static func data(_ blob: LeoFileBlob) throws -> Data? {
+        switch blob {
+        case .absent: nil
+        case .text(let text): Data(text.utf8)
+        case .undecodable: throw Unreadable()
+        }
+    }
+
+    func versions(of file: LeoFileDiff, in set: LeoChangeSet) async -> LeoFileVersions {
+        let real = await base.versions(of: file, in: set)
+        let gate = gate
+        return LeoFileVersions(
+            mergeBase: { try Self.data(await real.mergeBase()) }, head: { try Self.data(await real.head()) },
+            index: {
+                if gate.failsReads { throw Unreadable() }
+                return try Self.data(await real.index())
+            })
+    }
+
+    func index(of file: LeoFileDiff) async throws -> LeoFileBlob { try await base.index(of: file) }
+
+    func newestCommit(path: String, lines: ClosedRange<Int>) async throws -> String? {
+        try await base.newestCommit(path: path, lines: lines)
     }
 }

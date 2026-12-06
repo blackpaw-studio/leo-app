@@ -42,6 +42,8 @@ struct LeoChangesModelRetryTests {
         source.clearCalls()
         rig.sleeper.fire()
         await leoWaitUntil { rig.sleeper.pending == 1 && !rig.model.isStale }
+        // The list is published (and the model fresh) before its diffs land: wait for them.
+        await rig.model.settle()
 
         #expect(source.diffCalls == [["b.swift"]])
         #expect(rig.model.files.first { $0.path == "b.swift" }?.diff.hunks.first?.lines.contains { $0.text == "edited" } == true)

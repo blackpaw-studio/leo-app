@@ -29,6 +29,8 @@ extension LeoRuntime {
             documentSaves: pane.tabs.store.didSave.eraseToAnyPublisher(),
             teardown: { provider.invalidate() })
         dependencies.isDirty = { [weak pane] in pane?.tabs.store.document(for: $0)?.isDirty == true }
+        dependencies.connection = Self.connectionFeed(machines.connectionStates, host: host)
+        dependencies.hasWorkspace = { [weak pane] in pane?.browser.root?.path != nil }
         return LeoChangesModel(dependencies)
     }
 
@@ -55,10 +57,12 @@ extension LeoRuntime {
             .removeDuplicates().eraseToAnyPublisher()
     }
 
-    /// Whether `host` is connected, as machine states change.
+    /// Whether `host` is connected, as machine states change. This Mac is always connected: its files and
+    /// git run in this process, so the daemon connection dropping says nothing about them.
     static func connectionFeed(
         _ states: AnyPublisher<[LeoHostID: LeoHostConnectionState], Never>, host: LeoHostID
     ) -> AnyPublisher<Bool, Never> {
-        states.map { states in if case .connected? = states[host] { true } else { false } }.eraseToAnyPublisher()
+        if host == .local { return Just(true).eraseToAnyPublisher() }
+        return states.map { states in if case .connected? = states[host] { true } else { false } }.eraseToAnyPublisher()
     }
 }

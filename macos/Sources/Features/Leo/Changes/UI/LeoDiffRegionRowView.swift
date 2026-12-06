@@ -48,7 +48,9 @@ final class LeoDiffRegionRowView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor.textBackgroundColor.setFill()
         bounds.fill()
-        NSColor.quaternaryLabelColor.withAlphaComponent(0.35).setFill()
+        // The hunk header's quiet band (05a): light needs far less ink than dark to read as one.
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        NSColor.labelColor.withAlphaComponent(isDark ? 0.07 : 0.03).setFill()
         bounds.fill()
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 0.5).fill()

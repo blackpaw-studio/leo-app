@@ -109,6 +109,13 @@ public struct LeoGitCommand: Sendable, Equatable {
         return command(readOnly: true, literalPathspecs: true, ["ls-tree", "-z", rev, "--", path])
     }
 
+    /// Like `lsTree`, with each blob's size (`<mode> <type> <oid> <size>\t<path>`): a binary file's
+    /// size without reading it.
+    public func lsTreeSized(rev: String, path: String) -> LeoCommand? {
+        guard Self.isSafeRevision(rev) else { return nil }
+        return command(readOnly: true, literalPathspecs: true, ["ls-tree", "-z", "-l", rev, "--", path])
+    }
+
     /// The index entries for `path` (`<mode> <oid> <stage>\t<path>`, NUL terminated): one at
     /// stage 0, or stages 1-3 while it is conflicted, or none when it isn't in the index.
     public func lsFilesStaged(path: String) -> LeoCommand {

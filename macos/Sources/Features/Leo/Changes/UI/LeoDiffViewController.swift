@@ -49,6 +49,10 @@ final class LeoDiffViewController: NSViewController {
     /// Holds the header layer above the horizontal scrollers' row.
     private var headerLayerBottom: NSLayoutConstraint?
     private let messageLabel = NSTextField(labelWithString: "")
+    private let messageActions = LeoDiffMessageActionsView()
+    private let loadingView = LeoDiffLoadingView()
+    /// The one-line message shown in place of a diff (nil while a diff shows).
+    private var shownMessage: String?
     private(set) var headerViews: [LeoDiffHunkHeaderView] = []
     /// One row per collapsed unchanged run, over both sides' placeholder rows.
     private var regionRows: [(region: LeoSideBySideLayout.Region, view: LeoDiffRegionRowView)] = []
@@ -100,7 +104,10 @@ final class LeoDiffViewController: NSViewController {
         super.init(nibName: nil, bundle: nil)
         // A published value arrives before the model stores it: the hop reads the stored state.
         commentSubscription = dependencies.model.objectWillChange.receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshComments() }
+            .sink { [weak self] _ in
+                self?.refreshComments()
+                self?.updateLoadingStrip()
+            }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -122,7 +129,20 @@ final class LeoDiffViewController: NSViewController {
     private var needsRecompute = false
 
     /// Why no diff is shown, while one isn't.
-    var messageText: String? { messageLabel.isHidden ? nil : messageLabel.stringValue }
+    var messageText: String? { shownMessage }
+    /// The loading skeleton shows (08c): the file's diff hasn't arrived.
+    var isShowingSkeleton: Bool { !loadingView.isHidden }
+    var loadingTitle: String { loadingView.titleText }
+    var loadingCount: String { loadingView.countText }
+    /// The buttons under the message: Open, Load anyway.
+    var messageActionButtons: [String] {
+        guard !messageActions.isHidden else { return [] }
+        return [messageActions.loadAnywayButton, messageActions.openButton].filter { !$0.isHidden }.map(\.title)
+    }
+    func pressMessageAction(_ title: String) {
+        let button = [messageActions.loadAnywayButton, messageActions.openButton].first { $0.title == title && !$0.isHidden }
+        button?.performClick(nil)
+    }
     private var model: LeoChangesModel { dependencies.model }
 
     // MARK: - Views
@@ -147,7 +167,18 @@ final class LeoDiffViewController: NSViewController {
         }
         messageLabel.translatesAutoresizingMaskIntoConstraints = false
         body.addSubview(messageLabel)
+        messageActions.translatesAutoresizingMaskIntoConstraints = false
+        body.addSubview(messageActions)
+        loadingView.translatesAutoresizingMaskIntoConstraints = false
+        loadingView.isHidden = true
+        body.addSubview(loadingView)
         NSLayoutConstraint.activate([
+            loadingView.topAnchor.constraint(equalTo: body.topAnchor),
+            loadingView.bottomAnchor.constraint(equalTo: body.bottomAnchor),
+            loadingView.leadingAnchor.constraint(equalTo: body.leadingAnchor),
+            loadingView.trailingAnchor.constraint(equalTo: body.trailingAnchor),
+            messageActions.centerXAnchor.constraint(equalTo: body.centerXAnchor),
+            messageActions.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 10),
             fileHeader.topAnchor.constraint(equalTo: root.topAnchor),
             fileHeader.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             fileHeader.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -166,6 +197,11 @@ final class LeoDiffViewController: NSViewController {
         fileHeader.onNext = { [weak self] in self?.showNextHunk() }
         fileHeader.onViewed = { [weak self] in self?.toggleViewed() }
         fileHeader.onOpen = { [weak self] in self?.openInEditor() }
+        messageActions.onOpen = { [weak self] in self?.openInEditor() }
+        messageActions.onLoadAnyway = { [weak self] in
+            guard let self, let path = commentPath else { return }
+            Task { await self.model.loadAnyway(path) }
+        }
         fileHeader.onMode = { [weak self] in self?.setViewMode($0 == 1 ? .inline : .sideBySide) }
         addChild(inline)
         inline.view.translatesAutoresizingMaskIntoConstraints = false
@@ -237,8 +273,9 @@ final class LeoDiffViewController: NSViewController {
         tearDownSides()
         if let previousDocument { releaseLater(previousDocument) }
         self.content = content
-        messageLabel.isHidden = true
-        fileHeader.show(path: content.file.path, additions: content.file.additions, deletions: content.file.deletions)
+        hideMessage()
+        fileHeader.show(
+            path: content.file.path, oldPath: content.file.diff.oldPath, additions: content.file.additions, deletions: content.file.deletions)
         fileHeader.setViewed(model.isViewed(content.file.path))
         let language = LeoEditorLanguage(path: content.file.path)
         let fileExtension = (content.file.path as NSString).pathExtension
@@ -266,12 +303,32 @@ final class LeoDiffViewController: NSViewController {
         hunks = []
         inline.clear()
         let file = model.files.first { $0.path == path }
-        fileHeader.show(path: path, additions: file?.additions, deletions: file?.deletions)
+        fileHeader.show(path: path, oldPath: file?.diff.oldPath, additions: file?.additions, deletions: file?.deletions)
         fileHeader.setViewed(model.isViewed(path))
+        shownMessage = message
         messageLabel.stringValue = message
-        messageLabel.isHidden = false
+        let note = file.flatMap { LeoFileNote.describe($0, sizes: model.binarySizes[$0.path]) }
+        let isLoading = message == LeoFileNote.loadingMessage
+        messageLabel.isHidden = isLoading
+        loadingView.isHidden = !isLoading
+        messageActions.show(note?.message == message ? note?.actions ?? [] : [])
+        updateLoadingStrip()
         commentPath = path
         refreshComments(relayout: false)
+    }
+
+    private func hideMessage() {
+        shownMessage = nil
+        messageLabel.isHidden = true
+        messageActions.isHidden = true
+        loadingView.isHidden = true
+    }
+
+    /// The strip's progress follows the review's while the skeleton shows.
+    private func updateLoadingStrip() {
+        guard !loadingView.isHidden else { return }
+        let host = model.dependencies.host
+        loadingView.show(machine: host == .local ? nil : model.git.machineName, progress: model.loadProgress)
     }
 
     /// HEAD's and the index's texts, read again: origins follow a new HEAD, stage states a new index.
@@ -285,7 +342,7 @@ final class LeoDiffViewController: NSViewController {
         // Inline works out its own chips again; its text and layout stay.
         guard viewMode != .inline else { return inline.refreshOrigins() }
         guard let shownText else { return }
-        rebuildHeaders(content: content, newText: shownText)
+        rebuildHeaders(content: content, newText: shownText, keepingChips: true)
         positionHeaders()
     }
 
@@ -405,8 +462,8 @@ final class LeoDiffViewController: NSViewController {
         }.store(in: &contentSubscriptions)
         newSide?.buffer.textEdits.sink { [weak self] _ in self?.textDidChange() }.store(in: &contentSubscriptions)
         // Published values arrive before they are stored: the hop reads the stored state.
-        model.git.$isBusy.combineLatest(model.$isStale).receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateHeaderActions() }.store(in: &contentSubscriptions)
+        model.git.$isBusy.combineLatest(model.$isStale, model.$isConnected).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateEditability() }.store(in: &contentSubscriptions)
         model.git.$actionError.receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.fileHeader.setNotice($0) }.store(in: &contentSubscriptions)
         // The index (or HEAD) may have moved: the same off-main refresh the review's own refresh runs.
@@ -543,10 +600,14 @@ final class LeoDiffViewController: NSViewController {
         }
     }
 
-    private func rebuildHeaders(content: LeoDiffContent, newText: String) {
+    /// `keepingChips`: the hunks are the ones already shown (only the index or HEAD moved), so each
+    /// header keeps its chip until the new one is worked out, instead of going blank.
+    private func rebuildHeaders(content: LeoDiffContent, newText: String, keepingChips: Bool = false) {
         headerViews.forEach { $0.removeFromSuperview() }
+        let kept = keepingChips ? origins?.chips : nil
         origins?.cancel()
         let origins = makeOrigins(for: hunks, content: content, newText: newText)
+        if let kept { origins.seed(chips: kept) }
         origins.onChange = { [weak self] hunk in
             guard let self, headerViews.indices.contains(hunk) else { return }
             headerViews[hunk].setOrigin(self.origins?.chips[hunk])
@@ -561,6 +622,7 @@ final class LeoDiffViewController: NSViewController {
             headerLayer.addSubview(header)
             return header
         }
+        for (hunk, chip) in origins.chips where headerViews.indices.contains(hunk) { headerViews[hunk].setOrigin(chip) }
         updateHeaderActions()
         refreshSymbols()
     }
@@ -759,8 +821,7 @@ final class LeoDiffViewController: NSViewController {
     private func positionComments(old: LeoDiffSide, new: LeoDiffSide) {
         guard viewMode == .sideBySide else { return }
         let gaps = (old: old.gapFrames(in: headerLayer), new: new.gapFrames(in: headerLayer))
-        let containers = (
-            old: old.container.convert(old.container.bounds, to: headerLayer), new: new.container.convert(new.container.bounds, to: headerLayer))
+        let containers = (old: old.commentContainer(in: headerLayer), new: new.commentContainer(in: headerLayer))
         let sides = Dictionary(commentItems.placed.map { ($0.id, $0.side) }, uniquingKeysWith: { first, _ in first })
         commentOverlays.position { id in
             guard let side = sides[id] else { return nil }
@@ -904,7 +965,7 @@ final class LeoDiffViewController: NSViewController {
     func actionItems(for index: Int, content: LeoDiffContent, hidesWhitespace: Bool? = nil) -> [LeoHunkActionItem] {
         let context = LeoHunkActionContext(
             kind: origins?.actionKind(of: index, scope: content.scope) ?? LeoDiffOrigins.unknownKind(content.scope),
-            offlineMachine: model.isStale ? model.git.machineName : nil,
+            offlineMachine: model.isOffline ? model.git.machineName : nil,
             isLossyPath: LeoDiffLoader.isLossy(content.file),
             isBufferDirty: content.document?.isDirty == true, hidesWhitespace: hidesWhitespace ?? model.hideWhitespace,
             hasWorkingFile: content.document != nil, isInline: viewMode == .inline,

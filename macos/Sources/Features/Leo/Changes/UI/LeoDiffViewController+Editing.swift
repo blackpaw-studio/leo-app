@@ -17,7 +17,8 @@ extension LeoDiffViewController {
         guard let content, let document = content.document, !document.isReadOnly else { return false }
         return LeoHunkActions.editReadOnlyReason(
             scope: content.scope, isInline: viewMode == .inline, hidesWhitespace: hidesWhitespace ?? dependencies.model.hideWhitespace,
-            isLossyPath: LeoDiffLoader.isLossy(content.file)) == nil
+            isLossyPath: LeoDiffLoader.isLossy(content.file),
+            offlineMachine: dependencies.model.isOffline ? dependencies.model.git.machineName : nil) == nil
     }
 
     /// "Edited by you · unsaved" is showing.
@@ -61,16 +62,19 @@ extension LeoDiffViewController {
         let document = content.document
         let path = file.path
         gitTextsTask = Task { [weak self] in
-            guard let fresh = await LeoDiffLoader.reloadGitTexts(of: file, scope: scope, in: set, texts: texts) else { return }
+            guard let read = await LeoDiffLoader.reloadGitTexts(of: file, scope: scope, in: set, texts: texts) else { return }
             guard let self, !Task.isCancelled, self.content?.scope == scope, self.content?.document === document,
                 self.content?.file.path == path
             else { return }
+            // A text that couldn't be read this time is unknown, not what it was: Stage and Revert wait
+            // for a read that works. (The headers still show the chips they had until then.)
+            let fresh = read
             // HEAD moved under the old side (a commit): load the file again.
             if scope == .uncommitted, fresh.old != self.content?.oldText {
                 await load(path: path)
                 return
             }
-            setGitTexts(head: fresh.head ?? (scope == .allChanges ? nil : self.content?.headText), index: fresh.index)
+            setGitTexts(head: fresh.head, index: fresh.index)
         }
     }
 

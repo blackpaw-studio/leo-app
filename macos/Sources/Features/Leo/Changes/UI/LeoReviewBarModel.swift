@@ -34,6 +34,9 @@ struct LeoReviewBarModel: Equatable {
         }
     }
 
+    /// "1 comment saved as a draft", "2 comments saved as drafts".
+    static func savedAsDraftsText(_ count: Int) -> String { "\(commentsText(count)) saved as \(count == 1 ? "a draft" : "drafts")" }
+
     static func commentsText(_ count: Int) -> String { count == 1 ? "1 comment" : "\(count) comments" }
 
     init() {}
@@ -45,8 +48,14 @@ struct LeoReviewBarModel: Equatable {
         let hasContent = commentCount > 0 || draftCount > 0 || hasNote
         isVisible = hasContent || status != .idle
         let comments = Self.commentsText(commentCount)
-        summary = offlineMachine != nil && commentCount > 0 ? "\(comments) saved as drafts" : (commentCount == 0 && hasNote ? "Note" : comments)
-        draftSuffix = draftCount > 0 ? "+ \(draftCount) draft" : nil
+        let isKeptAsDrafts = offlineMachine != nil && commentCount > 0
+        if isKeptAsDrafts {
+            // Away, everything the reviewer wrote is kept as a draft: one count, not a count and a second one.
+            summary = Self.savedAsDraftsText(commentCount + draftCount)
+        } else {
+            summary = commentCount == 0 && hasNote ? "Note" : comments
+        }
+        draftSuffix = draftCount > 0 && !isKeptAsDrafts ? "+ \(draftCount) draft" : nil
         sendTitle = "Send Review to \(agent)"
         self.isSendEnabled = isSendEnabled
         discardPrompt = Self.discardPrompt(commentCount: commentCount, draftCount: draftCount)
@@ -81,7 +90,7 @@ extension LeoChangesModel {
     var reviewBar: LeoReviewBarModel {
         LeoReviewBarModel(
             commentCount: pendingComments.count, draftCount: draftCount, hasNote: draft.hasNote, agent: session.agent,
-            offlineMachine: isStale ? git.machineName : nil, status: sendStatus, isSendEnabled: isSendEnabled)
+            offlineMachine: isOffline ? git.machineName : nil, status: sendStatus, isSendEnabled: isSendEnabled)
     }
 
     /// The bar's Discard: asks first, and clears the comments, note and any queued send only on a yes.

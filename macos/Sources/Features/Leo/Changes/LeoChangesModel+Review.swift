@@ -6,7 +6,7 @@ extension LeoChangesModel {
     // MARK: Viewed
 
     private func viewedContent(_ path: String) -> String? {
-        files.first { $0.path == path }.flatMap { LeoViewedContent.id(for: $0, binarySize: binarySizes[$0.path]) }
+        files.first { $0.path == path }.flatMap { LeoViewedContent.id(for: $0, binarySize: binarySizes[$0.path]?.new) }
     }
 
     func isViewed(_ path: String) -> Bool {

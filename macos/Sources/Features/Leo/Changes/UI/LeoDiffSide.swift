@@ -452,3 +452,18 @@ final class LeoDiffSideContainer: NSView {
         (super.accessibilityChildren() ?? []) + (changedLines?() ?? [])
     }
 }
+
+extension LeoDiffSide {
+    /// The width a vertical scroller takes at this side's right edge (0 without one): comment boxes keep clear of it.
+    var verticalScrollerReserve: CGFloat {
+        guard scrollView.hasVerticalScroller else { return 0 }
+        return NSScroller.scrollerWidth(for: .regular, scrollerStyle: scrollView.scrollerStyle)
+    }
+
+    /// The container's frame in `layer`, without the scroller's strip: where a box may go.
+    func commentContainer(in layer: NSView) -> NSRect {
+        var frame = container.convert(container.bounds, to: layer)
+        frame.size.width = max(0, frame.width - verticalScrollerReserve)
+        return frame
+    }
+}

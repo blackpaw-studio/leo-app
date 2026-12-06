@@ -66,6 +66,9 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
         var loaded: [String: LeoChangedFile] = [:]
         var failure: Error?
         var diffFailures: [Set<String>: Error] = [:]
+        /// Diff calls past `gateAfterCalls` wait here before they answer.
+        var diffGate: LeoDiffGate?
+        var gateAfterCalls = 0
         var binarySizes: [String: UInt64] = [:]
         /// What the scope menu's lists return, and the bases "Compare with…" set.
         var commits: [LeoGitCommit] = []
@@ -107,6 +110,7 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
     func fileDiffs(_ files: [LeoChangedFile], in set: LeoChangeSet, hideWhitespace: Bool, includeLarge: Bool) async throws -> [LeoChangedFile] {
         let paths = files.map(\.path)
         let snapshot = try record(.diffs(paths, includeLarge: includeLarge))
+        if let gate = snapshot.diffGate, diffCalls.count > snapshot.gateAfterCalls { await gate.wait() }
         if let error = snapshot.diffFailures.first(where: { $0.key.isSubset(of: Set(paths)) })?.value { throw error }
         return files.map { snapshot.loaded[$0.path] ?? LeoChangesFixtures.loaded($0.path) }
     }
@@ -194,6 +198,7 @@ final class LeoChangesRig {
                 try await sleeper.sleep(duration)
             },
             agentWorking: working.eraseToAnyPublisher(), documentSaves: saves.eraseToAnyPublisher())
+        dependencies.connection = connection.eraseToAnyPublisher()
         configure(&dependencies)
         return LeoChangesModel(dependencies)
     }

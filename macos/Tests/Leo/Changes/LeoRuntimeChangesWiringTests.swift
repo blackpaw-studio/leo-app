@@ -89,4 +89,18 @@ struct LeoRuntimeChangesWiringTests {
 
         #expect(seen == [false, false, true, false])
     }
+
+    @Test func aLocalAgentIsAlwaysConnectedWhateverTheDaemonConnectionDoes() {
+        let subject = CurrentValueSubject<[LeoHostID: LeoHostConnectionState], Never>([:])
+        var seen: [Bool] = []
+        let subscription = LeoRuntime.connectionFeed(subject.eraseToAnyPublisher(), host: .local).sink { seen.append($0) }
+        defer { subscription.cancel() }
+
+        subject.send([.local: .connecting])
+        subject.send([.local: .failed(message: "daemon down", hint: nil)])
+        subject.send([:])
+
+        #expect(!seen.isEmpty)
+        #expect(seen.allSatisfy { $0 }, "the local files and git don't go through the daemon: \(seen)")
+    }
 }

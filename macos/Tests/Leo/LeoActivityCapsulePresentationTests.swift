@@ -89,6 +89,13 @@ struct LeoActivityCapsulePresentationTests {
         #expect(Self.make([Self.task("a")]).popover.emptyMessage == nil)
     }
 
+    @Test func anAgentOnAnUnreachableMachineReadsDisconnectedAndIsDisabled() {
+        let capsule = LeoActivityCapsulePresentation.disconnected(availableWidth: 500)
+        #expect(capsule.title == "Disconnected")
+        #expect(capsule.accessibilityLabel == "Disconnected")
+        #expect(!capsule.isEnabled)
+    }
+
     @Test func aTerminalRowOrTheStartScreenShowsNoAgentAndIsDisabled() {
         let capsule = LeoActivityCapsulePresentation.noAgent(availableWidth: 500)
         #expect(capsule.isVisible)

@@ -260,6 +260,31 @@ extension LeoGitWorkspace {
             })
     }
 
+    // MARK: Sizes
+
+    /// A file's size in bytes at `rev`, from the tree (nothing is read); nil when it isn't a file there.
+    public func blobSize(rev: String, path: String) async throws(LeoGitError) -> UInt64? {
+        let listing = try await runGitChecked(revision: rev) { $0.lsTreeSized(rev: rev, path: path) }
+        // `<mode> SP <type> SP <oid> SP+ <size> TAB <path>`; `-` for a size means it isn't a blob.
+        let entry = Self.records(listing.stdout).first { $0.path == path && $0.fields.count == 4 }
+        guard let entry, entry.fields[1] == "blob" else { return nil }
+        return UInt64(entry.fields[3])
+    }
+
+    /// A changed binary file's size on each side it has in git: the scope's old side, and a commit's
+    /// new side (the working file's size is on disk, not here). Unknown sides are nil.
+    public func binarySizes(of path: String, oldPath: String? = nil, in set: LeoChangeSet) async -> LeoBinarySizes {
+        let oldRev: String? =
+            switch set.scope {
+            case .commit(let sha): "\(sha)^"
+            case .allChanges, .uncommitted: set.head == .unborn ? nil : (set.mergeBase ?? "HEAD")
+            }
+        var newSize: UInt64?
+        if case .commit(let sha) = set.scope { newSize = try? await blobSize(rev: sha, path: path) }
+        let oldSize: UInt64? = if let oldRev { try? await blobSize(rev: oldRev, path: oldPath ?? path) } else { nil }
+        return LeoBinarySizes(old: oldSize, new: newSize)
+    }
+
     // MARK: Discard
 
     func isUntracked(_ path: String) async throws(LeoGitError) -> Bool {

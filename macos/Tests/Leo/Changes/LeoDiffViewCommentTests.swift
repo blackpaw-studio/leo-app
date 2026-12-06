@@ -66,6 +66,22 @@ struct LeoDiffViewCommentTests {
         #expect(!view.isHidden)
     }
 
+    @Test func aBoxKeepsClearOfTheDiffsVerticalScroller() async throws {
+        let rig = await rig()
+        defer { Task { await rig.close() } }
+        let model: LeoChangesModel = rig.changes.model
+        let box = try #require(model.openComposer(path: Self.path, side: .new, line: try firstAddedLine(rig)))
+        await waitForBox(rig, box.id)
+
+        let view = try #require(shownBox(rig, box.id))
+        let new = try #require(rig.controller.newSide)
+        let layer = try #require(view.superview)
+        let half = new.container.convert(new.container.bounds, to: layer)
+        // The scroller's strip is measured for the style in use, not assumed.
+        let scrollerStrip = NSScroller.scrollerWidth(for: .regular, scrollerStyle: new.scrollView.scrollerStyle)
+        #expect(view.frame.maxX <= half.maxX - scrollerStrip + 0.5)
+    }
+
     @Test func anOldSideBoxSitsOnTheOldHalf() async throws {
         let rig = await rig()
         defer { Task { await rig.close() } }

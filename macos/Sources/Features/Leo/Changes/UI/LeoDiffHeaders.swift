@@ -139,7 +139,11 @@ final class LeoDiffHunkHeaderView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.controlBackgroundColor.blended(withFraction: 0.5, of: .quaternaryLabelColor)?.setFill()
+        // A quiet band over the text's own background: light needs far less ink than dark to read as one.
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        NSColor.textBackgroundColor.setFill()
+        bounds.fill()
+        NSColor.labelColor.withAlphaComponent(isDark ? 0.07 : 0.03).setFill()
         bounds.fill()
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
@@ -174,15 +178,33 @@ final class LeoDiffChipView: NSView {
 
     var text: String { label.stringValue }
 
+    private var shown: LeoDiffOrigins.Chip?
+
     func show(_ chip: LeoDiffOrigins.Chip) {
+        shown = chip
         label.stringValue = chip.text
+        applyColors()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    /// The chip's colours for the current appearance: a tinted chip's text is darkened in light mode,
+    /// where the system tints are too pale to read on their own wash.
+    private func applyColors() {
+        guard let chip = shown else { return }
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let tint: NSColor? = switch chip {
         case .uncommitted, .partlyStaged: .systemOrange
         case .staged: .systemGreen
         case .committed, .unstaged: nil
         }
-        label.textColor = tint ?? .secondaryLabelColor
-        layer?.backgroundColor = (tint?.withAlphaComponent(0.15) ?? NSColor.quaternaryLabelColor).cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            label.textColor = tint.map { isDark ? $0 : ($0.blended(withFraction: 0.45, of: .black) ?? $0) } ?? .secondaryLabelColor
+            layer?.backgroundColor = (tint?.withAlphaComponent(isDark ? 0.15 : 0.2) ?? NSColor.labelColor.withAlphaComponent(0.07)).cgColor
+        }
     }
 }
 
@@ -276,10 +298,18 @@ final class LeoDiffFileHeaderView: NSView {
         button.action = action
     }
 
-    func show(path: String, additions: Int?, deletions: Int?) {
+    /// The path as shown: "old → new" for a rename, the new name in bold.
+    var titleText: String { pathLabel.stringValue }
+
+    func show(path: String, oldPath: String? = nil, additions: Int?, deletions: Int?) {
         let directory = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
         let text = NSMutableAttributedString()
+        if let oldPath, oldPath != path {
+            text.append(NSAttributedString(string: oldPath + " \u{2192} ", attributes: [
+                .foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+            ]))
+        }
         if !directory.isEmpty {
             text.append(NSAttributedString(string: directory + "/", attributes: [
                 .foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),

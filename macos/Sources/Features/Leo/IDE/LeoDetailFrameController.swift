@@ -21,7 +21,7 @@ import AppKit
 /// the right dock's (255, 256) and the sidebar's (260), which still win.
 final class LeoDetailFrameController: NSSplitViewController {
     /// The outline's width until the user drags it.
-    static let openingOutlineWidth: CGFloat = 260
+    static let openingOutlineWidth: CGFloat = 300
     /// The column gives way first when the frame resizes; the outline keeps its width.
     static let columnHoldingPriority = NSLayoutConstraint.Priority(251)
     static let outlineHoldingPriority = NSLayoutConstraint.Priority(252)
