@@ -95,6 +95,17 @@ public struct LeoHighlightSpans: Equatable, Sendable {
         all = result
     }
 
+    /// Drops the spans that don't touch `window`: colour is kept for what was
+    /// painted last, so the model (and every edit's walk over it) stays
+    /// bounded however far a big file has been scrolled through.
+    public mutating func prune(keeping window: NSRange) {
+        let lower = firstIndex(endingAfter: window.location)
+        var upper = lower
+        while upper < all.count, all[upper].range.location < NSMaxRange(window) { upper += 1 }
+        guard lower > 0 || upper < all.count else { return }
+        all = Array(all[lower..<upper])
+    }
+
     public mutating func removeAll() { all.removeAll() }
 
     /// The first span ending after `offset` (the lower bound of a search).

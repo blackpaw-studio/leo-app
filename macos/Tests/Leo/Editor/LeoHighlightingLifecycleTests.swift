@@ -173,4 +173,27 @@ struct LeoHighlightingLifecycleTests {
         #expect(!textView.documentUndoManager.canUndo)
         #expect(changes == 0)
     }
+
+    /// Colour is kept for the painted window only: scrolling through a big
+    /// file must not pile spans up (every edit walks them all).
+    @Test func scrollingDoesNotPileUpSpans() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        let scrollView = try #require(textView.enclosingScrollView)
+        let lines = (0..<20_000).map { "let v\($0) = \($0) // c" }.joined(separator: "\n")
+        textView.load(lines, keepingSelection: false)
+        await textView.highlighting.settled()
+        let firstWindow = try #require(textView.highlighting.paintedRange)
+
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: textView.frame.height * 0.8))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        scrollView.layoutSubtreeIfNeeded()
+        await textView.highlighting.settled()
+
+        let window2 = try #require(textView.highlighting.paintedRange)
+        #expect(window2.location > NSMaxRange(firstWindow))
+        let spans = textView.syntaxDecorator.spans.all
+        #expect(!spans.isEmpty)
+        #expect(spans.allSatisfy { NSIntersectionRange($0.range, window2).length > 0 })
+    }
 }

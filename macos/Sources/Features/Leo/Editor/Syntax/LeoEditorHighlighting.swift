@@ -67,7 +67,7 @@ final class LeoEditorHighlighting {
     private var generation = 0
     /// Where edits landed since the last regex pass.
     private var pendingRegexRange: NSRange?
-    private var paintedRange: NSRange?
+    private(set) var paintedRange: NSRange?
     /// The language of the last `reload`.
     private var loadedLanguage: LeoEditorLanguage?
     private var paintTask: Task<Void, Never>?
@@ -295,6 +295,10 @@ final class LeoEditorHighlighting {
             }
         }
         sink.commit(range)
+        // Colour is kept for the painted window only, so scrolling through a
+        // big file doesn't pile spans up (every edit walks them all). What was
+        // pruned is off screen; scrolling back repaints it.
+        textView.syntaxDecorator.prune(keeping: range)
         paintedRange = range
     }
 

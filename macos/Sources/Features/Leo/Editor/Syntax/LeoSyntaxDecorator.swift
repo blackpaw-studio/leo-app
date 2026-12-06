@@ -20,6 +20,11 @@ final class LeoSyntaxDecorator: LeoParagraphDecorator {
         spans.applyEdit(range: range, delta: delta)
     }
 
+    /// Keeps colour for the painted `window` only.
+    func prune(keeping window: NSRange) {
+        spans.prune(keeping: window)
+    }
+
     func removeAll() {
         spans.removeAll()
     }
