@@ -87,6 +87,17 @@ struct LeoDiffViewControllerTests {
         let old = try #require(rig.controller.oldSide)
         #expect(!old.textView.isEditable)
 
+        // Something to undo already, in a closed group of its own: anything
+        // the attempts below register opens a newer group on top (and undo
+        // closes that group first).
+        let undo = try #require(old.textView.undoManager)
+        let marker = LeoUndoMarker()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        undo.registerUndo(withTarget: marker) { $0.undone += 1 }
+        undo.endUndoGrouping()
+        undo.groupsByEvent = true
+
         // Pasting, dropping and typing onto it change nothing.
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("leo-diff-test-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
@@ -100,10 +111,10 @@ struct LeoDiffViewControllerTests {
         old.textView.insertText("typed", replacementRange: NSRange(location: 0, length: 0))
         #expect(old.buffer.text == LeoDiffFixtures.old)
 
-        // So there is nothing to undo, and undoing changes nothing.
-        let undo = try #require(old.textView.undoManager)
-        #expect(!undo.canUndo)
-        if undo.canUndo { undo.undo() }
+        // And added nothing to undo: one undo reaches the action pushed first.
+        undo.undo()
+        #expect(marker.undone == 1, "the first undo undid the action pushed before the attempts")
+        #expect(!undo.canUndo, "the attempts registered nothing")
         #expect(old.buffer.text == LeoDiffFixtures.old)
     }
 
@@ -204,4 +215,9 @@ struct LeoDiffViewControllerTests {
         await rig.controller.settle()
         #expect(rig.texts.blameCalls.count == 2)
     }
+}
+
+/// An undoable action that only counts its undos.
+final class LeoUndoMarker {
+    var undone = 0
 }
