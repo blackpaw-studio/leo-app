@@ -30,7 +30,7 @@ final class LeoDebounceSleeper {
     func sleep(_ duration: Duration) async throws {
         let id = UUID()
         try await withTaskCancellationHandler(
-            operation: { () async throws -> Void in try await self.park(id) },
+            operation: { () async throws in try await self.park(id) },
             onCancel: { Task { @MainActor in self.cancel(id) } })
     }
 

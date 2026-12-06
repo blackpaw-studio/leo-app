@@ -12,7 +12,7 @@ struct LeoChangeBarsGitIntegrationTests {
         let runner = LeoLocalCommandRunner()
         let result = try await runner.run(LeoExecTestSupport.command(["git"] + args, directory: directory))
         #expect(result.status == 0, "git \(args) failed: \(result.stderr)")
-        return String(decoding: result.stdout, as: UTF8.self)
+        return String(bytes: result.stdout, encoding: .utf8) ?? ""
     }
 
     /// The bars `git diff -U0` implies for each hunk header.
