@@ -212,6 +212,20 @@ public struct LeoFileAccessor<Backend: LeoFileAccessBackend>: LeoFileAccess {
         return result
     }
 
+    /// The `lstat` comes first, so a symlink is never followed or unlinked and a folder never
+    /// reaches the backend's unlink (SFTP REMOVE on a directory is server-defined).
+    public func remove(_ path: String) async throws {
+        try closed.check()
+        try Self.validate(path)
+        let stat = try await backend.lstat(path)
+        try Self.requireRegularFile(stat, path: path)
+        do {
+            try await backend.remove(path)
+        } catch {
+            throw LeoFileAccessError.wrapping(error, path: path)
+        }
+    }
+
     /// A staging file that is already gone (published, or never created)
     /// is fine. Any other path is refused before the backend sees it.
     public func removeStaging(_ path: String) async throws {

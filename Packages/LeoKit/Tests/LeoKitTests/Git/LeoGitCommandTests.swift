@@ -25,8 +25,9 @@ struct LeoGitCommandTests {
         Sample(name: "diff-worktree", command: git.diff(rev: nil, paths: [], ignoreWhitespace: false)!, isReadOnly: true),
         Sample(name: "numstat", command: git.numstat(rev: "HEAD")!, isReadOnly: true),
         Sample(name: "show", command: git.show(commit: "abc123")!, isReadOnly: true),
-        Sample(name: "showBlob", command: git.showBlob(rev: "HEAD", path: "a")!, isReadOnly: true),
-        Sample(name: "showIndexBlob", command: git.showIndexBlob(path: "a"), isReadOnly: true),
+        Sample(name: "lsTree", command: git.lsTree(rev: "HEAD", path: "a")!, isReadOnly: true),
+        Sample(name: "lsFilesStaged", command: git.lsFilesStaged(path: "a"), isReadOnly: true),
+        Sample(name: "catFileBlob", command: git.catFileBlob(oid: String(repeating: "a", count: 40))!, isReadOnly: true),
         Sample(name: "mergeBase", command: git.mergeBase("HEAD", "main")!, isReadOnly: true),
         Sample(name: "showToplevel", command: git.showToplevel(), isReadOnly: true),
         Sample(name: "verify", command: git.verify("main")!, isReadOnly: true),
@@ -101,9 +102,19 @@ struct LeoGitCommandTests {
     }
 
     @Test(arguments: hostileNames)
-    func blobPathsTravelInsideOneRevPathArgument(name: String) {
-        #expect(Self.git.showBlob(rev: "HEAD", path: name)?.argv.suffix(1) == ["HEAD:\(name)"])
-        #expect(Self.git.showIndexBlob(path: name).argv.suffix(1) == [":0:\(name)"])
+    func blobLookupPathsFollowDashDashAsLiterals(name: String) throws {
+        let tree = try #require(Self.git.lsTree(rev: "HEAD", path: name))
+        let index = Self.git.lsFilesStaged(path: name)
+        for command in [tree, index] {
+            #expect(command.argv.suffix(2) == ["--", name])
+            #expect(command.argv.contains("--literal-pathspecs") && command.argv.contains("-z"))
+        }
+    }
+
+    @Test(arguments: ["", "abc", "A" + String(repeating: "a", count: 39), String(repeating: "a", count: 41), "--output=x"])
+    func onlyAFullLowercaseHexObjectIdReachesCatFile(oid: String) {
+        #expect(Self.git.catFileBlob(oid: oid) == nil)
+        #expect(Self.git.catFileBlob(oid: String(repeating: "0", count: 64)) != nil)
     }
 
     @Test func noCommandUsesAShell() {
@@ -120,7 +131,7 @@ struct LeoGitCommandTests {
         #expect(Self.git.show(commit: rev) == nil)
         #expect(Self.git.mergeBase(rev, "HEAD") == nil)
         #expect(Self.git.mergeBase("HEAD", rev) == nil)
-        #expect(Self.git.showBlob(rev: rev, path: "a") == nil)
+        #expect(Self.git.lsTree(rev: rev, path: "a") == nil)
         #expect(Self.git.verify(rev) == nil)
         #expect(Self.git.log(range: rev, limit: 1) == nil)
         #expect(Self.git.numstat(rev: rev) == nil)
@@ -157,7 +168,7 @@ struct LeoGitCommandTests {
         #expect(Self.git.status().timeout == LeoCommandTimeout.read)
         #expect(Self.git.status().outputLimit == LeoCommandOutputLimit.status)
         #expect(Self.git.diff(rev: "HEAD", paths: [], ignoreWhitespace: false)?.outputLimit == LeoCommandOutputLimit.diff)
-        #expect(Self.git.showBlob(rev: "HEAD", path: "a")?.outputLimit == LeoCommandOutputLimit.blob)
+        #expect(Self.git.catFileBlob(oid: String(repeating: "a", count: 40))?.outputLimit == LeoCommandOutputLimit.blob)
         #expect(Self.git.listFiles().outputLimit == LeoCommandOutputLimit.fileList)
         #expect(Self.git.commit(message: "m").timeout == LeoCommandTimeout.commit)
     }

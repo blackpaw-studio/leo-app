@@ -371,6 +371,7 @@ final class LeoHeldReads: @unchecked Sendable {
 
 /// `base`, with every streamed read held at `gate` before it starts.
 struct LeoHeldReadAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let gate: LeoHeldReads
 

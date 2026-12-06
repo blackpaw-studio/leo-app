@@ -14,6 +14,9 @@ public actor LeoGitWorkspace {
     /// The agent's workspace folder. It may be inside a repository rather than at its root.
     public let directory: String
     let versionCache: LeoGitVersionCache
+    /// The host's file access, for what git can't show: reading untracked files into the review
+    /// and deleting them on discard. Nil leaves untracked files out of changes and undeletable.
+    let files: (any LeoFileAccess)?
     let sleep: @Sendable (Duration) async -> Void
 
     private var cachedRoot: String?
@@ -26,11 +29,13 @@ public actor LeoGitWorkspace {
 
     public init(
         runner: any LeoCommandRunner, directory: String, versionCache: LeoGitVersionCache,
+        files: (any LeoFileAccess)? = nil,
         sleep: @escaping @Sendable (Duration) async -> Void
     ) {
         self.runner = runner
         self.directory = directory
         self.versionCache = versionCache
+        self.files = files
         self.sleep = sleep
     }
 
@@ -134,7 +139,8 @@ public actor LeoGitWorkspace {
         if baseRefLoaded { return cachedBaseRef }
         var found: String?
         let origin = try await runGit { $0.symbolicRef("refs/remotes/origin/HEAD") }
-        if origin.status == 0, !text(origin).isEmpty {
+        // origin/HEAD can name a remote branch that was never fetched or has been deleted.
+        if origin.status == 0, !text(origin).isEmpty, try await resolves(text(origin)) {
             found = text(origin)
         } else {
             for name in ["main", "master"] {
@@ -148,6 +154,11 @@ public actor LeoGitWorkspace {
         cachedBaseRef = found
         baseRefLoaded = true
         return found
+    }
+
+    private func resolves(_ rev: String) async throws(LeoGitError) -> Bool {
+        guard LeoGitCommand.isSafeRevision(rev) else { return false }
+        return try await runGit(revision: rev) { $0.verify(rev) }.status == 0
     }
 
     public func setBaseRef(_ ref: String) throws(LeoGitError) {
@@ -210,23 +221,38 @@ public actor LeoGitWorkspace {
         return try parsing { try LeoUnifiedDiffParser.parse(result.stdout) }
     }
 
-    /// A file's bytes at `rev`; nil when it doesn't exist there.
+    /// A file's bytes at `rev`; nil when the path isn't a file in that revision. A revision that
+    /// doesn't resolve makes `ls-tree` fail, which throws. Presence is read from `git ls-tree`'s output, never from error text,
+    /// so it holds whatever language git speaks.
     public func blob(rev: String, path: String) async throws(LeoGitError) -> Data? {
-        let result = try await runGit(revision: rev) { $0.showBlob(rev: rev, path: path) }
-        switch result.status {
-        case 0: return result.stdout
-        case 128: return nil
-        default: throw .failed(status: result.status, stderr: result.stderr)
-        }
+        // No separate verify (a round trip over SSH): ls-tree exits 128 on a revision that doesn't resolve.
+        let listing = try await runGitChecked(revision: rev) { $0.lsTree(rev: rev, path: path) }
+        // `<mode> SP <type> SP <oid> TAB <path>`: a tree or a submodule is not a file here.
+        let entry = Self.records(listing.stdout).first { $0.path == path && $0.fields.count == 3 }
+        guard let entry, entry.fields[1] == "blob" else { return nil }
+        return try await objectBytes(entry.fields[2])
     }
 
-    /// A file's bytes in the index; nil when it isn't staged.
+    /// A file's bytes in the index; nil when it has no stage-0 entry (not staged, or conflicted:
+    /// mid-merge it exists only at stages 1-3).
     public func indexBlob(path: String) async throws(LeoGitError) -> Data? {
-        let result = try await runGit { $0.showIndexBlob(path: path) }
-        switch result.status {
-        case 0: return result.stdout
-        case 128: return nil
-        default: throw .failed(status: result.status, stderr: result.stderr)
+        let listing = try await runGitChecked { $0.lsFilesStaged(path: path) }
+        // `<mode> SP <oid> SP <stage> TAB <path>`
+        let entry = Self.records(listing.stdout).first { $0.path == path && $0.fields.count == 3 && $0.fields[2] == "0" }
+        guard let entry, entry.fields[0] != "160000" else { return nil }
+        return try await objectBytes(entry.fields[1])
+    }
+
+    private func objectBytes(_ oid: String) async throws(LeoGitError) -> Data {
+        try await runGitChecked(revision: oid) { $0.catFileBlob(oid: oid) }.stdout
+    }
+
+    /// The NUL-terminated `<fields...> TAB <path>` records of `ls-tree -z` / `ls-files -z`.
+    private static func records(_ output: Data) -> [(fields: [String], path: String)] {
+        output.split(separator: 0, omittingEmptySubsequences: true).compactMap { record in
+            guard let tab = record.firstIndex(of: UInt8(ascii: "\t")) else { return nil }
+            let fields = LeoGitPathText.decode(record[record.startIndex..<tab]).text.split(separator: " ").map(String.init)
+            return (fields, LeoGitPathText.decode(record[record.index(after: tab)...]).text)
         }
     }
 

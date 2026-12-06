@@ -322,6 +322,7 @@ private final class LeoEndedFlag: @unchecked Sendable {
 
 /// Local file access whose listings of one folder wait on a gate once armed.
 final class LeoGatedListAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base = LeoFileAccessor.local()
     private let gate: LeoCloseGate
     private let gated: String
@@ -355,6 +356,7 @@ final class LeoGatedListAccess: LeoFileAccess, @unchecked Sendable {
 
 /// Local file access whose streaming reads wait on a gate.
 final class LeoGatedStreamAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base = LeoFileAccessor.local()
     private let gate: LeoCloseGate
 

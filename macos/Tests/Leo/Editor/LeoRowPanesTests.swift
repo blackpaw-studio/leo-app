@@ -319,6 +319,7 @@ struct LeoRowPanesTests {
 
 /// A `LeoFileAccess` that reports each `close` to a counter.
 struct LeoCloseCountingAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let counter: LeoCloseCounter
 

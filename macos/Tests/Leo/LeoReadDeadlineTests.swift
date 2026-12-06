@@ -76,6 +76,7 @@ struct LeoReadDeadlineTests {
 /// A file access whose reads of `hanging` paths never answer until it's
 /// closed, like an SFTP OPEN on a FIFO; everything else reads "hello".
 actor HangingAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let hanging: Set<String>
     private var waiters: [CheckedContinuation<Void, Error>] = []
     private(set) var isClosed = false
@@ -127,6 +128,7 @@ private struct HangGuard: Error {}
 /// Streams "a", runs `afterFirst`, waits on `beforeSecond`, then streams
 /// "b" -- unless closed meanwhile.
 private actor TwoChunkAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let afterFirst: @Sendable () -> Void
     private let beforeSecond: @Sendable () async -> Void
     private(set) var isClosed = false

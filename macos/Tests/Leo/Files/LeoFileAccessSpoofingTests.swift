@@ -133,6 +133,7 @@ extension LeoFileAccessSpoofingTests {
 
 /// `base`, except every write throws `error`.
 private struct LeoFailingWriteAccess: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     let base: any LeoFileAccess
     let error: LeoFileAccessError
 

@@ -66,12 +66,32 @@ public struct LeoGitCommand: Sendable, Equatable {
             outputLimit: LeoCommandOutputLimit.diff)
     }
 
-    public func numstat(rev: String?, paths: [String] = []) -> LeoCommand? {
+    /// The diff of an untracked file as an addition (`git diff --no-index -- /dev/null <path>`),
+    /// run at the repository root with a root-relative `path`. git reads the entry itself, so a
+    /// symlink is a `120000` file holding its link text (never its target), the exec bit comes out
+    /// as `100755`, and binary detection is git's. It exits 1 when the files differ, which they
+    /// always do. Never run it on a FIFO or device: git would block reading it.
+    public func diffNoIndex(path: String) -> LeoCommand {
+        command(
+            readOnly: true, ["diff", "--no-index"] + Self.plainDiff + ["-U3", "--", "/dev/null", path],
+            outputLimit: LeoCommandOutputLimit.diff)
+    }
+
+    public func numstat(rev: String?, paths: [String] = [], ignoreWhitespace: Bool = false) -> LeoCommand? {
         guard let revision = revisionArguments(rev) else { return nil }
-        let flags = ["diff", "-M"] + Self.plainDiff + ["--numstat", "-z"]
+        let flags = ["diff", "-M"] + Self.plainDiff + ["--numstat", "-z"] + (ignoreWhitespace ? ["-w"] : [])
         return command(
             readOnly: true, literalPathspecs: true, flags + revision + ["--"] + paths,
             outputLimit: LeoCommandOutputLimit.status)
+    }
+
+    /// `A`/`M`/`D`/`R<score>` letters per changed file (`-z`: letter, path, and the new path for a
+    /// rename), the part numstat doesn't carry.
+    public func nameStatus(rev: String?, ignoreWhitespace: Bool = false) -> LeoCommand? {
+        guard let revision = revisionArguments(rev) else { return nil }
+        let flags = ["diff", "-M"] + Self.plainDiff + ["--name-status", "-z"] + (ignoreWhitespace ? ["-w"] : [])
+        return command(
+            readOnly: true, literalPathspecs: true, flags + revision + ["--"], outputLimit: LeoCommandOutputLimit.status)
     }
 
     /// The diff one commit introduced; a merge commit shows its change against the first parent.
@@ -81,16 +101,29 @@ public struct LeoGitCommand: Sendable, Equatable {
         return command(readOnly: true, flags + [commit, "--"], outputLimit: LeoCommandOutputLimit.diff)
     }
 
-    /// A file's content at `rev`. The path travels inside the single `rev:path` argument.
-    public func showBlob(rev: String, path: String) -> LeoCommand? {
+    /// The tree entry for `path` at `rev` (`<mode> <type> <oid>\t<path>`, NUL terminated); no
+    /// output at all means the path isn't in that revision. Presence is decided from this
+    /// structured output, never from git's (translatable) messages.
+    public func lsTree(rev: String, path: String) -> LeoCommand? {
         guard Self.isSafeRevision(rev) else { return nil }
-        return command(
-            readOnly: true, ["show", "--no-textconv", "\(rev):\(path)"], outputLimit: LeoCommandOutputLimit.blob)
+        return command(readOnly: true, literalPathspecs: true, ["ls-tree", "-z", rev, "--", path])
     }
 
-    /// A file's content in the index (stage 0).
-    public func showIndexBlob(path: String) -> LeoCommand {
-        command(readOnly: true, ["show", "--no-textconv", ":0:\(path)"], outputLimit: LeoCommandOutputLimit.blob)
+    /// The index entries for `path` (`<mode> <oid> <stage>\t<path>`, NUL terminated): one at
+    /// stage 0, or stages 1-3 while it is conflicted, or none when it isn't in the index.
+    public func lsFilesStaged(path: String) -> LeoCommand {
+        command(readOnly: true, literalPathspecs: true, ["ls-files", "-s", "-z", "--", path])
+    }
+
+    /// An object's raw bytes (no textconv, no filters), by the oid `lsTree`/`lsFilesStaged` printed.
+    public func catFileBlob(oid: String) -> LeoCommand? {
+        guard Self.isObjectID(oid) else { return nil }
+        return command(readOnly: true, ["cat-file", "blob", oid], outputLimit: LeoCommandOutputLimit.blob)
+    }
+
+    /// A full object id: 40 (SHA-1) or 64 (SHA-256) lowercase hex digits.
+    public static func isObjectID(_ text: String) -> Bool {
+        (text.utf8.count == 40 || text.utf8.count == 64) && text.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
     }
 
     public func mergeBase(_ first: String, _ second: String) -> LeoCommand? {

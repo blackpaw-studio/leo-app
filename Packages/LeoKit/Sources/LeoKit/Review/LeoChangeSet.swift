@@ -14,6 +14,8 @@ public enum LeoChangeFallback: Sendable, Equatable {
     /// No merge-base with this base ref (unrelated history, shallow clone, missing base):
     /// All changes shows the uncommitted diff instead.
     case noCommonAncestor(base: String)
+    /// No base branch could be found at all (no usable origin/HEAD, main or master).
+    case noBaseBranch
 }
 
 public struct LeoChangedFile: Sendable, Equatable {

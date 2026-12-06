@@ -211,6 +211,7 @@ private actor LeoFileDropReadGate {
 }
 
 private actor LeoFileDropCreateRecorder: LeoFileAccess {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private(set) var createdPaths: [String] = []
 
     func list(_ path: String) async throws -> [LeoFileEntry] { [] }
@@ -228,6 +229,7 @@ private actor LeoFileDropCreateRecorder: LeoFileAccess {
 /// Reads each create's source in `chunk`-sized pieces, recording what it
 /// received and where it ran.
 private final class LeoFileDropStreamRecorder: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let chunk: Int
     private let lock = NSLock()
     private var bytes = Data()

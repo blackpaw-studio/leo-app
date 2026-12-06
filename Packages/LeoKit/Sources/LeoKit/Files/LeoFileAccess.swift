@@ -60,6 +60,12 @@ public protocol LeoFileAccess: Sendable {
     @discardableResult
     func create(at path: String, from source: any LeoFileByteSource, staging: String) async throws -> LeoFileStat
 
+    /// Deletes one regular file. Directories and symlinks are refused
+    /// (`.isADirectory`, or `.failed` for a link, FIFO or device) and left
+    /// untouched, so a caller can never unlink a link instead of its target
+    /// or recurse into a folder; a missing path is `.notFound`.
+    func remove(_ path: String) async throws
+
     /// Removes a staging file a create left behind (one whose connection
     /// was lost, so its backend couldn't clean up). Refuses, as
     /// `.invalidPath`, any path whose name `LeoFileName.isStagingName`

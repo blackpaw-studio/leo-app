@@ -288,6 +288,7 @@ actor LeoCloseGate {
 
 /// Local file access whose `close()` waits on a gate.
 final class LeoGatedCloseAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base = LeoFileAccessor.local()
     private let gate: LeoCloseGate
     private let lock = NSLock()
@@ -317,6 +318,7 @@ final class LeoGatedCloseAccess: LeoFileAccess, @unchecked Sendable {
 /// A server that lists whatever it's given and stats slowly, counting how
 /// many stats run at once.
 final class LeoStubListAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let entries: [LeoFileEntry]
     private let statDelay: Duration
     private let kindOf: @Sendable (String) -> LeoFileKind
@@ -370,6 +372,7 @@ final class LeoStubListAccess: LeoFileAccess, @unchecked Sendable {
 /// Lists `links` symlinks whose stats wait on a gate, and records any call
 /// started once it's closed.
 final class LeoGatedStatAccess: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let gate: LeoCloseGate
     private let links: Int
     private let lock = NSLock()
@@ -424,6 +427,7 @@ final class LeoGatedStatAccess: LeoFileAccess, @unchecked Sendable {
 
 /// Delegates to `base`, noting when `close()` has returned.
 final class LeoCloseProbe: LeoFileAccess, @unchecked Sendable {
+    func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let lock = NSLock()
     private var closed = false

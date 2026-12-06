@@ -55,6 +55,7 @@ final class LeoGatedReads: @unchecked Sendable {
     }
 
     private struct Access: LeoFileAccess {
+        func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
         let base: any LeoFileAccess
         let gates: LeoGatedReads
 
