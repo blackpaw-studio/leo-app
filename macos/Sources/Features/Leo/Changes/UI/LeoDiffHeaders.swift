@@ -11,9 +11,11 @@ final class LeoDiffHunkHeaderView: NSView {
     /// The hunk's actions, right-aligned.
     let actions = NSStackView()
     private let commentButton: NSButton
+    let revertButton = NSButton()
     /// Scroll gestures over the header scroll the diff under it.
     weak var scrollTarget: NSScrollView?
     var onComment: () -> Void = {}
+    var onRevert: () -> Void = {}
 
     init(hunk: LeoHunk) {
         commentButton = NSButton(title: "Comment", image: NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil) ?? NSImage(), target: nil, action: nil)
@@ -33,8 +35,17 @@ final class LeoDiffHunkHeaderView: NSView {
         commentButton.controlSize = .small
         commentButton.target = self
         commentButton.action = #selector(comment)
+        revertButton.title = "Revert"
+        revertButton.image = NSImage(systemSymbolName: "arrow.uturn.backward", accessibilityDescription: nil)
+        revertButton.bezelStyle = .accessoryBarAction
+        revertButton.imagePosition = .imageLeading
+        revertButton.controlSize = .small
+        revertButton.target = self
+        revertButton.action = #selector(revert)
+        revertButton.isHidden = true
         actions.orientation = .horizontal
         actions.spacing = 6
+        actions.addArrangedSubview(revertButton)
         actions.addArrangedSubview(commentButton)
         let leading = NSStackView(views: [rangesLabel, symbolLabel, chip])
         leading.spacing = 10
@@ -87,7 +98,26 @@ final class LeoDiffHunkHeaderView: NSView {
         setAccessibilityLabel([rangesLabel.stringValue, symbolLabel.stringValue, originText ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
+    /// Shows, greys (with why) or hides Revert.
+    func setRevert(_ availability: LeoHunkRevertAvailability) {
+        switch availability {
+        case .hidden:
+            revertButton.isHidden = true
+        case .disabled(let reason):
+            revertButton.isHidden = false
+            revertButton.isEnabled = false
+            revertButton.toolTip = reason
+            revertButton.setAccessibilityHelp(reason)
+        case .enabled:
+            revertButton.isHidden = false
+            revertButton.isEnabled = true
+            revertButton.toolTip = "Revert this hunk in the working file"
+            revertButton.setAccessibilityHelp(nil)
+        }
+    }
+
     @objc private func comment() { onComment() }
+    @objc private func revert() { onRevert() }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.controlBackgroundColor.blended(withFraction: 0.5, of: .quaternaryLabelColor)?.setFill()
@@ -234,6 +264,7 @@ final class LeoDiffFileHeaderView: NSView {
     }
 
     func setEdited(_ edited: Bool) { editedChip.isHidden = !edited }
+    var isEditedShown: Bool { !editedChip.isHidden }
     func setViewed(_ viewed: Bool) { viewedButton.state = viewed ? .on : .off }
 
     @objc private func previous() { onPrevious() }

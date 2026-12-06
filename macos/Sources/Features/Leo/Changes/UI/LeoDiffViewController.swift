@@ -19,7 +19,7 @@ final class LeoDiffViewController: NSViewController {
         var dividerWidth: CGFloat = 1
     }
 
-    private let dependencies: LeoDiffViewDependencies
+    let dependencies: LeoDiffViewDependencies
     private let metrics: Metrics
     private(set) var content: LeoDiffContent?
     private(set) var oldSide: LeoDiffSide?
@@ -31,14 +31,14 @@ final class LeoDiffViewController: NSViewController {
         didSet { if collapsesUnchanged != oldValue { relayout() } }
     }
 
-    private let fileHeader = LeoDiffFileHeaderView()
+    let fileHeader = LeoDiffFileHeaderView()
     private let body = NSView()
     private let divider = NSBox()
     private let headerLayer = LeoDiffHeaderLayer()
     /// Holds the header layer above the horizontal scrollers' row.
     private var headerLayerBottom: NSLayoutConstraint?
     private let messageLabel = NSTextField(labelWithString: "")
-    private var headerViews: [LeoDiffHunkHeaderView] = []
+    private(set) var headerViews: [LeoDiffHunkHeaderView] = []
     /// One row per collapsed unchanged run, over both sides' placeholder rows.
     private var regionRows: [(region: LeoSideBySideLayout.Region, view: LeoDiffRegionRowView)] = []
     private var origins: LeoDiffOrigins?
@@ -55,6 +55,16 @@ final class LeoDiffViewController: NSViewController {
     private var loadGeneration = 0
     private var loadTask: Task<Void, Never>?
     private var isRelayoutScheduled = false
+    /// Reverts hunks into the document, and the notice it shows.
+    let reverter = LeoHunkReverter()
+    let noticeView = LeoDiffNoticeView()
+    /// The worktree text the shown hunks were computed from (Revert's `shown`).
+    private(set) var shownText: String?
+    /// Uncommitted: each hunk's stage state, once worked out.
+    var stageStates: [Int: LeoHunkStageState] = [:]
+    var stageTask: Task<Void, Never>?
+    /// The line Open in Editor goes to from the notice.
+    var revertNoticeLine: Int?
 
     init(dependencies: LeoDiffViewDependencies, metrics: Metrics = .standard) {
         self.dependencies = dependencies
@@ -114,6 +124,17 @@ final class LeoDiffViewController: NSViewController {
         fileHeader.onNext = { [weak self] in self?.showNextHunk() }
         fileHeader.onViewed = { [weak self] in self?.toggleViewed() }
         fileHeader.onOpen = { [weak self] in self?.openInEditor() }
+        noticeView.isHidden = true
+        noticeView.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(noticeView)
+        NSLayoutConstraint.activate([
+            noticeView.topAnchor.constraint(equalTo: fileHeader.bottomAnchor, constant: 8),
+            noticeView.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            noticeView.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -32),
+        ])
+        noticeView.onAction = { [weak self] in self?.noticeAction() }
+        noticeView.onClose = { [weak self] in self?.reverter.dismiss() }
+        reverter.onNoticeChange = { [weak self] in self?.showNotice($0) }
         view = root
     }
 
@@ -153,7 +174,10 @@ final class LeoDiffViewController: NSViewController {
         _ = view
         let previousDocument = self.content?.document
         // Another file's blame answers aren't this one's.
-        if content.file.path != self.content?.file.path { blames = LeoDiffBlameCache() }
+        if content.file.path != self.content?.file.path {
+            blames = LeoDiffBlameCache()
+            reverter.dismiss()
+        }
         tearDownSides()
         if let previousDocument { releaseLater(previousDocument) }
         self.content = content
@@ -168,8 +192,7 @@ final class LeoDiffViewController: NSViewController {
         case .text(let text): LeoEditorBuffer(text: text, language: language, fileExtension: fileExtension)
         }
         let old = LeoDiffSide(side: .old, buffer: oldBuffer, isEditable: false)
-        // Editing in the diff arrives with its own step; until then both sides read.
-        let new = LeoDiffSide(side: .new, buffer: newBuffer, isEditable: false)
+        let new = LeoDiffSide(side: .new, buffer: newBuffer, isEditable: isNewSideEditable())
         install(old: old, new: new)
         subscribe(to: content)
         relayout(rebuildingHeaders: true)
@@ -203,6 +226,7 @@ final class LeoDiffViewController: NSViewController {
     func settle() async {
         await loadTask?.value
         await recomputeTask?.value
+        await stageTask?.value
         await origins?.settle()
         await symbolsTask?.value
     }
@@ -260,6 +284,10 @@ final class LeoDiffViewController: NSViewController {
         recomputeTask?.cancel()
         recomputeTask = nil
         needsRecompute = false
+        stageTask?.cancel()
+        stageTask = nil
+        stageStates = [:]
+        shownText = nil
         symbolsTask?.cancel()
         symbolsTask = nil
         origins?.cancel()
@@ -292,6 +320,9 @@ final class LeoDiffViewController: NSViewController {
             relayout(rebuildingHeaders: changed)
         }.store(in: &contentSubscriptions)
         newSide?.buffer.textEdits.sink { [weak self] _ in self?.textDidChange() }.store(in: &contentSubscriptions)
+        // The value arrives before the model stores it: the rule reads the one passed.
+        model.$hideWhitespace.dropFirst().sink { [weak self] in self?.updateEditability(hidesWhitespace: $0) }
+            .store(in: &contentSubscriptions)
         guard let document = content.document else { return }
         document.$isDirty.sink { [weak self] in self?.fileHeader.setEdited($0) }.store(in: &contentSubscriptions)
         document.$contentRevision.dropFirst().sink { [weak self] _ in self?.scheduleRelayout() }
@@ -342,6 +373,7 @@ final class LeoDiffViewController: NSViewController {
         guard let content, let old = oldSide, let new = newSide else { return }
         let hunksChanged = result.hunks != hunks
         hunks = result.hunks
+        shownText = input.newText
         layout = result.layout
         old.show(result.layout.old, styles: result.layout.oldStyles, tokens: result.oldTokens)
         new.show(result.layout.new, styles: result.layout.newStyles, tokens: result.newTokens)
@@ -420,13 +452,16 @@ final class LeoDiffViewController: NSViewController {
             headerViews[hunk].setOrigin(self.origins?.chips[hunk])
         }
         self.origins = origins
-        headerViews = hunks.map { hunk in
+        headerViews = hunks.enumerated().map { index, hunk in
             let header = LeoDiffHunkHeaderView(hunk: hunk)
             header.scrollTarget = newSide?.scrollView
             header.isHidden = true
+            header.onRevert = { [weak self] in Task { await self?.revertHunk(at: index) } }
             headerLayer.addSubview(header)
             return header
         }
+        refreshStageStates()
+        updateEditability()
         refreshSymbols()
     }
 
@@ -586,6 +621,13 @@ final class LeoDiffViewController: NSViewController {
 
     func hunkHeaderView(at index: Int) -> LeoDiffHunkHeaderView? {
         headerViews.indices.contains(index) ? headerViews[index] : nil
+    }
+
+    /// ⌘S reaches the diff only while it shows a working file; otherwise it
+    /// goes on to the window's editor.
+    override func responds(to selector: Selector!) -> Bool {
+        if selector == #selector(saveDocument(_:)) { return content?.document != nil }
+        return super.responds(to: selector)
     }
 
     // MARK: - File actions

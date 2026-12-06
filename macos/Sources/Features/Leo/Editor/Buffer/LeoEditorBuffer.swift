@@ -151,6 +151,29 @@ final class LeoEditorBuffer {
         }
     }
 
+    /// Makes the storage hold `text` as one undoable edit named `actionName`
+    /// (only what differs is replaced, so the colours of untouched paragraphs
+    /// survive). Every view's typing coalescing is broken first, so Undo takes
+    /// back this edit alone.
+    func replaceUndoably(with text: String, actionName: String) {
+        let change = LeoTextDiff.change(from: textStorage.mutableString, to: text as NSString)
+        guard !change.isEmpty else { return }
+        replaceUndoably(change.old, with: (text as NSString).substring(with: change.new), actionName: actionName)
+    }
+
+    private func replaceUndoably(_ range: NSRange, with string: String, actionName: String) {
+        for stack in viewStacks { stack.textView?.breakUndoCoalescing() }
+        let replaced = textStorage.mutableString.substring(with: range)
+        let inverse = NSRange(location: range.location, length: (string as NSString).length)
+        undoManager.registerUndo(withTarget: self) { buffer in
+            MainActor.assumeIsolated { buffer.replaceUndoably(inverse, with: replaced, actionName: actionName) }
+        }
+        undoManager.setActionName(actionName)
+        performEditing {
+            textStorage.replaceCharacters(in: range, with: NSAttributedString(string: string, attributes: baseAttributes))
+        }
+    }
+
     /// Runs `edit`, which changes the storage directly (not through a text
     /// view's typing), inside every view's editing transaction: otherwise a
     /// view adjusts its selection for the edit again a run-loop turn later.

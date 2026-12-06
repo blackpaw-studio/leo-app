@@ -100,10 +100,11 @@ final class LeoDiffViewRig {
     init(
         size: NSSize = NSSize(width: 1000, height: 320), texts: LeoFakeDiffTextSource = LeoFakeDiffTextSource(),
         source: LeoFakeChangesSource = LeoFakeChangesSource(), documents: LeoDiffDocuments = .unavailable,
+        changesConfigure: (inout LeoChangesDependencies) -> Void = { _ in },
         configure: (inout LeoDiffViewDependencies) -> Void = { _ in }
     ) {
         self.texts = texts
-        changes = LeoChangesRig(source)
+        changes = LeoChangesRig(source, configure: changesConfigure)
         var dependencies = LeoDiffViewDependencies(model: changes.model, texts: { [texts] in texts }, documents: documents)
         configure(&dependencies)
         controller = LeoDiffViewController(dependencies: dependencies)

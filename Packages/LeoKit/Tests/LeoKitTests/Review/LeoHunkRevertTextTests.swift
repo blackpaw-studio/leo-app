@@ -5,7 +5,7 @@ import Testing
 
 /// Reverting one shown hunk: a committed one goes back to the diff's base, an
 /// uncommitted (or mixed) one in All changes only to HEAD.
-struct LeoHunkRevertTests {
+struct LeoHunkRevertTextTests {
     private static func lines(_ range: ClosedRange<Int>, replacing: [Int: String] = [:], inserting: [Int: [String]] = [:]) -> String {
         range.flatMap { number -> [String] in (inserting[number] ?? []) + [replacing[number] ?? "line \(number)"] }
             .joined(separator: "\n") + "\n"

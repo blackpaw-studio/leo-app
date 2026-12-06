@@ -18,6 +18,8 @@ struct LeoDiffContent {
     var newSide: NewSide
     /// HEAD's text, in All changes; nil elsewhere (no origin to tell).
     var headText: String?
+    /// The index's text, in Uncommitted (a hunk's stage state); nil elsewhere.
+    var indexText: String?
 
     var document: LeoEditorDocument? {
         if case .document(let document) = newSide { return document }
@@ -111,7 +113,12 @@ enum LeoDiffLoad {
 /// new side as the row's document (or a commit's file), and HEAD for origins.
 @MainActor
 enum LeoDiffLoader {
-    static let lossyPathMessage = "This file name can't be used with git from Leo"
+    static let lossyPathMessage = LeoDiffEditRule.lossyPathReason
+
+    /// The path (or the path it was renamed from) was decoded with U+FFFD: git can't be given it.
+    static func isLossy(_ file: LeoChangedFile) -> Bool {
+        file.path.contains("\u{FFFD}") || file.diff.oldPath?.contains("\u{FFFD}") == true
+    }
 
     static func load(path: String, dependencies: LeoDiffViewDependencies) async -> (LeoDiffLoad, acquired: LeoEditorDocument?) {
         let model = dependencies.model
@@ -125,6 +132,8 @@ enum LeoDiffLoader {
         do {
             guard let old = try await oldText(of: file, versions: versions) else { return (.message(undecodable), nil) }
             let head = scope == .allChanges ? classifiable(try await versions.head()) : nil
+            // Uncommitted: the index tells a staged hunk (Revert waits for Unstage).
+            let index = scope == .uncommitted ? classifiable(try await versions.index()) : nil
             switch try await newSide(of: file, scope: scope, versions: versions, root: root, dependencies: dependencies) {
             case .none:
                 return (.message(undecodable), nil)
@@ -134,7 +143,7 @@ enum LeoDiffLoader {
                     await dependencies.documents.release(document)
                     return (.message(message), nil)
                 }
-                let content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head)
+                let content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head, indexText: index)
                 return (.content(content), content.document)
             }
         } catch {
@@ -176,7 +185,7 @@ enum LeoDiffLoader {
         if file.diff.isBinary { return binaryMessage }
         if !file.diff.isValidUTF8 { return undecodable }
         if file.diff.isSubmodule { return "Submodule changed" }
-        if file.path.contains("\u{FFFD}") || file.diff.oldPath?.contains("\u{FFFD}") == true { return lossyPathMessage }
+        if isLossy(file) { return lossyPathMessage }
         if file.diff.hunks.isEmpty, file.diff.oldMode != file.diff.newMode { return "File mode changed" }
         return nil
     }
