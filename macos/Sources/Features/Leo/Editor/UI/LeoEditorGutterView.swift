@@ -93,8 +93,10 @@ final class LeoEditorGutterView: NSView {
     }
 }
 
-/// The M1 row source: the layout fragments TextKit 2 has for the visible
-/// text, each mapped to its line through the text view's `LeoLineIndex`.
+/// The row source: the layout fragments TextKit 2 has for the visible text,
+/// each mapped to its line through the text view's `LeoLineIndex`. It follows
+/// the view's projection: hidden lines have no fragment, a placeholder row
+/// gets no number, and a row starts at its text, below any gap above it.
 @MainActor
 final class LeoTextKit2GutterRowSource: LeoGutterRowSource {
     private weak var textView: LeoEditorTextView?
@@ -120,22 +122,27 @@ final class LeoTextKit2GutterRowSource: LeoGutterRowSource {
         var reachedEnd = true
         layoutManager.enumerateTextLayoutFragments(from: startLocation, options: [.ensuresLayout]) { fragment in
             let frame = fragment.layoutFragmentFrame
-            let minY = frame.minY + origin.y
-            if minY >= rect.maxY {
+            if frame.minY + origin.y >= rect.maxY {
                 reachedEnd = false
                 return false
             }
             let offset = content.offset(from: document.location, to: fragment.rangeInElement.location)
             let line = index.line(at: offset)
             // A lone CR splits paragraphs but isn't a line break here.
-            if line != lastLine {
-                let firstLine = fragment.textLineFragments.first?.typographicBounds.height ?? frame.height
-                rows.append(LeoGutterRow(line: line, minY: minY, height: frame.height, firstLineHeight: firstLine))
-                lastLine = line
+            if line != lastLine, !(fragment is LeoPlaceholderFragment) {
+                // A gap above the line is paragraph spacing inside its fragment.
+                let text = fragment.textLineFragments.first?.typographicBounds
+                let textTop = text?.minY ?? 0
+                rows.append(LeoGutterRow(
+                    line: line, minY: frame.minY + textTop + origin.y, height: frame.height - textTop, firstLineHeight: text?.height ?? frame.height
+                ))
             }
+            lastLine = line
             return true
         }
-        if reachedEnd, let extra = trailingEmptyLineRow(after: lastLine, in: layoutManager, index: index, origin: origin), extra.minY < rect.maxY {
+        let isLastLineShown = textView.viewStack.map { $0.projection.role(ofLine: index.lineCount - 1) == .visible } ?? true
+        if reachedEnd, isLastLineShown,
+           let extra = trailingEmptyLineRow(after: lastLine, in: layoutManager, index: index, origin: origin), extra.minY < rect.maxY {
             rows.append(extra)
         }
         return rows

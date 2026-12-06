@@ -11,27 +11,42 @@ protocol LeoParagraphDecorator: AnyObject {
     func decorate(_ paragraph: NSMutableAttributedString, at range: NSRange)
 }
 
+/// Decides which text elements a view enumerates at all: one it skips is
+/// never laid out, navigated into or counted as an accessibility line.
+@MainActor
+protocol LeoTextElementFilter: AnyObject {
+    func shouldEnumerate(_ element: NSTextElement) -> Bool
+}
+
 /// The one `NSTextContentStorageDelegate` of a view's content storage,
-/// composing paragraph decorators in order. M1 has the buffer's syntax
-/// decorator, shared by every view of it; the per-view projection adapter
-/// (folds, placeholders) becomes another one in M2.
+/// composing paragraph decorators in order: first the buffer's, shared by
+/// every view of it (syntax colour), then the view's own (the projection's
+/// gaps). The view's own element filter (the projection's hidden lines)
+/// answers `shouldEnumerate`.
 ///
 /// A decorator that changes what it would vend calls `refresh` for the range:
 /// `NSTextContentStorage` caches the paragraphs it has vended, and only an
 /// edited-attributes pass makes it ask again.
 @MainActor
 final class LeoParagraphDecorations: NSObject, NSTextContentStorageDelegate {
-    private(set) var decorators: [any LeoParagraphDecorator] = []
+    /// The buffer's decorators; replaced as the view moves between buffers.
+    private(set) var bufferDecorators: [any LeoParagraphDecorator] = []
+    /// This view's own decorators; they stay as the view changes buffers.
+    private(set) var viewDecorators: [any LeoParagraphDecorator] = []
+    /// This view's element filter (held strongly by the view's stack).
+    weak var elementFilter: LeoTextElementFilter?
     /// Paragraphs the content storage asked for since the last reset: a probe
     /// that edits regenerate only about a screenful (spike Gotcha 1).
     private(set) var vendedParagraphs = 0
 
-    func add(_ decorator: any LeoParagraphDecorator) {
-        decorators.append(decorator)
+    var decorators: [any LeoParagraphDecorator] { bufferDecorators + viewDecorators }
+
+    func setBufferDecorators(_ decorators: [any LeoParagraphDecorator]) {
+        bufferDecorators = decorators
     }
 
-    func setDecorators(_ decorators: [any LeoParagraphDecorator]) {
-        self.decorators = decorators
+    func setViewDecorators(_ decorators: [any LeoParagraphDecorator]) {
+        viewDecorators = decorators
     }
 
     func resetVendedParagraphs() {
@@ -41,12 +56,20 @@ final class LeoParagraphDecorations: NSObject, NSTextContentStorageDelegate {
     nonisolated func textContentStorage(_ textContentStorage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
         MainActor.assumeIsolated {
             vendedParagraphs += 1
+            let decorators = decorators
             guard let storage = textContentStorage.textStorage,
                   decorators.contains(where: { $0.decorates(range) }) else { return nil }
             let paragraph = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
             for decorator in decorators { decorator.decorate(paragraph, at: range) }
             return NSTextParagraph(attributedString: paragraph)
         }
+    }
+
+    nonisolated func textContentManager(
+        _ textContentManager: NSTextContentManager, shouldEnumerate textElement: NSTextElement,
+        options: NSTextContentManager.EnumerationOptions = []
+    ) -> Bool {
+        MainActor.assumeIsolated { elementFilter?.shouldEnumerate(textElement) ?? true }
     }
 
     /// Makes the content storage vend the paragraphs of `range` again.

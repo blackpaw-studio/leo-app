@@ -98,7 +98,7 @@ final class LeoEditorBuffer {
         stack.buffer?.detach(stack, keepingStorage: true)
         stacks.removeAll { $0.value == nil }
         stacks.append(WeakStack(value: stack))
-        stack.decorations.setDecorators([syntaxDecorator])
+        stack.decorations.setBufferDecorators([syntaxDecorator])
         // Attaching makes the content storage the storage's (single, weak)
         // observer: take the slot back for the fan-out (spike Gotcha 2).
         stack.contentStorage.textStorage = textStorage
@@ -120,7 +120,7 @@ final class LeoEditorBuffer {
         fanOut.remove(stack.contentStorage)
         stacks.removeAll { $0.value == nil || $0.value === stack }
         stack.didAttach(to: nil)
-        stack.decorations.setDecorators([])
+        stack.decorations.setBufferDecorators([])
         if !keepingStorage { stack.contentStorage.textStorage = NSTextStorage() }
         textStorage.textStorageObserver = fanOut
     }
@@ -164,6 +164,12 @@ final class LeoEditorBuffer {
     /// Gotcha 6); a later one replaces a waiting one. `willApply` runs just
     /// before the text lands (the document moves its saved text and disk
     /// version then, not while the load waits).
+    ///
+    /// Each view's projection moves with it like with any edit, but it is
+    /// one wide replacement (everything between the first and last changed
+    /// character): hidden ranges inside it are dropped, and gaps and bands
+    /// inside it collapse onto its last line. Whoever owns a view's
+    /// projection must apply it again once the new text has landed.
     func applyExternalText(_ text: String, willApply: (() -> Void)? = nil) {
         guard !hasMarkedText else {
             pendingExternalText = (text, willApply)
@@ -177,11 +183,12 @@ final class LeoEditorBuffer {
     }
 
     /// A view's composition may have ended: colour the pass that was held
-    /// back, and apply a load that waited.
+    /// back, apply a load that waited, and show the projections that did.
     func compositionMayHaveEnded() {
         guard !hasMarkedText else { return }
         if let pending = pendingExternalText { applyExternalText(pending.text, willApply: pending.willApply) }
         if highlightSink.takeSkippedPass() { highlighting.repaintAll() }
+        for stack in viewStacks { stack.compositionMayHaveEnded() }
     }
 
     /// The text matching the disk is now `text` (nil: nothing on disk
@@ -205,7 +212,11 @@ final class LeoEditorBuffer {
         guard edit.mask.contains(.editedCharacters) else { return }
         let change = LeoTextEditObserver.Edit(range: edit.range, delta: edit.delta)
         let previous = lineIndex
-        updateLineIndex(for: change)
+        let lineEdit = lineEdit(for: change)
+        // Each view's projection moves with the text before its paragraphs
+        // are regenerated, against the index as it was.
+        if let lineEdit { for stack in viewStacks { stack.textWillChange(lineEdit, in: previous) } }
+        lineIndex = lineEdit.map(previous.applying) ?? LeoLineIndex(textStorage.mutableString as String)
         lineIndexChanged = lineIndex != previous
         syntaxDecorator.applyEdit(range: change.range, delta: change.delta)
         highlighting.textEdited(change)
@@ -233,18 +244,14 @@ final class LeoEditorBuffer {
         }
     }
 
-    /// Brings `lineIndex` up to date, rescanning only the replacement;
-    /// rebuilds it if the two have drifted apart.
-    private func updateLineIndex(for edit: LeoTextEditObserver.Edit) {
+    /// The storage edit as a replacement in the text before it, so the line
+    /// index rescans only the replacement; nil if the index has drifted from
+    /// the text (it is then rebuilt, and projections stay where they were).
+    private func lineEdit(for edit: LeoTextEditObserver.Edit) -> LeoLineEdit? {
         let text = textStorage.mutableString
         let replaced = edit.range.length - edit.delta
-        guard replaced >= 0, lineIndex.length - replaced + edit.range.length == text.length else {
-            lineIndex = LeoLineIndex(text as String)
-            return
-        }
-        lineIndex = lineIndex.applying(LeoLineEdit(
-            range: edit.range.location..<(edit.range.location + replaced), replacement: text.substring(with: edit.range)
-        ))
+        guard replaced >= 0, lineIndex.length - replaced + edit.range.length == text.length else { return nil }
+        return LeoLineEdit(range: edit.range.location..<(edit.range.location + replaced), replacement: text.substring(with: edit.range))
     }
 
     private func updateDirty() {
