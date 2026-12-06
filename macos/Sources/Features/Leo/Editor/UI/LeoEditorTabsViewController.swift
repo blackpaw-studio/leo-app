@@ -117,9 +117,13 @@ final class LeoEditorTabsViewController: NSViewController {
         if let secondaryStrip { arrange(secondaryStrip) }
     }
 
-    /// The groups' holding priorities: in the band below the window split's
-    /// panes, so a window resize reaches them.
-    static let groupHoldingPriority = NSLayoutConstraint.Priority(255)
+    /// The groups' holding priorities, under every window-split pane's
+    /// (`LeoSidebarSplitMetrics`: 250 for the terminal, up to 260). The
+    /// groups' `NSSplitView` pins their widths at this priority; at or above
+    /// the editor item's own 255 they outvote the window split, so the
+    /// editor gives way before the terminal does and the sidebar's floor
+    /// collapse never fires.
+    static let groupHoldingPriority = NSLayoutConstraint.Priority(LeoSidebarSplitMetrics.detailHoldingPriority.rawValue - 1)
 
     /// Whether focus is in the pane, in either group.
     var hasFocus: Bool { ownHasFocus || secondaryStrip?.hasFocus == true }
