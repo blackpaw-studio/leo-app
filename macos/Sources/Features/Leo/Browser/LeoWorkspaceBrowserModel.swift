@@ -78,6 +78,10 @@ enum LeoWorkspaceItem: Hashable, Sendable {
     @Published private(set) var folders: [String: Folder] = [:]
     @Published private(set) var expanded: Set<String> = []
     @Published private(set) var showsHiddenFiles = false
+    /// Git status by absolute path on the browser's host: a letter after each changed file's name.
+    @Published private(set) var gitBadges: [String: LeoGitBadge] = [:]
+    /// Every folder above a badged file (the browser root included): each shows a dot.
+    private var foldersWithChanges: Set<String> = []
     @Published private(set) var openError: String?
     @Published private(set) var uploadDestination: String?
     @Published private(set) var uploadError: String?
@@ -141,6 +145,25 @@ enum LeoWorkspaceItem: Hashable, Sendable {
     }
 
     func isExpanded(_ folder: String) -> Bool { expanded.contains(folder) }
+
+    /// Replaces the git status shown beside names. The status comes from the row's Changes model.
+    func setGitBadges(_ badges: [String: LeoGitBadge]) {
+        guard badges != gitBadges else { return }
+        gitBadges = badges
+        var folders: Set<String> = []
+        for path in badges.keys {
+            var parent = (path as NSString).deletingLastPathComponent
+            while !parent.isEmpty, folders.insert(parent).inserted, parent != "/" {
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+        }
+        foldersWithChanges = folders
+    }
+
+    func badge(forFile path: String) -> LeoGitBadge? { gitBadges[path] }
+
+    /// Whether anything under `path` has a git status, at any depth.
+    func hasChanges(inFolder path: String) -> Bool { foldersWithChanges.contains(path) }
 
     /// Whether the browser is rooted at `agent`'s workspace.
     func shows(_ agent: LeoEditorAgentContext) -> Bool {

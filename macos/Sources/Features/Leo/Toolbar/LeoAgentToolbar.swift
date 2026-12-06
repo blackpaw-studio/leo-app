@@ -404,7 +404,7 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
     /// bindings (macOS 14 and earlier).
     private func syncItemPresence() {
         guard let toolbar else { return }
-        let toggles: Set<NSToolbarItem.Identifier> = [.leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoViewSwitch]
+        let toggles: Set<NSToolbarItem.Identifier> = [.leoChanges, .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoViewSwitch]
         setPresence(of: .leoUpdate, isUpdateShowing && showsUpdateItem, in: toolbar) { toolbar in
             toolbar.items.firstIndex { toggles.contains($0.itemIdentifier) } ?? toolbar.items.count
         }
@@ -457,7 +457,7 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
         case .leoResetZoom: makeResetZoomItem()
         case .leoUpdate: makeUpdateItem()
         case .leoViewSwitch: makeViewSwitchItem()
-        case .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane: makeToggleItem(identifier)
+        case .leoChanges, .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane: makeToggleItem(identifier)
         case .leoInterrupt: makeInterruptItem()
         case .leoMore: makeMoreItem()
         default: nil

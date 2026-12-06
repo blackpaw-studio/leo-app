@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import LeoKit
@@ -36,6 +37,8 @@ enum LeoRowKey: Hashable, Sendable {
         case editor
         case agentBrowser
         case plugin(LeoPluginViewRef)
+        /// The pinned Changes tab.
+        case changes
     }
 
     /// The primary editor group. A second one (`secondary`) sits beside it
@@ -53,7 +56,24 @@ enum LeoRowKey: Hashable, Sendable {
     /// strip that hosts the groups; shown until it says otherwise.
     @Published private(set) var isSecondaryHidden = false
     /// The row's Changes review, for an agent row (wired by `LeoRowPanes`); nil for any other.
-    var changes: LeoChangesModel?
+    var changes: LeoChangesModel? {
+        didSet { if changes !== oldValue { observeChanges() } }
+    }
+    /// What the navigator shows; kept here so it outlives the views that show it.
+    @Published private(set) var navigatorMode: LeoNavigatorMode = .files
+    /// The Changes tab exists (it is made the first time it is shown) and stays: it can't be closed.
+    @Published private(set) var isChangesOpen = false
+    @Published private var showsChanges = false
+    /// Makes the Changes tab's content: the diff view (a plain summary until it exists).
+    var makeChangesContent: @MainActor (LeoChangesModel) -> NSViewController = { LeoChangesPlaceholderViewController(model: $0) }
+    /// The row is the one the window shows (a pane on its own is); Changes polls only while it is on screen.
+    private var isOnScreen = true
+    #if DEBUG
+    /// Set by the shown navigator; the `LEO_CHANGES_FIXTURE` capture pops its menus through it.
+    var presentFixtureMenuHandler: (@MainActor (LeoChangesFixtureSpec.Menu) -> Void)?
+    #endif
+    private var changesObservation: AnyCancellable?
+    private var badgesObservation: AnyCancellable?
     /// The row's agent's browser while it has one.
     @Published private(set) var agentBrowser: (any LeoAgentBrowserPaneSource)?
     /// Asks whoever owns the browsers to close this row's (wired by `LeoRowPanes`).
@@ -109,6 +129,7 @@ enum LeoRowKey: Hashable, Sendable {
     var isPluginViewOpen: Bool { pluginView != nil }
     var content: Content {
         if let pluginView, showsPluginView { return .plugin(pluginView) }
+        if isChangesOpen, showsChanges { return .changes }
         return agentBrowser != nil && showsAgentBrowser ? .agentBrowser : .editor
     }
 
@@ -119,7 +140,7 @@ enum LeoRowKey: Hashable, Sendable {
         let front = content
         let hostsFront = switch front {
         case .agentBrowser: hosts.contains(.browser)
-        case .editor, .plugin: hosts.contains(.files)
+        case .editor, .plugin, .changes: hosts.contains(.files)
         }
         if hostsFront { return front }
         if hosts.contains(.files) {
@@ -148,27 +169,88 @@ enum LeoRowKey: Hashable, Sendable {
         guard agentBrowser != nil else { return }
         showsAgentBrowser = true
         showsPluginView = false
+        showsChanges = false
+        updateChangesVisibility()
     }
 
     func showEditor() {
         showsAgentBrowser = false
         showsPluginView = false
+        showsChanges = false
+        updateChangesVisibility()
+    }
+
+    /// Puts the Changes tab in front, making it the first time. A row with no Changes model (a
+    /// terminal, the start screen) has none.
+    func showChanges() {
+        guard let changes else { return }
+        isChangesOpen = true
+        showsChanges = true
+        showsPluginView = false
+        updateChangesVisibility()
+        Task { await changes.open() }
+    }
+
+    func setNavigatorMode(_ mode: LeoNavigatorMode) {
+        guard navigatorMode != mode else { return }
+        navigatorMode = mode
+        updateChangesVisibility()
+        if mode == .changes, let changes { Task { await changes.open() } }
+    }
+
+    /// The window shows (or stops showing) this row.
+    func setOnScreen(_ onScreen: Bool) {
+        guard isOnScreen != onScreen else { return }
+        isOnScreen = onScreen
+        updateChangesVisibility()
+    }
+
+    /// The model's status poll runs only while its navigator or tab is on screen.
+    /// `browserIsOpen` is given by the browser's own change notification, which fires before `browser.isOpen` flips.
+    func updateChangesVisibility(browserIsOpen: Bool? = nil) {
+        let shown = isOnScreen && ((navigatorMode == .changes && (browserIsOpen ?? browser.isOpen)) || content == .changes)
+        changes?.setVisible(shown)
+    }
+
+    /// The Changes model starts reading as soon as the row has a workspace, so the Files navigator's
+    /// badges and the toolbar's totals are there before anyone opens Changes.
+    private func observeChanges() {
+        guard let changes else {
+            badgesObservation = nil
+            changesObservation = nil
+            return
+        }
+        badgesObservation = Publishers.CombineLatest3(changes.$gitBadges, changes.$rootPrefix, browser.$root)
+            .sink { [weak self] badges, prefix, root in
+                let keyed = root?.path.map { LeoGitBadgeKeys.absolute(badges, browserRoot: $0, prefix: prefix) } ?? [:]
+                self?.browser.setGitBadges(keyed)
+            }
+        changesObservation = browser.$root
+            .removeDuplicates()
+            .sink { [weak self] root in
+                self?.updateChangesVisibility(browserIsOpen: root != nil)
+                guard root != nil, let changes = self?.changes else { return }
+                Task { await changes.open() }
+            }
     }
 
     /// Puts `ref` in front, replacing any plugin view this pane had open.
     func showPluginView(_ ref: LeoPluginViewRef) {
         pluginView = ref
         showsPluginView = true
+        updateChangesVisibility()
     }
 
     /// Brings the open plugin view back in front (its strip item).
     func frontPluginView() {
         if pluginView != nil { showsPluginView = true }
+        updateChangesVisibility()
     }
 
     func closePluginView() {
         pluginView = nil
         showsPluginView = false
+        updateChangesVisibility()
     }
 
     /// Closes the browser (the Browser tab's close, the toolbar's); its data store stays.
@@ -426,6 +508,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         let pane = pane(for: key)
         if activeKey != key { activeKey = key }
         if active !== pane { active = pane }
+        for other in all { other.setOnScreen(other === pane) }
     }
 
     /// Closes `key`'s pane, asking first about each tab with unsaved
@@ -511,6 +594,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         pane.pluginHost = pluginHost
         pane.tabs.store.changeBars = makeChangeBars?(pane)
         pane.changes = makeChangesModel?(key, pane)
+        pane.setOnScreen(key == activeKey)
         pane.tabs.store.workspaceRoot = { [weak pane] in pane?.browser.root?.path }
         pane.requestCloseAgentBrowser = { [weak self, weak pane] in
             guard let self, let browserKey = self.key(holding: pane)?.agentBrowserKey else { return }

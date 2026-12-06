@@ -136,6 +136,7 @@ import LeoKit
     var managedStartup: (@MainActor () async -> Void)?
     #if DEBUG
     private let openFileFixture = LeoOpenFileFixture()
+    private let changesFixture = LeoChangesFixture()
     private var machinesFixture: AnyObject?
     private var agentPaneFixture: AnyObject?
     #endif
@@ -795,6 +796,12 @@ import LeoKit
             picker.register(presentation, for: sessionID)
         }
         #if DEBUG
+        changesFixture.windowCameUp { [weak self, weak session] spec in
+            Task { @MainActor in
+                guard let self, let session else { return }
+                await self.changesFixture.install(spec, into: self.model, session: session)
+            }
+        }
         openFileFixture.windowCameUp { [weak self, weak session, weak controller] path in
             // Once the controller has finished setting the window up.
             Task { @MainActor in

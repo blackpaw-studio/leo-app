@@ -20,6 +20,7 @@ public actor LeoGitWorkspace {
     let sleep: @Sendable (Duration) async -> Void
 
     private var cachedRoot: String?
+    private var cachedPrefix: String?
     private var baseRefLoaded = false
     private var cachedBaseRef: String?
     private var cachedEmptyTree: String?
@@ -67,8 +68,24 @@ public actor LeoGitWorkspace {
         }
     }
 
+    /// `directory`'s path inside the repository, with a trailing slash; empty at the top. Status
+    /// paths are relative to the repository root, so this is what to strip to key them by `directory`.
+    public func workspacePrefix() async throws(LeoGitError) -> String {
+        if let cachedPrefix { return cachedPrefix }
+        _ = try await root()
+        let result = try await execute(LeoGitCommand(directory: directory).showPrefix())
+        guard result.status == 0 else { throw .failed(status: result.status, stderr: result.stderr) }
+        var prefix = String(decoding: result.stdout, as: UTF8.self)
+        if prefix.hasSuffix("\n") { prefix.removeLast() }
+        cachedPrefix = prefix
+        return prefix
+    }
+
     /// Forgets the cached repository root, for example after the folder was re-initialised.
-    public func invalidateRepository() { cachedRoot = nil }
+    public func invalidateRepository() {
+        cachedRoot = nil
+        cachedPrefix = nil
+    }
 
     func root() async throws(LeoGitError) -> String {
         switch try await repository() {
