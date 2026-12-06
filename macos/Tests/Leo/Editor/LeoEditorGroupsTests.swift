@@ -285,4 +285,38 @@ struct LeoEditorGroupsTests {
             #expect(prompts.asked == ["b.txt"])
         }
     }
+
+    @Test
+    func aTabDroppingOutOnItsOwnMovesTheSecondGroupInWithoutTakingFocus() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (pane, _) = makePane()
+            try await pane.tabs.open(file(try sandbox.file("a.txt", "a")))
+            try await pane.openToSide(file(try sandbox.file("b.txt", "b")))
+            let before = pane.tabs.focusRequest
+
+            // The primary's only document goes by itself, not by a user's close.
+            await pane.tabs.selected?.release()
+
+            #expect(pane.secondary == nil)
+            #expect(names(pane.tabs) == ["b.txt"])
+            #expect(pane.tabs.focusRequest == before)
+            await pane.release()
+        }
+    }
+
+    @Test
+    func theUsersOwnCloseOfTheLastTabMovesFocusToTheTabsThatMovedIn() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (pane, _) = makePane()
+            try await pane.tabs.open(file(try sandbox.file("a.txt", "a")))
+            try await pane.openToSide(file(try sandbox.file("b.txt", "b")))
+            let before = pane.tabs.focusRequest
+
+            #expect(await pane.tabs.closeTab(try #require(pane.tabs.selected), byUser: true))
+
+            #expect(names(pane.tabs) == ["b.txt"])
+            #expect(pane.tabs.focusRequest == before + 1)
+            await pane.release()
+        }
+    }
 }

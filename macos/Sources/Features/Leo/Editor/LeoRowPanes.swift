@@ -79,7 +79,7 @@ enum LeoRowKey: Hashable, Sendable {
             guard tabs.isEmpty, self?.secondary?.isOpen != true, self?.agentBrowser != nil else { return }
             self?.showsAgentBrowser = true
         }
-        tabs.onEmptied = { [weak self] in self?.primaryDidEmpty() }
+        tabs.onEmptied = { [weak self] byUser in self?.primaryDidEmpty(byUser: byUser) }
     }
 
     convenience init(makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess) {
@@ -242,7 +242,7 @@ enum LeoRowKey: Hashable, Sendable {
 
     private func makeSecondary() -> LeoEditorTabs {
         let group = tabs.makeSibling()
-        group.onEmptied = { [weak self, weak group] in
+        group.onEmptied = { [weak self, weak group] _ in
             guard let self, let group, secondary === group else { return }
             removeSecondary()
         }
@@ -265,14 +265,16 @@ enum LeoRowKey: Hashable, Sendable {
     }
 
     /// The first group lost its last tab: the second takes its place, so a
-    /// row with one group has it as the primary.
-    private func primaryDidEmpty() {
+    /// row with one group has it as the primary. Focus goes with the moved
+    /// tabs only when the user closed the last one: a tab dropping out on its
+    /// own never takes focus from wherever it is (the agent's terminal).
+    private func primaryDidEmpty(byUser: Bool) {
         guard !isTearingDown, let side = secondary, side.isOpen else { return }
         side.retire(into: tabs)
         secondarySubscription = nil
         secondary = nil
         focusedGroup = .primary
-        tabs.adopt(contentsOf: side)
+        tabs.adopt(contentsOf: side, focusing: byUser)
     }
 
     /// Drops every tab's document without asking and closes the browser,

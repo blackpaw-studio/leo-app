@@ -490,7 +490,7 @@ final class LeoEditorTabsViewController: NSViewController {
     private func close(_ tab: LeoEditorPaneModel) {
         let window = view.window
         Task { [weak self] in
-            guard let self, await tabs.closeTab(tab), !tabs.isOpen else { return }
+            guard let self, await tabs.closeTab(tab, byUser: true), !tabs.isOpen else { return }
             if let onLastTabClosed { onLastTabClosed() } else { focusTerminal(in: window) }
         }
     }
