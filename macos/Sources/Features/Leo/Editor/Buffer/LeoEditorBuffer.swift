@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import LeoKit
 
 /// One open file's text, shared by every view of it (decision 13): one
@@ -23,6 +24,9 @@ final class LeoEditorBuffer {
     var onDirtyChange: ((Bool) -> Void)?
     /// Called after every character edit, once every view has it.
     var onTextEdit: ((LeoTextEditObserver.Edit) -> Void)?
+    /// Every character edit, once every view has it, for any number of
+    /// observers (a diff view of the file recomputes after a pause).
+    let textEdits = PassthroughSubject<LeoTextEditObserver.Edit, Never>()
 
     /// The colour spans every view's paragraphs are displayed with.
     private(set) lazy var syntaxDecorator = LeoSyntaxDecorator(theme: theme)
@@ -228,6 +232,7 @@ final class LeoEditorBuffer {
         updateDirty()
         for stack in viewStacks { stack.textView?.bufferDidEdit(change, lineIndexChanged: lineIndexChanged) }
         onTextEdit?(change)
+        textEdits.send(change)
         scheduleHighlightEdits()
     }
 

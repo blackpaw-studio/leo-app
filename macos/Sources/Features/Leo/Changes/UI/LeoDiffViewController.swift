@@ -9,8 +9,9 @@ import LeoKit
 ///
 /// The pinned Changes tab hosts it through `init(dependencies:)` and
 /// `load(path:)`. It re-applies its projections on every diff refresh and
-/// whenever the document's text is replaced from disk; keystrokes in any view
-/// of the document cost what the projection's own bookkeeping costs.
+/// whenever the document's text is replaced from disk. An edit in any view of
+/// the document re-diffs it `recomputeDelay` after the last keystroke, on a
+/// detached task, and not at all while the view is out of a window.
 final class LeoDiffViewController: NSViewController {
     struct Metrics {
         static let standard = Metrics()
@@ -60,6 +61,17 @@ final class LeoDiffViewController: NSViewController {
     required init?(coder: NSCoder) { nil }
 
     var path: String? { content?.file.path }
+    /// The pause after an edit before the diff is worked out again.
+    static let recomputeDelay: Duration = .milliseconds(150)
+    /// Diffs worked out again after edits, since the view was created (tests).
+    private(set) var recomputeCount = 0
+    /// Bumps on every edit and every layout from the main actor: a diff
+    /// worked out from an older snapshot is dropped.
+    private var editGeneration = 0
+    private var recomputeTask: Task<Void, Never>?
+    /// An edit landed while the view was out of a window.
+    private var needsRecompute = false
+
     /// Why no diff is shown, while one isn't.
     var messageText: String? { messageLabel.isHidden ? nil : messageLabel.stringValue }
     private var model: LeoChangesModel { dependencies.model }
@@ -67,7 +79,8 @@ final class LeoDiffViewController: NSViewController {
     // MARK: - Views
 
     override func loadView() {
-        let root = NSView()
+        let root = LeoDiffRootView()
+        root.onWindowChange = { [weak self] in self?.windowDidChange() }
         messageLabel.textColor = .secondaryLabelColor
         messageLabel.alignment = .center
         messageLabel.isHidden = true
@@ -181,6 +194,7 @@ final class LeoDiffViewController: NSViewController {
     /// Waits for the load, classifications and blame in flight.
     func settle() async {
         await loadTask?.value
+        await recomputeTask?.value
         await origins?.settle()
         await symbolsTask?.value
     }
@@ -233,6 +247,9 @@ final class LeoDiffViewController: NSViewController {
     private func tearDownSides() {
         contentSubscriptions = []
         scrollSync = nil
+        recomputeTask?.cancel()
+        recomputeTask = nil
+        needsRecompute = false
         symbolsTask?.cancel()
         symbolsTask = nil
         origins?.cancel()
@@ -264,6 +281,7 @@ final class LeoDiffViewController: NSViewController {
             self.content?.file = file
             relayout(rebuildingHeaders: changed)
         }.store(in: &contentSubscriptions)
+        newSide?.buffer.textEdits.sink { [weak self] _ in self?.textDidChange() }.store(in: &contentSubscriptions)
         guard let document = content.document else { return }
         document.$isDirty.sink { [weak self] in self?.fileHeader.setEdited($0) }.store(in: &contentSubscriptions)
         document.$contentRevision.dropFirst().sink { [weak self] _ in self?.scheduleRelayout() }
@@ -286,31 +304,84 @@ final class LeoDiffViewController: NSViewController {
 
     // MARK: - Layout
 
-    /// Lays the file out again and shows it on both sides.
+    /// Lays the file out again from the texts as they are now, on the main
+    /// actor (a load, a diff refresh, an option); a recompute in flight is
+    /// older than this and is dropped.
     private func relayout(rebuildingHeaders: Bool = false) {
-        guard let content, let old = oldSide, let new = newSide else { return }
-        let oldText = old.buffer.text
-        let newText = new.buffer.text
-        let resolved = LeoDiffHunks.resolve(content.file.diff.hunks, old: oldText, new: newText, hideWhitespace: model.hideWhitespace)
-        let hunksChanged = resolved != hunks
-        hunks = resolved
+        guard let input = diffInput() else { return }
+        editGeneration += 1
+        recomputeTask?.cancel()
+        recomputeTask = nil
+        apply(LeoDiffComputation(input), from: input, rebuildingHeaders: rebuildingHeaders)
+    }
+
+    /// A snapshot of what the diff is worked out from.
+    private func diffInput() -> LeoDiffInput? {
+        guard let content, let old = oldSide, let new = newSide else { return nil }
         let options = LeoSideBySideLayout.Options(
             lineHeight: new.lineHeight, headerHeight: metrics.headerHeight, collapsesUnchanged: collapsesUnchanged,
             expanded: model.expandedRegions[content.file.path] ?? [], comments: commentGaps)
-        let layout = LeoSideBySideLayout(
-            hunks: resolved, oldLineCount: LeoSideBySideLayout.gitLineCount(of: oldText),
-            newLineCount: LeoSideBySideLayout.gitLineCount(of: newText), options: options)
-        self.layout = layout
-        let tokens = LeoDiffTokens.tokens(for: layout.pairs, old: oldText, new: newText)
-        old.show(layout.old, styles: layout.oldStyles, tokens: tokens.old)
-        new.show(layout.new, styles: layout.newStyles, tokens: tokens.new)
-        if rebuildingHeaders || hunksChanged || headerViews.count != resolved.count {
-            rebuildHeaders(content: content, newText: newText)
+        return LeoDiffInput(
+            gitHunks: content.file.diff.hunks, oldText: old.buffer.text, newText: new.buffer.text,
+            hideWhitespace: model.hideWhitespace, options: options)
+    }
+
+    /// Shows a worked-out diff on both sides. Headers are rebuilt (and
+    /// origins worked out again) only when the hunks change.
+    private func apply(_ result: LeoDiffComputation, from input: LeoDiffInput, rebuildingHeaders: Bool = false) {
+        guard let content, let old = oldSide, let new = newSide else { return }
+        let hunksChanged = result.hunks != hunks
+        hunks = result.hunks
+        layout = result.layout
+        old.show(result.layout.old, styles: result.layout.oldStyles, tokens: result.oldTokens)
+        new.show(result.layout.new, styles: result.layout.newStyles, tokens: result.newTokens)
+        if rebuildingHeaders || hunksChanged || headerViews.count != hunks.count {
+            rebuildHeaders(content: content, newText: input.newText)
         }
-        rebuildRegionRows(layout.regions.filter(\.isCollapsed))
-        longestLines = (LeoDiffTokens.longestLine(oldText), LeoDiffTokens.longestLine(newText))
+        rebuildRegionRows(result.layout.regions.filter(\.isCollapsed))
+        longestLines = result.longestLines
         sizeSides()
         positionHeaders()
+    }
+
+    // MARK: - Recomputing after edits
+
+    /// An edit in any view of the file: the diff is worked out again after a
+    /// pause, off the main actor. Out of a window the view only notes it.
+    private func textDidChange() {
+        editGeneration += 1
+        recomputeTask?.cancel()
+        recomputeTask = nil
+        guard view.window != nil else {
+            needsRecompute = true
+            return
+        }
+        let generation = editGeneration
+        let sleep = dependencies.sleep
+        recomputeTask = Task { [weak self] in
+            do { try await sleep(Self.recomputeDelay) } catch { return }
+            guard let self, !Task.isCancelled, generation == editGeneration else { return }
+            await recompute(generation)
+        }
+    }
+
+    /// Works the diff out from a snapshot and shows it, unless an edit (or a
+    /// layout from the main actor) came after the snapshot.
+    private func recompute(_ generation: Int) async {
+        guard let input = diffInput() else { return }
+        recomputeCount += 1
+        let result = await dependencies.compute(input)
+        guard generation == editGeneration else { return }
+        apply(result, from: input)
+    }
+
+    /// Shown again after edits landed while hidden: worked out now.
+    private func windowDidChange() {
+        guard view.window != nil, needsRecompute else { return }
+        needsRecompute = false
+        let generation = editGeneration
+        recomputeTask?.cancel()
+        recomputeTask = Task { [weak self] in await self?.recompute(generation) }
     }
 
     private func rebuildRegionRows(_ regions: [LeoSideBySideLayout.Region]) {
@@ -552,5 +623,16 @@ enum LeoDiffTokens {
             }
         }
         return max(longest, current)
+    }
+}
+
+/// The diff view's root: tells the controller when it joins or leaves a
+/// window (a hidden tab's view is out of one).
+final class LeoDiffRootView: NSView {
+    var onWindowChange: (() -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        onWindowChange?()
     }
 }

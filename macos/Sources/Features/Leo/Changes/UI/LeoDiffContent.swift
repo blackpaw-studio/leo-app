@@ -80,6 +80,10 @@ struct LeoDiffViewDependencies {
     var documents: LeoDiffDocuments
     /// Open in Editor: the repository-relative path and a 1-based line.
     var openInEditor: @MainActor (String, Int?) -> Void = { _, _ in }
+    /// Waits out the pause after an edit before the diff is worked out again.
+    var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    /// Works a diff out from a snapshot, off the main actor.
+    var compute: @MainActor (LeoDiffInput) async -> LeoDiffComputation = { await LeoDiffComputation.detached($0) }
 }
 
 extension LeoDiffViewDependencies {
