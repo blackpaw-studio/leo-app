@@ -138,8 +138,9 @@ enum LeoDiffLoader {
         do {
             guard let old = try await oldText(of: file, versions: versions) else { return (.message(undecodable), nil) }
             let head = scope == .allChanges ? classifiable(try await versions.head()) : nil
-            // Uncommitted: the index tells a staged hunk (Revert waits for Unstage).
-            let index = scope == .uncommitted ? classifiable(try await versions.index()) : nil
+            // Uncommitted: the index tells a staged hunk (Revert waits for Unstage). One that
+            // can't be read leaves the stage states unknown (Revert disabled), not the diff unshown.
+            let index = scope == .uncommitted ? classifiable(try? await versions.index()) : nil
             switch try await newSide(of: file, scope: scope, versions: versions, root: root, dependencies: dependencies) {
             case .none:
                 return (.message(undecodable), nil)
