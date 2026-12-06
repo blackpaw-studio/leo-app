@@ -12,6 +12,11 @@ struct LeoTestProcessRunner: LeoCommandRunner {
     /// Extra environment for later commands, e.g. a fixed `GIT_COMMITTER_DATE`. Shared by copies.
     let overrides = Locked<[String: String]>([:])
 
+    /// Every run parks three GCD global-queue threads (the run, and a reader per pipe). With
+    /// more concurrent runs than the pool has threads, the readers never start and every test
+    /// stalls, so runs share a few permits (a hang of the whole suite otherwise).
+    private static let gate = LeoCommandLimiter(permits: 8)
+
     private static let searchPath = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
 
     static func executable(named tool: String) -> URL? {
@@ -38,11 +43,13 @@ struct LeoTestProcessRunner: LeoCommandRunner {
         guard let tool = command.argv.first, let executable = Self.executable(named: tool) else {
             throw .toolMissing(command.argv.first ?? "")
         }
+        try await Self.gate.acquire()
         let outcome: Result<LeoCommandResult, LeoCommandError> = await withCheckedContinuation { continuation in
             DispatchQueue.global().async {
                 continuation.resume(returning: blockingRun(command, executable: executable))
             }
         }
+        await Self.gate.release()
         return try outcome.get()
     }
 
