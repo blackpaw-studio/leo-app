@@ -68,7 +68,35 @@ public enum LeoUnifiedDiffParser {
 
     private static func apply(_ line: String, to header: inout Header) {
         func value(after prefix: String) -> String? { line.hasPrefix(prefix) ? String(line.dropFirst(prefix.count)) : nil }
-        if let mode = value(after: "old mode ") { header.oldMode = mode } else if let mode = value(after: "new mode ") { header.newMode = mode } else if let mode = value(after: "deleted file mode ") { header.isDeleted = true; header.oldMode = mode } else if let mode = value(after: "new file mode ") { header.isNew = true; header.newMode = mode } else if let score = value(after: "similarity index ") { header.similarity = Int(score.dropLast()) } else if let path = value(after: "rename from ") { header.renameFrom = unquoted(path) } else if let path = value(after: "rename to ") { header.renameTo = unquoted(path) } else if let path = value(after: "copy from ") { header.copyFrom = unquoted(path) } else if let path = value(after: "copy to ") { header.copyTo = unquoted(path) } else if let rest = value(after: "index ") { applyIndex(rest, to: &header) } else if let path = value(after: "--- ") { header.oldPath = diffPath(path, prefix: "a/") } else if let path = value(after: "+++ ") { header.newPath = diffPath(path, prefix: "b/") } else if line.hasPrefix("Binary files ") || line == "GIT binary patch" { header.isBinary = true }
+        if let mode = value(after: "old mode ") {
+            header.oldMode = mode
+        } else if let mode = value(after: "new mode ") {
+            header.newMode = mode
+        } else if let mode = value(after: "deleted file mode ") {
+            header.isDeleted = true
+            header.oldMode = mode
+        } else if let mode = value(after: "new file mode ") {
+            header.isNew = true
+            header.newMode = mode
+        } else if let score = value(after: "similarity index ") {
+            header.similarity = Int(score.dropLast())
+        } else if let path = value(after: "rename from ") {
+            header.renameFrom = unquoted(path)
+        } else if let path = value(after: "rename to ") {
+            header.renameTo = unquoted(path)
+        } else if let path = value(after: "copy from ") {
+            header.copyFrom = unquoted(path)
+        } else if let path = value(after: "copy to ") {
+            header.copyTo = unquoted(path)
+        } else if let rest = value(after: "index ") {
+            applyIndex(rest, to: &header)
+        } else if let path = value(after: "--- ") {
+            header.oldPath = diffPath(path, prefix: "a/")
+        } else if let path = value(after: "+++ ") {
+            header.newPath = diffPath(path, prefix: "b/")
+        } else if line.hasPrefix("Binary files ") || line == "GIT binary patch" {
+            header.isBinary = true
+        }
     }
 
     private static func applyIndex(_ rest: String, to header: inout Header) {
