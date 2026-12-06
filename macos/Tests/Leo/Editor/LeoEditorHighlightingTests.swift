@@ -134,6 +134,9 @@ struct LeoEditorHighlightingTests {
         var logged: [String] = []
         textView.highlighting.log = { logged.append($0) }
         textView.load(Self.source, keepingSelection: false)
+        // The first load of a grammar compiles it off the main thread and reloads after;
+        // wait for that, so this doesn't depend on an earlier test having warmed it.
+        await textView.highlighting.settled()
         #expect(textView.highlighting.engine == .treeSitter)
 
         textView.highlighting.fallBackToRegex(because: "query failed")
