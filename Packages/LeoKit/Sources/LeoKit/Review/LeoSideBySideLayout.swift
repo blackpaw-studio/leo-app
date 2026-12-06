@@ -99,7 +99,8 @@ public struct LeoSideBySideLayout: Equatable, Sendable {
     public let regions: [Region]
     public let pairs: [Pair]
     public let hunkAnchors: [HunkAnchor]
-    /// Empty height after each side's last line, so both sides end level.
+    /// Empty height after each side's last line, so both sides end level:
+    /// the gaps before the line past each side's end.
     public let oldTrailingPad: CGFloat
     public let newTrailingPad: CGFloat
     /// Rows each side shows: its lines (a placeholder counts once).
@@ -132,11 +133,11 @@ public struct LeoSideBySideLayout: Equatable, Sendable {
     public func styles(_ side: Side) -> LeoLineStyles { side == .old ? oldStyles : newStyles }
     public func trailingPad(_ side: Side) -> CGFloat { side == .old ? oldTrailingPad : newTrailingPad }
 
-    /// The side's whole display height: its rows, gaps and trailing pad (the
-    /// same on both sides).
+    /// The side's whole display height: its rows and gaps, the trailing pad
+    /// among them (the same on both sides).
     public func height(_ side: Side) -> CGFloat {
         let rows = side == .old ? oldRows : newRows
-        return CGFloat(rows) * lineHeight + projection(side).gaps.reduce(0) { $0 + $1.height } + trailingPad(side)
+        return CGFloat(rows) * lineHeight + projection(side).gaps.reduce(0) { $0 + $1.height }
     }
 }
 
@@ -342,8 +343,12 @@ struct LeoSideBySideSides {
                 new.pending.append((id, height, false))
             }
         }
+        // What waits after a side's last line (pads, comment boxes) is room
+        // after it: gaps before the line past its end, laid out like any other.
         old.trailingPad = old.pending.reduce(0) { $0 + $1.height }
         new.trailingPad = new.pending.reduce(0) { $0 + $1.height }
+        old.flush(before: rows.oldLineCount)
+        new.flush(before: rows.newLineCount)
     }
 
     private static func place(_ line: Int?, in side: inout Side, style: LeoLineStyle?, lineHeight: CGFloat, padCount: inout Int) {

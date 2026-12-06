@@ -195,4 +195,20 @@ struct LeoSideBySideLayoutTests {
         #expect(shorter.oldTrailingPad == 0)
         #expect(shorter.height(.old) == shorter.height(.new))
     }
+
+    @Test func gapsAfterTheLastLineAreProjectionGaps() throws {
+        // A comment below the new side's last line ("tail 4").
+        let last = Self.newLines.count - 1
+        let (layout, _) = try Self.layout(comments: [Layout.Comment(id: "eof", side: .new, line: last, height: 50)])
+        let id = Layout.commentGapID("eof")
+
+        // Each side has the room after its last line, as a gap before the line past its end.
+        #expect(layout.new.gaps(beforeLine: Self.newLines.count).map(\.id) == [id])
+        let oldEnd = layout.old.gaps(beforeLine: Self.oldLines.count)
+        // The old side pads the four added rows first (hatched like any pad), then the box.
+        #expect(oldEnd.map(\.id).last == id)
+        #expect(oldEnd.first?.id.hasPrefix("pad-") == true && oldEnd.first?.height == 4 * Self.lineHeight)
+        #expect(layout.oldTrailingPad == 4 * Self.lineHeight + 50 && layout.newTrailingPad == 50)
+        #expect(layout.height(.old) == layout.height(.new))
+    }
 }
