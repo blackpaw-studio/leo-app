@@ -108,9 +108,13 @@ final class LeoTextKit2GutterRowSource: LeoGutterRowSource {
         let origin = textView.textContainerOrigin
         let index = textView.lineIndex
         let document = layoutManager.documentRange
-        // Start at the fragment under the top edge; fall back to the start.
+        // Start at the fragment under the top edge; else where the viewport
+        // starts (never the document's start: `ensuresLayout` would lay out
+        // everything before the visible text in a big file).
         let topPoint = CGPoint(x: origin.x, y: max(rect.minY - origin.y, 0))
-        let startLocation = layoutManager.textLayoutFragment(for: topPoint)?.rangeInElement.location ?? document.location
+        let startLocation = layoutManager.textLayoutFragment(for: topPoint)?.rangeInElement.location
+            ?? layoutManager.textViewportLayoutController.viewportRange?.location
+            ?? document.location
         var rows: [LeoGutterRow] = []
         var lastLine = -1
         var reachedEnd = true

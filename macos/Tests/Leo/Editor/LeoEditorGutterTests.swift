@@ -125,6 +125,26 @@ struct LeoEditorGutterTests {
         #expect(first.minY <= 0 && first.minY + first.height > 0)
     }
 
+    /// Rows are the visible lines, however deep in a big file the view sits:
+    /// none above the clip view's top edge, and a handful, not a pass over
+    /// everything before it.
+    @Test func aDeepScrollRowsOnlyTheVisibleLines() throws {
+        let rig = try rig()
+        defer { rig.window.close() }
+        rig.textView.load(numbered(60_000), keepingSelection: false)
+        rig.host.layoutSubtreeIfNeeded()
+
+        let deep = rig.textView.frame.height * 0.8
+        rig.scrollView.contentView.scroll(to: NSPoint(x: 0, y: deep))
+        rig.scrollView.reflectScrolledClipView(rig.scrollView.contentView)
+        let rows = rig.gutter.visibleRows
+
+        let first = try #require(rows.first)
+        #expect(first.line > 30_000)
+        #expect(rows.count < 100)
+        #expect(rows.allSatisfy { $0.minY + $0.height > 0 && $0.minY < rig.gutter.bounds.height })
+    }
+
     @Test func barRectsCoverExactlyTheChangedLines() {
         let rows = (0..<10).map { LeoGutterRow(line: $0, minY: CGFloat($0) * 20, height: 20, firstLineHeight: 20) }
         let lane = LeoChangeBarLane()
