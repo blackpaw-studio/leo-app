@@ -38,8 +38,10 @@ final class LeoEditorPaneViewController: NSViewController {
     let jumpBar = LeoJumpBarView()
     let statusBar = LeoEditorStatusBar()
     var statusTask: Task<Void, Never>?
+    var branchTask: Task<Void, Never>?
     var statusDetails = LeoPaneStatusDetails()
     var outlinePopover: NSPopover?
+    var symbolsObserver: NSObjectProtocol?
     var shownDirty = false
     private var keyWindowObserver: NSObjectProtocol?
     private weak var shownDocument: LeoEditorDocument?
@@ -84,6 +86,7 @@ final class LeoEditorPaneViewController: NSViewController {
 
     deinit {
         if let keyWindowObserver { NotificationCenter.default.removeObserver(keyWindowObserver) }
+        if let symbolsObserver { NotificationCenter.default.removeObserver(symbolsObserver) }
     }
 
     override func loadView() {

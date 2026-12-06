@@ -90,6 +90,9 @@ final class LeoEditorHighlighting {
 
     // MARK: - Symbols (jump bar, outline)
 
+    /// Posted (object: the buffer) once a tree-sitter document is open for it.
+    static let documentOpened = Notification.Name("LeoEditorHighlightingDocumentOpened")
+
     /// Parsing for symbols reads the whole text, so past this a file lists none.
     static let symbolsLimit = 1_000_000
 
@@ -153,6 +156,8 @@ final class LeoEditorHighlighting {
         document = makeDocument(syntax, fileExtension, content, documentLength) { [weak self] set in self?.invalidated(set) }
         if document != nil {
             engine = .treeSitter
+            // The jump bar and outline can list symbols now.
+            DispatchQueue.main.async { NotificationCenter.default.post(name: Self.documentOpened, object: buffer) }
         } else {
             logFallbackOnce(because: "no usable grammar for \(language.displayName)")
         }

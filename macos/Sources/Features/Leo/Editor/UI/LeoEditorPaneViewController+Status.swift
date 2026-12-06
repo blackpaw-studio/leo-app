@@ -21,6 +21,7 @@ extension LeoEditorPaneViewController {
     /// A document came on screen (or was replaced, or the window became key): read everything.
     func refreshStatus(for document: LeoEditorDocument?) {
         statusTask?.cancel()
+        branchTask?.cancel()
         guard let document, !document.isPreview else {
             statusBar.update(nil)
             jumpBar.update(nil, hasOutline: false)
@@ -28,9 +29,14 @@ extension LeoEditorPaneViewController {
         }
         rescanStatusDetails(for: document)
         updateStatus()
+        // The grammar may still be compiling: list the symbols once it is ready.
+        if let symbolsObserver { NotificationCenter.default.removeObserver(symbolsObserver) }
+        symbolsObserver = NotificationCenter.default.addObserver(
+            forName: LeoEditorHighlighting.documentOpened, object: document.buffer, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.scheduleStatusRescan() } }
         let fileID = document.fileID
         let bars = model.store.changeBars
-        statusTask = Task { [weak self] in
+        branchTask = Task { [weak self] in
             let branch = await bars?.branch(for: fileID)
             guard !Task.isCancelled, let self, self.shownDocumentID == fileID else { return }
             self.statusDetails.branch = branch
