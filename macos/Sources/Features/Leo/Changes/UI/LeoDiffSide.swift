@@ -16,7 +16,7 @@ final class LeoDiffSide {
     let textView: LeoEditorTextView
     let gutter: LeoEditorGutterView
     /// The gutter and the scroll view side by side.
-    let container = NSView()
+    let container = LeoDiffSideContainer()
     let lineHeight: CGFloat
     private let decorator: LeoDiffSideDecorator
     private let markers: LeoDiffMarkerLane
@@ -45,6 +45,7 @@ final class LeoDiffSide {
         band.styles = markers.styles
         configure(isEditable: isEditable)
         layOutContainer()
+        container.changedLines = { [weak self] in self?.changedLineElements() ?? [] }
     }
 
     private func configure(isEditable: Bool) {
@@ -135,6 +136,12 @@ final class LeoDiffSide {
         return textView.convert(NSPoint(x: 0, y: top), to: clip).y - clip.bounds.minY
     }
 
+    /// The frame of `line`'s row in `view`'s coordinates, if it is in view.
+    func rowFrame(ofLine line: Int, in view: NSView) -> NSRect? {
+        guard viewportLines?.contains(line) == true, let top = textTop(ofLine: line) else { return nil }
+        return textView.convert(NSRect(x: 0, y: top, width: textView.bounds.width, height: lineHeight), to: view)
+    }
+
     /// The lines in TextKit's viewport, hidden ones included (nil before layout).
     var viewportLines: ClosedRange<Int>? {
         guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
@@ -158,6 +165,28 @@ final class LeoDiffSide {
     /// Lays out what is in view now.
     func layOutViewport() {
         textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+    }
+
+    /// VoiceOver's view of the changed lines on screen: "Line 12, <text>",
+    /// valued "Removed" or "Added", over the line's row.
+    private func changedLineElements() -> [NSAccessibilityElement] {
+        guard let lines = viewportLines else { return [] }
+        let styles = stack.lineStyles
+        let projection = stack.projection
+        let text = buffer.textStorage.string as NSString
+        return lines.compactMap { line in
+            guard let style = styles.style(ofLine: line), projection.role(ofLine: line) == .visible,
+                  let range = buffer.lineIndex.range(ofLine: line), let row = rowFrame(ofLine: line, in: container) else { return nil }
+            let content = text.substring(with: NSRange(location: range.lowerBound, length: range.count))
+                .trimmingCharacters(in: .newlines)
+            let element = NSAccessibilityElement()
+            element.setAccessibilityRole(.staticText)
+            element.setAccessibilityLabel("Line \(line + 1), \(content)")
+            element.setAccessibilityValue(style == .removed ? "Removed" : "Added")
+            element.setAccessibilityParent(container)
+            element.setAccessibilityFrameInParentSpace(row)
+            return element
+        }
     }
 
     /// The frames of this side's gaps in view, in `view`'s coordinates.
@@ -324,3 +353,13 @@ final class LeoDiffPadView: NSView {
     }
 }
 
+
+/// One side's gutter and scroll view. To VoiceOver it also lists the
+/// changed lines on screen, so a VoiceOver user hears which lines changed.
+final class LeoDiffSideContainer: NSView {
+    var changedLines: (() -> [NSAccessibilityElement])?
+
+    override func accessibilityChildren() -> [Any]? {
+        (super.accessibilityChildren() ?? []) + (changedLines?() ?? [])
+    }
+}
