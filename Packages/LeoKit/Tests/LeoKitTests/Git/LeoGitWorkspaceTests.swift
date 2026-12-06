@@ -1,0 +1,436 @@
+import Foundation
+import Testing
+
+@testable import LeoKit
+
+extension LeoCommand {
+    /// The git subcommand (or `rg`) of a command, skipping the fixed prefix and global flags.
+    var kind: String {
+        if argv.first == "rg" { return "rg" }
+        let rest = argv.dropFirst(LeoGitCommand.prefix.count).drop { $0.hasPrefix("--") && $0 != "--" || $0 == "-c" }
+        return rest.first ?? ""
+    }
+}
+
+actor LeoSleepLog {
+    private(set) var durations: [Duration] = []
+    func record(_ duration: Duration) { durations.append(duration) }
+}
+
+struct LeoGitWorkspaceTests {
+    static let root = "/repo"
+    static let version = "git version 2.47.0\n"
+
+    /// A fake host: answers each command kind from a table, else exit 0 with no output.
+    static func host(_ table: [String: LeoCommandResult] = [:], extra: @escaping @Sendable (LeoCommand) async -> LeoCommandResult? = { _ in nil })
+        -> LeoFakeCommandRunner
+    {
+        var answers: [String: LeoCommandResult] = [
+            "version": .ok(version), "rev-parse": .ok("\(root)\n"),
+        ]
+        answers.merge(table) { _, new in new }
+        let fixed = answers
+        return LeoFakeCommandRunner { command in
+            if let custom = await extra(command) { return custom }
+            return fixed[command.kind] ?? .ok()
+        }
+    }
+
+    static func workspace(
+        _ runner: LeoFakeCommandRunner, directory: String = "/repo/sub", cache: LeoGitVersionCache = LeoGitVersionCache(),
+        sleepLog: LeoSleepLog = LeoSleepLog()
+    ) -> LeoGitWorkspace {
+        LeoGitWorkspace(runner: runner, directory: directory, versionCache: cache, sleep: { await sleepLog.record($0) })
+    }
+
+    // MARK: Repository state
+
+    @Test func repositoryResolvesTheRootFromTheWorkspaceFolder() async throws {
+        let fake = Self.host()
+        let state = try await Self.workspace(fake).repository()
+        #expect(state == .repository(root: "/repo"))
+        let toplevel = try #require(await fake.commands.first { $0.argv.contains("--show-toplevel") })
+        #expect(toplevel.directory == "/repo/sub", "the root is discovered from the workspace folder")
+    }
+
+    @Test func repositoryIsCachedOnceFound() async throws {
+        let fake = Self.host()
+        let workspace = Self.workspace(fake)
+        _ = try await workspace.repository()
+        _ = try await workspace.repository()
+        #expect(await fake.commands.filter { $0.kind == "rev-parse" }.count == 1)
+    }
+
+    @Test func exit128IsNotARepository() async throws {
+        let fake = Self.host(["rev-parse": .ok(status: 128, stderr: "fatal: not a git repository (or any of the parent directories): .git")])
+        let workspace = Self.workspace(fake)
+        #expect(try await workspace.repository() == .notARepository)
+        await #expect(throws: LeoGitError.notARepository) { try await workspace.status() }
+    }
+
+    @Test func notARepositoryIsReCheckedBecauseGitInitCanFixIt() async throws {
+        let fake = Self.host(["rev-parse": .ok(status: 128, stderr: "fatal: not a git repository")])
+        let workspace = Self.workspace(fake)
+        _ = try await workspace.repository()
+        _ = try await workspace.repository()
+        #expect(await fake.commands.filter { $0.kind == "rev-parse" }.count == 2)
+    }
+
+    @Test func safeDirectoryStderrIsUnsafe() async throws {
+        let stderr = "fatal: detected dubious ownership in repository at '/repo'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory /repo"
+        let fake = Self.host(["rev-parse": .ok(status: 128, stderr: stderr)])
+        let workspace = Self.workspace(fake)
+        #expect(try await workspace.repository() == .unsafe)
+        await #expect(throws: LeoGitError.unsafeRepository) { try await workspace.status() }
+    }
+
+    @Test func gitTooOldBlocksRepository() async throws {
+        let fake = Self.host(["version": .ok("git version 2.22.0\n")])
+        let workspace = Self.workspace(fake)
+        #expect(try await workspace.repository() == .gitTooOld(LeoGitVersion(2, 22, 0)))
+        await #expect(throws: LeoGitError.gitTooOld(LeoGitVersion(2, 22, 0))) { try await workspace.status() }
+        #expect(await fake.commands.allSatisfy { $0.kind == "version" }, "no other command runs on a git that is too old")
+    }
+
+    @Test func missingGitIsReportedWithoutFurtherCommands() async throws {
+        let fake = LeoFakeCommandRunner { (_: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in throw .toolMissing("git") }
+        let workspace = Self.workspace(fake)
+        #expect(try await workspace.repository() == .gitMissing)
+        await #expect(throws: LeoGitError.gitMissing) { try await workspace.status() }
+    }
+
+    @Test func versionIsFetchedOncePerHost() async throws {
+        let fake = Self.host()
+        let cache = LeoGitVersionCache()
+        let first = Self.workspace(fake, directory: "/repo/a", cache: cache)
+        let second = Self.workspace(fake, directory: "/repo/b", cache: cache)
+        _ = try await first.repository()
+        _ = try await second.repository()
+        #expect(await fake.commands.filter { $0.kind == "version" }.count == 1)
+    }
+
+    @Test func concurrentFirstCallsShareOneVersionFetch() async throws {
+        let gate = LeoTestGate()
+        let fake = LeoFakeCommandRunner { command in
+            if command.kind == "version" { await gate.wait() }
+            return command.kind == "version" ? .ok(Self.version) : .ok("\(Self.root)\n")
+        }
+        let cache = LeoGitVersionCache()
+        let one = Self.workspace(fake, directory: "/repo/a", cache: cache)
+        let two = Self.workspace(fake, directory: "/repo/b", cache: cache)
+        async let first = one.repository()
+        await fake.waitForCommands(1)
+        async let second = two.repository()
+        await gate.open()
+        _ = try await (first, second)
+        #expect(await fake.commands.filter { $0.kind == "version" }.count == 1)
+    }
+
+    // MARK: Commands run at the root
+
+    @Test func repoCommandsRunFromTheRepositoryRootNotTheWorkspaceFolder() async throws {
+        let fake = Self.host()
+        let workspace = Self.workspace(fake)
+        _ = try await workspace.status()
+        let status = try #require(await fake.commands.last)
+        #expect(status.kind == "status")
+        #expect(status.directory == "/repo")
+    }
+
+    @Test func statusParsesThroughTheRunner() async throws {
+        let data = try LeoGitFixtures.data(LeoGitFixtures.versions()[0], "status-basic.status")
+        let fake = LeoFakeCommandRunner { command in
+            switch command.kind {
+            case "version": .ok(Self.version)
+            case "rev-parse": .ok("/repo\n")
+            default: LeoCommandResult(status: 0, stdout: data, stderr: "")
+            }
+        }
+        let status = try await Self.workspace(fake).status()
+        #expect(status.entries.contains { $0.path == "modify.txt" })
+    }
+
+    @Test func aFailingGitCommandSurfacesItsStatusAndStderr() async throws {
+        let fake = Self.host(["status": .ok(status: 2, stderr: "boom")])
+        await #expect(throws: LeoGitError.failed(status: 2, stderr: "boom")) { try await Self.workspace(fake).status() }
+    }
+
+    @Test func unsafeRevisionNeverReachesTheRunner() async throws {
+        let fake = Self.host()
+        let workspace = Self.workspace(fake)
+        await #expect(throws: LeoGitError.invalidRevision("--output=/tmp/x")) {
+            try await workspace.diff(from: "--output=/tmp/x")
+        }
+        await #expect(throws: LeoGitError.invalidRevision("a b")) { try await workspace.show(commit: "a b") }
+        await #expect(throws: LeoGitError.invalidRevision("-x")) { try await workspace.setBaseRef("-x") }
+        #expect(await fake.commands.allSatisfy { $0.kind == "version" || $0.kind == "rev-parse" })
+    }
+
+    // MARK: Base branch and merge-base
+
+    @Test func baseRefPrefersOriginHeadThenMainThenMaster() async throws {
+        // origin/HEAD wins.
+        let origin = Self.host(["symbolic-ref": .ok("origin/trunk\n")])
+        #expect(try await Self.workspace(origin).baseRef() == "origin/trunk")
+
+        // No origin/HEAD: local main.
+        let main = Self.host(["symbolic-ref": .ok(status: 1)]) { command in
+            command.kind == "rev-parse" && command.argv.contains("refs/heads/main") ? .ok("abc\n") : nil
+        }
+        #expect(try await Self.workspace(main).baseRef() == "main")
+
+        // Neither: master.
+        let master = Self.host(["symbolic-ref": .ok(status: 1)]) { command in
+            guard command.argv.contains("--verify") else { return nil }
+            return command.argv.contains("refs/heads/master") ? .ok("abc\n") : .ok(status: 1)
+        }
+        #expect(try await Self.workspace(master).baseRef() == "master")
+
+        // None at all.
+        let none = Self.host(["symbolic-ref": .ok(status: 1)]) { command in
+            command.argv.contains("--verify") ? .ok(status: 1) : nil
+        }
+        #expect(try await Self.workspace(none).baseRef() == nil)
+    }
+
+    @Test func baseRefIsCachedAndOverridable() async throws {
+        let fake = Self.host(["symbolic-ref": .ok("origin/main\n")])
+        let workspace = Self.workspace(fake)
+        #expect(try await workspace.baseRef() == "origin/main")
+        #expect(try await workspace.baseRef() == "origin/main")
+        #expect(await fake.commands.filter { $0.kind == "symbolic-ref" }.count == 1)
+        try await workspace.setBaseRef("develop")
+        #expect(try await workspace.baseRef() == "develop")
+    }
+
+    @Test func noMergeBaseReturnsNil() async throws {
+        for status in [Int32(1), 128] {
+            let fake = Self.host(["merge-base": .ok(status: status)])
+            #expect(try await Self.workspace(fake).mergeBase(with: "main") == nil)
+        }
+        let found = Self.host(["merge-base": .ok("deadbeef\n")])
+        #expect(try await Self.workspace(found).mergeBase(with: "main") == "deadbeef")
+    }
+
+    @Test func localBranchesAreOnePerLine() async throws {
+        let fake = Self.host(["for-each-ref": .ok("main\nfeature/x\n")])
+        #expect(try await Self.workspace(fake).localBranches() == ["main", "feature/x"])
+    }
+
+    @Test func emptyTreeIsHashedOnceAndCached() async throws {
+        let fake = Self.host(["hash-object": .ok("4b825dc642cb6eb9a060e54bf8d69288fbee4904\n")])
+        let workspace = Self.workspace(fake)
+        #expect(try await workspace.emptyTree() == "4b825dc642cb6eb9a060e54bf8d69288fbee4904")
+        _ = try await workspace.emptyTree()
+        #expect(await fake.commands.filter { $0.kind == "hash-object" }.count == 1)
+    }
+
+    @Test func blobOfAMissingPathIsNil() async throws {
+        let fake = Self.host(["show": .ok(status: 128, stderr: "fatal: path does not exist")])
+        #expect(try await Self.workspace(fake).blob(rev: "HEAD", path: "gone.txt") == nil)
+        #expect(try await Self.workspace(fake).indexBlob(path: "gone.txt") == nil)
+    }
+
+    @Test func commitsAreRequestedAsMergeBaseToHeadCappedAt500() async throws {
+        let fake = Self.host()
+        _ = try await Self.workspace(fake).commits(from: "abc123")
+        let log = try #require(await fake.commands.last)
+        #expect(log.argv.contains("abc123..HEAD"))
+        #expect(log.argv.contains("--max-count=500"))
+    }
+
+    // MARK: Files and search
+
+    @Test func listFilesInARepoUsesLsFilesFromTheRoot() async throws {
+        let fake = Self.host(["ls-files": .ok("a.swift\u{0}b/c.swift\u{0}")])
+        let list = try await Self.workspace(fake).listFiles()
+        #expect(list.paths == ["a.swift", "b/c.swift"])
+        #expect(!list.isTruncated)
+        #expect(await fake.commands.last?.kind == "ls-files")
+        #expect(await fake.commands.last?.directory == "/repo")
+    }
+
+    @Test func listFilesOutsideARepoUsesRipgrepInTheWorkspaceFolder() async throws {
+        let fake = Self.host(["rev-parse": .ok(status: 128, stderr: "fatal: not a git repository"), "rg": .ok("x.txt\u{0}y.txt\u{0}")])
+        let list = try await Self.workspace(fake, directory: "/work").listFiles()
+        #expect(list.paths == ["x.txt", "y.txt"])
+        let command = try #require(await fake.commands.last)
+        #expect(command.argv == ["rg", "--files", "--hidden", "--glob=!.git", "-0"])
+        #expect(command.directory == "/work")
+    }
+
+    @Test func listFilesIsCappedAndFlagged() async throws {
+        let count = LeoGitWorkspace.fileLimit + 5
+        let big = (0..<count).map { "f\($0)" }.joined(separator: "\u{0}")
+        let fake = Self.host(["ls-files": .ok(big)])
+        let list = try await Self.workspace(fake).listFiles()
+        #expect(list.paths.count == LeoGitWorkspace.fileLimit)
+        #expect(list.isTruncated)
+    }
+
+    @Test func missingRgFallsBackToGitGrepInRepo() async throws {
+        let grep = "f.txt\u{0}3\u{0}6\u{0}some needle here\n"
+        let fake = LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
+            switch command.kind {
+            case "version": return .ok(Self.version)
+            case "rev-parse": return .ok("/repo\n")
+            case "rg": throw .toolMissing("rg")
+            default: return .ok(grep)
+            }
+        }
+        let results = try await Self.workspace(fake, directory: "/repo/sub").search(LeoSearchQuery(pattern: "needle"))
+        #expect(results.files.map(\.path) == ["f.txt"])
+        #expect(results.files[0].matches[0].ranges == [5..<11])
+        let last = try #require(await fake.commands.last)
+        #expect(last.kind == "grep")
+        #expect(last.directory == "/repo/sub", "the fallback searches the workspace folder, not the whole repo")
+    }
+
+    @Test func missingRgOutsideARepoSaysSo() async throws {
+        let fake = LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
+            switch command.kind {
+            case "version": return .ok(Self.version)
+            case "rev-parse": return .ok(status: 128, stderr: "fatal: not a git repository")
+            default: throw .toolMissing("rg")
+            }
+        }
+        await #expect(throws: LeoGitError.command(.toolMissing("rg"))) {
+            try await Self.workspace(fake).search(LeoSearchQuery(pattern: "x"))
+        }
+    }
+
+    @Test func ripgrepSearchParsesAndTreatsExit1AsNoMatches() async throws {
+        let data = try LeoGitFixtures.data(LeoGitFixtures.versions(tool: "rg")[0], "search.fixed", tool: "rg")
+        let hits = Self.host(["rg": LeoCommandResult(status: 0, stdout: data, stderr: "")])
+        let results = try await Self.workspace(hits).search(LeoSearchQuery(pattern: "match"))
+        #expect(results.files.contains { $0.path == "plain.txt" })
+        #expect(!results.isTruncated)
+
+        let none = Self.host(["rg": .ok(status: 1)])
+        #expect(try await Self.workspace(none).search(LeoSearchQuery(pattern: "zzz")).files.isEmpty)
+    }
+
+    @Test func ripgrepErrorWithNoOutputIsAFailureWithItsMessage() async throws {
+        let bad = Self.host(["rg": .ok(status: 2, stderr: "regex parse error: unclosed group")])
+        await #expect(throws: LeoGitError.failed(status: 2, stderr: "regex parse error: unclosed group")) {
+            try await Self.workspace(bad).search(LeoSearchQuery(pattern: "(", isRegex: true))
+        }
+    }
+
+    @Test func searchResultsAreCappedAtTenThousandMatches() async throws {
+        func file(_ index: Int, matches: Int) -> String {
+            let path = #"{"text":"./f\#(index).txt"}"#
+            var lines = [#"{"type":"begin","data":{"path":\#(path)}}"#]
+            for line in 1...matches {
+                lines.append(#"{"type":"match","data":{"path":\#(path),"lines":{"text":"x\n"},"line_number":\#(line),"absolute_offset":0,"submatches":[{"match":{"text":"x"},"start":0,"end":1}]}}"#)
+            }
+            lines.append(#"{"type":"end","data":{"path":\#(path),"binary_offset":null,"stats":{}}}"#)
+            return lines.joined(separator: "\n") + "\n"
+        }
+        let output = (0..<3).map { file($0, matches: 4_000) }.joined()
+        let fake = Self.host(["rg": .ok(output)])
+        let results = try await Self.workspace(fake).search(LeoSearchQuery(pattern: "x"))
+        #expect(results.files.map { $0.matches.count } == [4_000, 4_000, 2_000])
+        #expect(results.isTruncated)
+    }
+
+    // MARK: Mutations
+
+    @Test func twoStagesNeverOverlap() async throws {
+        let firstGate = LeoTestGate()
+        let fake = LeoFakeCommandRunner { command in
+            switch command.kind {
+            case "version": return .ok(Self.version)
+            case "rev-parse": return .ok("/repo\n")
+            case "apply":
+                if command.stdin == Data("first".utf8) { await firstGate.wait() }
+                return .ok()
+            default: return .ok()
+            }
+        }
+        let workspace = Self.workspace(fake)
+        let first = Task { try await workspace.stage(patch: Data("first".utf8)) }
+        // The first apply is now running (and parked on its gate).
+        while await fake.commands.filter({ $0.kind == "apply" }).count < 1 { await Task.yield() }
+        let second = Task { try await workspace.stage(patch: Data("second".utf8)) }
+        // Give the second every chance to start; it must not while the first holds the lock.
+        for _ in 0..<50 { await Task.yield() }
+        #expect(await fake.commands.filter { $0.kind == "apply" }.count == 1)
+
+        await firstGate.open()
+        try await first.value
+        try await second.value
+        let applied = await fake.commands.filter { $0.kind == "apply" }.compactMap { $0.stdin }
+        #expect(applied == [Data("first".utf8), Data("second".utf8)])
+    }
+
+    @Test func aFailedMutationReleasesTheLockForTheNext() async throws {
+        let fake = Self.host(["apply": .ok(status: 1, stderr: "error: patch failed")])
+        let workspace = Self.workspace(fake)
+        await #expect(throws: LeoGitError.failed(status: 1, stderr: "error: patch failed")) { try await workspace.stage(patch: Data("p".utf8)) }
+        await #expect(throws: LeoGitError.failed(status: 1, stderr: "error: patch failed")) { try await workspace.unstage(patch: Data("p".utf8)) }
+    }
+
+    @Test func lockedIndexRetriesOnceThenThrowsIndexLocked() async throws {
+        let lock = "fatal: Unable to create '/repo/.git/index.lock': File exists."
+        let fake = Self.host(["apply": .ok(status: 128, stderr: lock)])
+        let sleepLog = LeoSleepLog()
+        let workspace = Self.workspace(fake, sleepLog: sleepLog)
+        await #expect(throws: LeoGitError.indexLocked) { try await workspace.stage(patch: Data("p".utf8)) }
+        #expect(await fake.commands.filter { $0.kind == "apply" }.count == 2, "one try plus one retry")
+        #expect(await sleepLog.durations == [LeoGitWorkspace.lockRetryDelay])
+        #expect(LeoGitWorkspace.lockRetryDelay == .milliseconds(500))
+    }
+
+    @Test func lockedIndexThatClearsOnRetrySucceeds() async throws {
+        let attempts = LeoCallCounter()
+        let fake = LeoFakeCommandRunner { command in
+            switch command.kind {
+            case "version": return .ok(Self.version)
+            case "rev-parse": return .ok("/repo\n")
+            default:
+                return await attempts.next() == 1 ? .ok(status: 128, stderr: "Unable to create '.git/index.lock'") : .ok()
+            }
+        }
+        try await Self.workspace(fake).commit(message: "m")
+    }
+
+    @Test func unstageFileUsesRmCachedWhenHeadIsUnborn() async throws {
+        let unborn = LeoFakeCommandRunner { command in
+            switch command.kind {
+            case "version": return .ok(Self.version)
+            case "rev-parse" where command.argv.contains("--verify"): return .ok(status: 1)
+            case "rev-parse": return .ok("/repo\n")
+            default: return .ok()
+            }
+        }
+        try await Self.workspace(unborn).unstageFile("first.txt")
+        let command = try #require(await unborn.commands.last)
+        #expect(command.kind == "rm")
+        #expect(command.argv.suffix(3) == ["-q", "--", "first.txt"])
+
+        let born = Self.host(["rev-parse": .ok("/repo\n")])
+        try await Self.workspace(born).unstageFile("first.txt")
+        #expect(await born.commands.last?.kind == "restore")
+    }
+
+    @Test func discardRestoresFromHeadAtTheRoot() async throws {
+        let fake = Self.host()
+        try await Self.workspace(fake).discard(path: "dir/f.txt")
+        let command = try #require(await fake.commands.last)
+        #expect(command.argv.contains("--source=HEAD"))
+        #expect(command.argv.suffix(2) == ["--", "dir/f.txt"])
+        #expect(command.directory == "/repo")
+    }
+
+    @Test func commitSendsTheMessageOnStdin() async throws {
+        let fake = Self.host()
+        try await Self.workspace(fake).commit(message: "#123 fix")
+        #expect(await fake.commands.last?.stdin == Data("#123 fix".utf8))
+    }
+}
+
+actor LeoCallCounter {
+    private var value = 0
+    func next() -> Int { value += 1; return value }
+}

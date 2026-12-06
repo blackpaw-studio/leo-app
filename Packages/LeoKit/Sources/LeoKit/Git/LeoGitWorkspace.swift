@@ -1,0 +1,300 @@
+import Foundation
+
+/// One agent workspace's view of git and search on its host. It owns a runner, finds the
+/// repository root, remembers the base branch, and serializes its own mutating commands so
+/// two of Leo's never race. Changes, navigation and agent-edit detection all go through it;
+/// none of them builds a `LeoCommand` itself.
+public actor LeoGitWorkspace {
+    /// How long a mutation waits before retrying once when `index.lock` is held.
+    public static let lockRetryDelay: Duration = .milliseconds(500)
+    public static let commitLimit = 500
+    public static let fileLimit = 200_000
+
+    let runner: any LeoCommandRunner
+    /// The agent's workspace folder. It may be inside a repository rather than at its root.
+    public let directory: String
+    let versionCache: LeoGitVersionCache
+    let sleep: @Sendable (Duration) async -> Void
+
+    private var cachedRoot: String?
+    private var baseRefLoaded = false
+    private var cachedBaseRef: String?
+    private var cachedEmptyTree: String?
+
+    var isMutating = false
+    var mutationWaiters: [CheckedContinuation<Void, Never>] = []
+
+    public init(
+        runner: any LeoCommandRunner, directory: String, versionCache: LeoGitVersionCache,
+        sleep: @escaping @Sendable (Duration) async -> Void
+    ) {
+        self.runner = runner
+        self.directory = directory
+        self.versionCache = versionCache
+        self.sleep = sleep
+    }
+
+    // MARK: Repository
+
+    /// Whether `directory` is inside a usable repository. Only a found repository is cached;
+    /// the other states are re-checked, because `git init` or an install can fix them.
+    public func repository() async throws(LeoGitError) -> LeoGitRepoState {
+        if let cachedRoot { return .repository(root: cachedRoot) }
+        let version: LeoGitVersion?
+        do { version = try await versionCache.version(runner: runner, directory: directory) } catch {
+            throw .command(error)
+        }
+        guard let version else { return .gitMissing }
+        guard version.isSupported else { return .gitTooOld(version) }
+
+        let result = try await execute(LeoGitCommand(directory: directory).showToplevel())
+        switch result.status {
+        case 0:
+            var root = String(decoding: result.stdout, as: UTF8.self)
+            if root.hasSuffix("\n") { root.removeLast() }
+            guard !root.isEmpty else { throw .parse(.malformed("empty repository root")) }
+            cachedRoot = root
+            return .repository(root: root)
+        case 128:
+            return result.stderr.contains("safe.directory") ? .unsafe : .notARepository
+        default:
+            throw .failed(status: result.status, stderr: result.stderr)
+        }
+    }
+
+    /// Forgets the cached repository root, for example after the folder was re-initialised.
+    public func invalidateRepository() { cachedRoot = nil }
+
+    func root() async throws(LeoGitError) -> String {
+        switch try await repository() {
+        case .repository(let root): return root
+        case .notARepository: throw .notARepository
+        case .unsafe: throw .unsafeRepository
+        case .gitMissing: throw .gitMissing
+        case .gitTooOld(let version): throw .gitTooOld(version)
+        }
+    }
+
+    // MARK: Running
+
+    func execute(_ command: LeoCommand) async throws(LeoGitError) -> LeoCommandResult {
+        do { return try await runner.run(command) } catch { throw .command(error) }
+    }
+
+    /// Runs a git command built for the repository root. `revision` names the argument
+    /// that made the builder return nil, for the error message.
+    func runGit(
+        revision: String? = nil, _ build: (LeoGitCommand) -> LeoCommand?
+    ) async throws(LeoGitError) -> LeoCommandResult {
+        let git = LeoGitCommand(directory: try await root())
+        guard let command = build(git) else { throw .invalidRevision(revision ?? "") }
+        return try await execute(command)
+    }
+
+    /// Like `runGit`, but any status outside `accepting` becomes `.failed`.
+    func runGitChecked(
+        revision: String? = nil, accepting: Set<Int32> = [0], _ build: (LeoGitCommand) -> LeoCommand?
+    ) async throws(LeoGitError) -> LeoCommandResult {
+        let result = try await runGit(revision: revision, build)
+        guard accepting.contains(result.status) else { throw .failed(status: result.status, stderr: result.stderr) }
+        return result
+    }
+
+    private func text(_ result: LeoCommandResult) -> String {
+        var text = String(decoding: result.stdout, as: UTF8.self)
+        if text.hasSuffix("\n") { text.removeLast() }
+        return text
+    }
+
+    private func parsing<T>(_ body: () throws -> T) throws(LeoGitError) -> T {
+        do { return try body() } catch let error as LeoGitParseError { throw .parse(error) } catch {
+            throw .parse(.malformed("\(error)"))
+        }
+    }
+
+    // MARK: Status, branches
+
+    public func status() async throws(LeoGitError) -> LeoGitStatus {
+        let result = try await runGitChecked { $0.status() }
+        return try parsing { try LeoGitStatusParser.parse(result.stdout) }
+    }
+
+    /// The branch changes are compared against: `origin/HEAD`'s target, else local `main`,
+    /// else `master`. Nil when none exists. Cached for the session; `setBaseRef` overrides it.
+    public func baseRef() async throws(LeoGitError) -> String? {
+        if baseRefLoaded { return cachedBaseRef }
+        var found: String?
+        let origin = try await runGit { $0.symbolicRef("refs/remotes/origin/HEAD") }
+        if origin.status == 0, !text(origin).isEmpty {
+            found = text(origin)
+        } else {
+            for name in ["main", "master"] {
+                let probe = try await runGit { $0.verify("refs/heads/\(name)") }
+                if probe.status == 0 {
+                    found = name
+                    break
+                }
+            }
+        }
+        cachedBaseRef = found
+        baseRefLoaded = true
+        return found
+    }
+
+    public func setBaseRef(_ ref: String) throws(LeoGitError) {
+        guard LeoGitCommand.isSafeRevision(ref) else { throw .invalidRevision(ref) }
+        cachedBaseRef = ref
+        baseRefLoaded = true
+    }
+
+    public func localBranches() async throws(LeoGitError) -> [String] {
+        let result = try await runGitChecked { $0.localBranches() }
+        return text(result).split(separator: "\n").map(String.init)
+    }
+
+    /// `git merge-base HEAD <base>`, or nil when the histories share no commit (or HEAD has none).
+    public func mergeBase(with base: String) async throws(LeoGitError) -> String? {
+        let result = try await runGit(revision: base) { $0.mergeBase("HEAD", base) }
+        switch result.status {
+        case 0: return text(result)
+        case 1, 128: return nil
+        default: throw .failed(status: result.status, stderr: result.stderr)
+        }
+    }
+
+    /// The empty tree's id in this repository's hash algorithm, for diffing an unborn HEAD.
+    public func emptyTree() async throws(LeoGitError) -> String {
+        if let cachedEmptyTree { return cachedEmptyTree }
+        let result = try await runGitChecked { $0.emptyTreeHash() }
+        let id = text(result)
+        guard !id.isEmpty else { throw .parse(.malformed("empty tree id")) }
+        cachedEmptyTree = id
+        return id
+    }
+
+    /// Whether the repository has no commits yet.
+    func isHeadUnborn() async throws(LeoGitError) -> Bool {
+        try await runGit { $0.verify("HEAD") }.status != 0
+    }
+
+    // MARK: Diffs and history
+
+    public func diff(from rev: String?, paths: [String] = [], ignoreWhitespace: Bool = false) async throws(LeoGitError) -> [LeoFileDiff] {
+        let result = try await runGitChecked(revision: rev) { $0.diff(rev: rev, paths: paths, ignoreWhitespace: ignoreWhitespace) }
+        return try parsing { try LeoUnifiedDiffParser.parse(result.stdout) }
+    }
+
+    public func numstat(from rev: String?) async throws(LeoGitError) -> [LeoNumstatRow] {
+        let result = try await runGitChecked(revision: rev) { $0.numstat(rev: rev) }
+        return try parsing { try LeoGitNumstatParser.parse(result.stdout) }
+    }
+
+    /// The commits in `<mergeBase>..HEAD`, newest first, at most `commitLimit`.
+    public func commits(from mergeBase: String) async throws(LeoGitError) -> [LeoGitCommit] {
+        let range = "\(mergeBase)..HEAD"
+        let result = try await runGitChecked(revision: range) { $0.log(range: range, limit: Self.commitLimit) }
+        return try parsing { try LeoGitLogParser.parse(result.stdout) }
+    }
+
+    public func show(commit: String) async throws(LeoGitError) -> [LeoFileDiff] {
+        let result = try await runGitChecked(revision: commit) { $0.show(commit: commit) }
+        return try parsing { try LeoUnifiedDiffParser.parse(result.stdout) }
+    }
+
+    /// A file's bytes at `rev`; nil when it doesn't exist there.
+    public func blob(rev: String, path: String) async throws(LeoGitError) -> Data? {
+        let result = try await runGit(revision: rev) { $0.showBlob(rev: rev, path: path) }
+        switch result.status {
+        case 0: return result.stdout
+        case 128: return nil
+        default: throw .failed(status: result.status, stderr: result.stderr)
+        }
+    }
+
+    /// A file's bytes in the index; nil when it isn't staged.
+    public func indexBlob(path: String) async throws(LeoGitError) -> Data? {
+        let result = try await runGit { $0.showIndexBlob(path: path) }
+        switch result.status {
+        case 0: return result.stdout
+        case 128: return nil
+        default: throw .failed(status: result.status, stderr: result.stderr)
+        }
+    }
+
+    /// The newest commit that touched `lines` of `path` at HEAD; nil when blame has nothing
+    /// to say (untracked file, no commits).
+    public func newestCommit(path: String, lines: ClosedRange<Int>) async throws(LeoGitError) -> String? {
+        let result = try await runGit { $0.blame(path: path, lines: lines, rev: "HEAD") }
+        guard result.status == 0 else { return nil }
+        return try parsing { try LeoGitBlameParser.parse(result.stdout) }.newestCommit
+    }
+
+    // MARK: Files and search
+
+    /// Every file in the workspace: `git ls-files` in a repository, `rg --files` otherwise.
+    /// Throws `.command(.toolMissing("rg"))` outside a repository on a host without rg, so the
+    /// caller can fall back to an SFTP walk.
+    public func listFiles() async throws(LeoGitError) -> LeoFileList {
+        let state = try await repository()
+        let command: LeoCommand
+        if case .repository(let root) = state {
+            command = LeoGitCommand(directory: root).listFiles()
+        } else {
+            command = LeoSearchCommand.files(directory: directory)
+        }
+        let result = try await execute(command)
+        guard result.status == 0 else { throw .failed(status: result.status, stderr: result.stderr) }
+        let paths = result.stdout.split(separator: 0, omittingEmptySubsequences: true)
+            .prefix(Self.fileLimit + 1).map { String(decoding: $0, as: UTF8.self) }
+        return LeoFileList(paths: Array(paths.prefix(Self.fileLimit)), isTruncated: paths.count > Self.fileLimit)
+    }
+
+    /// Project search in the workspace folder: `rg`, falling back to `git grep` inside a
+    /// repository when `rg` isn't installed on the host.
+    public func search(_ query: LeoSearchQuery) async throws(LeoGitError) -> LeoSearchResults {
+        let result: LeoCommandResult
+        do throws(LeoCommandError) {
+            result = try await runner.run(LeoSearchCommand.ripgrep(query, directory: directory))
+        } catch {
+            guard error == .toolMissing("rg") else { throw .command(error) }
+            guard case .repository = try await repository() else { throw .command(error) }
+            return try await gitGrep(query)
+        }
+        return try collectRipgrep(result)
+    }
+
+    private func gitGrep(_ query: LeoSearchQuery) async throws(LeoGitError) -> LeoSearchResults {
+        let result = try await execute(LeoSearchCommand.gitGrep(query, directory: directory))
+        guard result.status == 0 || result.status == 1 else { throw .failed(status: result.status, stderr: result.stderr) }
+        var parser = LeoGitGrepParser(query: query)
+        let files = try parsing { try parser.consume(result.stdout) + parser.finish() }
+        return Self.capped(files)
+    }
+
+    private func collectRipgrep(_ result: LeoCommandResult) throws(LeoGitError) -> LeoSearchResults {
+        // 0 = matches, 1 = none, 2 = an error somewhere (maybe with partial results).
+        if result.status == 2, result.stdout.isEmpty { throw .failed(status: 2, stderr: result.stderr) }
+        guard result.status <= 2 else { throw .failed(status: result.status, stderr: result.stderr) }
+        var parser = LeoRipgrepJSONParser()
+        let files = try parsing { try parser.consume(result.stdout) + parser.finish() }
+        return Self.capped(files)
+    }
+
+    private static func capped(_ files: [LeoSearchFileResult]) -> LeoSearchResults {
+        var kept: [LeoSearchFileResult] = []
+        var matchCount = 0
+        for file in files {
+            if kept.count >= LeoSearchQuery.maxFiles || matchCount >= LeoSearchQuery.maxMatches {
+                return LeoSearchResults(files: kept, isTruncated: true)
+            }
+            let room = LeoSearchQuery.maxMatches - matchCount
+            if file.matches.count > room {
+                kept.append(LeoSearchFileResult(path: file.path, pathIsLossy: file.pathIsLossy, matches: Array(file.matches.prefix(room))))
+                return LeoSearchResults(files: kept, isTruncated: true)
+            }
+            kept.append(file)
+            matchCount += file.matches.count
+        }
+        return LeoSearchResults(files: kept, isTruncated: false)
+    }
+}
