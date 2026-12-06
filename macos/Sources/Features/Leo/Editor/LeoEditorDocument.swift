@@ -45,6 +45,9 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
 enum LeoEditorReplaceOutcome: Equatable, Sendable {
     /// Written; the buffer holds the new text, saved at this version.
     case saved(LeoFileVersion)
+    /// Written at this version, but the buffer was typed into while it was: those edits
+    /// stay in the buffer, unsaved against the new text.
+    case savedWithEditsPending(LeoFileVersion)
     /// The buffer isn't clean on the expected text (and version) any more: nothing was written.
     case stale
     /// The file changed on disk since the buffer read it: nothing was written; now bannered.
@@ -373,16 +376,17 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
         do {
             let written = try await access.write(Data(newText.utf8), to: fileID.path, expecting: current)
             base = .version(written.version)
-            if !isDirty, buffer.text == expected {
-                buffer.applyExternalText(newText) { [weak self] in self?.buffer.markSaved(newText) }
-                contentRevision += 1
-            } else {
+            let isTypedInto = isDirty || buffer.text != expected
+            if isTypedInto {
                 // Typed into while the file was written: the edits stay, unsaved against it.
                 buffer.markSaved(newText)
+            } else {
+                buffer.applyExternalText(newText) { [weak self] in self?.buffer.markSaved(newText) }
+                contentRevision += 1
             }
             errorMessage = nil
             didSave.send()
-            return .saved(written.version)
+            return isTypedInto ? .savedWithEditsPending(written.version) : .saved(written.version)
         } catch LeoFileAccessError.conflict {
             if case .success(let current) = await currentDiskVersion() { flag(current) }
             return .conflict

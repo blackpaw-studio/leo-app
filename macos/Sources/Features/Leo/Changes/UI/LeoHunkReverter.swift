@@ -16,12 +16,16 @@ final class LeoHunkReverter {
         case reverted
         /// The hunk's lines aren't in the file as the diff showed them.
         case noLongerApplies
+        /// The revert was saved, but the buffer was typed into while it was written:
+        /// those edits stay unsaved, and there is no Undo.
+        case editsPending
         case failed(String)
 
         var text: String {
             switch self {
             case .reverted: "Reverted"
             case .noLongerApplies: "This hunk no longer applies."
+            case .editsPending: "Reverted on disk; your newer edits aren't saved"
             case .failed(let message): message
             }
         }
@@ -76,6 +80,7 @@ final class LeoHunkReverter {
         case .saved(let version):
             remember(UndoEntry(document: document, previous: request.shown, reverted: reverted, version: version))
             notice = .reverted
+        case .savedWithEditsPending: notice = .editsPending
         case .stale: notice = .noLongerApplies
         case .conflict: notice = .failed(Self.changedOnDiskMessage)
         case .failed(let message): notice = .failed(message)
@@ -88,7 +93,7 @@ final class LeoHunkReverter {
         guard let entry = undoEntry else { return }
         forgetUndo()
         switch await entry.document.replaceSaved(with: entry.previous, expecting: entry.reverted, version: entry.version) {
-        case .saved, .stale: notice = nil
+        case .saved, .savedWithEditsPending, .stale: notice = nil
         case .conflict: notice = .failed(Self.changedOnDiskMessage)
         case .failed(let message): notice = .failed(message)
         }
