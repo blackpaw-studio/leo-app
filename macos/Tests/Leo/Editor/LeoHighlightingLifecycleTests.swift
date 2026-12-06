@@ -196,4 +196,30 @@ struct LeoHighlightingLifecycleTests {
         #expect(!spans.isEmpty)
         #expect(spans.allSatisfy { NSIntersectionRange($0.range, window2).length > 0 })
     }
+
+    /// A highlight pass must not land in the middle of an input-method
+    /// composition (it re-vends the text the marked range lives in); it is
+    /// applied when the composition ends.
+    @Test func aPassWaitsForCompositionToEnd() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        textView.load("let a = 1\n", keepingSelection: false)
+        await textView.highlighting.settled()
+        #expect(!textView.syntaxDecorator.spans.all.isEmpty)
+
+        textView.setSelectedRange(NSRange(location: 10, length: 0))
+        textView.setMarkedText("\u{3042}", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(textView.hasMarkedText())
+        // The colours are gone (say an edit dropped them); a pass would restore them.
+        textView.syntaxDecorator.removeAll()
+        textView.highlightEdits()
+        await textView.highlighting.settled()
+        #expect(textView.syntaxDecorator.spans.all.isEmpty)
+
+        textView.unmarkText()
+        await textView.highlighting.settled()
+
+        #expect(!textView.hasMarkedText())
+        #expect(textView.syntaxDecorator.spans.all.contains { $0.token == .keyword })
+    }
 }

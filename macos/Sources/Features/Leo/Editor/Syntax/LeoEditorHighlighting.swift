@@ -185,6 +185,17 @@ final class LeoEditorHighlighting {
         }
     }
 
+    /// Colours everything again from scratch (a composition held a pass back).
+    func repaintAll() {
+        switch engine {
+        case .plain: break
+        case .treeSitter:
+            paintedRange = nil
+            scheduleRepaint()
+        case .regex: paintRegex(range: nil)
+        }
+    }
+
     /// The viewport moved or resized: colour what is newly in view.
     func viewportMayHaveChanged() {
         guard engine == .treeSitter, let visible = textView?.viewportCharacterRange else { return }

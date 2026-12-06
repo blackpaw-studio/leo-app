@@ -16,19 +16,31 @@ protocol LeoHighlightSink {
 
 /// Collects a pass (`reset`, then paints, then `commit`) and writes it to the
 /// span model in one go, then asks the view to regenerate the paragraphs
-/// whose colours changed.
+/// whose colours changed. A pass that ends during an input-method composition
+/// is dropped (regenerating paragraphs under the marked text would disturb it)
+/// and `takeSkippedPass` says the highlighter owes one when it ends.
 @MainActor
 final class LeoDisplayAttributeSink: LeoHighlightSink {
     private let decorator: LeoSyntaxDecorator
     private let refresh: (NSRange) -> Void
+    private let isComposing: () -> Bool
+    private var skippedPass = false
     /// `range` is what `reset` opened the pass over; paints with a nil token
     /// colour plain.
     private var pass: (range: NSRange?, paints: [(range: NSRange, token: LeoSyntaxToken?)])?
 
-    /// `refresh` regenerates the displayed paragraphs of a range.
-    init(decorator: LeoSyntaxDecorator, refresh: @escaping (NSRange) -> Void) {
+    /// `refresh` regenerates the displayed paragraphs of a range;
+    /// `isComposing` says an input method has marked text in the view.
+    init(decorator: LeoSyntaxDecorator, isComposing: @escaping () -> Bool = { false }, refresh: @escaping (NSRange) -> Void) {
         self.decorator = decorator
+        self.isComposing = isComposing
         self.refresh = refresh
+    }
+
+    /// Whether a pass was dropped for a composition since the last call.
+    func takeSkippedPass() -> Bool {
+        defer { skippedPass = false }
+        return skippedPass
     }
 
     /// The first `reset` of a pass opens it over `range`; one inside an open
@@ -49,6 +61,10 @@ final class LeoDisplayAttributeSink: LeoHighlightSink {
     func commit(_ range: NSRange) {
         guard let pass else { return }
         self.pass = nil
+        guard !isComposing() else {
+            skippedPass = true
+            return
+        }
         let target = pass.range ?? range
         let spans = Self.resolve(pass.paints, in: target)
         if let changed = decorator.replace(in: target, with: spans) { refresh(changed) }

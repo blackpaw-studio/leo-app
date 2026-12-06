@@ -139,9 +139,24 @@ final class LeoEditorTextView: LeoFindableTextView {
     }
 
     /// The sink highlighters write colours through.
-    private(set) lazy var highlightSink = LeoDisplayAttributeSink(decorator: syntaxDecorator) { [weak self] range in
-        guard let contentStorage = self?.textContentStorage else { return }
-        LeoParagraphDecorations.refresh(range, in: contentStorage)
+    private(set) lazy var highlightSink = LeoDisplayAttributeSink(
+        decorator: syntaxDecorator,
+        isComposing: { [weak self] in self?.hasMarkedText() ?? false },
+        refresh: { [weak self] range in
+            guard let contentStorage = self?.textContentStorage else { return }
+            LeoParagraphDecorations.refresh(range, in: contentStorage)
+        }
+    )
+
+    /// The composition ended: colour the pass that was held back.
+    override func unmarkText() {
+        super.unmarkText()
+        resumeHighlighting()
+    }
+
+    private func resumeHighlighting() {
+        guard !hasMarkedText(), highlightSink.takeSkippedPass() else { return }
+        highlighting.repaintAll()
     }
 
     /// Replaces the whole text (a newly opened or reloaded file), keeping
@@ -206,6 +221,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     override func didChangeText() {
         super.didChangeText()
         selectionBeforeEdit = nil
+        resumeHighlighting()
         assertTextKit2()
     }
 
