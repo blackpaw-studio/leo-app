@@ -232,8 +232,9 @@ struct LeoEditorReveal: Equatable, Sendable {
         setWaiting(close, false)
         // Another view of the document may have typed into it meanwhile: it
         // stays open with those edits (in that view, or here if that view is
-        // gone too), never reverted or dropped unasked.
-        if releaseEditLock(), !isSharedWithAnotherView { return false }
+        // gone too), never reverted or dropped unasked. A clean buffer that
+        // moved (a silent reload landed) loses nothing and closes.
+        if releaseEditLock(), document.isDirty, !isSharedWithAnotherView { return false }
         self.document = nil
         reveal = nil
         await store.release(document)

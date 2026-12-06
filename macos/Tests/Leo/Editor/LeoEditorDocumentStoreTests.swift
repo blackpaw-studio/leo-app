@@ -160,6 +160,33 @@ struct LeoEditorDocumentStoreTests {
         }
     }
 
+    /// ⌘W on a clean tab while its focus disk check is reading a file an
+    /// agent just changed: the silent reload lands during the close's wait,
+    /// which loses nothing, so the close still goes through.
+    @Test(.timeLimit(.minutes(1)))
+    func closingACleanTabWhileAReloadLandsStillCloses() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let store = LeoEditorDocumentStore()
+            let access = LeoHangingAccess(LeoFileAccessor.local())
+            let model = LeoEditorPaneModel(makeAccess: { _ in access }, store: store)
+            try await model.open(file(try sandbox.file("a.txt", "a")))
+            let document = try #require(model.document)
+            try sandbox.file("a.txt", "the agent's version")
+            access.hangsReads = true
+            let check = Task { await document.checkDisk() }
+            await access.waitUntilReading()
+
+            let close = Task { await model.close() }
+            while !model.isCommittedToClose { await Task.yield() }
+            access.release()
+            await check.value
+
+            #expect(await close.value)
+            #expect(model.document == nil)
+            #expect(store.documents.isEmpty)
+        }
+    }
+
     /// Two opens of one file racing each other read it once and share it.
     @Test
     func concurrentAcquiresShareOneOpen() async throws {
