@@ -167,3 +167,4 @@ Agent writes a file → the status poll (or the agent going idle) → `LeoGitWor
 - Esc or Cancel on a comment box with text asks "Discard this comment?".
 - Leaving a file whose diff has unsaved edits keeps them in a background editor tab (opened on the first edit).
 - Discard needs a saved buffer ("Save or undo your edits first").
+- Comments need a saved buffer ("Save to comment"), like Stage.

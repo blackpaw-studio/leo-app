@@ -21,7 +21,7 @@ final class LeoChangesRowCell: NSTableCellView {
     private let commentIcon = NSImageView()
     private let commentLabel = NSTextField(labelWithString: "")
     private let comments = NSStackView()
-    private let dot = NSView()
+    private let dot = LeoStatusDotView(color: .systemOrange, diameter: 6)
     private let addedLabel = NSTextField(labelWithString: "")
     private let removedLabel = NSTextField(labelWithString: "")
     private let letterLabel = NSTextField(labelWithString: "")
@@ -187,12 +187,6 @@ final class LeoChangesRowCell: NSTableCellView {
         comments.setViews([commentIcon, commentLabel], in: .leading)
         comments.spacing = 2
         comments.isHidden = true
-        dot.wantsLayer = true
-        dot.layer?.backgroundColor = NSColor.systemOrange.cgColor
-        dot.layer?.cornerRadius = 3
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        dot.widthAnchor.constraint(equalToConstant: 6).isActive = true
-        dot.heightAnchor.constraint(equalToConstant: 6).isActive = true
         dot.setAccessibilityElement(false)
 
         addedLabel.textColor = .systemGreen
