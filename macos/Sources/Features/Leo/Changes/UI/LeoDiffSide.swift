@@ -64,6 +64,7 @@ final class LeoDiffSide {
         band.styles = markers.styles
         configure(isEditable: isEditable)
         layOutContainer()
+        container.gutterWidth = { [weak gutter] in gutter?.bounds.width ?? 0 }
         container.changedLines = { [weak self] in self?.changedLineElements() ?? [] }
     }
 
@@ -175,6 +176,13 @@ final class LeoDiffSide {
         guard let top = textTop(ofLine: line) else { return nil }
         let clip = scrollView.contentView
         return textView.convert(NSPoint(x: 0, y: top), to: clip).y - clip.bounds.minY
+    }
+
+    /// The line whose row is at `point` (in the container's coordinates), among the lines in view.
+    func line(atContainerPoint point: NSPoint) -> Int? {
+        viewportLines?.first { line in
+            rowFrame(ofLine: line, in: container).map { $0.minY <= point.y && point.y < $0.maxY } ?? false
+        }
     }
 
     /// The frame of `line`'s row in `view`'s coordinates, if it is in view.
@@ -430,6 +438,15 @@ final class LeoDiffPadView: NSView {
 /// changed lines on screen, so a VoiceOver user hears which lines changed.
 final class LeoDiffSideContainer: NSView {
     var changedLines: (() -> [NSAccessibilityElement])?
+    /// A click on the line numbers, at this point in the container (the gutter does not take clicks itself).
+    var onGutterClick: ((NSPoint) -> Void)?
+    var gutterWidth: () -> CGFloat = { 0 }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let onGutterClick, point.x < gutterWidth() else { return super.mouseDown(with: event) }
+        onGutterClick(point)
+    }
 
     override func accessibilityChildren() -> [Any]? {
         (super.accessibilityChildren() ?? []) + (changedLines?() ?? [])

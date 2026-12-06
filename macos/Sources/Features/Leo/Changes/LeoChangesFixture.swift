@@ -8,9 +8,11 @@ import OSLog
 /// with the Changes review in a chosen state, so GUI captures of the navigator, the pinned tab and
 /// the Compare menu needn't click through.
 ///
-///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit|discard
+///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit|discard&comments=1
 ///
 /// `menu=discard` puts up the selected row's Discard sheet; its buttons only close it.
+/// `comments=1` clears the fake agent's review and fills it for the capture: two pending comments, and a
+/// comment box open with words in it. Nothing is sent.
 ///
 /// Everything after the path is optional; `mode` defaults to `changes`.
 struct LeoChangesFixtureSpec: Equatable {
@@ -26,6 +28,7 @@ struct LeoChangesFixtureSpec: Equatable {
     var opensTab = false
     var selectedPath: String?
     var menu: Menu?
+    var showsComments = false
 
     /// Nil for a missing, relative or empty path; an unknown option is ignored, not fatal.
     init?(_ value: String?) {
@@ -49,6 +52,7 @@ struct LeoChangesFixtureSpec: Equatable {
         case "tab": opensTab = value == "1"
         case "select": selectedPath = value.isEmpty ? nil : value
         case "menu": menu = Menu(rawValue: value)
+        case "comments": showsComments = value == "1"
         default: break
         }
     }
@@ -98,12 +102,42 @@ struct LeoChangesFixtureSpec: Equatable {
         await changes.open()
         if spec.scope != .allChanges { await changes.setScope(spec.scope) }
         changes.selectedPath = spec.selectedPath
+        if spec.showsComments { Self.seedComments(in: changes, preferring: spec.selectedPath) }
         pane.setNavigatorMode(spec.mode)
         if spec.opensTab { pane.showChanges() }
         guard let menu = spec.menu else { return }
         // Let the navigator lay out before a menu pops up under its card.
         try? await Task.sleep(nanoseconds: 600_000_000)
         pane.presentFixtureMenu(menu)
+    }
+}
+
+extension LeoChangesFixture {
+    static let sampleBoxText = "Name this recentlyClosed? On its own `closed` reads like a Bool."
+    static let sampleCardText = "If the file was deleted after it was closed, this reopens a tab on a missing file. Skip entries whose file is gone and try the next one."
+
+    /// An empty review, then two pending comments (the first changed line of the first hunk of the
+    /// shown file, and the first of another file's) and a box below the first hunk's last changed line.
+    static func seedComments(in changes: LeoChangesModel, preferring path: String?) {
+        changes.discardDrafts()
+        let candidates = changes.files.filter { $0.state == .loaded && $0.diff.hunks.contains { hunk in hunk.lines.contains { $0.kind == .added } } }
+        guard let shown = candidates.first(where: { $0.path == path }) ?? candidates.first else { return }
+        changes.selectedPath = shown.path
+        func added(_ hunk: LeoHunk, last: Bool) -> Int? {
+            let numbers = hunk.lines.filter { $0.kind == .added }.compactMap(\.newNumber)
+            return last ? numbers.last : numbers.first
+        }
+        let hunks = shown.diff.hunks
+        // Both in the first hunk, one above the other, so one capture holds the card and the box.
+        let boxLine = hunks.first.flatMap { added($0, last: true) }
+        let cardLine = hunks.first.flatMap { added($0, last: false) }.flatMap { $0 == boxLine ? nil : $0 }
+        if let cardLine { changes.addComment(path: shown.path, side: .new, line: cardLine, body: sampleCardText) }
+        if let other = candidates.first(where: { $0.path != shown.path }), let line = other.diff.hunks.first.flatMap({ added($0, last: false) }) {
+            changes.addComment(path: other.path, side: .new, line: line, body: "Same question as in the other file.")
+        }
+        if let boxLine, let box = changes.openComposer(path: shown.path, side: .new, line: boxLine) {
+            changes.setComposerText(box.id, sampleBoxText)
+        }
     }
 }
 

@@ -25,7 +25,7 @@ extension LeoChangesModel {
 
     /// What the diff this window shows is: the scope as it really is, with a fallback applied. Nil
     /// until a diff has loaded, when this window knows nothing a saved scope should give way to.
-    private var reviewContext: LeoReviewContext? {
+    var reviewContext: LeoReviewContext? {
         changeSet.map { LeoReviewContext(scope: effectiveScope, base: $0.base) }
     }
 
@@ -38,7 +38,7 @@ extension LeoChangesModel {
             let anchor = LeoReviewAnchor.snapshot(line: line, side: side, in: file.diff)
         else { return nil }
         let comment = LeoReviewComment(
-            path: path, side: side, line: line, lineText: anchor.text, contextBefore: anchor.before, contextAfter: anchor.after, body: body)
+            path: path, side: side, line: line, lineText: anchor.text, contextBefore: anchor.before, contextAfter: anchor.after, body: body, state: .pending)
         session.add(comment, context: reviewContext)
         return comment
     }

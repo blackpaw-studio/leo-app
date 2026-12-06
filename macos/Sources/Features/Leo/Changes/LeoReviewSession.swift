@@ -36,7 +36,7 @@ import LeoKit
         var loaded = LeoReviewDraft()
         var issue: String?
         do {
-            loaded = try drafts.load(host: hostKey, agent: agent)
+            loaded = try drafts.load(host: hostKey, agent: agent).droppingEmptyBoxes()
         } catch {
             issue = LeoChangesModel.describe(draftError: error)
         }
@@ -87,8 +87,72 @@ import LeoKit
         save()
     }
 
+    /// Deletes a comment. One whose Edit box is open (in this window or another) keeps the words
+    /// being typed as a draft box, so nothing typed is lost.
     func removeComment(_ id: UUID) {
-        draft.comments.removeAll { $0.id == id }
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }) else { return }
+        if let reworded = draft.comments[index].turnedIntoDraft() {
+            draft.comments[index] = reworded
+        } else {
+            draft.comments.remove(at: index)
+        }
+        save()
+    }
+
+    // MARK: Boxes
+
+    /// Opens a box on a line: a draft comment, shared by every window and saved with the review.
+    func openBox(_ comment: LeoReviewComment, context: LeoReviewContext?) {
+        var draftComment = comment
+        draftComment.state = .draft
+        add(draftComment, context: context)
+    }
+
+    /// Opens an Edit box on a pending comment, with its words in it.
+    func beginReword(_ id: UUID) {
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }), draft.comments[index].state == .pending,
+            draft.comments[index].pendingBody == nil
+        else { return }
+        draft.comments[index].pendingBody = draft.comments[index].body
+        save()
+    }
+
+    /// What is typed in the box of comment `id`: a draft's words, or the reword's.
+    func setBoxText(_ id: UUID, _ text: String) {
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }) else { return }
+        switch draft.comments[index].state {
+        case .draft:
+            guard draft.comments[index].body != text else { return }
+            draft.comments[index].body = text
+        case .pending:
+            guard draft.comments[index].pendingBody != nil, draft.comments[index].pendingBody != text else { return }
+            draft.comments[index].pendingBody = text
+        }
+        save()
+    }
+
+    /// Add to Review (or Save): the draft becomes pending, or the reword becomes the comment's words.
+    func commitBox(_ id: UUID, context: LeoReviewContext?) {
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }) else { return }
+        switch draft.comments[index].state {
+        case .draft:
+            draft.comments[index].state = .pending
+        case .pending:
+            guard let words = draft.comments[index].pendingBody else { return }
+            draft.comments[index].body = words
+            draft.comments[index].pendingBody = nil
+        }
+        if let context { draft.context = context }
+        save()
+    }
+
+    /// Cancel: a draft is deleted, an Edit box closes and the comment keeps its words.
+    func cancelBox(_ id: UUID) {
+        guard let index = draft.comments.firstIndex(where: { $0.id == id }) else { return }
+        switch draft.comments[index].state {
+        case .draft: draft.comments.remove(at: index)
+        case .pending: draft.comments[index].pendingBody = nil
+        }
         save()
     }
 
@@ -141,15 +205,20 @@ import LeoKit
     /// from disk (or sent from a window that has not loaded a diff) still says what it is about; a
     /// draft from before that was recorded says Uncommitted rather than name a base it can't vouch for.
     func reviewPayload() -> LeoReviewPayload? {
-        guard !draft.isEmpty else { return nil }
+        let pending = draft.comments.filter { $0.state == .pending }
+        guard !pending.isEmpty || draft.hasNote else { return nil }
         let context = draft.context ?? LeoReviewContext(scope: .uncommitted, base: nil)
-        return LeoReviewPayload(comments: draft.comments, note: draft.note, scope: context.scope, base: context.base)
+        return LeoReviewPayload(comments: pending, note: draft.note, scope: context.scope, base: context.base)
     }
 
     /// Clears what a delivered message held. A comment edited since it was sent stays, as it now
-    /// reads, and so does a note changed meanwhile; moving to another line is not an edit.
+    /// reads, and so does a note changed meanwhile; moving to another line is not an edit. A comment
+    /// whose Edit box is open leaves the review as a draft box holding the reworded text.
     private func didSend(comments sent: [LeoReviewComment], note: String) {
-        draft.comments.removeAll { current in sent.contains { $0.isSameWords(as: current) } }
+        draft.comments = draft.comments.compactMap { current in
+            guard sent.contains(where: { $0.isSameWords(as: current) }) else { return current }
+            return current.turnedIntoDraft()
+        }
         if draft.note == note { draft.note = "" }
         if draft.isEmpty { draft.context = nil }
         save()
@@ -170,6 +239,20 @@ import LeoKit
 }
 
 private extension LeoReviewComment {
+    /// What is left of a comment that leaves the review while its Edit box is open: a draft box with
+    /// the words typed so far. Nil when there is nothing to keep: no box is open, the box is blank, or
+    /// its words are the comment's own (they are what was just sent, or deleted), so it just goes.
+    func turnedIntoDraft() -> LeoReviewComment? {
+        guard state == .pending, let words = pendingBody, words != body,
+            !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        var out = self
+        out.state = .draft
+        out.body = words
+        out.pendingBody = nil
+        return out
+    }
+
     /// The same comment with the same words on the same code, wherever the diff has moved it.
     func isSameWords(as other: LeoReviewComment) -> Bool {
         id == other.id && body == other.body && path == other.path && side == other.side && lineText == other.lineText

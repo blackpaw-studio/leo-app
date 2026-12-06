@@ -38,7 +38,9 @@ final class LeoDiffViewController: NSViewController {
     private(set) lazy var inline = LeoInlineDiffViewController(
         host: LeoInlineDiffViewController.Host(
             expandRegion: { [weak self] in self?.expandRegion($0) },
-            makeOrigins: { [weak self] in self?.currentOrigins(for: $0) }),
+            makeOrigins: { [weak self] in self?.currentOrigins(for: $0) },
+            makeCommentOverlays: { [weak self] parent in self?.makeInlineCommentOverlays(parent: parent) },
+            openComment: { [weak self] side, line in self?.openComment(side: side, line: line) }),
         headerHeight: metrics.headerHeight)
     let fileHeader = LeoDiffFileHeaderView()
     private let body = NSView()
@@ -52,6 +54,21 @@ final class LeoDiffViewController: NSViewController {
     private var regionRows: [(region: LeoSideBySideLayout.Region, view: LeoDiffRegionRowView)] = []
     var origins: LeoDiffOrigins?
     private var commentGaps: [LeoSideBySideLayout.Comment] = []
+    /// Boxes and cards the layout has no row for (Hide Whitespace, or a re-diff, dropped their line):
+    /// listed with the outdated ones instead of vanishing with their words.
+    private var unplacedComments: Set<UUID> = []
+    /// What the shown file has for comments: cards and boxes below their lines, and the outdated ones.
+    private(set) var commentItems = LeoCommentItems()
+    /// The file the comments are of (also while a message shows instead of its diff).
+    private var commentPath: String?
+    /// The "Discard this comment?" sheet is up (one at a time).
+    private var isAskingToDiscard = false
+    private let outdatedStrip = NSStackView()
+    private lazy var outdatedStripHeight = outdatedStrip.heightAnchor.constraint(equalToConstant: 0)
+    private lazy var commentOverlays = LeoCommentOverlays(
+        parent: headerLayer, strip: outdatedStrip, agent: { [weak self] in self?.model.session.agent ?? "" }, actions: commentActions)
+    private var commentWidth: CGFloat = 0
+    private var commentSubscription: AnyCancellable?
     private var scrollSync: LeoDiffScrollSync?
     /// Blame answers kept across header rebuilds (a re-diff after an edit).
     private var blames = LeoDiffBlameCache()
@@ -81,6 +98,9 @@ final class LeoDiffViewController: NSViewController {
         self.dependencies = dependencies
         self.metrics = metrics
         super.init(nibName: nil, bundle: nil)
+        // A published value arrives before the model stores it: the hop reads the stored state.
+        commentSubscription = dependencies.model.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshComments() }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -116,7 +136,12 @@ final class LeoDiffViewController: NSViewController {
         divider.boxType = .separator
         headerLayer.clipsToBounds = true
         body.clipsToBounds = true
-        for subview in [fileHeader, body] {
+        outdatedStrip.orientation = .vertical
+        outdatedStrip.alignment = .centerX
+        outdatedStrip.spacing = 8
+        outdatedStrip.setAccessibilityLabel("Outdated comments")
+        outdatedStrip.isHidden = true
+        for subview in [fileHeader, outdatedStrip, body] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(subview)
         }
@@ -126,7 +151,11 @@ final class LeoDiffViewController: NSViewController {
             fileHeader.topAnchor.constraint(equalTo: root.topAnchor),
             fileHeader.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             fileHeader.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            body.topAnchor.constraint(equalTo: fileHeader.bottomAnchor),
+            outdatedStrip.topAnchor.constraint(equalTo: fileHeader.bottomAnchor),
+            outdatedStrip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            outdatedStrip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            outdatedStripHeight,
+            body.topAnchor.constraint(equalTo: outdatedStrip.bottomAnchor),
             body.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             body.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             body.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -164,6 +193,8 @@ final class LeoDiffViewController: NSViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
+        // A card's height follows the width it wraps to.
+        if abs(commentWidthEstimate() - commentWidth) > 1 { refreshComments() }
         guard viewMode == .sideBySide else { return }
         sizeSides()
         positionHeaders()
@@ -220,6 +251,8 @@ final class LeoDiffViewController: NSViewController {
         let new = LeoDiffSide(side: .new, buffer: newBuffer, isEditable: isNewSideEditable())
         install(old: old, new: new)
         subscribe(to: content)
+        commentPath = content.file.path
+        refreshComments(relayout: false)
         relayout(rebuildingHeaders: true)
     }
 
@@ -237,6 +270,8 @@ final class LeoDiffViewController: NSViewController {
         fileHeader.setViewed(model.isViewed(path))
         messageLabel.stringValue = message
         messageLabel.isHidden = false
+        commentPath = path
+        refreshComments(relayout: false)
     }
 
     /// HEAD's and the index's texts, read again: origins follow a new HEAD, stage states a new index.
@@ -307,6 +342,10 @@ final class LeoDiffViewController: NSViewController {
         headerLayerBottom.isActive = true
         self.headerLayerBottom = headerLayerBottom
         for side in [old, new] {
+            side.container.onGutterClick = { [weak self, weak side] point in
+                guard let side, let line = side.line(atContainerPoint: point) else { return }
+                self?.openComment(side: side.side == .old ? .old : .new, line: line + 1)
+            }
             side.stack.onRevealHidden = { [weak self, side = side.side] hidden in self?.reveal(hidden, on: side) }
             // The region row across both sides is the button.
             side.stack.exposesPills = false
@@ -432,7 +471,8 @@ final class LeoDiffViewController: NSViewController {
             hunks = result.hunks
             layout = result.layout
             longestLines = result.longestLines
-            return showInline(input, hunks: result.hunks)
+            showInline(input, hunks: result.hunks)
+            return reconcileUnplacedComments(in: result.layout, asked: input.options.comments)
         }
         let hunksChanged = result.hunks != hunks
         hunks = result.hunks
@@ -447,6 +487,7 @@ final class LeoDiffViewController: NSViewController {
         longestLines = result.longestLines
         sizeSides()
         positionHeaders()
+        reconcileUnplacedComments(in: result.layout, asked: input.options.comments)
     }
 
     // MARK: - Recomputing after edits
@@ -583,6 +624,7 @@ final class LeoDiffViewController: NSViewController {
     private func positionHeaders() {
         guard viewMode == .sideBySide, let old = oldSide, let new = newSide else { return }
         positionRegionRows(old: old, new: new)
+        positionComments(old: old, new: new)
         guard !headerViews.isEmpty else { return }
         let newFrames = new.gapFrames(in: headerLayer)
         let oldFrames = old.gapFrames(in: headerLayer)
@@ -632,12 +674,113 @@ final class LeoDiffViewController: NSViewController {
         expandRegion(region.id)
     }
 
-    /// The comment boxes' heights below their lines (the comments step fills
-    /// the boxes); both sides open the room.
-    func setCommentGaps(_ comments: [LeoSideBySideLayout.Comment]) {
+    /// The comment boxes' heights below their lines; both sides open the room.
+    func setCommentGaps(_ comments: [LeoSideBySideLayout.Comment], relayout shouldRelayout: Bool = true) {
         guard comments != commentGaps else { return }
         commentGaps = comments
-        relayout()
+        if shouldRelayout { relayout() }
+    }
+
+    // MARK: - Comments
+
+    private var commentActions: LeoCommentOverlays.Actions {
+        LeoCommentOverlays.Actions(
+            setText: { [weak self] in self?.model.setComposerText($0, $1) },
+            cancel: { [weak self] in self?.closeComment($0) },
+            submit: { [weak self] in self?.model.submitComposer($0) },
+            edit: { [weak self] in self?.model.editComposer(for: $0) },
+            delete: { [weak self] in self?.model.removeComment($0) })
+    }
+
+    /// Esc or Cancel on a box: it closes, after asking when that would lose words.
+    private func closeComment(_ id: UUID) {
+        guard model.composerNeedsDiscardConfirmation(id) else { return model.cancelComposer(id) }
+        guard !isAskingToDiscard else { return }
+        isAskingToDiscard = true
+        Task { [weak self, confirm = dependencies.confirmDiscardComment] in
+            let discard = await confirm(self?.view.window)
+            guard let self else { return }
+            isAskingToDiscard = false
+            if discard { model.cancelComposer(id) }
+        }
+    }
+
+    private func makeInlineCommentOverlays(parent: NSView) -> LeoCommentOverlays {
+        LeoCommentOverlays(parent: parent, strip: NSStackView(), agent: { [weak self] in self?.model.session.agent ?? "" }, actions: commentActions)
+    }
+
+    /// The width a card wraps to: one side's half, or the whole body inline.
+    private func commentWidthEstimate() -> CGFloat {
+        let width = isViewLoaded && body.bounds.width > 0 ? body.bounds.width : 640
+        return max(viewMode == .inline ? width : (width - metrics.dividerWidth) / 2, 200)
+    }
+
+    /// Brings the comment views and the room opened for them up to what the model holds for this file.
+    func refreshComments(relayout shouldRelayout: Bool = true) {
+        guard isViewLoaded else { return }
+        let all = commentPath.map { model.commentItems(for: $0) } ?? LeoCommentItems()
+        // Every placed one asks for a gap; the ones the layout then can't give go to the outdated strip.
+        let unplaced = all.placed.filter { unplacedComments.contains($0.id) }
+        let items = LeoCommentItems(
+            placed: all.placed.filter { !unplacedComments.contains($0.id) }, outdated: all.outdated + unplaced.map(\.outdated))
+        commentItems = items
+        // Only the mode in view has comment views (the other has none to take the caret). The strip of
+        // outdated ones belongs to this view in both modes.
+        let focusing = model.takeFocusRequest()
+        if viewMode == .inline {
+            commentOverlays.update(LeoCommentItems(placed: [], outdated: items.outdated), focusing: focusing)
+            inline.setComments(LeoCommentItems(placed: items.placed, outdated: []), focusing: focusing)
+        } else {
+            commentOverlays.update(items, focusing: focusing)
+        }
+        outdatedStripHeight.isActive = items.outdated.isEmpty
+        commentWidth = commentWidthEstimate()
+        let width = commentWidth
+        setCommentGaps(
+            all.placed.map { item in
+                LeoSideBySideLayout.Comment(
+                    id: item.id.uuidString, side: item.side == .old ? .old : .new, line: item.line - 1,
+                    height: LeoCommentOverlays.gapHeight(for: item, width: width))
+            }, relayout: shouldRelayout)
+        if let old = oldSide, let new = newSide { positionComments(old: old, new: new) }
+    }
+
+    /// After a layout: which comments it had no row for. A change in that set moves them to or from
+    /// the outdated strip.
+    private func reconcileUnplacedComments(in layout: LeoSideBySideLayout, asked: [LeoSideBySideLayout.Comment]) {
+        let placed = Set((layout.old.gaps + layout.new.gaps).map(\.id))
+        let missing = Set(asked.filter { !placed.contains(LeoSideBySideLayout.commentGapID($0.id)) }.compactMap { UUID(uuidString: $0.id) })
+        guard missing != unplacedComments else { return }
+        unplacedComments = missing
+        refreshComments(relayout: false)
+    }
+
+    /// Frames each box over its gap, on the half of the side it is on.
+    private func positionComments(old: LeoDiffSide, new: LeoDiffSide) {
+        guard viewMode == .sideBySide else { return }
+        let gaps = (old: old.gapFrames(in: headerLayer), new: new.gapFrames(in: headerLayer))
+        let containers = (
+            old: old.container.convert(old.container.bounds, to: headerLayer), new: new.container.convert(new.container.bounds, to: headerLayer))
+        let sides = Dictionary(commentItems.placed.map { ($0.id, $0.side) }, uniquingKeysWith: { first, _ in first })
+        commentOverlays.position { id in
+            guard let side = sides[id] else { return nil }
+            let isOld = side == .old
+            guard let gap = (isOld ? gaps.old : gaps.new)[LeoSideBySideLayout.commentGapID(id.uuidString)] else { return nil }
+            return LeoCommentOverlays.boxFrame(gap: gap, container: isOld ? containers.old : containers.new)
+        }
+    }
+
+    /// A box below `line` (1-based) of `side`; a line the diff doesn't show can't be commented on.
+    func openComment(side: LeoReviewComment.Side, line: Int) {
+        guard let path, model.openComposer(path: path, side: side, line: line) != nil else { return NSSound.beep() }
+    }
+
+    /// The Comment on a hunk's header: a box below the hunk's last changed line.
+    private func commentOnHunk(_ index: Int) {
+        guard hunks.indices.contains(index) else { return }
+        let lines = hunks[index].lines
+        if let added = lines.last(where: { $0.kind == .added })?.newNumber { return openComment(side: .new, line: added) }
+        if let removed = lines.last(where: { $0.kind == .removed })?.oldNumber { openComment(side: .old, line: removed) }
     }
 
     // MARK: - Inline view
@@ -650,6 +793,7 @@ final class LeoDiffViewController: NSViewController {
         let keep = (visibleTop ?? 0) > 0 ? currentHunk : nil
         viewMode = mode
         applyViewMode()
+        refreshComments(relayout: false)
         // Coming back, the side-by-side views catch up with every edit made meanwhile.
         relayout(rebuildingHeaders: mode == .sideBySide)
         view.layoutSubtreeIfNeeded()
@@ -768,13 +912,15 @@ final class LeoDiffViewController: NSViewController {
         return LeoHunkActions.actions(for: context)
     }
 
-    /// A header's Revert, Stage or Unstage, on the hunk as shown. Stage and Unstage go through
+    /// A header's Revert, Stage, Unstage or Comment, on the hunk as shown. Stage and Unstage go through
     /// the model, Revert through `revertHunk`; each re-reads git and refuses (through
     /// `LeoHunkGuard`) a hunk the file moved out from. The action's state is checked again first.
     func perform(_ action: LeoHunkAction, hunk index: Int) {
-        guard let content, hunks.indices.contains(index), actionTask == nil,
+        guard let content, hunks.indices.contains(index),
             actionItems(for: index, content: content).first(where: { $0.action == action })?.isEnabled == true
         else { return }
+        if action == .comment { return commentOnHunk(index) }
+        guard actionTask == nil else { return }
         let hunk = hunks[index]
         let path = content.file.path
         actionTask = Task { [weak self] in

@@ -40,6 +40,12 @@ struct LeoChangesFixtureSpecTests {
         #expect(LeoChangesFixtureSpec(value) == nil)
     }
 
+    @Test func commentsOptionAsksForASeededReview() throws {
+        #expect(try #require(LeoChangesFixtureSpec("/tmp/repo?comments=1")).showsComments)
+        #expect(try !#require(LeoChangesFixtureSpec("/tmp/repo")).showsComments)
+        #expect(try !#require(LeoChangesFixtureSpec("/tmp/repo?comments=0")).showsComments)
+    }
+
     @Test func unknownOrMalformedOptionsAreIgnoredNotFatal() throws {
         let spec = try #require(LeoChangesFixtureSpec("/tmp/repo?scope=bogus&nope=1&menu=none&tab&commit:"))
 

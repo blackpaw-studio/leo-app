@@ -10,6 +10,9 @@ struct LeoReviewPayload: Equatable, Sendable {
     /// The scope the diff was really in: a fallback to Uncommitted is already applied.
     var scope: LeoDiffScope
     var base: String?
+
+    /// Whether there is anything to say: a comment, or a note with words in it.
+    var hasContent: Bool { !comments.isEmpty || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
 /// Sends a review to its agent and keeps it from being lost: a machine that is away queues it, and
@@ -80,7 +83,7 @@ struct LeoReviewPayload: Equatable, Sendable {
     /// Whether Send can be pressed: there is something to say and it fits in one message.
     var isSendEnabled: Bool {
         guard status != .sending, let payload = payload() else { return false }
-        return Self.message(for: payload) != .tooLong && !(payload.comments.isEmpty && payload.note.isEmpty)
+        return Self.message(for: payload) != .tooLong && payload.hasContent
     }
 
     func sendReview() async { await submit() }
@@ -120,7 +123,7 @@ struct LeoReviewPayload: Equatable, Sendable {
 
     private func submit() async {
         guard status != .sending else { return }
-        guard let payload = payload(), !(payload.comments.isEmpty && payload.note.isEmpty) else {
+        guard let payload = payload(), payload.hasContent else {
             // Discard emptied the drafts while the review waited: there is nothing left to queue.
             if status == .queued {
                 status = .idle

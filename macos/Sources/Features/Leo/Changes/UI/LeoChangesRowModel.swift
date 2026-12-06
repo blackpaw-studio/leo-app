@@ -66,7 +66,7 @@ struct LeoChangesRowModel: Equatable, Identifiable {
 
     /// The rows for the model's current set, in its order.
     @MainActor static func rows(for model: LeoChangesModel) -> [LeoChangesRowModel] {
-        let comments = Dictionary(grouping: model.draft.comments, by: \.path).mapValues(\.count)
+        let comments = Dictionary(grouping: model.pendingComments, by: \.path).mapValues(\.count)
         let showsStages = model.scope == .uncommitted
         return model.files.map { file in
             var row = LeoChangesRowModel(
