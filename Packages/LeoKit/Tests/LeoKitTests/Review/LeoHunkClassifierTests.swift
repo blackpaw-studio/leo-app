@@ -9,6 +9,16 @@ struct LeoHunkClassifierTests {
         count == 0 ? "" : (1...count).map { changed.contains($0) ? "line \($0) \(suffix)\n" : "line \($0)\n" }.joined()
     }
 
+    /// `text` without its 1-based line `number` (the files here are "line N" lines).
+    static func deleting(_ number: Int, from text: String) -> String {
+        text.replacingOccurrences(of: "line \(number)\n", with: "")
+    }
+
+    /// `text` with a new "C" line right after its 1-based line `number`.
+    static func insertingC(after number: Int, into text: String) -> String {
+        text.replacingOccurrences(of: "line \(number)\n", with: "line \(number)\nC\n")
+    }
+
     /// The hunks of `old` → `new` the way the review builds them (git's -U3 shape).
     static func hunks(_ old: String, _ new: String) throws -> [LeoHunk] {
         guard case .hunks(let hunks) = try LeoHunkBuilder.hunks(old: old, new: new) else { return [] }
@@ -61,6 +71,31 @@ struct LeoHunkClassifierTests {
         OriginCase(
             name: "deleted file, uncommitted",
             mergeBase: file(5), head: file(5), worktree: "", expected: .uncommitted),
+        // A deletion at the very edge of the hunk's changed lines still makes it mixed.
+        OriginCase(
+            name: "mixed: committed edit, then the line below it deleted",
+            mergeBase: file(20), head: file(20, changed: [10]),
+            worktree: deleting(11, from: file(20, changed: [10])), expected: .mixed),
+        OriginCase(
+            name: "mixed: committed edit, then the line above it deleted",
+            mergeBase: file(20), head: file(20, changed: [10]),
+            worktree: deleting(9, from: file(20, changed: [10])), expected: .mixed),
+        OriginCase(
+            name: "mixed: committed deletion below, then the line edited",
+            mergeBase: file(20), head: deleting(11, from: file(20)),
+            worktree: deleting(11, from: file(20, changed: [10])), expected: .mixed),
+        OriginCase(
+            name: "mixed: committed deletion above, then the line edited",
+            mergeBase: file(20), head: deleting(9, from: file(20)),
+            worktree: deleting(9, from: file(20, changed: [10])), expected: .mixed),
+        OriginCase(
+            name: "mixed: committed insert, then a line above it deleted",
+            mergeBase: file(20), head: insertingC(after: 15, into: file(20)),
+            worktree: deleting(14, from: insertingC(after: 15, into: file(20))), expected: .mixed),
+        OriginCase(
+            name: "mixed: committed insert, then a line below it deleted",
+            mergeBase: file(20), head: insertingC(after: 15, into: file(20)),
+            worktree: deleting(16, from: insertingC(after: 15, into: file(20))), expected: .mixed),
     ]
 
     @Test(arguments: originCases)
@@ -83,16 +118,69 @@ struct LeoHunkClassifierTests {
         #expect(origins == [.committed, .uncommitted])
     }
 
-    @Test(arguments: [
-        ("staged", Self.file(20, changed: [10]), Self.file(20, changed: [10]), LeoHunkStageState.staged),
-        ("unstaged", Self.file(20), Self.file(20, changed: [10]), LeoHunkStageState.unstaged),
-        ("partly", Self.file(20, changed: [10], suffix: "Y"), Self.file(20, changed: [10]), LeoHunkStageState.partly),
-    ])
-    func stageStateTruthTable(_ name: String, _ index: String, _ worktree: String, _ expected: LeoHunkStageState) throws {
-        let head = Self.file(20)
-        let hunk = try #require(Self.hunks(head, worktree).first)
-        let state = try LeoHunkClassifier.stageState(hunk: hunk, head: head, index: index, worktree: worktree)
-        #expect(state == expected, Comment(rawValue: name))
+    struct StageCase: CustomTestStringConvertible, Sendable {
+        let name: String
+        let head: String
+        let index: String
+        let worktree: String
+        let expected: LeoHunkStageState
+        var testDescription: String { name }
+    }
+
+    static let stageCases: [StageCase] = [
+        StageCase(
+            name: "staged", head: file(20), index: file(20, changed: [10]), worktree: file(20, changed: [10]),
+            expected: .staged),
+        StageCase(
+            name: "unstaged", head: file(20), index: file(20), worktree: file(20, changed: [10]),
+            expected: .unstaged),
+        StageCase(
+            name: "partly: the staged edit was edited again",
+            head: file(20), index: file(20, changed: [10], suffix: "Y"), worktree: file(20, changed: [10]),
+            expected: .partly),
+        // A deletion at the very edge of the hunk's changed lines still makes it partly staged.
+        StageCase(
+            name: "partly: staged edit, then the line below it deleted",
+            head: file(20), index: file(20, changed: [10]),
+            worktree: deleting(11, from: file(20, changed: [10])), expected: .partly),
+        StageCase(
+            name: "partly: staged edit, then the line above it deleted",
+            head: file(20), index: file(20, changed: [10]),
+            worktree: deleting(9, from: file(20, changed: [10])), expected: .partly),
+        StageCase(
+            name: "partly: staged deletion below, then the line edited",
+            head: file(20), index: deleting(11, from: file(20)),
+            worktree: deleting(11, from: file(20, changed: [10])), expected: .partly),
+        StageCase(
+            name: "partly: staged deletion above, then the line edited",
+            head: file(20), index: deleting(9, from: file(20)),
+            worktree: deleting(9, from: file(20, changed: [10])), expected: .partly),
+        StageCase(
+            name: "partly: staged insert, then a line above it deleted",
+            head: file(20), index: insertingC(after: 15, into: file(20)),
+            worktree: deleting(14, from: insertingC(after: 15, into: file(20))), expected: .partly),
+        StageCase(
+            name: "partly: staged insert, then a line below it deleted",
+            head: file(20), index: insertingC(after: 15, into: file(20)),
+            worktree: deleting(16, from: insertingC(after: 15, into: file(20))), expected: .partly),
+    ]
+
+    @Test(arguments: stageCases)
+    func stageStateTruthTable(_ testCase: StageCase) throws {
+        let hunk = try #require(Self.hunks(testCase.head, testCase.worktree).first)
+        let state = try LeoHunkClassifier.stageState(
+            hunk: hunk, head: testCase.head, index: testCase.index, worktree: testCase.worktree)
+        #expect(state == testCase.expected)
+    }
+
+    /// A deletion that is not at the hunk's edge, with an unchanged line between, is not part of it.
+    @Test func deletionOneLineBeyondTheEdgeDoesNotTouchTheHunk() throws {
+        let head = Self.file(20, changed: [10])
+        let worktree = Self.deleting(12, from: head)
+        // Line 10 (0-based 9) was edited; line 11 is unchanged; line 12 is gone.
+        let span = LeoHunkClassifier.ChangedSpan(range: 9..<10, removalAtLowerEdge: true, removalAtUpperEdge: true)
+        let relation = try LeoHunkClassifier.relation(base: Self.file(20), middle: head, tip: worktree, span: span)
+        #expect(relation == .tipEqual)
     }
 
     /// Uncommitted edits above a committed hunk move it down in the worktree; blame runs on HEAD,

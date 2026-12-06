@@ -39,7 +39,7 @@ public enum LeoHunkClassifier {
     public static func origin(
         hunk: LeoHunk, mergeBase: String, head: String, worktree: String
     ) throws -> LeoHunkOrigin {
-        switch try relation(base: mergeBase, middle: head, tip: worktree, tipRange: tipRange(of: hunk)) {
+        switch try relation(base: mergeBase, middle: head, tip: worktree, span: changedSpan(of: hunk)) {
         case .tipEqual: .committed
         case .baseEqual: .uncommitted
         case .mixed: .mixed
@@ -50,7 +50,7 @@ public enum LeoHunkClassifier {
     public static func stageState(
         hunk: LeoHunk, head: String, index: String, worktree: String
     ) throws -> LeoHunkStageState {
-        switch try relation(base: head, middle: index, tip: worktree, tipRange: tipRange(of: hunk)) {
+        switch try relation(base: head, middle: index, tip: worktree, span: changedSpan(of: hunk)) {
         case .tipEqual: .staged
         case .baseEqual: .unstaged
         case .mixed: .partly
@@ -62,60 +62,96 @@ public enum LeoHunkClassifier {
     /// adding any (nothing to blame), or when HEAD and the worktree differ too much to map.
     public static func headRange(of hunk: LeoHunk, head: String, worktree: String) throws -> ClosedRange<Int>? {
         guard let runs = try LeoLineDiff.hunkRanges(from: head, to: worktree) else { return nil }
-        let mapped = mapped(tipRange(of: hunk), through: runs)
+        let mapped = mapped(changedSpan(of: hunk).range, through: runs)
         return mapped.isEmpty ? nil : (mapped.lowerBound + 1)...mapped.upperBound
     }
 
     // MARK: Core
 
-    /// Compares `middle` with `tip` over `tipRange` (0-based lines of `tip`), then with `base`
-    /// over the corresponding lines of `middle`. A diff past the edit-distance cap is `.mixed`.
+    /// The lines a hunk changed on its new side, with whether removals sit at its edges.
+    public struct ChangedSpan: Sendable, Equatable {
+        /// 0-based lines of the new side, from the hunk's first changed line to its last. A pure
+        /// deletion is an empty range at the point the lines were removed from.
+        public let range: Range<Int>
+        /// The first group of changed lines removes lines, so a deletion right at the range's
+        /// start belongs to the hunk.
+        public let removalAtLowerEdge: Bool
+        /// The same for the last group and the range's end.
+        public let removalAtUpperEdge: Bool
+
+        public init(range: Range<Int>, removalAtLowerEdge: Bool, removalAtUpperEdge: Bool) {
+            self.range = range
+            self.removalAtLowerEdge = removalAtLowerEdge
+            self.removalAtUpperEdge = removalAtUpperEdge
+        }
+    }
+
+    /// Compares `middle` with `tip` over `span` (lines of `tip`), then with `base` over the
+    /// corresponding lines of `middle`. A diff past the edit-distance cap is `.mixed`.
     public static func relation(
-        base: String, middle: String, tip: String, tipRange: Range<Int>
+        base: String, middle: String, tip: String, span: ChangedSpan
     ) throws -> Relation {
         guard let tipRuns = try LeoLineDiff.hunkRanges(from: middle, to: tip) else { return .mixed }
-        if !tipRuns.contains(where: { touches($0.newRange, tipRange) }) { return .tipEqual }
+        if !tipRuns.contains(where: { touches($0.newRange, span) }) { return .tipEqual }
         guard let baseRuns = try LeoLineDiff.hunkRanges(from: base, to: middle) else { return .mixed }
-        let middleRange = mapped(tipRange, through: tipRuns)
-        return baseRuns.contains(where: { touches($0.newRange, middleRange) }) ? .mixed : .baseEqual
+        let middleSpan = ChangedSpan(
+            range: mapped(span.range, through: tipRuns),
+            removalAtLowerEdge: span.removalAtLowerEdge, removalAtUpperEdge: span.removalAtUpperEdge)
+        return baseRuns.contains(where: { touches($0.newRange, middleSpan) }) ? .mixed : .baseEqual
     }
 
     /// The lines of the hunk's new side that it changed, from its first to its last changed
-    /// line; context before and after is left out. A pure deletion is an empty range at the
-    /// point the lines were removed from.
-    public static func tipRange(of hunk: LeoHunk) -> Range<Int> {
+    /// line; context before and after is left out.
+    public static func changedSpan(of hunk: LeoHunk) -> ChangedSpan {
         var cursor = hunk.newCount == 0 ? hunk.newStart : hunk.newStart - 1
         var first: Int?
         var end = cursor
+        var groupRemoves: [Bool] = []
+        var inGroup = false
         for line in hunk.lines {
             switch line.kind {
             case .context:
                 cursor += 1
+                inGroup = false
             case .added:
                 first = first ?? cursor
                 cursor += 1
                 end = cursor
+                if !inGroup { groupRemoves.append(false) }
+                inGroup = true
             case .removed:
                 first = first ?? cursor
                 end = cursor
+                if !inGroup { groupRemoves.append(false) }
+                groupRemoves[groupRemoves.count - 1] = true
+                inGroup = true
             case .noNewlineMarker:
                 break
             }
         }
         let start = first ?? cursor
-        return start..<max(start, end)
+        return ChangedSpan(
+            range: start..<max(start, end),
+            removalAtLowerEdge: groupRemoves.first ?? false,
+            removalAtUpperEdge: groupRemoves.last ?? false)
     }
 
     // MARK: Ranges
 
     /// Whether a differing run (as a range on one side) bears on `range` on that side.
-    /// Runs that only abut the range, and empty runs at its edges, do not.
-    private static func touches(_ run: Range<Int>, _ range: Range<Int>) -> Bool {
+    /// Runs that only abut the range do not, except an empty run (a deletion) at an edge whose
+    /// changed group removes lines: that deletion is part of the hunk.
+    private static func touches(_ run: Range<Int>, _ span: ChangedSpan) -> Bool {
+        let range = span.range
         switch (run.isEmpty, range.isEmpty) {
-        case (false, false): run.overlaps(range)
-        case (true, false): range.lowerBound < run.lowerBound && run.lowerBound < range.upperBound
-        case (false, true): run.lowerBound < range.lowerBound && range.lowerBound < run.upperBound
-        case (true, true): run.lowerBound == range.lowerBound
+        case (false, false): return run.overlaps(range)
+        case (true, false):
+            let at = run.lowerBound
+            return (range.lowerBound < at && at < range.upperBound)
+                || (at == range.lowerBound && span.removalAtLowerEdge)
+                || (at == range.upperBound && span.removalAtUpperEdge)
+        case (false, true): return run.lowerBound < range.lowerBound && range.lowerBound < run.upperBound
+        case (true, true): return run.lowerBound == range.lowerBound
         }
     }
 
