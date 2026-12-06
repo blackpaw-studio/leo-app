@@ -206,8 +206,9 @@ enum LeoRowKey: Hashable, Sendable {
     }
 
     /// The model's status poll runs only while its navigator or tab is on screen.
-    func updateChangesVisibility() {
-        let shown = isOnScreen && ((navigatorMode == .changes && browser.isOpen) || content == .changes)
+    /// `browserIsOpen` is given by the browser's own change notification, which fires before `browser.isOpen` flips.
+    func updateChangesVisibility(browserIsOpen: Bool? = nil) {
+        let shown = isOnScreen && ((navigatorMode == .changes && (browserIsOpen ?? browser.isOpen)) || content == .changes)
         changes?.setVisible(shown)
     }
 
@@ -222,6 +223,7 @@ enum LeoRowKey: Hashable, Sendable {
         changesObservation = browser.$root
             .removeDuplicates()
             .sink { [weak self] root in
+                self?.updateChangesVisibility(browserIsOpen: root != nil)
                 guard root != nil, let changes = self?.changes else { return }
                 Task { await changes.open() }
             }
@@ -231,16 +233,19 @@ enum LeoRowKey: Hashable, Sendable {
     func showPluginView(_ ref: LeoPluginViewRef) {
         pluginView = ref
         showsPluginView = true
+        updateChangesVisibility()
     }
 
     /// Brings the open plugin view back in front (its strip item).
     func frontPluginView() {
         if pluginView != nil { showsPluginView = true }
+        updateChangesVisibility()
     }
 
     func closePluginView() {
         pluginView = nil
         showsPluginView = false
+        updateChangesVisibility()
     }
 
     /// Closes the browser (the Browser tab's close, the toolbar's); its data store stays.
