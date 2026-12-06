@@ -109,6 +109,18 @@ struct LeoUnifiedDiffParserTests {
     }
 
     @Test(arguments: versions)
+    func contentLinesStartingWithABackslashAreNotNoNewlineMarkers(version: String) throws {
+        // `\ literal backslash line` is context and `+\ No newline at end of file` is an added
+        // line; only a line whose first byte is the backslash is git's marker.
+        let diff = try #require(Self.diffs(version, "backslash.diff-head")["bs.txt"])
+        let lines = diff.hunks[0].lines
+        #expect(lines.map(\.kind) == [.context, .context, .added, .added, .context])
+        #expect(lines[1].text == "\\ literal backslash line")
+        #expect(lines[3].text == "\\ No newline at end of file")
+        #expect(lines[3].newNumber == 4)
+    }
+
+    @Test(arguments: versions)
     func crlfLinesKeepTheirCarriageReturn(version: String) throws {
         let diff = try #require(Self.diffs(version, "diffcases.diff-head")["crlf.txt"])
         #expect(diff.hunks[0].lines.map(\.text) == ["one\r", "two\r", "CHANGED\r", "three\r"])

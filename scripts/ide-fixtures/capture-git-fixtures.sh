@@ -283,6 +283,14 @@ capture grep-regex grep -z -n --column -I -E -e 'mat[c]h' -- .
 capture grep-only grep -z -n --column -I -F -o -e match -- .
 capture grep-regex-only grep -z -n --column -I -E -o -e 'mat[c]h' -- .
 
+# --- content lines that start with a backslash (not the "\ No newline" marker) -----------
+new_repo backslash
+printf 'keep\n\\ literal backslash line\nend\n' >bs.txt
+"${G[@]}" add bs.txt
+commit base
+printf 'keep\n\\ literal backslash line\nCHANGED\n\\ No newline at end of file\nend\n' >bs.txt
+capture diff-head diff -M --no-ext-diff -U3 HEAD --
+
 # --- version -------------------------------------------------------------------------
 "$GIT_BIN" version >"$OUT/version.out"
 printf '%s\n' "git: $("$GIT_BIN" version)" >"$OUT/README.md.tmp"

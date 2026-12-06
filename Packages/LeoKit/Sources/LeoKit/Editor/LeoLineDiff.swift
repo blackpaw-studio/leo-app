@@ -36,6 +36,16 @@ public enum LeoLineDiff {
         return .changes(hunks.flatMap(change(for:)))
     }
 
+    /// The raw differing runs between `old` and `new` (line indices on each side), or nil past the cap.
+    static func hunkRanges(
+        from old: String,
+        to new: String,
+        maxEditDistance: Int = defaultMaxEditDistance
+    ) throws -> [LeoDiffHunk]? {
+        let (oldIDs, newIDs) = identifiers(lines(of: old), lines(of: new))
+        return try LeoMyersDiff.hunks(old: oldIDs, new: newIDs, maxEditDistance: maxEditDistance)
+    }
+
     /// UTF-16 ranges that differ within a line, per side, from a word-level
     /// diff (runs of word characters, whitespace, or single symbols).
     public static func tokenChanges(from old: String, to new: String) -> (old: [Range<Int>], new: [Range<Int>]) {
@@ -53,7 +63,7 @@ public enum LeoLineDiff {
 
     // MARK: Lines
 
-    private static func lines(of text: String) -> [String] {
+    static func lines(of text: String) -> [String] {
         var result: [String] = []
         var current = ""
         for character in text {
