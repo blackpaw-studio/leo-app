@@ -105,4 +105,53 @@ struct LeoDiffViewSymbolTests {
         await rig.controller.settle()
         #expect(rig.controller.hunkHeaderView(at: 0)?.symbolText.hasPrefix("@MainActor final class LeoEditorDocument") == true)
     }
+
+    /// A character typed and deleted again while the parse runs drops that result;
+    /// the headers are asked for again rather than left blank.
+    @Test func anEditUndoneMidParseStillNamesTheSymbol() async throws {
+        let rig = LeoDiffViewRig()
+        defer { Task { await rig.close() } }
+        let hunks = LeoDiffFixtures.hunks(old: Self.old, new: Self.new)
+        rig.controller.show(LeoDiffFixtures.content(path: "Sources/Document.swift", hunks: hunks, old: Self.old, shown: Self.new))
+        rig.layOut()
+        await rig.controller.settle()
+        let old = try #require(rig.controller.oldSide).buffer
+        let new = try #require(rig.controller.newSide).buffer
+
+        // Any edit drops the cached parse, so the next ask parses again.
+        new.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: " ")
+        new.textStorage.replaceCharacters(in: NSRange(location: 0, length: 1), with: "")
+        var snapshots = 0
+        new.highlighting.onOutlineSnapshot = {
+            snapshots += 1
+            guard snapshots == 1 else { return }
+            new.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "x")
+            new.textStorage.replaceCharacters(in: NSRange(location: 0, length: 1), with: "")
+        }
+        var parses = 0
+        let symbols = await LeoDiffSymbols.symbolsSettled(for: hunks, old: old, new: new) { parses += 1 }
+
+        #expect(parses == 2, "asked again once, then stable")
+        #expect(symbols?.first??.hasPrefix("@MainActor final class LeoEditorDocument") == true)
+    }
+
+    @Test func aTextThatNeverHoldsStillGivesUpAfterTheAttemptLimit() async throws {
+        let rig = LeoDiffViewRig()
+        defer { Task { await rig.close() } }
+        let hunks = LeoDiffFixtures.hunks(old: Self.old, new: Self.new)
+        rig.controller.show(LeoDiffFixtures.content(path: "Sources/Document.swift", hunks: hunks, old: Self.old, shown: Self.new))
+        rig.layOut()
+        await rig.controller.settle()
+        let old = try #require(rig.controller.oldSide).buffer
+        let new = try #require(rig.controller.newSide).buffer
+
+        var parses = 0
+        let symbols = await LeoDiffSymbols.symbolsSettled(for: hunks, old: old, new: new) {
+            parses += 1
+            new.textStorage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "x")
+        }
+
+        #expect(symbols == nil)
+        #expect(parses == LeoDiffSymbols.maxAttempts)
+    }
 }
