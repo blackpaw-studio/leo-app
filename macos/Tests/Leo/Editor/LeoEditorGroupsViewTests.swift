@@ -111,6 +111,25 @@ struct LeoEditorGroupsViewTests {
             await harness.close()
         }
     }
+    @Test
+    func theSecondGroupKeepsItsCaretWhenTheBrowserComesAndGoes() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = Harness()
+            let text = (1...50).map { "line \($0)" }.joined(separator: "\n")
+            try await harness.openTwoGroups(try sandbox.file("a.txt", "a"), try sandbox.file("b.txt", text))
+            let caret = NSRange(location: 20, length: 0)
+            try #require(harness.strip?.secondaryStrip?.shown).textView.setSelectedRange(caret)
+
+            #expect(harness.panes.openAgentBrowser(for: Self.agentA))
+            #expect(await eventually { harness.strip?.secondaryStrip == nil })
+            harness.pane.showEditor()
+            #expect(await eventually { harness.strip?.secondaryStrip != nil })
+            harness.layout()
+
+            #expect(harness.strip?.secondaryStrip?.shown?.textView.selectedRange() == caret)
+            await harness.close()
+        }
+    }
 }
 
 /// Polls until the window has caught up with the model (its updates hop the main queue).
