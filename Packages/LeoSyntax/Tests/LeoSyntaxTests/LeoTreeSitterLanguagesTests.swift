@@ -86,4 +86,10 @@ struct LeoTreeSitterLanguagesTests {
         let tokens = Set(highlights.compactMap(\.token))
         #expect(tokens.isSuperset(of: [.string, .comment, .keyword]), "\(fileExtension) tokens: \(tokens)")
     }
+
+    @Test("a grammar is loaded once it has been asked for")
+    func isLoadedAfterConfiguration() {
+        _ = LeoTreeSitterLanguages.configuration(for: .toml, fileExtension: nil)
+        #expect(LeoTreeSitterLanguages.isLoaded(.toml, fileExtension: nil))
+    }
 }

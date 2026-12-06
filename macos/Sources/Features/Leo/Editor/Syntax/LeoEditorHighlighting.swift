@@ -48,6 +48,14 @@ final class LeoEditorHighlighting {
     var readyHighlights: @MainActor (LeoTreeSitterDocument, NSRange) throws -> [LeoTreeSitterDocument.Highlight]? = { document, range in
         try document.highlightsIfReady(in: range)
     }
+    /// Whether a language's grammar is compiled already, and how to compile
+    /// it: off the main thread (the first load of a grammar takes about a second).
+    var isGrammarReady: (LeoSyntaxLanguage, String?) -> Bool = { LeoTreeSitterLanguages.isLoaded($0, fileExtension: $1) }
+    var loadGrammar: @MainActor (LeoSyntaxLanguage, String?) async -> Void = { language, fileExtension in
+        await Task.detached(priority: .userInitiated) {
+            _ = LeoTreeSitterLanguages.configuration(for: language, fileExtension: fileExtension)
+        }.value
+    }
     var waitForHighlights: @MainActor (LeoTreeSitterDocument, NSRange) async throws -> [LeoTreeSitterDocument.Highlight] = { document, range in
         try await document.highlights(in: range)
     }
@@ -63,6 +71,8 @@ final class LeoEditorHighlighting {
     /// The language of the last `reload`.
     private var loadedLanguage: LeoEditorLanguage?
     private var paintTask: Task<Void, Never>?
+    /// Compiling the grammar of the language being loaded.
+    private var grammarTask: Task<Void, Never>?
     private var needsAnotherPaint = false
     private var scrollObserver: NSObjectProtocol?
     private(set) var loggedFallback = false
@@ -90,6 +100,8 @@ final class LeoEditorHighlighting {
     /// A whole new text is in the view (opened, reloaded, or reverted).
     func reload(language: LeoEditorLanguage, fileExtension: String?) {
         guard let textView else { return }
+        grammarTask?.cancel()
+        grammarTask = nil
         let previousLanguage = loadedLanguage
         loadedLanguage = language
         generation += 1
@@ -101,13 +113,11 @@ final class LeoEditorHighlighting {
         engine = .plain
         if language != .plainText {
             if length <= Self.treeSitterLimit, let syntax = LeoSyntaxLanguage(rawValue: language.rawValue) {
-                let content: @MainActor () -> String = { [weak textView] in textView?.string ?? "" }
-                let documentLength: @MainActor () -> Int = { [weak textView] in textView?.textLength ?? 0 }
-                document = makeDocument(syntax, fileExtension, content, documentLength) { [weak self] set in self?.invalidated(set) }
-                if document != nil {
-                    engine = .treeSitter
+                if isGrammarReady(syntax, fileExtension) {
+                    openDocument(syntax, language: language, fileExtension: fileExtension, textView: textView)
                 } else {
-                    logFallbackOnce(because: "no usable grammar for \(language.displayName)")
+                    // Regex colours it meanwhile; this reloads once the grammar is ready.
+                    awaitGrammar(syntax, language: language, fileExtension: fileExtension)
                 }
             }
             if engine != .treeSitter { engine = length <= LeoEditorTextView.highlightLimit ? .regex : .plain }
@@ -124,6 +134,30 @@ final class LeoEditorHighlighting {
             paintRegex(range: nil)
         case .plain:
             clearAll()
+        }
+    }
+
+    private func openDocument(_ syntax: LeoSyntaxLanguage, language: LeoEditorLanguage, fileExtension: String?, textView: LeoEditorTextView) {
+        let content: @MainActor () -> String = { [weak textView] in textView?.string ?? "" }
+        let documentLength: @MainActor () -> Int = { [weak textView] in textView?.textLength ?? 0 }
+        document = makeDocument(syntax, fileExtension, content, documentLength) { [weak self] set in self?.invalidated(set) }
+        if document != nil {
+            engine = .treeSitter
+        } else {
+            logFallbackOnce(because: "no usable grammar for \(language.displayName)")
+        }
+    }
+
+    /// Compiles `syntax`'s grammar off the main thread, then loads again.
+    private func awaitGrammar(_ syntax: LeoSyntaxLanguage, language: LeoEditorLanguage, fileExtension: String?) {
+        // A newer load cancels this one; an edit meanwhile doesn't matter,
+        // `reload` starts the parse from the text as it is then.
+        grammarTask = Task { @MainActor [weak self] in
+            guard let load = self?.loadGrammar else { return }
+            await load(syntax, fileExtension)
+            guard let self, !Task.isCancelled else { return }
+            grammarTask = nil
+            reload(language: language, fileExtension: fileExtension)
         }
     }
 
@@ -160,7 +194,7 @@ final class LeoEditorHighlighting {
 
     /// Waits for the colouring in flight to land (tests).
     func settled() async {
-        while let task = paintTask { await task.value }
+        while let task = grammarTask ?? paintTask { await task.value }
     }
 
     // MARK: - Fallback

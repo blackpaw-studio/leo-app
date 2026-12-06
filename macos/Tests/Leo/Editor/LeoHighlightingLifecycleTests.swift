@@ -92,4 +92,25 @@ struct LeoHighlightingLifecycleTests {
         #expect(logged.first?.contains("timedOut") == true)
         #expect(textView.syntaxDecorator.spans.all.contains { $0.token == .keyword })
     }
+
+    /// Compiling a grammar takes about a second the first time: the text is
+    /// coloured by the regex highlighter meanwhile and tree-sitter takes over
+    /// when the grammar is ready, without the open waiting for it.
+    @Test func aGrammarThatIsNotLoadedYetWaitsOffTheOpen() async throws {
+        let (window, textView) = hosted()
+        defer { window.close() }
+        var ready = false
+        textView.highlighting.isGrammarReady = { _, _ in ready }
+        textView.highlighting.loadGrammar = { _, _ in ready = true }
+
+        textView.load(Self.source, keepingSelection: false)
+
+        #expect(textView.highlighting.engine == .regex)
+        #expect(textView.syntaxDecorator.spans.all.contains { $0.token == .keyword })
+
+        await textView.highlighting.settled()
+
+        #expect(textView.highlighting.engine == .treeSitter)
+        #expect(textView.syntaxDecorator.spans.all.contains { $0.token == .keyword })
+    }
 }

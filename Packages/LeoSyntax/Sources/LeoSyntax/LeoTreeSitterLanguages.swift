@@ -41,6 +41,13 @@ public enum LeoTreeSitterLanguages {
         }
     }
 
+    /// Whether `configuration(for:fileExtension:)` returns at once (the grammar
+    /// was compiled already, or found missing), without compiling anything.
+    public static func isLoaded(_ language: LeoSyntaxLanguage, fileExtension: String?) -> Bool {
+        let key = CacheKey(language: language, isTSX: fileExtension?.lowercased() == "tsx")
+        return cache.withLock { $0[key] != nil }
+    }
+
     // Compiling a grammar's queries is the slow part of opening a file (about
     // a second for Swift), so each grammar is loaded once per process.
     private struct CacheKey: Hashable {
