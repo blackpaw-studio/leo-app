@@ -189,7 +189,12 @@ struct LeoHighlightingLifecycleTests {
         scrollView.reflectScrolledClipView(scrollView.contentView)
         scrollView.layoutSubtreeIfNeeded()
         // TextKit 2 moves its viewport on its own turn; wait for the repaint it triggers.
-        for _ in 0..<50 where textView.highlighting.paintedRange == firstWindow {
+        // ... and the old window's colour has been let go.
+        func caughtUp() -> Bool {
+            guard let painted = textView.highlighting.paintedRange, painted != firstWindow else { return false }
+            return textView.syntaxDecorator.spans.all.allSatisfy { NSIntersectionRange($0.range, painted).length > 0 }
+        }
+        for _ in 0..<50 where !caughtUp() {
             await Task.yield()
             await textView.highlighting.settled()
         }
