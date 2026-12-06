@@ -263,6 +263,64 @@ struct LeoTextProjectionTests {
         #expect(touched(line9..<line10, "a") == [10..<20])
     }
 
+    /// `projection` after each edit in turn, starting from `text`, and the
+    /// text each hidden range hides at the end.
+    private static func hiddenText(
+        _ projection: LeoTextProjection, from text: String, after edits: [(Range<Int>, String)]
+    ) -> [String] {
+        var projection = projection
+        var current = text
+        for (range, replacement) in edits {
+            let edit = LeoLineEdit(range: range, replacement: replacement)
+            projection = projection.applying(edit, in: LeoLineIndex(current))
+            current = (current as NSString).replacingCharacters(in: NSRange(location: range.lowerBound, length: range.count), with: replacement)
+        }
+        let index = LeoLineIndex(current)
+        return projection.hiddenRanges.map { hidden in
+            let start = index.range(ofLine: hidden.lines.lowerBound)!.lowerBound
+            let end = index.range(ofLine: hidden.lines.upperBound - 1)!.upperBound
+            return (current as NSString).substring(with: NSRange(location: start, length: end - start))
+        }
+    }
+
+    /// Undo and redo are edits like any other: whatever they put back is
+    /// never hidden, and what stayed hidden stays hidden. (`range.upperBound`
+    /// of the last hidden line includes its line break.)
+    @Test("undo and redo of a whole-line delete beside a hidden range hide exactly the text they hid before")
+    func undoRedoOfWholeLineDeletes() {
+        let text = Self.text
+        let hidden = Self.hiddenText(Self.sample, from: text, after: [])
+        #expect(hidden == [(10..<20).map { "L\($0)\n" }.joined()])
+        let line9 = Self.start(9, in: text)
+        let line10 = Self.start(10, in: text)
+        let line20 = Self.start(20, in: text)
+        // The line above: deleted, undone, redone.
+        let above = [(line9..<line10, ""), (line9..<line9, "L9\n")]
+        #expect(Self.hiddenText(Self.sample, from: text, after: above) == hidden)
+        #expect(Self.hiddenText(Self.sample, from: text, after: above + [(line9..<line10, "")]) == hidden)
+        // The line below.
+        let below = [(line20..<Self.start(21, in: text), ""), (line20..<line20, "L20\n")]
+        #expect(Self.hiddenText(Self.sample, from: text, after: below) == hidden)
+        // Its first line, deleted in another view: the rest stays hidden,
+        // and the undo puts the line back outside it.
+        let first = [(line10..<Self.start(11, in: text), ""), (line10..<line10, "L10\n")]
+        let rest = [(11..<20).map { "L\($0)\n" }.joined()]
+        #expect(Self.hiddenText(Self.sample, from: text, after: Array(first.prefix(1))) == rest)
+        #expect(Self.hiddenText(Self.sample, from: text, after: first) == rest)
+    }
+
+    @Test("whole lines put at the start of a hidden range's first line stay visible above it")
+    func wholeLinesInsertedAtHiddenStartStayVisible() {
+        let text = Self.text
+        let line10 = Self.start(10, in: text)
+        let pasted = Self.edit(Self.sample, in: text, replacing: line10..<line10, with: "a\nb\n")
+        #expect(pasted.hiddenRanges.map(\.lines) == [12..<22])
+        // Nothing hidden changes, so revealing it isn't needed; inside the range it is.
+        #expect(Self.sample.hiddenRanges(touchedBy: LeoLineEdit(range: line10..<line10, replacement: "a\n"), in: LeoLineIndex(text)).isEmpty)
+        let inside = Self.start(12, in: text)
+        #expect(Self.sample.hiddenRanges(touchedBy: LeoLineEdit(range: inside..<inside, replacement: "a\n"), in: LeoLineIndex(text)).map(\.lines) == [10..<20])
+    }
+
     /// Random edits over random projections: whatever the edit, the result is
     /// a well-formed projection over the new text (sorted, disjoint,
     /// non-empty hidden ranges and gaps on lines that exist), and an edit

@@ -164,6 +164,12 @@ final class LeoEditorBuffer {
     /// Gotcha 6); a later one replaces a waiting one. `willApply` runs just
     /// before the text lands (the document moves its saved text and disk
     /// version then, not while the load waits).
+    ///
+    /// Each view's projection moves with it like with any edit, but it is
+    /// one wide replacement (everything between the first and last changed
+    /// character): hidden ranges inside it are dropped, and gaps and bands
+    /// inside it collapse onto its last line. Whoever owns a view's
+    /// projection must apply it again once the new text has landed.
     func applyExternalText(_ text: String, willApply: (() -> Void)? = nil) {
         guard !hasMarkedText else {
             pendingExternalText = (text, willApply)
