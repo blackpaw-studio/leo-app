@@ -66,6 +66,12 @@ public final class LeoTreeSitterDocument {
                     languageProvider: languageProvider,
                     contentProvider: { LanguageLayer.Content(string: content(), limit: $0) },
                     contentSnapshopProvider: { LanguageLayer.ContentSnapshot(string: content(), limit: $0) },
+                    // Neon calls this from `RangeProcessor.contentLength` (didChangeContent
+                    // and processing), `RangeValidator`'s `currentLength` and
+                    // `UnversionableContent.length(for:)` (the sublayer validator's
+                    // closures). `TreeSitterClient` is `@MainActor` and passes
+                    // `isolation: MainActor.shared` to all three, so each runs on
+                    // the main actor; re-check if a Neon bump drops that.
                     lengthProvider: { MainActor.assumeIsolated { length?() ?? content().utf16.count } },
                     invalidationHandler: { set in MainActor.assumeIsolated { onInvalidate(set) } },
                     locationTransformer: { _ in nil }
