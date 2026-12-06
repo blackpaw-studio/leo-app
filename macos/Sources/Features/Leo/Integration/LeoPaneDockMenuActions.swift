@@ -11,7 +11,8 @@ extension TerminalController {
     /// Enables the item for a focused pane and checks the pane's edge now.
     func validateLeoDockMenuItem(_ item: NSMenuItem, edge: LeoDockEdge) -> Bool {
         let state = LeoMenuCommands.dockFocusedPaneItem(
-            edge, focused: focusedLeoDockPane, layout: leoSession?.paneDock.layout ?? LeoPaneDockLayout())
+            edge, focused: focusedLeoDockPane, layout: leoSession?.paneDock.layout ?? LeoPaneDockLayout(),
+            placement: leoSession?.split?.detailColumn?.placement ?? .classic)
         item.state = state.isChecked ? .on : .off
         return state.isEnabled && leoSession?.split?.paneDock != nil
     }

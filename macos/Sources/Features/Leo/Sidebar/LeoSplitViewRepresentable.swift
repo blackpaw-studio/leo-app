@@ -216,9 +216,9 @@ enum LeoSplitViewControllerFactory {
         // With a plugin system the detail column is the terminal over the agent pane;
         // with Files too, it puts the row in the IDE layouts (step 13b).
         let ide: LeoIDEHosting? = {
-            guard let dock, let panes = sidePanes.panes, let ideLayout else { return nil }
+            guard let dock, let panes = sidePanes.panes, let ideLayout, let agentPane else { return nil }
             return LeoIDEHosting(
-                dock: dock, placements: LeoIDEPlacementFeed.placements(panes: panes, layout: ideLayout),
+                dock: dock, placements: LeoIDEPlacementFeed.placements(panes: panes, layout: ideLayout, agentPane: agentPane),
                 toolbarInset: sidePaneHeaderTopInset)
         }()
         let detailController: NSViewController = agentPane.map { model in

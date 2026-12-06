@@ -112,11 +112,11 @@ enum LeoMenuCommands {
 
     /// View ▸ Dock Focused Pane Right / Below (B-439): enabled while Browser
     /// or Files has focus, with the pane's edge now checked (choosing it
-    /// does nothing).
+    /// does nothing). Off in the IDE layouts, which place Files themselves.
     static func dockFocusedPaneItem(
-        _ edge: LeoDockEdge, focused: LeoDockPane?, layout: LeoPaneDockLayout
+        _ edge: LeoDockEdge, focused: LeoDockPane?, layout: LeoPaneDockLayout, placement: LeoIDEPlacement = .classic
     ) -> (isEnabled: Bool, isChecked: Bool) {
-        guard let focused else { return (false, false) }
+        guard let focused, !placement.isIDE else { return (false, false) }
         return (true, layout.edge(of: focused) == edge)
     }
 

@@ -16,7 +16,7 @@ import LeoKit
     @Published private(set) var agent: LeoAgentPaneAgent?
     /// Where the row sits: the IDE placements add the Agent tab. Set by the
     /// detail column, which owns the layout (step 13b).
-    private(set) var placement: LeoIDEPlacement = .classic
+    @Published private(set) var placement: LeoIDEPlacement = .classic
     /// The drawer as it was before an IDE placement took it, given back on leaving.
     private var classicState: LeoAgentPaneState?
     /// The Agent tab's summary: the agent's activity line as it changes.
@@ -26,7 +26,12 @@ import LeoKit
     let surfaces: LeoPluginSurfaces?
     /// What the Terminal tab runs on; set by the window's session once it has a
     /// controller. Without it the Terminal tab draws nothing.
-    var drawer: LeoDrawerEnvironment?
+    var drawer: LeoDrawerEnvironment? {
+        didSet { drawer?.mainFocusOverride = { [weak self] in self?.focusEditorIfIDE() ?? false } }
+    }
+    /// Takes the keyboard into the editor (step 13b); set by the detail column
+    /// that hosts it.
+    var focusEditor: (@MainActor () -> Void)?
     private let store: LeoAgentPaneStateStore
     private let settings: LeoBuiltInPaneSettings
     private var subscription: AnyCancellable?
@@ -93,17 +98,39 @@ import LeoKit
         apply(state.toggled(available: tabs.map(\.id)))
     }
 
+    /// The keyboard goes back to the main view: the editor while an IDE
+    /// layout has the agent in the drawer, else the agent's own surface.
+    func focusMain() {
+        if !focusEditorIfIDE() { drawer?.focusMain() }
+    }
+
     func setHeight(_ proposed: CGFloat, columnHeight: CGFloat) {
         apply(state.settingHeight(proposed, columnHeight: columnHeight))
     }
 
     // MARK: Private
 
+    private func focusEditorIfIDE() -> Bool {
+        guard placement.isIDE, let focusEditor else { return false }
+        focusEditor()
+        return true
+    }
+
     private func apply(_ next: LeoAgentPaneState, persisting: Bool = true) {
         guard next != state else { return }
         state = next
-        if persisting { store.save(next) }
+        if persisting { remember(next) }
         openSlots()
+    }
+
+    /// What is saved for every window. An IDE placement's drawer (the Agent
+    /// tab, open) is not the user's choice for the classic one, so there only
+    /// the height is: folded into the classic state, which is what comes back.
+    private func remember(_ next: LeoAgentPaneState) {
+        guard placement.isIDE, let classic = classicState else { return store.save(next) }
+        let folded = LeoAgentPaneState(isExpanded: classic.isExpanded, selectedTabID: classic.selectedTabID, height: next.height)
+        classicState = folded
+        store.save(folded)
     }
 
     private func refreshTabs(showsTerminal: Bool? = nil) {

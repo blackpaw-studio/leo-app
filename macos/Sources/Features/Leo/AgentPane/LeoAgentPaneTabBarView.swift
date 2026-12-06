@@ -11,6 +11,8 @@ final class LeoAgentPaneTabBarView: NSView {
     private(set) var tabViews: [LeoAgentPaneTabView] = []
     private var selectedID: String?
     private var isExpanded = false
+    /// The expand/collapse chevron is on screen.
+    var isChevronShown: Bool { !chevron.isHidden }
     private let overflow = NSButton(title: "", target: nil, action: nil)
     private let chevron = NSButton(title: "", target: nil, action: nil)
     private let separator = NSBox()
@@ -39,7 +41,7 @@ final class LeoAgentPaneTabBarView: NSView {
     override var isFlipped: Bool { true }
 
     /// Replaces the tabs (the views, so their summary hosts, are the caller's to keep stable).
-    func setTabs(_ views: [LeoAgentPaneTabView], selected: String?, isExpanded: Bool) {
+    func setTabs(_ views: [LeoAgentPaneTabView], selected: String?, isExpanded: Bool, showsChevron: Bool = true) {
         if views.map(\.tab) != tabViews.map(\.tab) || views.contains(where: { v in !tabViews.contains { $0 === v } }) {
             tabViews.forEach { $0.removeFromSuperview() }
             tabViews = views
@@ -50,6 +52,7 @@ final class LeoAgentPaneTabBarView: NSView {
         }
         selectedID = selected
         self.isExpanded = isExpanded
+        chevron.isHidden = !showsChevron
         let symbol = isExpanded ? "chevron.down" : "chevron.up"
         chevron.image = NSImage(systemSymbolName: symbol, accessibilityDescription: isExpanded ? "Collapse agent pane" : "Expand agent pane")
         chevron.toolTip = isExpanded ? "Collapse" : "Expand"
@@ -61,7 +64,7 @@ final class LeoAgentPaneTabBarView: NSView {
         let height = LeoAgentPaneState.collapsedHeight
         separator.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1)
         chevron.frame = NSRect(x: bounds.width - Self.trailingWidth, y: 0, width: Self.trailingWidth, height: height)
-        let room = max(0, bounds.width - Self.trailingWidth - Self.inset)
+        let room = max(0, bounds.width - (chevron.isHidden ? 0 : Self.trailingWidth) - Self.inset)
         let fit = LeoAgentPaneTabLayout.fit(
             tabs: tabViews.map(\.measuredTab), selected: selectedID, width: Double(room - Self.inset),
             spacing: Double(Self.spacing), overflowWidth: Double(Self.overflowWidth))
