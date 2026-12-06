@@ -63,14 +63,14 @@ struct LeoAgentToolbarToolsTests {
         let fixture = Self.makeFixture()
         defer { fixture.window.close() }
         let ids = fixture.items.map(\.itemIdentifier)
-        let tail: [NSToolbarItem.Identifier] = [.leoFiles, .leoBrowser, .leoAgentPane, .leoViewSwitch, .leoInterrupt, .leoMore]
+        let tail: [NSToolbarItem.Identifier] = [.leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoViewSwitch, .leoInterrupt, .leoMore]
         #expect(Array(ids.suffix(tail.count)) == tail, "\(ids.map(\.rawValue))")
     }
 
     @Test func theTogglesFoldBeforeInterruptAndTheSwitch() async {
         let fixture = Self.makeFixture()
         defer { fixture.window.close() }
-        for id in [NSToolbarItem.Identifier.leoFiles, .leoBrowser, .leoAgentPane] {
+        for id in [NSToolbarItem.Identifier.leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane] {
             #expect(fixture.item(id)?.visibilityPriority == .low, "\(id.rawValue)")
         }
     }

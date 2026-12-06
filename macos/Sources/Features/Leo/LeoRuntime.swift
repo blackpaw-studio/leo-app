@@ -21,6 +21,8 @@ import LeoKit
     let builtInPanes: LeoBuiltInPaneSettings
     /// Where Browser and Files dock, shared by every window (B-439).
     let paneDock: LeoPaneDockStore
+    /// The IDE layout (1a dock / 1b split), shared by every window.
+    let ideLayout: LeoIDELayoutStore
     private var drawerSwitchSubscription: AnyCancellable?
     let registry: LeoWindowSessionRegistry
     let actions: LeoAgentActions
@@ -228,6 +230,7 @@ import LeoKit
         })
         builtInPanes = LeoBuiltInPaneSettings(defaults: defaults)
         paneDock = LeoPaneDockStore(defaults: defaults)
+        ideLayout = LeoIDELayoutStore(defaults: defaults)
         self.registry = registry
         drawerSwitchSubscription = LeoDrawerTerminalSwitch.closeShellsWhenTurnedOff(settings: builtInPanes) { [weak registry] in
             registry?.sessions.forEach { $0.drawerEnvironment?.pool.closeAll() }
@@ -733,6 +736,7 @@ import LeoKit
         let sessionID = session.id
         session.builtInPanes = builtInPanes
         session.paneDock = paneDock
+        session.ideLayout = ideLayout
         session.pluginSurfaces = pluginSurfaces
         session.drawerEnvironment = LeoDrawerEnvironment(
             shells: LeoDrawerShells(app: { [weak controller] in controller?.ghostty.app }),

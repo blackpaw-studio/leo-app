@@ -144,6 +144,8 @@ import LeoKit
             let summary = LeoDrawerSummaryView(identity: identity, environment: drawer)
             summary.onChange = { [weak self] in self?.tabBar.needsLayout = true }
             return summary
+        case .agent:
+            return nil  // 13b: the agent tab's summary (its activity line)
         }
     }
 

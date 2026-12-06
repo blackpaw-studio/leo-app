@@ -117,6 +117,8 @@ struct LeoWindowVisibilityState: Equatable {
     /// Where Browser and Files dock, app-wide (wired by the runtime; a
     /// session without it reads its own defaults).
     var paneDock: LeoPaneDockStore
+    /// The IDE layout, app-wide (wired by the runtime like `paneDock`).
+    var ideLayout: LeoIDELayoutStore
 
     func adopt(_ container: LeoRowPaneContainerViewController) {
         switch container.role {
@@ -210,6 +212,7 @@ struct LeoWindowVisibilityState: Equatable {
         self.id = id
         self.defaults = defaults
         paneDock = LeoPaneDockStore(defaults: defaults)
+        ideLayout = LeoIDELayoutStore(defaults: defaults)
         let windowBox = LeoWeakWindow(window)
         panes = LeoRowPanes(
             makeAccess: makeFileAccess,

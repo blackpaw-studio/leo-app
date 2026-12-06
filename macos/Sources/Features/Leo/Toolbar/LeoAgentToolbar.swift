@@ -404,7 +404,7 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
     /// bindings (macOS 14 and earlier).
     private func syncItemPresence() {
         guard let toolbar else { return }
-        let toggles: Set<NSToolbarItem.Identifier> = [.leoFiles, .leoBrowser, .leoAgentPane, .leoViewSwitch]
+        let toggles: Set<NSToolbarItem.Identifier> = [.leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoViewSwitch]
         setPresence(of: .leoUpdate, isUpdateShowing && showsUpdateItem, in: toolbar) { toolbar in
             toolbar.items.firstIndex { toggles.contains($0.itemIdentifier) } ?? toolbar.items.count
         }
@@ -422,7 +422,7 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
         switch (isPresent, current) {
         case (true, nil) where didRemoveBrowserForSetting:
             didRemoveBrowserForSetting = false
-            let next = toolbar.items.firstIndex { [.leoAgentPane, .leoViewSwitch].contains($0.itemIdentifier) } ?? toolbar.items.count
+            let next = toolbar.items.firstIndex { [.leoIDELayout, .leoAgentPane, .leoViewSwitch].contains($0.itemIdentifier) } ?? toolbar.items.count
             toolbar.insertItem(withItemIdentifier: .leoBrowser, at: next)
         case (false, let position?):
             didRemoveBrowserForSetting = true
@@ -457,7 +457,7 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
         case .leoResetZoom: makeResetZoomItem()
         case .leoUpdate: makeUpdateItem()
         case .leoViewSwitch: makeViewSwitchItem()
-        case .leoFiles, .leoBrowser, .leoAgentPane: makeToggleItem(identifier)
+        case .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane: makeToggleItem(identifier)
         case .leoInterrupt: makeInterruptItem()
         case .leoMore: makeMoreItem()
         default: nil

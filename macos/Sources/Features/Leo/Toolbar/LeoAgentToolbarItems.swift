@@ -4,6 +4,7 @@ extension NSToolbarItem.Identifier {
     static let leoTitleMenu = NSToolbarItem.Identifier("leo.toolbar.titleMenu")
     static let leoFiles = NSToolbarItem.Identifier("leo.toolbar.files")
     static let leoBrowser = NSToolbarItem.Identifier("leo.toolbar.browser")
+    static let leoIDELayout = NSToolbarItem.Identifier("leo.toolbar.ideLayout")
     static let leoAgentPane = NSToolbarItem.Identifier("leo.toolbar.agentPane")
 }
 
@@ -17,7 +18,7 @@ enum LeoAgentToolbarItems {
     /// The items in order once the split view has been handed over.
     static let defaultOrder: [Identifier] = [
         .leoSidebarToggle, .leoSplitSeparator, .leoTitleMenu, .flexibleSpace, .leoActivity, .flexibleSpace,
-        .leoResetZoom, .leoUpdate, .leoFiles, .leoBrowser, .leoAgentPane, .leoViewSwitch, .leoInterrupt, .leoMore,
+        .leoResetZoom, .leoUpdate, .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoViewSwitch, .leoInterrupt, .leoMore,
     ]
 
     /// Items the user can't drag out. The title, the switch and "⋯" are
@@ -43,14 +44,14 @@ enum LeoAgentToolbarItems {
 
     private static let paletteLabels: [Identifier: String] = [
         .leoTitleMenu: "Agent", .leoSidebarToggle: "Sidebar", .leoActivity: "Status", .leoResetZoom: "Reset Zoom",
-        .leoUpdate: "Update", .leoFiles: "Files", .leoBrowser: "Browser", .leoAgentPane: "Agent Pane",
+        .leoUpdate: "Update", .leoFiles: "Files", .leoBrowser: "Browser", .leoIDELayout: "Layout", .leoAgentPane: "Agent Pane",
         .leoViewSwitch: "View", .leoInterrupt: "Interrupt", .leoMore: "More",
     ]
 
     private static let tooltips: [Identifier: String] = [
         .leoTitleMenu: "Agent actions", .leoSidebarToggle: "Show Agents Sidebar", .leoActivity: "Agent status",
         .leoResetZoom: "Reset Split Zoom", .leoUpdate: "Update status", .leoFiles: "Show Files",
-        .leoBrowser: "Show Agent Browser", .leoAgentPane: "Show Agent Pane", .leoViewSwitch: "Terminal or Chat",
+        .leoBrowser: "Show Agent Browser", .leoIDELayout: "Move Agent to the Side", .leoAgentPane: "Show Agent Pane", .leoViewSwitch: "Terminal or Chat",
         .leoInterrupt: "Interrupt", .leoMore: "More actions",
     ]
 
@@ -70,7 +71,7 @@ enum LeoAgentToolbarItems {
     /// the priorities they set themselves.
     static func visibilityPriority(for identifier: Identifier) -> NSToolbarItem.VisibilityPriority {
         switch identifier {
-        case .leoFiles, .leoBrowser, .leoAgentPane: .low
+        case .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane: .low
         case .leoInterrupt: .standard
         default: .user
         }

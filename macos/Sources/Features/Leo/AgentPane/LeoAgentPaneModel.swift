@@ -14,6 +14,9 @@ import LeoKit
     @Published private(set) var tabs: [LeoAgentPaneTab] = []
     /// The agent the window shows; nil for a terminal or nothing selected.
     @Published private(set) var agent: LeoAgentPaneAgent?
+    /// Where the row sits: the IDE placements add the Agent tab. Set by the
+    /// layout owner (step 13b); `.classic` until then.
+    private(set) var placement: LeoIDEPlacement = .classic
 
     let surfaces: LeoPluginSurfaces?
     /// What the Terminal tab runs on; set by the window's session once it has a
@@ -53,6 +56,12 @@ import LeoKit
         openSlots()
     }
 
+    func setPlacement(_ next: LeoIDEPlacement) {
+        guard next != placement else { return }
+        placement = next
+        refreshTabs()
+    }
+
     func tapTab(_ id: String) { apply(state.tappingTab(id, available: tabs.map(\.id))) }
     func toggle() { apply(state.toggled(available: tabs.map(\.id))) }
 
@@ -71,7 +80,8 @@ import LeoKit
 
     private func refreshTabs(showsTerminal: Bool? = nil) {
         let next = LeoAgentPaneTabs.make(
-            from: surfaces?.manager?.plugins ?? [], showsTerminal: showsTerminal ?? settings.showsTerminalTab)
+            from: surfaces?.manager?.plugins ?? [], showsTerminal: showsTerminal ?? settings.showsTerminalTab,
+            placement: placement)
         guard next != tabs else { return }
         tabs = next
         openSlots()

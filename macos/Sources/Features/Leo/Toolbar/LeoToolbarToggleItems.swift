@@ -24,6 +24,9 @@ final class LeoToolbarToggleItems: NSObject {
         Spec(identifier: .leoFiles, symbol: "folder", action: #selector(TerminalController.toggleLeoFilesPanel(_:)), tool: \.files),
         Spec(identifier: .leoBrowser, symbol: "globe", action: #selector(TerminalController.toggleLeoAgentBrowser(_:)), tool: \.browser),
         Spec(
+            identifier: .leoIDELayout, symbol: "rectangle.righthalf.inset.filled",
+            action: #selector(TerminalController.toggleLeoIDELayout(_:)), tool: \.ideLayout),
+        Spec(
             identifier: .leoAgentPane, symbol: "rectangle.bottomthird.inset.filled",
             action: #selector(TerminalController.toggleLeoAgentPane(_:)), tool: \.agentPane),
     ]
@@ -62,7 +65,7 @@ final class LeoToolbarToggleItems: NSObject {
 
     /// Hides the toggles while the toolbar has no room for them (macOS 15
     /// and later; before that they fold into the overflow by priority). The
-    /// Browser toggle is also hidden while the Agent browser setting is off.
+    /// Browser toggle is also hidden while the Agent browser setting is off, and the Layout toggle while Files is closed.
     func setFolded(_ isFolded: Bool) {
         guard self.isFolded != isFolded else { return }
         self.isFolded = isFolded
@@ -74,7 +77,9 @@ final class LeoToolbarToggleItems: NSObject {
 
     private func syncVisibility(_ item: NSToolbarItem) {
         guard #available(macOS 15.0, *) else { return }
-        let isHidden = isFolded || (item.itemIdentifier == .leoBrowser && !state.browser.isPresent)
+        let isHidden = isFolded
+            || (item.itemIdentifier == .leoBrowser && !state.browser.isPresent)
+            || (item.itemIdentifier == .leoIDELayout && !state.ideLayout.isPresent)
         if item.isHidden != isHidden { item.isHidden = isHidden }
     }
 
@@ -98,6 +103,8 @@ final class LeoToolbarToggleItems: NSObject {
     }
 
     private static func tooltip(for identifier: NSToolbarItem.Identifier, isOn: Bool) -> String? {
+        // The layout button names what the click does, not a panel to hide.
+        if identifier == .leoIDELayout { return isOn ? "Move Agent Below Editor" : "Move Agent to the Side" }
         let base = LeoAgentToolbarItems.tooltip(for: identifier)
         return isOn ? base?.replacingOccurrences(of: "Show", with: "Hide") : base
     }

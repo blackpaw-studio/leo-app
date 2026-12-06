@@ -13,7 +13,7 @@ struct LeoAgentToolbarItemsTests {
         #expect(
             Items.defaultOrder == [
                 .leoSidebarToggle, .leoSplitSeparator, .leoTitleMenu, .flexibleSpace, .leoActivity, .flexibleSpace,
-                .leoResetZoom, .leoUpdate, .leoFiles, .leoBrowser, .leoAgentPane, .leoViewSwitch, .leoInterrupt, .leoMore,
+                .leoResetZoom, .leoUpdate, .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoViewSwitch, .leoInterrupt, .leoMore,
             ])
     }
 
@@ -27,7 +27,7 @@ struct LeoAgentToolbarItemsTests {
 
     @Test func theUserRemovableItemsAreTheTogglesTheStatusCapsuleAndInterrupt() {
         let removable = Set(Items.defaultOrder).subtracting(Items.immovable).subtracting([.flexibleSpace])
-        #expect(removable == [.leoFiles, .leoBrowser, .leoAgentPane, .leoActivity, .leoInterrupt])
+        #expect(removable == [.leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoActivity, .leoInterrupt])
     }
 
     @Test func theAllowedItemsAreThePaletteLessWhatTheAppPlacesItself() {
@@ -76,7 +76,7 @@ struct LeoAgentToolbarItemsTests {
     }
 
     @Test func theTogglesFoldFirstThenInterruptAndTheRestLast() {
-        for toggle in [NSToolbarItem.Identifier.leoFiles, .leoBrowser, .leoAgentPane] {
+        for toggle in [NSToolbarItem.Identifier.leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane] {
             #expect(Items.visibilityPriority(for: toggle) == .low)
         }
         #expect(Items.visibilityPriority(for: .leoInterrupt) == .standard)

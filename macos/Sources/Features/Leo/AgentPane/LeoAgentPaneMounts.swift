@@ -11,6 +11,8 @@ struct LeoAgentPaneAgent: Equatable {
 enum LeoAgentPaneMount: Equatable {
     case plugin(LeoPluginSlotKey)
     case terminal(LeoAgentIdentity)
+    /// The agent's own surface, hosted by the IDE layout (step 13b).
+    case agent(LeoAgentIdentity)
 
     var pluginKey: LeoPluginSlotKey? {
         if case .plugin(let key) = self { return key }
@@ -45,6 +47,8 @@ struct LeoAgentPaneMounts: Equatable {
             switch tab.kind {
             case .terminal:
                 return .terminal(agent.identity)
+            case .agent:
+                return .agent(agent.identity)
             case .plugin(let paneID):
                 return .plugin(LeoPluginSlotKey(pluginID: tab.id, slot: .pane(id: paneID, part: part, agent: agent.ref)))
             }

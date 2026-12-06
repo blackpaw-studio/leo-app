@@ -6,11 +6,23 @@ import Testing
 struct LeoToolbarToolStateTests {
     private func state(
         hasAgent: Bool = true, browserSettingOn: Bool = true, filesOpen: Bool = false, browserFront: Bool = false,
-        editorHasTabs: Bool = false, paneShown: Bool = true, paneExpanded: Bool = false
+        editorHasTabs: Bool = false, paneShown: Bool = true, paneExpanded: Bool = false, layout: LeoIDELayout = .dock
     ) -> LeoToolbarToolState {
         LeoToolbarToolState(
             hasAgent: hasAgent, browserSettingOn: browserSettingOn, filesOpen: filesOpen, browserFront: browserFront,
-            editorHasTabs: editorHasTabs, paneShown: paneShown, paneExpanded: paneExpanded)
+            editorHasTabs: editorHasTabs, paneShown: paneShown, paneExpanded: paneExpanded, layout: layout)
+    }
+
+    @Test func theLayoutToggleIsPresentOnlyWhileFilesIsOpenOnAnAgent() {
+        #expect(!state(filesOpen: false).ideLayout.isPresent)
+        #expect(!state(hasAgent: false, filesOpen: true).ideLayout.isPresent)
+        let open = state(filesOpen: true)
+        #expect(open.ideLayout.isPresent && open.ideLayout.isEnabled)
+    }
+
+    @Test func theLayoutToggleIsLitInTheSplitLayoutOnly() {
+        #expect(!state(filesOpen: true, layout: .dock).ideLayout.isOn)
+        #expect(state(filesOpen: true, layout: .split).ideLayout.isOn)
     }
 
     @Test func withNoAgentEveryToggleIsDisabledAndOff() {
