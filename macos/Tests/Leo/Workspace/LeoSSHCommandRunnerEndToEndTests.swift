@@ -96,7 +96,7 @@ struct LeoSSHCommandRunnerEndToEndTests {
         let before = await LeoExecTestSupport.capture { () async throws(LeoCommandError) -> LeoCommandResult in try await runner.run(request) }
         #expect(before.success?.status == 0)
 
-        own.endConnection()
+        await own.endConnection()
         let after = await LeoExecTestSupport.capture { () async throws(LeoCommandError) -> LeoCommandResult in try await runner.run(request) }
         #expect(after.failure == .disconnected)
         #expect(own.controlSocketState != .live, "the runner must not have opened a connection of its own")

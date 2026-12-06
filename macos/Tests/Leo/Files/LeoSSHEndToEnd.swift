@@ -123,7 +123,7 @@ final class LeoSSHEndToEndConnection: @unchecked Sendable {
             }
             return connection
         } catch {
-            terminate(process)
+            await terminate(process)
             try? FileManager.default.removeItem(at: localDirectory)
             throw error
         }
@@ -171,8 +171,8 @@ final class LeoSSHEndToEndConnection: @unchecked Sendable {
 
     /// Ends the master only, leaving the remote directory, so a test can see what a command
     /// does once the connection is gone.
-    func endConnection() {
-        Self.terminate(process)
+    func endConnection() async {
+        await Self.terminate(process)
     }
 
     var controlSocketState: LeoControlSocketState { LeoControlSocket.inspect(controlPath) }
@@ -191,7 +191,7 @@ final class LeoSSHEndToEndConnection: @unchecked Sendable {
         } else {
             try? FileManager.default.removeItem(atPath: remoteDirectory)
         }
-        Self.terminate(process)
+        await Self.terminate(process)
         try? FileManager.default.removeItem(at: localDirectory)
     }
 
@@ -233,10 +233,25 @@ final class LeoSSHEndToEndConnection: @unchecked Sendable {
         return String(data: result.stdout, encoding: .utf8) ?? ""
     }
 
-    private static func terminate(_ process: Process) {
-        if process.isRunning { process.terminate() }
-        process.waitUntilExit()
+    /// Stops the master with a direct SIGTERM (then SIGKILL) and waits for it to be gone with a
+    /// bounded poll. `Process.waitUntilExit()` is not used: in a process running suites
+    /// concurrently it was seen to wait for ever on a master that had been signalled, so the
+    /// helper could hang a whole opt-in run.
+    private static func terminate(_ process: Process) async {
+        let pid = process.processIdentifier
+        func isGone() -> Bool { !process.isRunning || kill(pid, 0) != 0 }
+        guard pid > 0, !isGone() else { return }
+        kill(pid, SIGTERM)
+        for attempt in 0..<exitPollAttempts {
+            if isGone() { return }
+            if attempt == exitPollAttempts / 2 { kill(pid, SIGKILL) }
+            try? await Task.sleep(for: exitPollInterval)
+        }
+        Issue.record("the ssh master (pid \(pid)) is still there after SIGKILL")
     }
+
+    private static let exitPollInterval = Duration.milliseconds(50)
+    private static let exitPollAttempts = 100
 }
 
 /// A counting semaphore for async code.
