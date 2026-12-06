@@ -6,6 +6,8 @@ import LeoKit
 /// changes the hunk is classified from the merge-base, HEAD and working-tree
 /// texts, and a committed one's sha comes from `git blame` over its HEAD
 /// lines, at most `maxBlames` at a time (the status poll shares the host).
+/// Blame answers go in a cache that outlives this object, so the headers a
+/// re-diff rebuilds don't ask git again for the same HEAD lines.
 @MainActor
 final class LeoDiffOrigins {
     enum Chip: Equatable {
@@ -42,6 +44,7 @@ final class LeoDiffOrigins {
     private let mode: Mode
     private let hunks: [LeoHunk]
     private let blame: Blame
+    private let blames: LeoDiffBlameCache
     private(set) var chips: [Int: Chip] = [:]
     /// Hunks whose header has been in view (each is worked out once).
     private var seen: Set<Int> = []
@@ -52,10 +55,13 @@ final class LeoDiffOrigins {
     /// A chip changed.
     var onChange: (Int) -> Void = { _ in }
 
-    init(mode: Mode, hunks: [LeoHunk], blame: @escaping Blame) {
+    init(mode: Mode, hunks: [LeoHunk], blames: LeoDiffBlameCache? = nil, blame: @escaping Blame) {
         self.mode = mode
         self.hunks = hunks
+        let blames = blames ?? LeoDiffBlameCache()
+        self.blames = blames
         self.blame = blame
+        if case .classify(_, let head, _) = mode { blames.use(head: head) }
     }
 
     static func mode(for content: LeoDiffContent, newText: String) -> Mode {
@@ -73,7 +79,7 @@ final class LeoDiffOrigins {
         guard !isCancelled, hunks.indices.contains(hunk), seen.insert(hunk).inserted else { return }
         switch mode {
         case .uncommitted: set(.uncommitted, for: hunk)
-        case .commit(let sha): set(.committed(String(sha.prefix(Self.shortShaLength))), for: hunk)
+        case .commit(let sha): set(.committed(Self.short(sha)), for: hunk)
         case .unknown: break
         case .classify(let mergeBase, let head, let worktree):
             let target = hunks[hunk]
@@ -116,8 +122,9 @@ final class LeoDiffOrigins {
         guard !isCancelled else { return }
         // A mixed hunk (committed, then edited again) shows as Uncommitted.
         guard found.origin == .committed else { return set(.uncommitted, for: hunk) }
+        guard let lines = found.headLines else { return set(.committed(nil), for: hunk) }
+        if let sha = blames[lines] { return set(.committed(Self.short(sha)), for: hunk) }
         set(.committed(nil), for: hunk)
-        guard let lines = found.headLines else { return }
         waiting.append((hunk, lines))
         startBlames()
     }
@@ -131,10 +138,15 @@ final class LeoDiffOrigins {
                 let sha = try? await blame(next.lines)
                 guard let self else { return }
                 running -= 1
-                if let sha, !isCancelled { set(.committed(String(sha.prefix(Self.shortShaLength))), for: next.hunk) }
+                if let sha { blames[next.lines] = sha }
+                if let sha, !isCancelled { set(.committed(Self.short(sha)), for: next.hunk) }
                 startBlames()
             })
         }
+    }
+
+    private static func short(_ sha: String) -> String {
+        String(sha.prefix(shortShaLength))
     }
 
     private func set(_ chip: Chip, for hunk: Int) {

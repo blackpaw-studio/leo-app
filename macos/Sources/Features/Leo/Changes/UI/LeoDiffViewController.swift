@@ -42,6 +42,8 @@ final class LeoDiffViewController: NSViewController {
     private var origins: LeoDiffOrigins?
     private var commentGaps: [LeoSideBySideLayout.Comment] = []
     private var scrollSync: LeoDiffScrollSync?
+    /// Blame answers kept across header rebuilds (a re-diff after an edit).
+    private var blames = LeoDiffBlameCache()
     /// Naming the headers' declarations from the grammar.
     private var symbolsTask: Task<Void, Never>?
     private var contentSubscriptions: Set<AnyCancellable> = []
@@ -146,6 +148,8 @@ final class LeoDiffViewController: NSViewController {
     func show(_ content: LeoDiffContent) {
         _ = view
         let previousDocument = self.content?.document
+        // Another file's blame answers aren't this one's.
+        if content.file.path != self.content?.file.path { blames = LeoDiffBlameCache() }
         tearDownSides()
         if let previousDocument { releaseLater(previousDocument) }
         self.content = content
@@ -402,7 +406,7 @@ final class LeoDiffViewController: NSViewController {
         origins?.cancel()
         let path = content.file.path
         let texts = dependencies.texts()
-        let origins = LeoDiffOrigins(mode: LeoDiffOrigins.mode(for: content, newText: newText), hunks: hunks) { lines in
+        let origins = LeoDiffOrigins(mode: LeoDiffOrigins.mode(for: content, newText: newText), hunks: hunks, blames: blames) { lines in
             try await texts?.newestCommit(path: path, lines: lines)
         }
         origins.onChange = { [weak self] hunk in
