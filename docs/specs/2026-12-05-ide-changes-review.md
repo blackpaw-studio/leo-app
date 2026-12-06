@@ -165,3 +165,5 @@ Agent writes a file → the status poll (or the agent going idle) → `LeoGitWor
 - Revert is disabled on deleted files.
 - Discard refuses, rather than re-prompting, when the file changed while the sheet was open.
 - Esc or Cancel on a comment box with text asks "Discard this comment?".
+- Leaving a file whose diff has unsaved edits keeps them in a background editor tab (opened on the first edit).
+- Discard needs a saved buffer ("Save or undo your edits first").
