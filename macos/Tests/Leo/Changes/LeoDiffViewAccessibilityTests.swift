@@ -34,4 +34,34 @@ struct LeoDiffViewAccessibilityTests {
         // An unchanged line has none.
         #expect(!added.contains { $0.label.hasPrefix("Line 9,") })
     }
+
+    private func lineElements(_ side: LeoDiffSide) -> [NSAccessibilityElement] {
+        (side.container.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+    }
+
+    /// VoiceOver keeps its place on an element it was given: asking again,
+    /// with nothing changed, hands back the same elements. A re-diff builds
+    /// them again, so they say what the lines say now.
+    @Test func lineElementsLastUntilTheDiffChanges() async throws {
+        let sleeper = LeoDebounceSleeper()
+        let rig = LeoDiffViewRig(size: NSSize(width: 1000, height: 420)) { $0.sleep = sleeper.sleep }
+        defer { Task { await rig.close() } }
+        rig.controller.show(LeoDiffFixtures.content())
+        rig.layOut()
+        let new = try #require(rig.controller.newSide)
+
+        let first = lineElements(new)
+        try #require(first.contains { $0.accessibilityLabel() == "Line 11, let tenB = 10" })
+        let second = lineElements(new)
+        #expect(second.count == first.count && zip(first, second).allSatisfy { $0 === $1 }, "the same elements, asked twice")
+
+        // An edit within an added line: the line keeps its place, its words change.
+        new.buffer.setText(new.buffer.text.replacingOccurrences(of: "let tenB = 10\n", with: "let tenB = 11\n"))
+        await leoWaitUntil { sleeper.pending == 1 }
+        sleeper.fire()
+        await rig.controller.settle()
+        rig.layOut()
+        let labels = lineElements(new).compactMap { $0.accessibilityLabel() }
+        #expect(labels.contains("Line 11, let tenB = 11") && !labels.contains("Line 11, let tenB = 10"), "\(labels)")
+    }
 }

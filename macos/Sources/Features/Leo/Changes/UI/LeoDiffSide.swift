@@ -22,6 +22,9 @@ final class LeoDiffSide {
     private let markers: LeoDiffMarkerLane
     private var padOverlayIDs: Set<String> = []
     private var scrollerStyleObservation: NSKeyValueObservation?
+    /// The changed lines' VoiceOver elements on screen, by line, kept until
+    /// the diff is laid out again: VoiceOver keeps its place on an element.
+    private var lineElements: [Int: NSAccessibilityElement] = [:]
 
     var stack: LeoEditorViewStack { textView.viewStack! }
 
@@ -105,6 +108,7 @@ final class LeoDiffSide {
         let changedTokens = decorator.setTokens(tokens)
         for line in changedTokens { stack.refresh(buffer.lineIndex.characterRange(ofLines: line..<(line + 1))) }
         stack.apply(projection, lineStyles: styles, anchorLine: anchorLine)
+        lineElements = [:]
         updatePadOverlays(projection)
         gutter.needsDisplay = true
     }
@@ -192,23 +196,40 @@ final class LeoDiffSide {
     /// VoiceOver's view of the changed lines on screen: "Line 12, <text>",
     /// valued "Removed" or "Added", over the line's row.
     private func changedLineElements() -> [NSAccessibilityElement] {
-        guard let lines = viewportLines else { return [] }
+        guard let lines = viewportLines else {
+            lineElements = [:]
+            return []
+        }
         let styles = stack.lineStyles
         let projection = stack.projection
         let text = buffer.textStorage.string as NSString
-        return lines.compactMap { line in
+        var shown: [Int: NSAccessibilityElement] = [:]
+        let elements = lines.compactMap { line -> NSAccessibilityElement? in
             guard let style = styles.style(ofLine: line), projection.role(ofLine: line) == .visible,
                   let range = buffer.lineIndex.range(ofLine: line), let row = rowFrame(ofLine: line, in: container) else { return nil }
             let content = text.substring(with: NSRange(location: range.lowerBound, length: range.count))
                 .trimmingCharacters(in: .newlines)
-            let element = NSAccessibilityElement()
-            element.setAccessibilityRole(.staticText)
-            element.setAccessibilityLabel("Line \(line + 1), \(content)")
-            element.setAccessibilityValue(style == .removed ? "Removed" : "Added")
-            element.setAccessibilityParent(container)
+            let label = "Line \(line + 1), \(content)"
+            let value = style == .removed ? "Removed" : "Added"
+            // An edit the diff hasn't caught up with yet can change a kept line.
+            let element = lineElements[line].flatMap { kept in
+                kept.accessibilityLabel() == label && kept.accessibilityValue() as? String == value ? kept : nil
+            } ?? makeLineElement(label: label, value: value)
             element.setAccessibilityFrameInParentSpace(row)
+            shown[line] = element
             return element
         }
+        lineElements = shown
+        return elements
+    }
+
+    private func makeLineElement(label: String, value: String) -> NSAccessibilityElement {
+        let element = NSAccessibilityElement()
+        element.setAccessibilityRole(.staticText)
+        element.setAccessibilityLabel(label)
+        element.setAccessibilityValue(value)
+        element.setAccessibilityParent(container)
+        return element
     }
 
     /// The frames of this side's gaps in view, in `view`'s coordinates.
