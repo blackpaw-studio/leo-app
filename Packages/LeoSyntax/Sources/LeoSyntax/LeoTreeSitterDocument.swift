@@ -8,8 +8,9 @@ import TreeSitterClient
 /// injection for Markdown). The editor draws `highlights(in:)` for what is
 /// on screen and asks again when `onInvalidate` says text changed colour.
 ///
-/// Folding (`foldRanges`) is deferred to M2; `symbols()` and
-/// `enclosingSymbols(at:)` are stubs until the jump bar fills them.
+/// Folding (`foldRanges`) is deferred to M2. `symbols()` and
+/// `enclosingSymbols(at:)` run the grammar's `tags.scm` over a fresh parse of
+/// the text (the jump bar and outline ask on demand, not per keystroke).
 @MainActor
 public final class LeoTreeSitterDocument {
     /// A coloured range. `token` is nil for a capture the theme draws plain,
@@ -24,7 +25,8 @@ public final class LeoTreeSitterDocument {
         }
     }
 
-    /// A named declaration (a type, function, ...); filled in by the jump bar.
+    /// A named declaration (a type, function, ...), from `tags.scm`: `kind` is the
+    /// capture's suffix (`class`, `interface`, `method`, `function`, `property`, ...).
     public struct Symbol: Equatable, Sendable {
         public let name: String
         public let kind: String
@@ -38,6 +40,8 @@ public final class LeoTreeSitterDocument {
     }
 
     private let client: TreeSitterClient
+    private let tagsLanguage: Language
+    private let tagsQuery: Query?
     private let content: @MainActor () -> String
 
     /// nil when the grammar or its queries can't be loaded or the parser
@@ -55,6 +59,8 @@ public final class LeoTreeSitterDocument {
     ) {
         guard let configuration = LeoTreeSitterLanguages.configuration(for: language, fileExtension: fileExtension) else { return nil }
         self.content = content
+        tagsLanguage = configuration.language
+        tagsQuery = configuration.queries[.custom("tags")]
         let inline = language == .markdown ? LeoTreeSitterLanguages.markdownInlineConfiguration() : nil
         let languageProvider: LanguageLayer.LanguageProvider = { name in
             name == "markdown_inline" ? inline : nil
@@ -106,9 +112,70 @@ public final class LeoTreeSitterDocument {
         Self.highlights(from: try await client.highlights(in: range, provider: text))
     }
 
-    public func symbols() -> [Symbol] { [] }
+    /// The file's declarations in source order. Properties declared inside a function
+    /// (locals) are left out.
+    public func symbols() -> [Symbol] {
+        let all = definitions()
+        let bodies = all.filter { Self.isCallable($0.symbol.kind) }.map(\.range)
+        return all
+            .filter { definition in
+                definition.symbol.kind != "property" || !bodies.contains { NSIntersectionRange($0, definition.range) == definition.range }
+            }
+            .map(\.symbol)
+    }
 
-    public func enclosingSymbols(at offset: Int) -> [Symbol] { [] }
+    /// The declarations around `offset`, outermost first (`[type, method]`); never a property.
+    public func enclosingSymbols(at offset: Int) -> [Symbol] {
+        definitions()
+            .filter { $0.symbol.kind != "property" && NSLocationInRange(offset, $0.range) }
+            .map(\.symbol)
+    }
+
+    private struct Definition {
+        let symbol: Symbol
+        let range: NSRange
+    }
+
+    /// The declaration node a name belongs to: its parent, or the parent's when that is only a
+    /// `pattern` (a property's name) wrapper.
+    private static func declaration(containing name: Node) -> Node {
+        guard let parent = name.parent else { return name }
+        if parent.nodeType == "pattern", let outer = parent.parent { return outer }
+        return parent
+    }
+
+    private static func isCallable(_ kind: String) -> Bool { kind == "function" || kind == "method" }
+
+    /// A node tagged as both `method` and `function` (a method also matches the general function
+    /// pattern) counts once, as the more specific.
+    private static let kindRank = ["method": 2, "function": 1]
+
+    private func definitions() -> [Definition] {
+        guard let tagsQuery else { return [] }
+        let parser = Parser()
+        guard (try? parser.setLanguage(tagsLanguage)) != nil else { return [] }
+        let source = content()
+        guard let tree = parser.parse(source) else { return [] }
+        let nsSource = source as NSString
+        // tags.scm wraps some patterns in an enclosing node (a method's pattern is captured on its
+        // class), so a symbol is identified by its name and its range is the declaration the
+        // name sits in.
+        var byName: [NSRange: Definition] = [:]
+        for match in tagsQuery.execute(in: tree) {
+            guard let tag = match.captures.first(where: { $0.name?.hasPrefix("definition.") == true }),
+                  let name = match.captures(named: "name").first, let tagName = tag.name,
+                  NSMaxRange(name.range) <= nsSource.length else { continue }
+            let kind = String(tagName.dropFirst("definition.".count))
+            let declaration = Self.declaration(containing: name.node)
+            let definition = Definition(
+                symbol: Symbol(
+                    name: nsSource.substring(with: name.range), kind: kind, line: Int(declaration.pointRange.lowerBound.row)),
+                range: declaration.range)
+            if let existing = byName[name.range], Self.kindRank[existing.symbol.kind, default: 0] >= Self.kindRank[kind, default: 0] { continue }
+            byName[name.range] = definition
+        }
+        return byName.values.sorted { ($0.range.location, -$0.range.length) < ($1.range.location, -$1.range.length) }
+    }
 
     private var text: TreeSitterClient.TextProvider {
         content().predicateTextProvider
