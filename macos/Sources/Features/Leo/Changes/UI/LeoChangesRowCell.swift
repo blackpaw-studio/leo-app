@@ -1,10 +1,18 @@
 import AppKit
+import LeoKit
 
-/// A navigator row: Viewed circle, file icon, name over folder, comment count, orange dot, +/− counts, status letter.
+/// A navigator row: Viewed circle (a stage checkbox in Uncommitted), file icon, name over folder,
+/// Open and Discard on the selected Uncommitted row, comment count, orange dot, +/− counts, status letter.
 final class LeoChangesRowCell: NSTableCellView {
     static let height: CGFloat = 44
 
     var onToggleViewed: (String) -> Void = { _ in }
+    var onToggleStage: (String) -> Void = { _ in }
+    var onOpen: (String) -> Void = { _ in }
+    var onDiscard: (String) -> Void = { _ in }
+    private let stageBox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let openButton = NSButton()
+    private let discardButton = NSButton()
     private(set) var path = ""
     private let viewedButton = NSButton()
     private let icon = NSImageView()
@@ -26,12 +34,20 @@ final class LeoChangesRowCell: NSTableCellView {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(_ row: LeoChangesRowModel) {
+    /// The stage checkbox's state; nil where the row shows Viewed.
+    var stageState: NSControl.StateValue? { stageBox.isHidden ? nil : stageBox.state }
+    var offersDiscard: Bool { !discardButton.isHidden }
+
+    func show(_ row: LeoChangesRowModel, isSelected: Bool = false, isBusy: Bool = false) {
         path = row.path
         nameLabel.stringValue = row.name
         nameLabel.toolTip = row.renamedFrom.map { "\($0) \u{2192} \(row.path)" } ?? row.path
         folderLabel.stringValue = row.renamedFrom.map { "\u{2190} \($0)" } ?? Self.abbreviated(row.folder)
+        if let subtitle = row.stageSubtitle {
+            folderLabel.stringValue = folderLabel.stringValue.isEmpty ? subtitle : "\(folderLabel.stringValue) \u{00B7} \(subtitle)"
+        }
         folderLabel.isHidden = folderLabel.stringValue.isEmpty
+        showStage(row, isSelected: isSelected, isBusy: isBusy)
         viewedButton.image = NSImage(
             systemSymbolName: row.isViewed ? "checkmark.circle.fill" : "circle",
             accessibilityDescription: row.isViewed ? "Viewed" : "Not viewed")
@@ -56,6 +72,23 @@ final class LeoChangesRowCell: NSTableCellView {
         setAccessibilityLabel(Self.accessibilityText(row))
     }
 
+    /// Uncommitted: the checkbox in Viewed's place, and Open and Discard on the selected row.
+    private func showStage(_ row: LeoChangesRowModel, isSelected: Bool, isBusy: Bool) {
+        let stage = row.stage
+        stageBox.isHidden = stage == nil
+        viewedButton.isHidden = stage != nil
+        stageBox.state = LeoChangesNavigatorViewController.checkboxState(stage)
+        let lossy = row.isUsableWithGit ? nil : LeoHunkActions.lossyPathReason
+        stageBox.isEnabled = lossy == nil && !isBusy
+        stageBox.toolTip = lossy ?? (stage == .staged ? "Unstage" : "Stage")
+        stageBox.setAccessibilityLabel("Staged")
+        let offers = stage != nil && isSelected
+        openButton.isHidden = !offers
+        discardButton.isHidden = !offers
+        discardButton.isEnabled = lossy == nil && !isBusy
+        discardButton.toolTip = lossy ?? "Discard changes\u{2026}"
+    }
+
     private static func abbreviated(_ folder: String) -> String {
         let parts = folder.split(separator: "/")
         guard parts.count > 2 else { return folder }
@@ -77,6 +110,7 @@ final class LeoChangesRowCell: NSTableCellView {
         if row.hasUncommittedEdits { parts.append("uncommitted edits") }
         if row.commentCount > 0 { parts.append("\(row.commentCount) comments") }
         if row.isViewed { parts.append("viewed") }
+        if let stage = row.stage { parts.append(stage == .staged ? "staged" : stage == .partly ? "partly staged" : "unstaged") }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -91,6 +125,33 @@ final class LeoChangesRowCell: NSTableCellView {
     }
 
     @objc private func viewedClicked(_ sender: Any?) { onToggleViewed(path) }
+    @objc private func stageClicked(_ sender: Any?) { onToggleStage(path) }
+    @objc private func openClicked(_ sender: Any?) { onOpen(path) }
+    @objc private func discardClicked(_ sender: Any?) { onDiscard(path) }
+
+    private func buildStageControls() {
+        stageBox.allowsMixedState = true
+        stageBox.target = self
+        stageBox.action = #selector(stageClicked(_:))
+        stageBox.refusesFirstResponder = true
+        stageBox.isHidden = true
+        for (button, symbol, label, action) in [
+            (openButton, "arrow.up.forward.square", "Open", #selector(openClicked(_:))),
+            (discardButton, "arrow.uturn.backward", "Discard", #selector(discardClicked(_:))),
+        ] {
+            button.isBordered = false
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            button.imagePosition = .imageOnly
+            button.symbolConfiguration = .init(pointSize: 12, weight: .regular)
+            button.contentTintColor = .secondaryLabelColor
+            button.refusesFirstResponder = true
+            button.target = self
+            button.action = action
+            button.setAccessibilityLabel(label)
+            button.isHidden = true
+        }
+        openButton.toolTip = "Open in Editor"
+    }
 
     private func build() {
         viewedButton.isBordered = false
@@ -143,7 +204,8 @@ final class LeoChangesRowCell: NSTableCellView {
         letterLabel.alignment = .center
         letterLabel.widthAnchor.constraint(equalToConstant: 12).isActive = true
 
-        let row = NSStackView(views: [viewedButton, icon, names, comments, dot, counts, letterLabel])
+        buildStageControls()
+        let row = NSStackView(views: [viewedButton, stageBox, icon, names, openButton, discardButton, comments, dot, counts, letterLabel])
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 6

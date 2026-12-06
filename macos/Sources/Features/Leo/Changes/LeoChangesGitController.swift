@@ -224,6 +224,30 @@ import LeoKit
         }
     }
 
+    /// Unstages every file with anything staged in one command, except lossy names git can't be told about.
+    func unstageAll() async {
+        guard let model, model.scope == .uncommitted else { return }
+        if let reason = offlineReason() { return actionError = reason }
+        let staged = model.files.filter { (stages[$0.path] ?? .unstaged) != .unstaged && !Self.isLossy($0.diff) }
+        guard !staged.isEmpty else { return }
+        await run {
+            try await $0.unstageFiles(staged.flatMap(Self.paths(of:)))
+            return nil
+        }
+    }
+
+    /// The Changes header's checkbox: every file staged, none, or some; nil with no files.
+    var overallStage: LeoFileStageState? {
+        guard let files = model?.files, !files.isEmpty else { return nil }
+        let states = Set(files.map { stages[$0.path] ?? .unstaged })
+        return states.count == 1 ? states.first : .partly
+    }
+
+    /// The header's checkbox: everything staged unstages it all; anything less stages the rest.
+    func toggleAll() async {
+        if overallStage == .staged { await unstageAll() } else { await stageAll() }
+    }
+
     /// Discard's question, worded for the file: what it loses, where, and that it can't be undone.
     func discardPrompt(for path: String) -> DiscardPrompt? {
         guard let file = model?.files.first(where: { $0.path == path }) else { return nil }
