@@ -95,19 +95,23 @@ extension LeoEditorTextView {
     }
 
     /// NSTextView doesn't list its subviews as children: the overlays in
-    /// view (comment boxes, hunk headers) are added.
+    /// view (comment boxes, hunk headers) are added, and so are the
+    /// placeholder rows in view, as buttons whose press reveals them.
     override func accessibilityChildren() -> [Any]? {
-        let overlays = viewStack?.shownOverlays.map(\.contentView) ?? []
-        guard !overlays.isEmpty else { return super.accessibilityChildren() }
-        return (super.accessibilityChildren() ?? []) + overlays
+        let overlays: [Any] = viewStack?.shownOverlays.map(\.contentView) ?? []
+        let pills: [Any] = viewStack?.accessibilityPills() ?? []
+        guard !overlays.isEmpty || !pills.isEmpty else { return super.accessibilityChildren() }
+        return (super.accessibilityChildren() ?? []) + overlays + pills
     }
 
-    /// A point over an overlay hits it, not the text behind (spike Gotcha 6).
+    /// A point over an overlay hits it, not the text behind (spike Gotcha 6);
+    /// one over a placeholder row hits its button.
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        guard let window else { return super.accessibilityHitTest(point) }
-        for overlay in viewStack?.shownOverlays ?? [] where window.convertToScreen(overlay.convert(overlay.bounds, to: nil)).contains(point) {
+        guard let window, let stack = viewStack else { return super.accessibilityHitTest(point) }
+        for overlay in stack.shownOverlays where window.convertToScreen(overlay.convert(overlay.bounds, to: nil)).contains(point) {
             return overlay.contentView.accessibilityHitTest(point) ?? overlay.contentView
         }
+        if let pill = stack.accessibilityPills().first(where: { $0.accessibilityFrame().contains(point) }) { return pill }
         return super.accessibilityHitTest(point)
     }
 }

@@ -194,6 +194,38 @@ extension LeoEditorViewStack {
         return fragment.layoutFragmentFrame.minY + inFragment + textView.textContainerOrigin.y
     }
 
+    // MARK: - Accessibility
+
+    /// The placeholder rows laid out in the viewport, as buttons VoiceOver
+    /// can press (the same element for a range while it stays).
+    func accessibilityPills() -> [LeoPillAccessibilityElement] {
+        let shown = hiddenRangesInViewport()
+        pillElements = shown.map { hidden in
+            pillElements.first { $0.hidden == hidden } ?? LeoPillAccessibilityElement(hidden: hidden, stack: self)
+        }
+        return pillElements
+    }
+
+    /// The hidden ranges whose placeholder row is in the viewport.
+    private func hiddenRangesInViewport() -> [LeoTextProjection.HiddenRange] {
+        guard let buffer, !projection.hiddenRanges.isEmpty, let viewport = viewportCharacterRange else { return [] }
+        let index = buffer.lineIndex
+        let rows = index.line(at: viewport.location)...index.line(at: NSMaxRange(viewport))
+        return projection.hiddenRanges(intersecting: rows).filter { rows.contains($0.lines.lowerBound) }
+    }
+
+    /// The placeholder row standing for `hidden`, across the view, in screen
+    /// coordinates; nil when it isn't laid out.
+    func screenFrame(ofPlaceholderFor hidden: LeoTextProjection.HiddenRange) -> NSRect? {
+        guard let textView, let window = textView.window, let buffer,
+              let start = buffer.lineIndex.range(ofLine: hidden.lines.lowerBound)?.lowerBound,
+              let location = contentStorage.location(contentStorage.documentRange.location, offsetBy: start),
+              let fragment = layoutManager.textLayoutFragment(for: location) else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        let row = NSRect(x: 0, y: frame.minY + textView.textContainerOrigin.y, width: textView.bounds.width, height: frame.height)
+        return window.convertToScreen(textView.convert(row, to: nil))
+    }
+
     // MARK: - Overlays
 
     /// Puts `view` in the gap `id` (nil removes it). It is shown while that

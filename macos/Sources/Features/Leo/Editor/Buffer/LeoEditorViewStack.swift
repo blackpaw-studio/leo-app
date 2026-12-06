@@ -46,6 +46,9 @@ final class LeoEditorViewStack {
     /// A projection applied while an input method composes: it lands when
     /// the composition ends, moved with the text meanwhile.
     var heldProjection: (projection: LeoTextProjection, lineStyles: LeoLineStyles)?
+    /// The placeholder rows VoiceOver was last given, kept while their range
+    /// stays so it keeps its place.
+    var pillElements: [LeoPillAccessibilityElement] = []
 
     /// Character edits that reached this view's content storage (a probe:
     /// a closed view gets none, a live one exactly one per edit).
