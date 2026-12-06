@@ -36,7 +36,7 @@ struct LeoPluginSectionGroupRow: View {
             }
             children
                 .padding(.leading, Self.indent)
-            if !hasMeters, let first = entries.first {
+            if group.drawsLeadButton, let first = entries.first {
                 LeoPluginInlineActionButton(entry: first) { perform(first.action) }
                     .padding(.leading, Self.indent)
             }

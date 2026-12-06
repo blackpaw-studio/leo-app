@@ -104,6 +104,29 @@ extension LeoPluginNodeDecodingTests {
         #expect(group.meterLayout == .stacked)
     }
 
+    private func decodeGroup(_ json: String) throws -> LeoPluginNode.Group {
+        guard case .group(let group) = try decodeV2(json).nodes[0] else { throw DecodingError.typeMismatch(Int.self, .init(codingPath: [], debugDescription: "not a group")) }
+        return group
+    }
+
+    @Test func aGroupLeadActionDefaultsToButton() throws {
+        #expect(try decodeGroup(#"{"type":"Group","title":"t","children":[]}"#).leadAction == .button)
+    }
+
+    @Test func aGroupLeadActionNoneDecodesAndKeepsItsActionsButDrawsNoLeadButton() throws {
+        let json = #"{"type":"Group","title":"t","leadAction":"none","children":[],"actions":[{"type":"callback","id":"refresh","title":"Refresh"}]}"#
+        let group = try decodeGroup(json)
+        #expect(group.leadAction == .none)
+        #expect(group.actions.count == 1)
+        #expect(!group.drawsLeadButton)
+        let withButton = try decodeGroup(json.replacingOccurrences(of: #""leadAction":"none","#, with: ""))
+        #expect(withButton.drawsLeadButton)
+    }
+
+    @Test func anUnknownGroupLeadActionFallsBackToButtonInsteadOfRefusingTheTree() throws {
+        #expect(try decodeGroup(#"{"type":"Group","title":"t","leadAction":"link","children":[]}"#).leadAction == .button)
+    }
+
     @Test func anUnknownGroupFieldIsIgnored() throws {
         let root = try decodeV2(#"{"type":"Group","title":"t","futureField":{"a":1},"children":[]}"#)
         guard case .group(let group) = root.nodes[0] else { Issue.record("not a group"); return }
