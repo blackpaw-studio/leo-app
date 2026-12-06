@@ -34,6 +34,7 @@ public enum LeoDiffEditRule {
     public static let inlineReason = "Switch to Side by Side to edit"
     public static let hideWhitespaceReason = "Turn off Hide Whitespace to edit"
     public static let unstageFirstReason = "Unstage first"
+    public static let stageUnknownReason = "Can't tell whether this hunk is staged"
 
     /// Why the new side can't be edited (nor reverted into); nil when it can.
     public static func readOnlyReason(_ context: Context) -> String? {
@@ -44,14 +45,17 @@ public enum LeoDiffEditRule {
         return nil
     }
 
-    /// A hunk's Revert. It changes only the working tree, so a staged or partly staged hunk
-    /// (Uncommitted; `stageState` nil while unknown or elsewhere) is unstaged first.
+    /// A hunk's Revert. It changes only the working tree, so in Uncommitted a staged or partly
+    /// staged hunk is unstaged first, and one whose stage state isn't known (yet, or at all:
+    /// `stageState` nil) stays disabled. Elsewhere `stageState` is nil and ignored.
     public static func revert(_ context: Context, stageState: LeoHunkStageState?) -> LeoHunkRevertAvailability {
         if case .commit = context.scope, !context.isLossyPath { return .hidden }
         if let reason = readOnlyReason(context) { return .disabled(reason) }
+        guard context.scope == .uncommitted else { return .enabled }
         switch stageState {
         case .staged?, .partly?: return .disabled(unstageFirstReason)
-        case .unstaged?, nil: return .enabled
+        case nil: return .disabled(stageUnknownReason)
+        case .unstaged?: return .enabled
         }
     }
 }

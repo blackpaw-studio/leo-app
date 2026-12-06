@@ -16,6 +16,7 @@ struct LeoHunkRevertTests {
         let fixture = try LeoDiffDocumentRig()
         defer { Task { await fixture.close() } }
         let document = try await fixture.show(scope: .uncommitted)
+        await fixture.controller.settle()
         #expect(fixture.controller.hunkHeaderView(at: 0)?.revertButton.isEnabled == true)
 
         await fixture.controller.revertHunk(at: 0)
@@ -119,6 +120,20 @@ struct LeoHunkRevertTests {
         let button = try #require(fixture.controller.hunkHeaderView(at: 0)?.revertButton)
         #expect(!button.isEnabled)
         #expect(button.toolTip == "Unstage first")
+
+        await fixture.controller.revertHunk(at: 0)
+        #expect(fixture.disk == LeoDiffFixtures.new, "nothing reverted")
+    }
+
+    /// Fail closed: an index that couldn't be read might hold the hunk.
+    @Test func unknownStageStateDisablesRevert() async throws {
+        let fixture = try LeoDiffDocumentRig()
+        defer { Task { await fixture.close() } }
+        try await fixture.show(scope: .uncommitted, indexText: .some(nil))
+        await fixture.controller.settle()
+        let reason = LeoDiffEditRule.stageUnknownReason
+        #expect(fixture.controller.revertAvailability(at: 0) == .disabled(reason))
+        #expect(fixture.controller.hunkHeaderView(at: 0)?.revertButton.toolTip == reason)
 
         await fixture.controller.revertHunk(at: 0)
         #expect(fixture.disk == LeoDiffFixtures.new, "nothing reverted")

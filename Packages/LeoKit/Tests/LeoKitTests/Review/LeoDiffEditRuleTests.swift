@@ -37,7 +37,8 @@ struct LeoDiffEditRuleTests {
         // Uncommitted hunks: staged or partly staged must be unstaged first.
         let uncommitted = Self.with { $0.scope = .uncommitted }
         #expect(LeoDiffEditRule.revert(uncommitted, stageState: .unstaged) == .enabled)
-        #expect(LeoDiffEditRule.revert(uncommitted, stageState: nil) == .enabled)
+        // Fail closed: a stage state not yet (or never) known might be staged.
+        #expect(LeoDiffEditRule.revert(uncommitted, stageState: nil) == .disabled("Can't tell whether this hunk is staged"))
         #expect(LeoDiffEditRule.revert(uncommitted, stageState: .staged) == .disabled("Unstage first"))
         #expect(LeoDiffEditRule.revert(uncommitted, stageState: .partly) == .disabled("Unstage first"))
         // All changes: no stage state.
