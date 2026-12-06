@@ -223,6 +223,23 @@ struct LeoChangesIntegrationTests {
         #expect(try await workspace.status().entries.isEmpty)
     }
 
+    @Test(arguments: [false, true])
+    func discardingAStagedRenameRestoresTheOriginalName(edited: Bool) async throws {
+        let repo = try await Self.featureRepo()
+        let original = try repo.read("b.txt")
+        try await repo.git("mv", "b.txt", "renamed.txt")
+        if edited { try repo.write("renamed.txt", Self.lines(20, edits: [4: "edited after the move"])) }
+        let workspace = Self.workspace(repo)
+        let file = try #require(try await workspace.changes(in: .uncommitted).files.first { $0.path == "renamed.txt" })
+        #expect(file.diff.oldPath == "b.txt" && file.diff.status == .renamed)
+
+        try await workspace.discard(path: file.path, oldPath: file.diff.oldPath)
+
+        #expect(try repo.read("b.txt") == original)
+        #expect(!FileManager.default.fileExists(atPath: repo.root.appendingPathComponent("renamed.txt").path))
+        #expect(try await workspace.status().entries.isEmpty, "no deleted-old-name left staged")
+    }
+
     @Test func discardNeverDeletesATrackedFileOrASymlinkTarget() async throws {
         let repo = try await Self.featureRepo()
         let outside = repo.temp.url.appendingPathComponent("outside.txt")

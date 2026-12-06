@@ -511,6 +511,23 @@ struct LeoGitChangesTests {
         #expect(await files.removed == ["/repo/new.txt"])
     }
 
+    @Test func discardingARenameRestoresBothPaths() async throws {
+        let fake = Host().runner()
+        try await Self.workspace(fake).discard(path: "new.txt", oldPath: "old.txt")
+        let restore = try #require(await fake.commands.last)
+        #expect(restore.kind == "restore" && restore.argv.contains("--source=HEAD"))
+        #expect(restore.argv.suffix(3) == ["--", "old.txt", "new.txt"])
+    }
+
+    @Test func discardingARenameWithAnUnaddressableOldPathIsRefused() async throws {
+        let fake = Host().runner()
+        let workspace = Self.workspace(fake)
+        await #expect(throws: LeoGitError.unaddressablePath("old\u{FFFD}.txt")) {
+            try await workspace.discard(path: "new.txt", oldPath: "old\u{FFFD}.txt")
+        }
+        #expect(await fake.commands.isEmpty)
+    }
+
     @Test func discardTrackedStillRestoresFromHead() async throws {
         let fake = Host().runner()
         let files = LeoFakeFiles()
