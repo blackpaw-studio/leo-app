@@ -119,6 +119,15 @@ public actor LeoGitWorkspace {
         return try parsing { try LeoGitStatusParser.parse(result.stdout) }
     }
 
+    /// The checked-out branch, from `symbolic-ref` alone (no tree walk, unlike `status()`); nil
+    /// when HEAD is detached or the folder isn't a repository.
+    public func currentBranch() async throws(LeoGitError) -> String? {
+        guard case .repository = try await repository() else { return nil }
+        let result = try await runGit { $0.symbolicRef("HEAD") }
+        guard result.status == 0, !text(result).isEmpty else { return nil }
+        return text(result)
+    }
+
     /// The branch changes are compared against: `origin/HEAD`'s target, else local `main`,
     /// else `master`. Nil when none exists. Cached for the session; `setBaseRef` overrides it.
     public func baseRef() async throws(LeoGitError) -> String? {

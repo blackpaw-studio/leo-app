@@ -4,6 +4,20 @@ import Testing
 @testable import Ghostty
 @testable import LeoKit
 
+/// Records every command it runs, then runs it for real.
+private final class LeoRecordingCommandRunner: LeoCommandRunner, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [[String]] = []
+    private let base = LeoLocalCommandRunner()
+
+    var argvs: [[String]] { lock.withLock { recorded } }
+
+    func run(_ command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult {
+        lock.withLock { recorded.append(command.argv) }
+        return try await base.run(command)
+    }
+}
+
 /// Acceptance criterion 1: the bars match `git diff -U0 HEAD`, on a real repository, with
 /// edits made on disk.
 @MainActor
@@ -83,5 +97,21 @@ struct LeoChangeBarsGitIntegrationTests {
         #expect(await source.head(for: LeoEditorFileID(host: .local, path: "/elsewhere/a.swift")) == .unavailable)
         let none = LeoGitHeadBlobSource(scope: { nil }, makeWorkspace: { _, _ in nil })
         #expect(await none.head(for: LeoEditorFileID(host: .local, path: "/repo/a.swift")) == .unavailable)
+    }
+
+    @Test func theBranchQueryDoesNotRunStatus() async throws {
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = LeoExecTestSupport.realPath(directory)
+        _ = try await git(["init", "-q", "-b", "gate-fixes"], in: root)
+        try "a\n".write(toFile: root + "/untracked.swift", atomically: true, encoding: .utf8)
+        let runner = LeoRecordingCommandRunner()
+        let workspace = LeoGitWorkspace(runner: runner, directory: root, versionCache: LeoGitVersionCache(), sleep: { _ in })
+        let source = LeoGitHeadBlobSource(scope: { (.local, root) }, makeWorkspace: { _, _ in workspace })
+
+        let branch = await source.branch(for: LeoEditorFileID(host: .local, path: root + "/untracked.swift"))
+
+        #expect(branch == "gate-fixes")
+        #expect(!runner.argvs.contains { $0.contains("status") }, "status walks the tree for untracked files")
     }
 }
