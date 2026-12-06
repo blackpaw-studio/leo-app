@@ -8,6 +8,7 @@ import LeoKit
 final class LeoDiffHunkHeaderView: NSView {
     private let rangesLabel = NSTextField(labelWithString: "")
     private let symbolLabel = NSTextField(labelWithString: "")
+    private var gitSymbol = ""
     private let chip = LeoDiffChipView()
     /// The hunk's actions, right-aligned.
     let actions = NSStackView()
@@ -29,7 +30,8 @@ final class LeoDiffHunkHeaderView: NSView {
         rangesLabel.textColor = .secondaryLabelColor
         rangesLabel.stringValue = Self.ranges(of: hunk)
         symbolLabel.font = NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
-        symbolLabel.stringValue = hunk.symbol.trimmingCharacters(in: .whitespaces)
+        // Git's guess is often the wrong declaration: it shows only once the grammar has said it has no answer.
+        gitSymbol = hunk.symbol.trimmingCharacters(in: .whitespaces)
         symbolLabel.lineBreakMode = .byTruncatingTail
         symbolLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         chip.isHidden = true
@@ -81,6 +83,9 @@ final class LeoDiffHunkHeaderView: NSView {
         symbolLabel.stringValue = symbol
         updateAccessibilityLabel()
     }
+
+    /// The grammar has no answer for this file: git's funcname guess is the best there is.
+    func useGitSymbol() { setSymbol(gitSymbol) }
 
     func setOrigin(_ chip: LeoDiffOrigins.Chip?) {
         self.chip.isHidden = chip == nil

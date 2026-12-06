@@ -19,11 +19,15 @@ enum LeoDiffSymbols {
     /// doc comment or attribute, the declaration it belongs to: "" when the
     /// grammar finds none there, nil when that side has no grammar (or is too
     /// big to parse), so the header keeps git's symbol.
-    static func symbols(for hunks: [LeoHunk], old: LeoEditorBuffer, new: LeoEditorBuffer) async -> [String?] {
+    /// Nil entries make the header fall back to git's symbol, and an edit that
+    /// overtook the parse drops the whole result (it describes text no longer shown).
+    static func symbols(for hunks: [LeoHunk], old: LeoEditorBuffer, new: LeoEditorBuffer) async -> [String?]? {
+        let (oldText, newText) = (old.textStorage.string, new.textStorage.string)
         await new.highlighting.settled()
         await old.highlighting.settled()
         let newSide = await outline(of: new).map { Side(buffer: new, outline: $0) }
         let oldSide = await outline(of: old).map { Side(buffer: old, outline: $0) }
+        guard old.textStorage.string == oldText, new.textStorage.string == newText else { return nil }
         return hunks.map { hunk in
             if let line = hunk.lines.first(where: { $0.kind == .added })?.newNumber {
                 return newSide.map { $0.symbol(atLine: line - 1) } ?? nil
