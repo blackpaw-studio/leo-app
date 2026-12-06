@@ -19,6 +19,36 @@ struct LeoTreeSitterLanguagesTests {
         }
     }
 
+    /// A query that loads can still match nothing (wrong node names for the
+    /// grammar version), so each language colours a short sample.
+    private static let samples: [(LeoSyntaxLanguage, String)] = [
+        (.swift, "let name = \"leo\" // c\n"),
+        (.zig, "const name = \"leo\"; // c\n"),
+        (.go, "package main\nvar name = \"leo\" // c\n"),
+        (.python, "def name():\n    return \"leo\"  # c\n"),
+        (.javascript, "const name = \"leo\" // c\n"),
+        (.typescript, "const name: string = \"leo\" // c\n"),
+        (.json, "{\"name\": \"leo\", \"n\": 1}\n"),
+        (.markdown, "# Title\n\nsome `code` here\n"),
+        (.shell, "echo \"leo\" # c\n"),
+        (.yaml, "name: leo # c\n"),
+        (.toml, "name = \"leo\" # c\n"),
+        (.c, "int main(void) { return 0; } // c\n"),
+    ]
+
+    @MainActor
+    @Test("every language colours a sample", arguments: samples.map(\.0))
+    func everyLanguageColoursASample(language: LeoSyntaxLanguage) async throws {
+        let source = try #require(Self.samples.first { $0.0 == language }?.1)
+        let document = try #require(LeoTreeSitterDocument(
+            language: language, fileExtension: nil, content: { source }, onInvalidate: { _ in }))
+        document.didChange(in: NSRange(location: 0, length: 0), delta: source.utf16.count)
+
+        let highlights = try await document.highlights(in: NSRange(location: 0, length: source.utf16.count))
+
+        #expect(highlights.contains { $0.token != nil }, "\(language) produced no coloured capture")
+    }
+
     @Test("tsx files get the TSX grammar, ts files the TypeScript grammar")
     func tsxIsChosenByExtension() throws {
         let tsx = try #require(LeoTreeSitterLanguages.configuration(for: .typescript, fileExtension: "tsx"))
