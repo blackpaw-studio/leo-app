@@ -74,6 +74,47 @@ struct LeoChangesIntegrationTests {
         #expect(viaGit.first?.hunks.first?.lines.map(\.text) == ["one", "two", "three"])
     }
 
+    @Test(arguments: [LeoDiffScope.allChanges, .uncommitted])
+    func anUntrackedSymlinkShowsItsLinkTextNeverTheTarget(scope: LeoDiffScope) async throws {
+        let repo = try await Self.featureRepo()
+        let outside = repo.temp.url.appendingPathComponent("credentials")
+        try "aws_secret=hunter2\n".write(to: outside, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            atPath: repo.root.appendingPathComponent("creds").path, withDestinationPath: outside.path)
+
+        let set = try await Self.workspace(repo).changes(in: scope)
+
+        let file = try #require(set.files.first { $0.path == "creds" })
+        #expect(file.diff.newMode == "120000" && file.diff.status == .added && file.state == .loaded)
+        let text = file.diff.hunks.flatMap(\.lines).map(\.text)
+        #expect(text.first == outside.path, "the link text")
+        #expect(!text.contains { $0.contains("hunter2") }, "the target's contents never reach the review")
+    }
+
+    @Test func anUntrackedExecutableKeepsItsExecBit() async throws {
+        let repo = try await Self.featureRepo()
+        try repo.write("run.sh", "#!/bin/sh\necho hi\n")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: repo.root.appendingPathComponent("run.sh").path)
+        try repo.write("plain.txt", "plain\n")
+
+        let set = try await Self.workspace(repo).changes(in: .uncommitted)
+
+        #expect(set.files.first { $0.path == "run.sh" }?.diff.newMode == "100755")
+        #expect(set.files.first { $0.path == "plain.txt" }?.diff.newMode == "100644")
+    }
+
+    /// git never lists a FIFO as untracked, and the review must not wait on one either.
+    @Test func aFifoInTheWorkspaceNeitherHangsNorAppears() async throws {
+        let repo = try await Self.featureRepo()
+        #expect(mkfifo(repo.root.appendingPathComponent("pipe").path, 0o600) == 0)
+        try repo.write("beside.txt", "x\n")
+
+        let set = try await Self.workspace(repo).changes(in: .uncommitted)
+
+        #expect(set.files.map(\.path) == ["beside.txt"])
+    }
+
     @Test func commitLeavesOnlyRemainder() async throws {
         let repo = try await Self.featureRepo()
         try repo.write("a.txt", Self.lines(20, edits: [3: "committed edit", 15: "staged edit"]))

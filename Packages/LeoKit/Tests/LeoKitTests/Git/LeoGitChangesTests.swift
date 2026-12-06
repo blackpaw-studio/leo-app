@@ -3,24 +3,39 @@ import Testing
 
 @testable import LeoKit
 
-/// An in-memory `LeoFileAccess`: serves file contents, records removals.
+/// An in-memory `LeoFileAccess`: lists entries without following links, serves regular-file
+/// contents, records reads and removals.
 actor LeoFakeFiles: LeoFileAccess {
+    struct Node: Sendable {
+        var kind: LeoFileKind
+        var size: UInt64
+    }
+
     private var contents: [String: Data]
+    private var nodes: [String: Node]
     private(set) var removed: [String] = []
     private(set) var reads: [String] = []
 
-    init(_ contents: [String: Data] = [:]) { self.contents = contents }
+    init(_ contents: [String: Data] = [:], nodes: [String: Node] = [:]) {
+        self.contents = contents
+        var all = nodes
+        for (path, data) in contents { all[path] = Node(kind: .file, size: UInt64(data.count)) }
+        self.nodes = all
+    }
 
-    func list(_ path: String) async throws -> [LeoFileEntry] { [] }
+    func list(_ path: String) async throws -> [LeoFileEntry] {
+        nodes.compactMap { key, node in
+            guard (key as NSString).deletingLastPathComponent == path else { return nil }
+            return LeoFileEntry(name: (key as NSString).lastPathComponent, kind: node.kind, size: node.size, modified: .distantPast)
+        }
+    }
+
     func stat(_ path: String) async throws -> LeoFileStat { throw LeoFileAccessError.notFound(path: path) }
     func homeDirectory() async throws -> String { "/home" }
 
     func read(_ path: String, maxBytes: UInt64) async throws -> LeoFileContents {
         reads.append(path)
         guard let data = contents[path] else { throw LeoFileAccessError.notFound(path: path) }
-        guard UInt64(data.count) <= maxBytes else {
-            throw LeoFileAccessError.tooLarge(path: path, size: UInt64(data.count), limit: maxBytes)
-        }
         return LeoFileContents(data: data, stat: LeoFileStat(kind: .file, size: UInt64(data.count), modified: .distantPast, permissions: 0o644))
     }
 
@@ -31,6 +46,7 @@ actor LeoFakeFiles: LeoFileAccess {
     func remove(_ path: String) async throws {
         removed.append(path)
         contents[path] = nil
+        nodes[path] = nil
     }
 
     func close() async {}
@@ -49,6 +65,13 @@ struct LeoGitChangesTests {
 
         """
 
+    /// What `git diff --no-index -- /dev/null <path>` prints for a new file of `lines`.
+    static func addedPatch(_ path: String, _ lines: [String], mode: String = "100644", noNewline: Bool = false) -> String {
+        var text = "diff --git a/\(path) b/\(path)\nnew file mode \(mode)\nindex 0000000..1111111\n--- /dev/null\n+++ b/\(path)\n"
+        text += "@@ -0,0 +1,\(lines.count) @@\n" + lines.map { "+\($0)\n" }.joined()
+        return noNewline ? text + "\\ No newline at end of file\n" : text
+    }
+
     /// A fake repository host. Each answer can be overridden; everything else succeeds quietly.
     struct Host {
         var status = "# branch.oid 0123456789abcdef0123456789abcdef01234567\0# branch.head feat\0"
@@ -59,6 +82,8 @@ struct LeoGitChangesTests {
         var headExists = true
         var commitPatch = LeoGitChangesTests.patchA
         var blobs: [String: String] = [:]
+        /// `git diff --no-index -- /dev/null <path>` output per path; anything else is a one-line add.
+        var noIndex: [String: String] = [:]
 
         func runner() -> LeoFakeCommandRunner {
             let host = self
@@ -80,6 +105,10 @@ struct LeoGitChangesTests {
                     if command.argv.contains("--format=") { return .ok(host.commitPatch) }
                     return .ok(status: 128)
                 case "diff":
+                    if command.argv.contains("--no-index") {
+                        let path = command.argv.last ?? ""
+                        return .ok(host.noIndex[path] ?? LeoGitChangesTests.addedPatch(path, ["x"]), status: 1)
+                    }
                     if command.argv.contains("--numstat") { return LeoCommandResult(status: 0, stdout: Data(host.numstat.utf8), stderr: "") }
                     if command.argv.contains("--name-status") { return LeoCommandResult(status: 0, stdout: Data(host.nameStatus.utf8), stderr: "") }
                     return .ok(host.patch)
@@ -104,6 +133,7 @@ struct LeoGitChangesTests {
     static func patchCommands(_ fake: LeoFakeCommandRunner) async -> [LeoCommand] {
         await fake.commands.filter {
             $0.kind == "diff" && !$0.argv.contains("--numstat") && !$0.argv.contains("--name-status")
+                && !$0.argv.contains("--no-index")
         }
     }
 
@@ -243,6 +273,7 @@ struct LeoGitChangesTests {
     func untrackedBecomesAllAdded(scope: LeoDiffScope) async throws {
         var host = Host()
         host.status += "? new.txt\0"
+        host.noIndex["new.txt"] = Self.addedPatch("new.txt", ["a", "b"])
         let fake = host.runner()
         let files = LeoFakeFiles(["/repo/new.txt": Data("a\nb\n".utf8)])
         let set = try await Self.workspace(fake, files: files).changes(in: scope)
@@ -252,71 +283,111 @@ struct LeoGitChangesTests {
         #expect(file.additions == 2 && file.deletions == 0)
         let hunk = try #require(file.diff.hunks.first)
         #expect(hunk.oldCount == 0 && hunk.newStart == 1 && hunk.newCount == 2)
-        #expect(hunk.lines.map(\.kind) == [.added, .added])
         #expect(hunk.lines.map(\.text) == ["a", "b"] && hunk.lines.map(\.newNumber) == [1, 2])
+        #expect(file.diff.newMode == "100644", "the patch builder needs the mode of an added file")
         #expect(set.totals.additions == 3, "tracked +1 and untracked +2")
-        #expect(await Self.patchCommands(fake).allSatisfy { !Self.diffPaths($0).contains("new.txt") }, "git is never asked about it")
+
+        let noIndex = try #require(await fake.commands.first { $0.argv.contains("--no-index") })
+        #expect(noIndex.argv.suffix(3) == ["--", "/dev/null", "new.txt"])
+        #expect(noIndex.directory == "/repo", "run at the repository root, with a root-relative path")
+        #expect(await files.reads.isEmpty, "git makes the diff; the file is never read through file access")
+    }
+
+    @Test func theListDefersUntrackedContent() async throws {
+        var host = Host()
+        host.status += "? new.txt\0"
+        let fake = host.runner()
+        let files = LeoFakeFiles(["/repo/new.txt": Data("a\n".utf8)])
+        let set = try await Self.workspace(fake, files: files).changeList(in: .uncommitted)
+        let file = try #require(set.files.first { $0.path == "new.txt" })
+        #expect(file.state == .listed && file.diff.hunks.isEmpty && file.diff.status == .added)
+        #expect(!(await fake.commands.contains { $0.argv.contains("--no-index") }))
+    }
+
+    @Test func anUntrackedSymlinkShowsItsLinkTextNotItsTarget() async throws {
+        var host = Host()
+        host.status += "? creds\0"
+        host.noIndex["creds"] = Self.addedPatch("creds", ["../outside.txt"], mode: "120000", noNewline: true)
+        let files = LeoFakeFiles(nodes: ["/repo/creds": .init(kind: .symlink, size: 14)])
+        let set = try await Self.workspace(host.runner(), files: files).changes(in: .uncommitted)
+        let file = try #require(set.files.first { $0.path == "creds" })
+        #expect(file.diff.newMode == "120000" && file.state == .loaded)
+        #expect(file.diff.hunks.first?.lines.first?.text == "../outside.txt")
+        #expect(await files.reads.isEmpty)
+    }
+
+    @Test func aFifoIsListedReadOnlyAndNeverGivenToGit() async throws {
+        var host = Host()
+        host.status += "? pipe\0"
+        let fake = host.runner()
+        let files = LeoFakeFiles(nodes: ["/repo/pipe": .init(kind: .other, size: 0)])
+        let set = try await Self.workspace(fake, files: files).changes(in: .uncommitted)
+        let file = try #require(set.files.first { $0.path == "pipe" })
+        #expect(file.state == .failed("Not a regular file"))
+        #expect(!(await fake.commands.contains { $0.argv.contains("--no-index") }), "git would block on a FIFO")
+        #expect(await files.reads.isEmpty)
     }
 
     @Test func untrackedFilesAreLeftOutOfACommitScope() async throws {
         var host = Host()
         host.status += "? new.txt\0"
         let files = LeoFakeFiles(["/repo/new.txt": Data("a\n".utf8)])
-        let set = try await Self.workspace(host.runner(), files: files).changes(in: .commit("abc1234"))
+        let fake = host.runner()
+        let set = try await Self.workspace(fake, files: files).changes(in: .commit("abc1234"))
         #expect(set.files.map(\.path) == ["a.txt"])
-        #expect(await files.reads.isEmpty)
+        #expect(!(await fake.commands.contains { $0.argv.contains("--no-index") }))
     }
 
     @Test func untrackedBinaryIsBinary() async throws {
         var host = Host()
         host.status += "? blob.bin\0"
+        host.noIndex["blob.bin"] =
+            "diff --git a/blob.bin b/blob.bin\nnew file mode 100644\nindex 0000000..2222222\nBinary files /dev/null and b/blob.bin differ\n"
         let files = LeoFakeFiles(["/repo/blob.bin": Data([0x89, 0x50, 0x00, 0x47])])
-        let set = try await Self.workspace(host.runner(), files: files).changeList(in: .uncommitted)
+        let set = try await Self.workspace(host.runner(), files: files).changes(in: .uncommitted)
         let file = try #require(set.files.first { $0.path == "blob.bin" })
         #expect(file.diff.isBinary && file.diff.hunks.isEmpty && file.state == .loaded)
         #expect(file.additions == nil)
     }
 
-    @Test func aNulAfterTheFirst8KBDoesNotMakeAFileBinary() async throws {
-        var host = Host()
-        host.status += "? late.txt\0"
-        var data = Data(repeating: UInt8(ascii: "a"), count: 8192)
-        data.append(contentsOf: [0x0A, 0x00])
-        let files = LeoFakeFiles(["/repo/late.txt": data])
-        let set = try await Self.workspace(host.runner(), files: files).changeList(in: .uncommitted)
-        #expect(set.files.first { $0.path == "late.txt" }?.diff.isBinary == false)
-    }
-
-    @Test func untrackedOverTwoMegabytesIsLarge() async throws {
+    @Test func untrackedOverTwoMegabytesIsLargeUntilLoadedAnyway() async throws {
         var host = Host()
         host.status += "? huge.txt\0"
-        let files = LeoFakeFiles(["/repo/huge.txt": Data(repeating: UInt8(ascii: "a"), count: LeoChangesLoad.maxFileBytes + 1)])
-        let set = try await Self.workspace(host.runner(), files: files).changeList(in: .uncommitted)
+        let fake = host.runner()
+        let files = LeoFakeFiles(nodes: ["/repo/huge.txt": .init(kind: .file, size: UInt64(LeoChangesLoad.maxFileBytes + 1))])
+        let workspace = Self.workspace(fake, files: files)
+        let set = try await workspace.changes(in: .uncommitted)
         let file = try #require(set.files.first { $0.path == "huge.txt" })
         #expect(file.state == .large && file.diff.hunks.isEmpty)
+        #expect(!(await fake.commands.contains { $0.argv.contains("--no-index") }))
+
+        let loaded = try await workspace.fileDiffs([file], in: set, includeLarge: true)
+        #expect(loaded.first?.state == .loaded && loaded.first?.diff.hunks.isEmpty == false)
     }
 
     @Test func untrackedWithoutTrailingNewlineKeepsTheMarker() async throws {
         var host = Host()
         host.status += "? n.txt\0"
+        host.noIndex["n.txt"] = Self.addedPatch("n.txt", ["a\r", "b"], noNewline: true)
         let files = LeoFakeFiles(["/repo/n.txt": Data("a\r\nb".utf8)])
-        let set = try await Self.workspace(host.runner(), files: files).changeList(in: .uncommitted)
+        let set = try await Self.workspace(host.runner(), files: files).changes(in: .uncommitted)
         let lines = try #require(set.files.first { $0.path == "n.txt" }?.diff.hunks.first?.lines)
         #expect(lines.map(\.kind) == [.added, .added, .noNewlineMarker])
         #expect(lines.first?.text == "a\r", "a CR stays on the line")
     }
 
-    @Test func aLossyUntrackedNameIsListedButNeverRead() async throws {
+    @Test func aLossyUntrackedNameIsListedButNeverReadOrGivenToGit() async throws {
         let host = Host()
         let status = Data(host.status.utf8) + Data("? v".utf8) + Data([0xFF]) + Data(".txt".utf8) + Data([0])
         let fake = LeoFakeCommandRunner { (command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult in
             command.kind == "status" ? LeoCommandResult(status: 0, stdout: status, stderr: "") : try await host.runner().run(command)
         }
         let files = LeoFakeFiles()
-        let set = try await Self.workspace(fake, files: files).changeList(in: .uncommitted)
+        let set = try await Self.workspace(fake, files: files).changes(in: .uncommitted)
         let lossy = try #require(set.files.first { $0.path.contains("\u{FFFD}") })
         if case .failed = lossy.state {} else { Issue.record("expected .failed, got \(lossy.state)") }
         #expect(await files.reads.isEmpty)
+        #expect(!(await fake.commands.contains { $0.argv.contains("--no-index") }))
     }
 
     // MARK: Batching and large files
@@ -351,16 +422,13 @@ struct LeoGitChangesTests {
     }
 
     @Test func fileDiffsSkipsFilesThatAreAlreadyLoaded() async throws {
-        var host = Host()
-        host.status += "? new.txt\0"
-        let fake = host.runner()
-        let files = LeoFakeFiles(["/repo/new.txt": Data("a\n".utf8)])
-        let workspace = Self.workspace(fake, files: files)
-        let list = try await workspace.changeList(in: .uncommitted)
-        let loaded = try await workspace.fileDiffs(list.files, in: list)
-        #expect(Set(loaded.map(\.path)) == ["a.txt", "new.txt"])
-        #expect(loaded.allSatisfy { $0.state == .loaded })
-        #expect(await Self.patchCommands(fake).map(Self.diffPaths) == [["a.txt"]])
+        let fake = Host().runner()
+        let workspace = Self.workspace(fake)
+        let list = try await workspace.changes(in: .uncommitted)
+        let before = await fake.commands.count
+        let again = try await workspace.fileDiffs(list.files, in: list)
+        #expect(again == list.files)
+        #expect(await fake.commands.count == before, "nothing pending, so git isn't run")
     }
 
     // MARK: Versions

@@ -66,6 +66,17 @@ public struct LeoGitCommand: Sendable, Equatable {
             outputLimit: LeoCommandOutputLimit.diff)
     }
 
+    /// The diff of an untracked file as an addition (`git diff --no-index -- /dev/null <path>`),
+    /// run at the repository root with a root-relative `path`. git reads the entry itself, so a
+    /// symlink is a `120000` file holding its link text (never its target), the exec bit comes out
+    /// as `100755`, and binary detection is git's. It exits 1 when the files differ, which they
+    /// always do. Never run it on a FIFO or device: git would block reading it.
+    public func diffNoIndex(path: String) -> LeoCommand {
+        command(
+            readOnly: true, ["diff", "--no-index"] + Self.plainDiff + ["-U3", "--", "/dev/null", path],
+            outputLimit: LeoCommandOutputLimit.diff)
+    }
+
     public func numstat(rev: String?, paths: [String] = [], ignoreWhitespace: Bool = false) -> LeoCommand? {
         guard let revision = revisionArguments(rev) else { return nil }
         let flags = ["diff", "-M"] + Self.plainDiff + ["--numstat", "-z"] + (ignoreWhitespace ? ["-w"] : [])

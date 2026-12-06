@@ -8,10 +8,7 @@ public enum LeoChangesLoad {
     public static let largeChangedLines = 5_000
     /// Untracked files over this size wait for "Load anyway".
     public static let maxFileBytes = 2 << 20
-    /// The ceiling for an untracked file "Load anyway" reads.
-    public static let loadAnywayBytes = 32 << 20
-    /// A NUL in this many leading bytes marks an untracked file binary, as git does.
-    static let binarySniffBytes = 8 << 10
+    static let notRegularFileReason = "Not a regular file"
     static let unaddressableReason = "This file name can’t be used with git from Leo"
 }
 
@@ -98,45 +95,67 @@ extension LeoGitWorkspace {
 
     // MARK: Untracked
 
+    /// The untracked files as `.listed` rows (content comes with `fileDiffs`). One listing per
+    /// folder says what each entry is without following links: a FIFO or device becomes a
+    /// read-only "Not a regular file" row that git is never run on, and a big file waits for
+    /// "Load anyway". A host with no file access shows no untracked files.
     private func untrackedFiles(_ entries: [LeoGitStatusEntry]) async -> [LeoChangedFile] {
-        guard let files else { return [] }
+        guard let files, !entries.isEmpty, let root = try? await root() else { return [] }
+        var listings: [String: Result<[String: LeoFileEntry], LeoFileAccessError>] = [:]
         var result: [LeoChangedFile] = []
         for entry in entries where !entry.path.hasSuffix("/") {  // a nested repository, not a file
-            result.append(await untracked(entry, files: files, limit: LeoChangesLoad.maxFileBytes))
+            let row = Self.placeholder(path: entry.path, oldPath: nil, status: .added, isBinary: false)
+            func file(_ state: LeoChangedFile.LoadState) -> LeoChangedFile {
+                LeoChangedFile(diff: row, state: state, additions: nil, deletions: nil)
+            }
+            guard !entry.pathIsLossy, LeoGitPathText.isAddressable(entry.path),
+                let parts = try? Self.relativeComponents(entry.path)
+            else {
+                result.append(file(.failed(LeoChangesLoad.unaddressableReason)))
+                continue
+            }
+            let folder = parts.dropLast().isEmpty ? root : root + "/" + parts.dropLast().joined(separator: "/")
+            if listings[folder] == nil {
+                do {
+                    listings[folder] = .success(Dictionary(try await files.list(folder).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }))
+                } catch {
+                    listings[folder] = .failure(LeoFileAccessError.wrapping(error, path: folder))
+                }
+            }
+            switch listings[folder]! {
+            case .failure(let error): result.append(file(.failed("\(error.localizedDescription)")))
+            case .success(let names):
+                guard let found = names[parts[parts.count - 1]] else { continue }  // gone since status
+                switch found.kind {
+                case .file where found.size > UInt64(LeoChangesLoad.maxFileBytes): result.append(file(.large))
+                case .file, .symlink: result.append(file(.listed))
+                case .other: result.append(file(.failed(LeoChangesLoad.notRegularFileReason)))
+                case .directory: continue
+                }
+            }
         }
         return result
     }
 
-    private func untracked(_ entry: LeoGitStatusEntry, files: any LeoFileAccess, limit: Int) async -> LeoChangedFile {
-        let placeholder = Self.placeholder(path: entry.path, oldPath: nil, status: .added, isBinary: false)
-        guard !entry.pathIsLossy, LeoGitPathText.isAddressable(entry.path) else {
-            return LeoChangedFile(diff: placeholder, state: .failed(LeoChangesLoad.unaddressableReason), additions: nil, deletions: nil)
+    /// An untracked file as git itself shows it once added.
+    private func untrackedDiff(_ path: String) async -> LeoChangedFile {
+        let placeholder = Self.placeholder(path: path, oldPath: nil, status: .added, isBinary: false)
+        func failed(_ reason: String) -> LeoChangedFile {
+            LeoChangedFile(diff: placeholder, state: .failed(reason), additions: nil, deletions: nil)
+        }
+        guard LeoGitPathText.isAddressable(path), (try? Self.relativeComponents(path)) != nil else {
+            return failed(LeoChangesLoad.unaddressableReason)
         }
         do {
-            let absolute = try await absolutePath(entry.path)
-            return Self.synthesized(entry.path, try await files.read(absolute, maxBytes: UInt64(limit)))
-        } catch LeoFileAccessError.tooLarge {
-            return LeoChangedFile(diff: placeholder, state: .large, additions: nil, deletions: nil)
+            let result = try await runGitChecked(accepting: [0, 1]) { $0.diffNoIndex(path: path) }
+            guard let diff = try LeoUnifiedDiffParser.parse(result.stdout).first(where: { $0.path == path }) else {
+                return failed("git had no diff for this file")
+            }
+            let counts = Self.lineCounts(diff)
+            return LeoChangedFile(diff: diff, state: .loaded, additions: counts?.added, deletions: counts?.deleted)
         } catch {
-            return LeoChangedFile(diff: placeholder, state: .failed("\(error.localizedDescription)"), additions: nil, deletions: nil)
+            return failed("\(error)")
         }
-    }
-
-    /// An untracked file as git would show it once added: every line new, hunks as `git diff -U3`.
-    private static func synthesized(_ path: String, _ contents: LeoFileContents) -> LeoChangedFile {
-        let data = contents.data
-        let mode = contents.stat.permissions & 0o111 == 0 ? "100644" : "100755"
-        let isBinary = data.prefix(LeoChangesLoad.binarySniffBytes).contains(0)
-        var diff = placeholder(path: path, oldPath: nil, status: .added, isBinary: isBinary, newMode: mode)
-        guard !isBinary else { return LeoChangedFile(diff: diff, state: .loaded, additions: nil, deletions: nil) }
-
-        let exact = String(data: data, encoding: .utf8)
-        let text = exact ?? LeoGitPathText.decode(data).text
-        let hunks: [LeoHunk]
-        if case .hunks(let built)? = try? LeoHunkBuilder.hunks(old: "", new: text) { hunks = built } else { hunks = [] }
-        diff = placeholder(
-            path: path, oldPath: nil, status: .added, isBinary: false, newMode: mode, hunks: hunks, isValidUTF8: exact != nil)
-        return LeoChangedFile(diff: diff, state: .loaded, additions: lineCounts(diff)?.added, deletions: 0)
     }
 
     // MARK: Diffs
@@ -159,7 +178,7 @@ extension LeoGitWorkspace {
         }
         let byPath = Dictionary(parsed.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var loaded: [String: LeoChangedFile] = [:]
-        for file in pending { loaded[file.path] = await loadedFile(file, diff: byPath[file.path], includeLarge: includeLarge) }
+        for file in pending { loaded[file.path] = await loadedFile(file, diff: byPath[file.path]) }
         return files.map { loaded[$0.path] ?? $0 }
     }
 
@@ -171,18 +190,16 @@ extension LeoGitWorkspace {
         }
     }
 
-    private func loadedFile(_ file: LeoChangedFile, diff: LeoFileDiff?, includeLarge: Bool) async -> LeoChangedFile {
+    private func loadedFile(_ file: LeoChangedFile, diff: LeoFileDiff?) async -> LeoChangedFile {
         if let diff {
             let counts = Self.lineCounts(diff)
             return LeoChangedFile(
                 diff: diff, state: .loaded, additions: file.additions ?? counts?.added, deletions: file.deletions ?? counts?.deleted)
         }
-        // Git has no diff for an untracked file; "Load anyway" on a large one reads it instead.
-        if includeLarge, file.diff.status == .added, let files {
-            let read = await untracked(
-                LeoGitStatusEntry(kind: .untracked, path: file.path, index: "?", worktree: "?", submodule: nil, modes: nil, headOID: nil, indexOID: nil),
-                files: files, limit: LeoChangesLoad.loadAnywayBytes)
-            if case .loaded = read.state { return read }  // otherwise it was a tracked file git had nothing to say about
+        // `git diff <rev>` has nothing for an untracked file: ask git for it as an addition.
+        if file.diff.status == .added, files != nil {
+            let untracked = await untrackedDiff(file.path)
+            if case .loaded = untracked.state { return untracked }  // else a tracked file git had nothing to say about
         }
         return LeoChangedFile(diff: file.diff, state: .loaded, additions: file.additions, deletions: file.deletions)
     }
@@ -205,7 +222,7 @@ extension LeoGitWorkspace {
         }
         return LeoChangeSet(
             scope: list.scope, base: list.base, mergeBase: list.mergeBase, head: list.head, fallback: list.fallback,
-            files: list.files.map { loaded[$0.path] ?? $0 }, totals: list.totals, capturedAt: list.capturedAt)
+            files: list.files.map { loaded[$0.path] ?? $0 }, capturedAt: list.capturedAt)
     }
 
     // MARK: Versions
@@ -249,11 +266,17 @@ extension LeoGitWorkspace {
     /// `path` (repository-relative, from status) under the root. Anything that could climb out
     /// of the repository is refused.
     private func absolutePath(_ path: String) async throws(LeoGitError) -> String {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        _ = try Self.relativeComponents(path)
+        return try await root() + "/" + path
+    }
+
+    /// The components of a repository-relative path; empty, `.`/`..` ones and NULs are refused.
+    private static func relativeComponents(_ path: String) throws(LeoGitError) -> [String] {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard !path.isEmpty, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }), !path.contains("\0") else {
             throw .unaddressablePath(path)
         }
-        return try await root() + "/" + path
+        return parts
     }
 
     // MARK: Helpers
