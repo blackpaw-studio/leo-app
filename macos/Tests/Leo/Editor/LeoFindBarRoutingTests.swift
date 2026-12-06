@@ -111,6 +111,33 @@ struct LeoFindBarRoutingTests {
         #expect(!rig.textView.documentUndoManager.canUndo)
     }
 
+    @Test func replaceAllOfALineStartPrefixesEveryLine() async throws {
+        let rig = try rig(text: "a\nb")
+        defer { rig.window.close() }
+        rig.textView.find(nil)
+        await search("^", in: rig, regex: true)
+        rig.bar.replaceField.stringValue = "> "
+
+        rig.bar.replaceAll(nil)
+
+        #expect(rig.textView.string == "> a\n> b")
+    }
+
+    @Test func nextStepsPastAnEmptyMatchTheSelectionIsOn() async throws {
+        let rig = try rig(text: "a\nb\nc")
+        defer { rig.window.close() }
+        rig.textView.find(nil)
+        await search("^", in: rig, regex: true)
+        rig.textView.setSelectedRange(NSRange(location: 0, length: 0))
+
+        rig.bar.findNext()
+        #expect(rig.textView.selectedRange() == NSRange(location: 2, length: 0))
+        rig.bar.findNext()
+        #expect(rig.textView.selectedRange() == NSRange(location: 4, length: 0))
+        rig.bar.findPrevious()
+        #expect(rig.textView.selectedRange() == NSRange(location: 2, length: 0))
+    }
+
     @Test func regexReplacementUsesCaptureGroups() async throws {
         let rig = try rig(text: "a1 b2")
         defer { rig.window.close() }

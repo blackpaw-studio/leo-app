@@ -77,4 +77,21 @@ struct LeoFindMatcherTests {
         task.cancel()
         #expect(await task.value.ranges.count < 5_000)
     }
+
+    @Test func anEmptyMatchIsAMatch() {
+        let found = ranges(LeoFindQuery(text: "^", isRegex: true), in: "a\nb")
+        #expect(found == [NSRange(location: 0, length: 0), NSRange(location: 2, length: 0)])
+    }
+
+    @Test func anEmptyMatchNeverSplitsAComposedCharacter() {
+        let found = ranges(LeoFindQuery(text: "x*", isRegex: true), in: "a\u{1F600}b")
+        // Positions 0, 1, 3 and 4: never 2, inside the emoji's surrogate pair.
+        #expect(found.map(\.location) == [0, 1, 3, 4])
+    }
+
+    @Test func replacementsIncludeEmptyMatches() {
+        let pairs = LeoFindMatcher.replacements(for: LeoFindQuery(text: "^", isRegex: true), in: "a\nb", with: "> ")
+        #expect(pairs.map(\.range) == [NSRange(location: 0, length: 0), NSRange(location: 2, length: 0)])
+        #expect(pairs.map(\.replacement) == ["> ", "> "])
+    }
 }

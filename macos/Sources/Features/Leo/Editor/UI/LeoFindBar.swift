@@ -129,7 +129,10 @@ final class LeoFindBar: NSView, LeoFindInterface, NSTextFieldDelegate {
         guard let textView, !matches.isEmpty else { return NSSound.beep() }
         let selection = textView.selectedRange()
         let index: Int
-        if forward {
+        if let onMatch = matches.firstIndex(of: selection) {
+            // On a match (maybe an empty one, which "from the caret" would find again).
+            index = (onMatch + (forward ? 1 : matches.count - 1)) % matches.count
+        } else if forward {
             let from = selection.length > 0 ? NSMaxRange(selection) : selection.location
             index = matches.firstIndex { $0.location >= from } ?? 0
         } else {

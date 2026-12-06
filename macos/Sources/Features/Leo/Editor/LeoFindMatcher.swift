@@ -32,7 +32,7 @@ enum LeoEditorFindResult: Equatable, Sendable {
 enum LeoFindMatcher {
     static let cap = 10_000
 
-    /// Every non-empty match of `query` in `text`, stopping at the cap or on
+    /// Every match of `query` in `text`, stopping at the cap or on
     /// task cancellation (a cancelled search returns what it had; its caller
     /// has moved on).
     static func search(_ query: LeoFindQuery, in text: String, limit: Int = cap) -> LeoEditorFindResult {
@@ -47,7 +47,7 @@ enum LeoFindMatcher {
         var ranges: [NSRange] = []
         var isCapped = false
         regex.enumerateMatches(in: text, range: NSRange(location: 0, length: nsText.length)) { match, _, stop in
-            guard let range = match?.range, range.length > 0 else { return }
+            guard let range = match?.range else { return }
             if Task.isCancelled || ranges.count == limit {
                 isCapped = ranges.count == limit
                 stop.pointee = true
@@ -79,7 +79,7 @@ enum LeoFindMatcher {
         let template = query.template(for: replacement)
         var pairs: [(NSRange, String)] = []
         regex.enumerateMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) { match, _, _ in
-            guard let match, match.range.length > 0 else { return }
+            guard let match else { return }
             pairs.append((match.range, regex.replacementString(for: match, in: text, offset: 0, template: template)))
         }
         return pairs
