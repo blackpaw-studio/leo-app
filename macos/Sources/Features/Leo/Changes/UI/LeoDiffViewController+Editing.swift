@@ -165,7 +165,7 @@ extension LeoDiffViewController {
             case .readOnly: NSSound.beep()
             case .needsResolution, .conflict: self?.reverter.fail(Self.saveConflictMessage)
             case .failed(let message): self?.reverter.fail(message)
-            case .saved, .unchanged: break
+            case .saved, .unchanged, .pending: break
             }
         }
     }

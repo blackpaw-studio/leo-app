@@ -47,6 +47,9 @@ enum LeoEditorSaveOutcome: Equatable, Sendable {
     case conflict
     /// The backend's error message, also in `errorMessage`.
     case failed(String)
+    /// The machine is offline: nothing was written. The document is
+    /// `isPendingSave`, and saves (through the conflict check) on reconnect.
+    case pending
 }
 
 enum LeoEditorReplaceOutcome: Equatable, Sendable {
@@ -78,7 +81,10 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     let buffer: LeoEditorBuffer
     /// The text: the buffer's, or what it was when edits were locked.
     var text: String { lockedText ?? buffer.text }
-    @Published private(set) var isDirty = false
+    @Published private(set) var isDirty = false {
+        // Nothing left to save: no save is waiting either.
+        didSet { if !isDirty, isPendingSave { isPendingSave = false } }
+    }
     /// Sent after each save that wrote the file.
     let didSave = PassthroughSubject<Void, Never>()
     @Published private(set) var diskState = LeoEditorDiskState.inSync
@@ -88,6 +94,19 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     /// Bumped whenever `text` is replaced from disk (never by `edit`), so a
     /// view knows to reload its storage.
     @Published private(set) var contentRevision = 0
+    /// A save is waiting for the machine to reconnect: ⌘S (or Save Merge)
+    /// found it offline, so nothing was written, and the buffer stays dirty.
+    /// `LeoPendingSaveCoordinator` saves it on reconnect (`savePending`),
+    /// through the conflict check. Edits meanwhile keep it pending; a write,
+    /// a conflict or deleted banner, a failed save, or a buffer left with
+    /// nothing to save ends it.
+    @Published private(set) var isPendingSave = false
+    /// Whether the machine registry has a host connected, from whoever
+    /// saves pending documents on reconnect (`LeoPendingSaveCoordinator`,
+    /// through the document's store). A save goes pending only when it says
+    /// the file's machine is not connected; nil (no reconnect will come to
+    /// save it), every failure fails.
+    var isHostConnected: (@MainActor (LeoHostID) -> Bool)?
 
     /// What the disk holds, as far as the buffer is concerned.
     private enum DiskVersion: Equatable {
@@ -240,6 +259,28 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     /// disk the buffer is based on. The buffer then holds `newText`, saved.
     func replaceSaved(with newText: String, expecting expected: String, version: LeoFileVersion? = nil) async -> LeoEditorReplaceOutcome {
         await queue.run { await self.performReplace(with: newText, expecting: expected, version: version) }
+    }
+
+    /// Save Merge: writes `result` over exactly the agent's version the
+    /// conflict shows (`observedVersion`); only once it is written does it
+    /// become the buffer (one undoable edit: Undo brings yours back, unsaved)
+    /// and the base. A newer change on disk refuses it (`.conflict`): the
+    /// buffer is untouched, and the conflict shows the newer version.
+    /// Offline, the result is adopted as an unsaved edit based on the
+    /// agent's version, and the save is pending (`.pending`). `.unchanged`,
+    /// writing nothing, without a text conflict to resolve, while a view
+    /// composes, or while a close is decided.
+    func saveMerge(_ result: String) async -> LeoEditorSaveOutcome {
+        await queue.run { await self.performSaveMerge(result) }
+    }
+
+    /// The reconnect's save: `save()`, but only while a save is pending (a
+    /// conflict, a manual save or a clean buffer since has ended it).
+    func savePending() async -> LeoEditorSaveOutcome {
+        await queue.run { () async -> LeoEditorSaveOutcome in
+            guard self.isPendingSave else { return .unchanged }
+            return await self.performSave()
+        }
     }
 
     /// Replaces the buffer with the file on disk, clearing any banner
@@ -508,7 +549,7 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
             switch await currentDiskVersion() {
             case .success(.absent): expected = nil
             case .success(let current): flag(current); return .conflict
-            case .failure(let error): return fail(error)
+            case .failure(let error): return isOffline(error) ? pend() : fail(error)
             }
         }
         do {
@@ -517,9 +558,45 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
             return .saved
         } catch LeoFileAccessError.conflict {
             return await refusedWrite()
+        } catch let error where isOffline(error) {
+            return pend()
         } catch {
             return fail(error)
         }
+    }
+
+    private func performSaveMerge(_ result: String) async -> LeoEditorSaveOutcome {
+        guard !isReadOnly else { return .readOnly }
+        guard diskState == .changed, case .version(let theirsVersion)? = observed, let theirs = theirsText,
+            !isEditLocked, !buffer.hasMarkedText
+        else { return .unchanged }
+        do {
+            let written = try await access.write(Data(result.utf8), to: fileID.path, expecting: theirsVersion)
+            // A composition begun while it was written keeps the buffer as
+            // it is: unsaved edits on top of the merge, which is on disk.
+            if !buffer.hasMarkedText { landMerge(result) }
+            didWrite(result, at: written.version)
+            return .saved
+        } catch LeoFileAccessError.conflict {
+            return await refusedWrite()
+        } catch let error where isOffline(error) {
+            guard !buffer.hasMarkedText, !isEditLocked else { return fail(error) }
+            landMerge(result)
+            base = .version(theirsVersion)
+            buffer.markSaved(theirs)
+            observed = nil
+            diskState = .inSync
+            return isDirty ? pend() : .unchanged
+        } catch {
+            return fail(error)
+        }
+    }
+
+    /// The buffer takes a merge's result as one undoable edit.
+    private func landMerge(_ result: String) {
+        buffer.endReloadBurst()
+        buffer.replaceUndoably(with: result, actionName: "Merge", isOwnGroup: true)
+        contentRevision += 1
     }
 
     private func performKeepMine() async -> LeoEditorSaveOutcome {
@@ -590,6 +667,7 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
         observed = nil
         diskState = .inSync
         errorMessage = nil
+        isPendingSave = false
         didSave.send()
     }
 
@@ -749,15 +827,37 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
         }
     }
 
+    /// A banner goes up: it, not a reconnect, decides what is saved now.
     private func flag(_ current: DiskVersion) {
         observed = current
         diskState = current == .absent ? .deleted : .changed
+        isPendingSave = false
     }
 
     private func fail(_ error: Error) -> LeoEditorSaveOutcome {
         let message = error.localizedDescription
         errorMessage = message
+        isPendingSave = false
         return .failed(message)
+    }
+
+    /// Nothing was written: the save waits for the machine to reconnect.
+    private func pend() -> LeoEditorSaveOutcome {
+        errorMessage = nil
+        isPendingSave = true
+        return .pending
+    }
+
+    /// The save can wait for the machine: a connection error while the
+    /// registry has the machine disconnected. With it connected (sshd's
+    /// session limit, an sftp-server that died) no reconnect would come, so
+    /// the real error shows. This Mac never reconnects: its failures fail.
+    private func isOffline(_ error: Error) -> Bool {
+        guard fileID.host != .local, let isHostConnected, !isHostConnected(fileID.host) else { return false }
+        switch error as? LeoFileAccessError {
+        case .disconnected?, .unavailable?: return true
+        default: return false
+        }
     }
 }
 
