@@ -100,6 +100,14 @@ struct LeoEditorReveal: Equatable, Sendable {
 
     var isOpen: Bool { document != nil }
 
+    /// Compare… asked for from outside the tab's view (the capture
+    /// fixture's `compare` step): the view opens the resolve view.
+    let compareRequests = PassthroughSubject<Void, Never>()
+
+    func requestCompare() {
+        compareRequests.send()
+    }
+
     /// Whether another view holds this model's document too: closing this
     /// one then only lets go of it. A diff's hold doesn't count: nothing asks
     /// about its edits, so this view's close still does.

@@ -160,14 +160,7 @@ final class LeoDiffViewRig {
     /// The lines TextKit has laid out in the side's viewport: measuring any
     /// other line would make TextKit lay it out, and hide what is on screen.
     func viewportLines(_ side: LeoDiffSide) -> ClosedRange<Int>? {
-        let textView = side.textView
-        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
-              let viewport = layoutManager.textViewportLayoutController.viewportRange else { return nil }
-        let document = layoutManager.documentRange.location
-        let index = side.buffer.lineIndex
-        let first = index.line(at: content.offset(from: document, to: viewport.location))
-        let last = index.line(at: content.offset(from: document, to: viewport.endLocation))
-        return first...max(first, last)
+        LeoDiffSideProbe.viewportLines(side)
     }
 
     /// Each pair of lines on screen on both sides sits at the same height;
@@ -199,6 +192,31 @@ final class LeoDiffViewRig {
     /// from TextKit's own selection geometry (not the layout under test); nil
     /// when the line isn't on screen.
     func offsetFromTop(_ side: LeoDiffSide, line: Int) -> CGFloat? {
+        guard let y = LeoDiffSideProbe.offsetFromTop(side, line: line) else { return nil }
+        return (0..<side.scrollView.contentView.bounds.height).contains(y) ? y : nil
+    }
+}
+
+/// Reads a diff side's layout the way a test must: from TextKit's own
+/// geometry, never from the layout under test.
+@MainActor
+enum LeoDiffSideProbe {
+    /// The lines TextKit has laid out in the side's viewport: measuring any
+    /// other line would make TextKit lay it out, and hide what is on screen.
+    static func viewportLines(_ side: LeoDiffSide) -> ClosedRange<Int>? {
+        let textView = side.textView
+        guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
+              let viewport = layoutManager.textViewportLayoutController.viewportRange else { return nil }
+        let document = layoutManager.documentRange.location
+        let index = side.buffer.lineIndex
+        let first = index.line(at: content.offset(from: document, to: viewport.location))
+        let last = index.line(at: content.offset(from: document, to: viewport.endLocation))
+        return first...max(first, last)
+    }
+
+    /// The y of `line`'s text below the top of its side's visible area (it
+    /// may be above or below it), read from TextKit's selection geometry.
+    static func offsetFromTop(_ side: LeoDiffSide, line: Int) -> CGFloat? {
         let textView = side.textView
         guard let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager,
               let range = side.buffer.lineIndex.range(ofLine: line),
@@ -211,8 +229,7 @@ final class LeoDiffViewRig {
         }
         guard let top else { return nil }
         let clip = side.scrollView.contentView
-        let y = textView.convert(NSPoint(x: 0, y: top + textView.textContainerOrigin.y), to: clip).y - clip.bounds.minY
-        return (0..<clip.bounds.height).contains(y) ? y : nil
+        return textView.convert(NSPoint(x: 0, y: top + textView.textContainerOrigin.y), to: clip).y - clip.bounds.minY
     }
 }
 

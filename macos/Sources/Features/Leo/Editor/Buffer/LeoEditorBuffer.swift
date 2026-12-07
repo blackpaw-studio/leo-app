@@ -184,7 +184,7 @@ final class LeoEditorBuffer {
     }
 
     private func replaceUndoably(_ range: NSRange, with string: String, actionName: String) {
-        for stack in viewStacks { stack.textView?.breakUndoCoalescing() }
+        breakUndoCoalescing()
         let replaced = textStorage.mutableString.substring(with: range)
         let inverse = NSRange(location: range.location, length: (string as NSString).length)
         undoManager.registerUndo(withTarget: self) { buffer in
@@ -194,6 +194,37 @@ final class LeoEditorBuffer {
         performEditing {
             textStorage.replaceCharacters(in: range, with: NSAttributedString(string: string, attributes: baseAttributes))
         }
+    }
+
+    /// Every view's typing coalescing ends: the next keystroke starts an
+    /// undo step of its own.
+    func breakUndoCoalescing() {
+        for stack in viewStacks { stack.textView?.breakUndoCoalescing() }
+    }
+
+    /// Replaces `edit.range` with `edit.replacement` with undo registration
+    /// off, inside every view's editing transaction: its caller registers
+    /// the undo (the merge view's arrows, as one action of their own).
+    func applyUnregistered(_ edit: LeoLineEdit) {
+        undoManager.disableUndoRegistration()
+        defer { undoManager.enableUndoRegistration() }
+        performEditing {
+            textStorage.replaceCharacters(
+                in: NSRange(location: edit.range.lowerBound, length: edit.range.count),
+                with: NSAttributedString(string: edit.replacement, attributes: baseAttributes))
+        }
+    }
+
+    /// Registers `handler` as the undo of what its caller just did, named
+    /// `actionName`. Outside undo and redo it is a group of its own (an
+    /// event's group still open is closed first); inside, it is the inverse
+    /// the undo manager is collecting.
+    func registerUndo<Target: AnyObject>(withTarget target: Target, actionName: String, handler: @escaping @MainActor (Target) -> Void) {
+        let isOwnGroup = !undoManager.isUndoing && !undoManager.isRedoing
+        if isOwnGroup { beginOwnUndoGroup() }
+        undoManager.registerUndo(withTarget: target) { target in MainActor.assumeIsolated { handler(target) } }
+        undoManager.setActionName(actionName)
+        if isOwnGroup { undoManager.endUndoGrouping() }
     }
 
     /// Runs `edit`, which changes the storage directly (not through a text
