@@ -45,6 +45,8 @@ write_line2() { # <n>
 set -euo pipefail
 file=$1 text=$2
 tmp=$(mktemp "$file.XXXXXX")
+# mktemp makes it 0600: give the replacement the original's mode.
+chmod --reference="$file" "$tmp" 2>/dev/null || chmod "$(stat -f %Lp "$file" 2>/dev/null || stat -c %a "$file")" "$tmp"
 awk -v t="$text" 'NR==2{print t; done=1; next} {print} END{if(!done){ if(NR<1) print ""; print t }}' "$file" > "$tmp"
 mv "$tmp" "$file"
 REMOTE

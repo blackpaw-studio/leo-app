@@ -85,9 +85,11 @@ enum LeoAgentEditFixtureStep: Equatable {
 
     /// `text` with 1-based `line` replaced, or nil when the file has no such line.
     static func replacingLine(_ line: Int, in text: String, with replacement: String) -> String? {
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        // Not `split`: Swift reads "\r\n" as one Character, which "\n" never matches.
+        var lines = text.components(separatedBy: "\n")
         guard lines.indices.contains(line - 1) else { return nil }
-        lines[line - 1] = replacement
+        // A CRLF file keeps its \r on the replaced line.
+        lines[line - 1] = replacement + (lines[line - 1].hasSuffix("\r") ? "\r" : "")
         return lines.joined(separator: "\n")
     }
 }
@@ -108,14 +110,10 @@ enum LeoAgentEditFixtureStep: Equatable {
     var compareHandler: (@MainActor () -> Void)?
 
     private var pending: LeoAgentEditFixtureSpec?
-    private var observer: NSObjectProtocol?
+    private var receiver: StepReceiver?
 
     init(spec: LeoAgentEditFixtureSpec? = LeoAgentEditFixtureSpec.fromEnvironment()) {
         pending = spec
-    }
-
-    deinit {
-        if let observer { DistributedNotificationCenter.default().removeObserver(observer) }
     }
 
     /// The first window's session is up: hands the spec to `start` once.
@@ -126,15 +124,43 @@ enum LeoAgentEditFixtureStep: Equatable {
     }
 
     /// Runs each posted step through `perform` until the fixture goes.
+    /// Delivered immediately: a debug app behind the prod Leo would otherwise
+    /// have steps held back or coalesced.
     func observeSteps(perform: @escaping @MainActor (LeoAgentEditFixtureStep) -> Void) {
-        observer = DistributedNotificationCenter.default().addObserver(
-            forName: Self.stepNotification, object: nil, queue: .main
-        ) { note in
-            let text = note.object as? String ?? ""
-            MainActor.assumeIsolated {
-                switch LeoAgentEditFixtureStep.parse(text) {
-                case .success(let step): perform(step)
-                case .failure(let error): Self.logger.error("\(error.description, privacy: .public)")
+        let receiver = StepReceiver(perform: perform)
+        DistributedNotificationCenter.default().addObserver(
+            receiver, selector: #selector(StepReceiver.received(_:)),
+            name: Self.stepNotification, object: nil, suspensionBehavior: .deliverImmediately
+        )
+        self.receiver = receiver
+    }
+
+    /// The notification's object is `<sequence>|<step>` (the sequence makes
+    /// two identical steps distinct, so neither is coalesced); a bare step is
+    /// accepted too.
+    nonisolated static func stepText(fromNotificationObject object: String) -> String {
+        guard let bar = object.firstIndex(of: "|"), object[..<bar].allSatisfy(\.isNumber), bar != object.startIndex else { return object }
+        return String(object[object.index(after: bar)...])
+    }
+
+    private final class StepReceiver: NSObject {
+        private let perform: @MainActor (LeoAgentEditFixtureStep) -> Void
+
+        init(perform: @escaping @MainActor (LeoAgentEditFixtureStep) -> Void) {
+            self.perform = perform
+        }
+
+        deinit { DistributedNotificationCenter.default().removeObserver(self) }
+
+        @objc func received(_ note: Notification) {
+            let text = LeoAgentEditFixture.stepText(fromNotificationObject: note.object as? String ?? "")
+            let perform = perform
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    switch LeoAgentEditFixtureStep.parse(text) {
+                    case .success(let step): perform(step)
+                    case .failure(let error): LeoAgentEditFixture.logger.error("\(error.description, privacy: .public)")
+                    }
                 }
             }
         }
@@ -195,7 +221,12 @@ extension LeoRuntime {
                 log.error("agent-edit fixture: machine step ignored, the fixture file is on This Mac")
                 return
             }
-            do { try machines.setEnabled(spec.host, isEnabled) } catch {
+            do {
+                if try !machines.setEnabled(spec.host, isEnabled) {
+                    let reason = machines.configuration(for: spec.host) == nil ? "no such machine" : "already \(isEnabled ? "enabled" : "disabled")"
+                    log.error("agent-edit fixture: machine step changed nothing for \(spec.host.displayName, privacy: .public): \(reason, privacy: .public)")
+                }
+            } catch {
                 log.error("agent-edit fixture: machine step failed: \(error.localizedDescription, privacy: .public)")
             }
         }
