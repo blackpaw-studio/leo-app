@@ -29,6 +29,7 @@ fi
 if [[ -z "$passed" ]]; then
   passed="$(grep -cE "^Test case '.*' passed" "$log" || true)"
   failed="$(grep -cE "^Test case '.*' failed" "$log" || true)"
+  skipped=0
 fi
 
 echo "$passed passed, $failed failed, $skipped skipped"

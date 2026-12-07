@@ -35,12 +35,13 @@ check() {
   fi
 }
 
-check "all passed in the bundle" 0 '^27 passed, 0 failed$' "$work/bundle.xcresult" '{"passedTests":27,"failedTests":0}'
-check "a failed case fails even at exit 0" 1 '^26 passed, 1 failed$' "$work/bundle.xcresult" '{"passedTests":26,"failedTests":1}'
+check "all passed in the bundle" 0 '^27 passed, 0 failed, 0 skipped$' "$work/bundle.xcresult" '{"passedTests":27,"failedTests":0}'
+check "a failed case fails even at exit 0" 1 '^26 passed, 1 failed, 0 skipped$' "$work/bundle.xcresult" '{"passedTests":26,"failedTests":1}'
+check "skipped tests in the bundle are reported" 0 '^5 passed, 0 failed, 2 skipped$' "$work/bundle.xcresult" '{"passedTests":5,"failedTests":0,"skippedTests":2}'
 check "a filter that matched nothing fails" 1 'matched no tests' "$work/bundle.xcresult" '{"passedTests":0,"failedTests":0}'
-check "without a bundle the log's case lines are counted" 0 '^2 passed, 0 failed$' "$work/missing.xcresult" '' \
+check "without a bundle the log's case lines are counted" 0 '^2 passed, 0 failed, 0 skipped$' "$work/missing.xcresult" '' \
   "Test case 'A.a()' passed on 'My Mac' (0.1 seconds)" "Test case 'A.b()' passed on 'My Mac' (0.1 seconds)"
-check "an unreadable summary falls back to the log" 1 '^1 passed, 1 failed$' "$work/bundle.xcresult" 'not json' \
+check "an unreadable summary falls back to the log" 1 '^1 passed, 1 failed, 0 skipped$' "$work/bundle.xcresult" 'not json' \
   "Test case 'A.a()' passed on 'My Mac' (0.1 seconds)" "Test case 'A.b()' failed on 'My Mac' (0.1 seconds)"
 
 echo "-- $pass passed, $fail failed --"
