@@ -42,9 +42,9 @@ final class LeoMergeResultEditor {
         buffer.breakUndoCoalescing()
     }
 
-    /// The agent's file changed again: re-merges with `theirs` (`session`
-    /// is the re-merged one, built off the main actor), and the Result shows
-    /// it, every choice and edit discarded, with nothing left to undo.
+    /// Yours or the agent's file changed: `session` is the re-merge (built
+    /// off the main actor), and the Result shows it, every choice and edit
+    /// discarded, with nothing left to undo.
     func update(to session: LeoMergeSession) {
         buffer.undoManager.removeAllActions(withTarget: arrowTarget)
         self.session = session

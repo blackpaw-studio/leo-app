@@ -23,6 +23,21 @@ struct LeoMergeViewControllerTests {
         }
     }
 
+    /// Types `text` at the start of another view of `document`'s buffer, as
+    /// typing in a second pane showing the file does.
+    private func typeInAnotherPane(_ text: String, into document: LeoEditorDocument) {
+        let (scrollView, textView) = document.buffer.makeViewStack()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = scrollView
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
     private func conflictID(_ controller: LeoMergeViewController) throws -> LeoMergeResult.ConflictID {
         try #require(controller.session?.conflicts.first)
     }
@@ -412,6 +427,62 @@ struct LeoMergeViewControllerTests {
 
             #expect(rig.controller.changedAgainText == "Rocket changed the file again")
             #expect(!rig.controller.updateButton.isHidden)
+        }
+    }
+
+    /// Typing in another pane showing the file: the Result was merged with
+    /// yours as it was, so the view says so and Save Merge waits for Update.
+    @Test func typingInAnotherPaneMakesTheMergeStale() async throws {
+        try await withConflict { sandbox, document in
+            let rig = await LeoMergeViewRig(document: document)
+            defer { rig.close() }
+            let controller = rig.controller
+            try #require(controller.arrowButton(for: try conflictID(controller), taking: .theirs)).performClick(nil)
+            try #require(controller.saveMergeButton.isEnabled)
+
+            typeInAnotherPane("// typed elsewhere\n", into: document)
+            await rig.nextTurn()
+
+            #expect(controller.changedAgainText == "You edited this file in another tab")
+            #expect(!controller.chrome.changedAgainRow.isHidden)
+            #expect(controller.updateButton.isEnabled)
+            #expect(!controller.saveMergeButton.isEnabled, "the Result was merged with yours as it was")
+            controller.saveMergeClicked()
+            await controller.settle()
+            #expect(try sandbox.contents("a.txt") == Fixtures.theirs, "nothing was written")
+            #expect(document.text.hasPrefix("// typed elsewhere\n"), "the typing is kept")
+            #expect(rig.exits.isEmpty)
+        }
+    }
+
+    /// Update after typing elsewhere re-merges with yours as it is now: the
+    /// Result has the typing, the choices are gone, and Save Merge keeps it.
+    @Test func updateRemergesWithYoursEditedInAnotherPane() async throws {
+        try await withConflict { sandbox, document in
+            let rig = await LeoMergeViewRig(document: document)
+            defer { rig.close() }
+            let controller = rig.controller
+            try #require(controller.arrowButton(for: try conflictID(controller), taking: .theirs)).performClick(nil)
+            typeInAnotherPane("// typed elsewhere\n", into: document)
+            await rig.nextTurn()
+
+            controller.updateButton.performClick(nil)
+            await controller.settle()
+
+            #expect(controller.changedAgainText == nil)
+            #expect(controller.yoursPane?.buffer.text == document.text)
+            #expect(controller.resultBuffer.text.hasPrefix("// typed elsewhere\n"), "the Result has the typing")
+            #expect(controller.session?.unresolvedCount == 1, "Update discards the choices made")
+            #expect(!controller.resultBuffer.undoManager.canUndo, "nothing to undo onto text that is gone")
+
+            try #require(controller.arrowButton(for: try conflictID(controller), taking: .theirs)).performClick(nil)
+            controller.saveMergeButton.performClick(nil)
+            await controller.settle()
+
+            #expect(rig.exits == [.merged])
+            let saved = try sandbox.contents("a.txt")
+            #expect(saved.hasPrefix("// typed elsewhere\n"), "the typing is in the merge")
+            #expect(document.text == saved)
         }
     }
 

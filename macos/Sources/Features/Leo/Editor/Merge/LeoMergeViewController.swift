@@ -26,6 +26,14 @@ final class LeoMergeViewController: NSViewController {
         )
     }
 
+    /// What moved on since the merge was made: Update re-merges with both.
+    enum Staleness: Equatable {
+        /// The agent's file changed again.
+        case theirs
+        /// Yours: typing in another pane showing the file.
+        case mine
+    }
+
     /// Why the view went away. The tab shows its text again in every case.
     enum Exit: Equatable {
         /// Cancel, or the conflict ended some other way (Keep Mine from the
@@ -40,6 +48,7 @@ final class LeoMergeViewController: NSViewController {
 
     static let hint = "For each conflict, pick a side with the arrows or edit the result."
     static let updateTitle = "Update \u{00B7} discards your edits in Result"
+    static let editedElsewhereText = "You edited this file in another tab"
 
     let document: LeoEditorDocument
     let label: LeoAgentEditLabel
@@ -70,8 +79,9 @@ final class LeoMergeViewController: NSViewController {
     var hasRevealedConflict = false
     /// What the last Save Merge said, under the footer (a failure).
     private var note: String?
-    /// The agent's file changed since the merge was made: Update, not Save.
-    private(set) var isStale = false
+    /// Yours or the agent's file changed since the merge was made: Update, not Save.
+    private(set) var staleness: Staleness?
+    var isStale: Bool { staleness != nil }
     private var hasExited = false
     /// Focus was asked for before the Result existed.
     private var wantsFocus = false
@@ -79,6 +89,8 @@ final class LeoMergeViewController: NSViewController {
     /// Loading, saving or updating: one at a time.
     private var work: Task<Void, Never>?
     private var documentSubscription: AnyCancellable?
+    /// Edits to yours from anywhere else: another pane showing the file.
+    private var editsSubscription: AnyCancellable?
 
     init(document: LeoEditorDocument, label: LeoAgentEditLabel, dependencies: Dependencies = .live) {
         self.document = document
@@ -99,6 +111,7 @@ final class LeoMergeViewController: NSViewController {
         documentSubscription = document.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.documentChanged() }
+        editsSubscription = document.buffer.textEdits.sink { [weak self] _ in self?.documentChanged() }
         load()
         refreshChrome()
     }
@@ -138,8 +151,15 @@ final class LeoMergeViewController: NSViewController {
         return session.map { "\(title) \u{00B7} \($0.summary)" } ?? title
     }
 
-    /// "<agent> changed the file again", while the merge is out of date.
-    var changedAgainText: String? { isStale ? label.mergeChangedAgainText : nil }
+    /// "<agent> changed the file again" or "You edited this file in another
+    /// tab", while the merge is out of date.
+    var changedAgainText: String? {
+        switch staleness {
+        case .theirs: label.mergeChangedAgainText
+        case .mine: Self.editedElsewhereText
+        case nil: nil
+        }
+    }
 
     /// Every conflict has a side or an edit, the merge is of the agent's
     /// version on disk, and nothing else is under way.
@@ -171,6 +191,7 @@ final class LeoMergeViewController: NSViewController {
     func close() {
         work?.cancel()
         documentSubscription = nil
+        editsSubscription = nil
         scrollSync = nil
         editor = nil
         for pane in [agentPane, yoursPane, resultPane] { pane?.close() }
@@ -248,21 +269,24 @@ final class LeoMergeViewController: NSViewController {
         note = nil
         run { [weak self] in
             guard let self else { return }
-            finishSave(await document.saveMerge(result, mergedWith: session.theirs))
+            finishSave(await document.saveMerge(result, mergedWith: session.theirs, mine: session.mine))
         }
     }
 
+    /// Re-merges yours and the agent's as they are now.
     @objc func updateClicked() {
         guard isStale, let session, let theirs = document.theirsText else { return NSSound.beep() }
+        let mine = document.text
         note = nil
         run { [weak self] in
             let updated = await Self.detached { () -> LeoMergeSession? in
                 var updated = session
-                return (try? updated.update(theirs: theirs)).map { updated }
+                return (try? updated.update(mine: mine, theirs: theirs)).map { updated }
             }
             guard let self, let updated, !Task.isCancelled, !hasExited else { return }
             agentBuffer.setText(theirs)
-            isStale = false
+            yoursBuffer.setText(mine)
+            staleness = nil
             editor?.update(to: updated)
         }
     }
@@ -300,13 +324,16 @@ final class LeoMergeViewController: NSViewController {
     // MARK: - The document
 
     /// The conflict ended some other way: the view goes. The agent's text
-    /// changed again: the merge is out of date until Update.
+    /// or yours changed: the merge is out of date until Update.
     private func documentChanged() {
         guard !hasExited, work == nil else { return }
         guard document.diskState == .changed, let theirs = document.theirsText else { return exit(.cancelled) }
-        let stale = session.map { $0.theirs != theirs } ?? false
-        if stale != isStale {
-            isStale = stale
+        let stale: Staleness? = session.flatMap { session in
+            if session.theirs != theirs { return .theirs }
+            return session.mine != document.text ? .mine : nil
+        }
+        if stale != staleness {
+            staleness = stale
             refreshChrome()
         }
     }
