@@ -7,6 +7,9 @@ final class LeoReloadNoticeView: NSView {
     static let height: CGFloat = 30
     /// Inset from the text area's top and trailing edges.
     static let inset: CGFloat = 8
+    /// How hard the notice keeps inside the text area: never enough to
+    /// widen a pane (split holding priorities are 250-260).
+    static let fitPriority = NSLayoutConstraint.Priority(240)
 
     var onShowChange: (() -> Void)?
     var onUndoReload: (() -> Void)?
@@ -24,7 +27,7 @@ final class LeoReloadNoticeView: NSView {
         icon.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
         icon.contentTintColor = .controlAccentColor
         label.lineBreakMode = .byTruncatingTail
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(Self.fitPriority.rawValue - 40), for: .horizontal)
         for (button, action) in [(showChangeButton, #selector(showChange)), (undoButton, #selector(undoReload))] {
             button.target = self
             button.action = action

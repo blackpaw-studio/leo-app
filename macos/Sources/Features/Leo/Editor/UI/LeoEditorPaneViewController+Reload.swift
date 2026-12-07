@@ -24,15 +24,20 @@ extension LeoEditorPaneViewController {
     }
 
     /// Puts the notice over the content row's top-trailing corner (clear of
-    /// the scroller), outside the row's stack.
+    /// the scroller), outside the row's stack. It never sets the pane's
+    /// width: in a narrow pane its text truncates, and past that it overhangs.
     func installReloadNotice(in stack: NSStackView) {
         reloadNotice.translatesAutoresizingMaskIntoConstraints = false
         stack.addSubview(reloadNotice)
         let inset = LeoReloadNoticeView.inset
+        let fits = reloadNotice.leadingAnchor.constraint(greaterThanOrEqualTo: contentHost.leadingAnchor, constant: inset)
+        // Below the split views' holding priorities (250-260), and above the
+        // notice text's compression resistance.
+        fits.priority = LeoReloadNoticeView.fitPriority
         NSLayoutConstraint.activate([
             reloadNotice.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: inset),
             reloadNotice.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: -(inset + NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay))),
-            reloadNotice.leadingAnchor.constraint(greaterThanOrEqualTo: contentHost.leadingAnchor, constant: inset),
+            fits,
         ])
     }
 
