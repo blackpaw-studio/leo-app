@@ -26,12 +26,12 @@ enum LeoAgentToolbarItems {
     /// always there; the sidebar toggle and split separator are the app's, at
     /// the leading edge; the update pill and reset zoom come and go with state.
     static let immovable: Set<Identifier> = [
-        .leoTitleMenu, .leoViewSwitch, .leoMore, .leoSidebarToggle, .leoSplitSeparator, .leoUpdate, .leoResetZoom,
+        .leoTitleMenu, .leoViewSwitch, .leoMore, .leoSidebarToggle, .leoSplitSeparator, .leoUpdate, .leoResetZoom, .leoOffline,
     ]
 
     /// Items the app shows, hides and places itself, from window state. A
     /// saved layout never records them (`LeoToolbarLayoutStore`).
-    static let appManaged: Set<Identifier> = [.leoSidebarToggle, .leoSplitSeparator, .leoUpdate, .leoResetZoom]
+    static let appManaged: Set<Identifier> = [.leoSidebarToggle, .leoSplitSeparator, .leoUpdate, .leoResetZoom, .leoOffline]
 
     /// What the palette offers: every item but the tracking separator.
     static let paletteOrder: [Identifier] = defaultOrder.filter { $0 != .leoSplitSeparator && $0 != .flexibleSpace }

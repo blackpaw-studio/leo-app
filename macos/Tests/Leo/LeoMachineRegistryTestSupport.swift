@@ -320,6 +320,7 @@ extension LeoMachineRegistry {
         transport: any LeoDaemonTransport = LeoAlwaysHealthyTransport(),
         waitForTeardown: @escaping TeardownWait = LeoMachineRegistry.blockingWait,
         uptime: LeoManualUptime = LeoManualUptime(),
+        now: @escaping @Sendable () -> Date = { Date() },
         connectionTarget: @escaping (LeoHostID, Int, LeoHostConnectionState) -> Void = { _, _, _ in }
     ) -> LeoMachineRegistry {
         let defaults = defaults ?? LeoInMemoryDefaults()
@@ -332,6 +333,7 @@ extension LeoMachineRegistry {
             recoveryTriggers: recoveryTriggers ?? LeoSystemRecoveryTriggers(wakeCenter: NotificationCenter(), activationCenter: activationCenter),
             waitForTeardown: waitForTeardown,
             uptime: { uptime.now },
+            now: now,
             connectionTarget: connectionTarget
         )
     }

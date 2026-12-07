@@ -117,6 +117,29 @@ import Testing
         registry.shutdown()
     }
 
+    @Test func lastSeenStampedOnDisconnect() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("a"), Support.host("b")], to: defaults)
+        let tunnels = LeoFakeTunnels()
+        let clock = LeoLockedLog<Date>()
+        let stamp = Date(timeIntervalSince1970: 1_000)
+        clock.append(stamp)
+        let registry = LeoMachineRegistry.isolatedForTesting(
+            defaults: defaults, tunnels: tunnels, now: { clock.values.last ?? stamp })
+        registry.start(flavor: .socketEvents)
+        try await until { @MainActor in registry.status(for: .remote("a")) == .connected && registry.status(for: .remote("b")) == .connected }
+        #expect(registry.lastConnectedAt(for: .remote("a")) == nil)
+
+        let droppedAt = Date(timeIntervalSince1970: 5_000)
+        clock.append(droppedAt)
+        tunnels.tunnels("evan@a").first?.exit(stderr: "Connection reset by peer")
+        try await until("a never failed") { @MainActor in registry.status(for: .remote("a")) == .failed("Connection reset by peer") }
+
+        #expect(registry.lastConnectedAt(for: .remote("a")) == droppedAt)
+        #expect(registry.lastConnectedAt(for: .remote("b")) == nil)
+        registry.shutdown()
+    }
+
     // MARK: - Settings edits
 
     @Test func removingAMachineTearsDownThatMachineOnly() async throws {

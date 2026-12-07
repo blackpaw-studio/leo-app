@@ -928,3 +928,72 @@ final class LeoHangingAccess: LeoFileAccess, @unchecked Sendable {
         await base.close()
     }
 }
+
+/// A save-pending document (offline remote save) shows in the gate's list
+/// as waiting for its machine; a plain dirty one does not.
+@MainActor
+@Suite(.hostOnly)
+struct LeoUnsavedEditorsGatePendingTests {
+    @Test func listsPendingWithWaitingFor() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let host = LeoHostID.remote("hera")
+            let access = LeoOfflineAccess(local)
+            let hosts = CurrentValueSubject<Set<LeoHostID>, Never>([host])
+            let store = LeoEditorDocumentStore()
+            let coordinator = LeoPendingSaveCoordinator(connectedHosts: hosts.eraseToAnyPublisher())
+            coordinator.register(store)
+            let pane = LeoEditorPaneModel(makeAccess: { _ in access }, store: store)
+            try await pane.open(LeoEditorFileID(host: host, path: try sandbox.file("a.txt", "one\n")))
+            let document = try #require(pane.document)
+            document.edit("mine\n", revision: document.contentRevision)
+            #expect(LeoUnsavedEditorsGate.waitingText(for: document) == nil)
+
+            hosts.send([])
+            access.isOffline = true
+            try #require(await document.save() == .pending)
+
+            #expect(LeoUnsavedEditorsGate.waitingText(for: document) == "waiting for hera")
+            #expect(LeoUnsavedEditorsGate.hasUnsavedEdits(pane), "like a failed save, it still blocks the close")
+        }
+    }
+
+    /// Orchestrator decision 3: closing with a save-pending document is a failed save: Save
+    /// returns false (nothing written, the machine is down), so the close is dropped and the
+    /// window stays open.
+    @Test(.timeLimit(.minutes(1)))
+    func savingAPendingDocumentOnCloseKeepsTheWindowOpen() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let host = LeoHostID.remote("hera")
+            let access = LeoOfflineAccess(local)
+            let hosts = CurrentValueSubject<Set<LeoHostID>, Never>([host])
+            let store = LeoEditorDocumentStore()
+            let coordinator = LeoPendingSaveCoordinator(connectedHosts: hosts.eraseToAnyPublisher())
+            coordinator.register(store)
+            let asked = LeoLockedLog<String>()
+            let pane = LeoEditorPaneModel(makeAccess: { _ in access }, store: store)
+            pane.confirmUnsaved = { document in
+                asked.append(document.displayName)
+                return .save
+            }
+            let path = try sandbox.file("a.txt", "one\n")
+            try await pane.open(LeoEditorFileID(host: host, path: path))
+            let document = try #require(pane.document)
+            document.edit("mine\n", revision: document.contentRevision)
+            hosts.send([])
+            access.isOffline = true
+
+            let outcomes = LeoLockedLog<Bool>()
+            let gate = LeoUnsavedEditorsGate { _, _ in false }
+            let entry = LeoUnsavedEditorsGate.Entry(editor: pane) {}
+            let deferred = gate.deferClose(of: [entry]) { outcomes.append($0) }
+            #expect(deferred)
+            await awaitCondition(timeout: 5, message: "the close never resolved") { outcomes.values.count == 1 }
+
+            #expect(asked.values == ["a.txt"])
+            #expect(outcomes.values == [false], "the close is dropped: the window stays open")
+            #expect(document.isPendingSave)
+            #expect(pane.document === document)
+            #expect(try sandbox.contents("a.txt") == "one\n", "nothing was written")
+        }
+    }
+}

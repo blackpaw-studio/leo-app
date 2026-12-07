@@ -83,6 +83,10 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
     private var selectView: (LeoAgentViewChoice) -> Void = { _ in }
     private weak var resetZoomItem: NSToolbarItem?
     private var isSurfaceZoomed = false
+    /// "Disconnected · hera unreachable · …" while the shown row's machine is down; nil otherwise.
+    /// The item joins and leaves the toolbar with it (never in the saved layout).
+    private var offlineText: String?
+    private weak var offlineItem: LeoOfflineToolbarItem?
     private var isUpdateShowing = false
     private lazy var toggles: LeoToolbarToggleItems = MainActor.assumeIsolated { LeoToolbarToggleItems() }
     private var toolState: LeoToolbarToolState { MainActor.assumeIsolated { toggles.state } }
@@ -308,6 +312,27 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
         }.store(in: &subscriptions)
     }
 
+    /// Shows `text` in the offline item while it is non-nil, and removes the item when it is nil.
+    @MainActor
+    func bind(offline: some Publisher<String?, Never>) {
+        offline.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] text in
+            self?.offlineText = text
+            self?.syncOfflineItem()
+        }.store(in: &subscriptions)
+    }
+
+    /// The offline item's words now (nil when it is not showing).
+    @MainActor var offlineItemText: String? { offlineItem?.text }
+
+    @MainActor private func syncOfflineItem() {
+        guard let toolbar else { return }
+        let toggles: Set<NSToolbarItem.Identifier> = [.leoResetZoom, .leoUpdate, .leoChanges, .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane, .leoViewSwitch]
+        setPresence(of: .leoOffline, offlineText != nil, in: toolbar) { toolbar in
+            toolbar.items.firstIndex { toggles.contains($0.itemIdentifier) } ?? toolbar.items.count
+        }
+        offlineItem?.update(text: offlineText)
+    }
+
     /// The split view is in the window: the tracking separator can join.
     @MainActor
     func attach(splitView: NSSplitView) {
@@ -456,6 +481,7 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
         case .leoActivity: makeActivityItem()
         case .leoResetZoom: makeResetZoomItem()
         case .leoUpdate: makeUpdateItem()
+        case .leoOffline: makeOfflineItem()
         case .leoViewSwitch: makeViewSwitchItem()
         case .leoChanges, .leoFiles, .leoBrowser, .leoIDELayout, .leoAgentPane: makeToggleItem(identifier)
         case .leoInterrupt: makeInterruptItem()
@@ -607,6 +633,15 @@ final class LeoAgentToolbar: NSObject, NSToolbarDelegate, NSToolbarItemValidatio
         setHidden(item, !isSurfaceZoomed)
         resetZoomItem = item
         return item
+    }
+
+    private func makeOfflineItem() -> NSToolbarItem {
+        MainActor.assumeIsolated {
+            let item = LeoOfflineToolbarItem()
+            item.update(text: offlineText)
+            offlineItem = item
+            return item
+        }
     }
 
     /// The update pill, left of "⋯". It sizes itself (the pill's text is

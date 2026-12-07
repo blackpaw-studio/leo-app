@@ -25,9 +25,11 @@ public struct LeoEditorStatus: Equatable, Sendable {
     }
 
     /// Where the file lives: This Mac, or the machine and how it is reached.
-    public static func machineText(host: LeoHostID, isOffline: Bool) -> String {
+    /// A remote file with a save waiting on the connection reads "<machine> · offline · Unsaved · saves on reconnect".
+    public static func machineText(host: LeoHostID, isOffline: Bool, isPendingSave: Bool = false) -> String {
         switch host {
         case .local: "This Mac"
+        case .remote(let name) where isPendingSave: "\(name) · offline · Unsaved · saves on reconnect"
         case .remote(let name): "\(name) · \(isOffline ? "offline" : "SFTP")"
         }
     }

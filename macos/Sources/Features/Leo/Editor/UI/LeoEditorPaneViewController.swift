@@ -230,6 +230,9 @@ final class LeoEditorPaneViewController: NSViewController {
             textView.clampSelection()
             refreshContent(rerender: true)
             refreshStatus(for: document)
+        } else if !document.isPreview {
+            // A save going pending (or landing on reconnect) changes the machine text.
+            updateStatus()
         }
         refreshChrome()
     }

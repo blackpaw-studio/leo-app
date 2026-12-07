@@ -139,6 +139,12 @@ struct LeoWindowVisibilityState: Equatable {
         didSet { panes.pendingSaves = pendingSaves }
     }
 
+    private var hostOutageSubscription: AnyCancellable?
+    /// Feeds every row's browser the machines that are down (wired by the runtime). Unset in tests and previews.
+    func bind(hostOutages: some Publisher<[LeoHostID: LeoOfflineHost], Never>) {
+        hostOutageSubscription = hostOutages.receive(on: DispatchQueue.main).sink { [weak self] in self?.panes.setHostOutages($0) }
+    }
+
     /// Builds a row's watch on its open files (wired by the runtime). Unset in tests and previews.
     var makeFileWatcher: (@MainActor (LeoRowKey, LeoRowPane) -> LeoOpenFileWatcher?)? {
         didSet { panes.makeFileWatcher = makeFileWatcher }
@@ -267,7 +273,8 @@ struct LeoWindowVisibilityState: Equatable {
             makeAccess: makeFileAccess,
             confirm: { document, row in
                 guard let window = windowBox.window else { return .cancel }
-                return await LeoEditorAlerts.confirmUnsavedChanges(to: document.displayName, in: row, on: window)
+                return await LeoEditorAlerts.confirmUnsavedChanges(
+                    to: document.displayName, in: row, waiting: LeoUnsavedEditorsGate.waitingText(for: document), on: window)
             },
             presence: agentBrowsers
         )

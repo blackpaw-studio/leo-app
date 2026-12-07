@@ -15,6 +15,15 @@ struct LeoEditorStatusTests {
         #expect(LeoEditorStatus.machineText(host: .remote("hera"), isOffline: true) == "hera · offline")
     }
 
+    @Test func pendingOfflineText() {
+        #expect(
+            LeoEditorStatus.machineText(host: .remote("hera"), isOffline: true, isPendingSave: true)
+                == "hera · offline · Unsaved · saves on reconnect")
+        // A save only goes pending for a remote file; This Mac never reads as pending.
+        #expect(LeoEditorStatus.machineText(host: .local, isOffline: false, isPendingSave: true) == "This Mac")
+        #expect(LeoEditorStatus.machineText(host: .remote("hera"), isOffline: true, isPendingSave: false) == "hera · offline")
+    }
+
     @Test func segmentsRunBranchMachineCursorsPositionIndentEncodingEndingsLanguage() {
         #expect(status(cursors: 3).segments == [
             "main", "This Mac", "3 cursors", "Ln 12, Col 5", "Spaces: 4", "UTF-8", "LF", "Swift",

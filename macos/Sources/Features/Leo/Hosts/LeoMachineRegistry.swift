@@ -40,6 +40,11 @@ import OSLog
     private let connectionTarget: (LeoHostID, Int, LeoHostConnectionState) -> Void
     /// A monotonic clock in nanoseconds: how long a connection stayed up.
     private let uptime: @Sendable () -> UInt64
+    /// Wall-clock time, for "last seen" stamps.
+    private let now: @Sendable () -> Date
+    /// When each machine last left `.connected` (dropped, failed or was
+    /// turned off): the offline UI's "last seen N min ago".
+    private var lastConnected: [LeoHostID: Date] = [:]
 
     /// Every remote machine's saved configuration, in Settings order.
     private(set) var configurations: [LeoHostConfiguration] = []
@@ -83,9 +88,11 @@ import OSLog
         teardownBound: Duration = LeoMachineRegistry.defaultTeardownBound,
         waitForTeardown: @escaping TeardownWait = LeoMachineRegistry.blockingWait,
         uptime: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds },
+        now: @escaping @Sendable () -> Date = { Date() },
         connectionTarget: @escaping (LeoHostID, Int, LeoHostConnectionState) -> Void = { _, _, _ in }
     ) {
         self.uptime = uptime
+        self.now = now
         self.store = store
         self.environment = environment
         self.sleep = sleep
@@ -150,6 +157,16 @@ import OSLog
     func configuration(for host: LeoHostID) -> LeoHostConfiguration? {
         guard case .remote(let name) = host else { return nil }
         return configurations.first { $0.name == name }
+    }
+
+    /// When `host` was last connected, stamped as it left `.connected`;
+    /// nil if it never was, or while it is connected for the first time.
+    func lastConnectedAt(for host: LeoHostID) -> Date? { lastConnected[host] }
+
+    private func stampIfLeavingConnected(_ host: LeoHostID, to next: LeoHostConnectionState?) {
+        guard case .connected = states[host] else { return }
+        if case .connected = next { return }
+        lastConnected[host] = now()
     }
 
     /// Changes whenever `host`'s connection is replaced or torn down, and
@@ -335,6 +352,7 @@ import OSLog
         commandLimiters[host] = nil
         gitVersionCaches[host] = nil
         redialing.remove(host)
+        stampIfLeavingConnected(host, to: nil)
         states[host] = nil
         guard let connection = connections.removeValue(forKey: host) else { return }
         let teardown = connection.shutdown()
@@ -349,6 +367,7 @@ import OSLog
 
     private func receive(_ state: LeoHostConnectionState, generation: Int, for host: LeoHostID) {
         guard !isShutDown, connections[host]?.generation == generation else { return }
+        stampIfLeavingConnected(host, to: state)
         states[host] = state
         generations[host] = generation
         healthFailures[host] = nil
