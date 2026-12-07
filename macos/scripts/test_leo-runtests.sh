@@ -66,5 +66,11 @@ for suite in LeoDiffViewCommentTests LeoHunkRevertTests LeoChangesGitGapTests Le
 done
 if [[ ",$group," == *",LeoSidebarTerminalScrollTests,"* ]]; then fail=$((fail + 1)); echo "FAIL: group includes an unrelated suite"; else pass=$((pass + 1)); fi
 
+# The agent-edit group never picks up a changes-review suite.
+agent_edit="$(cd "$here/.." && group_filter agent-edit)"
+if [[ ",$agent_edit," == *",LeoDiffViewCommentTests,"* ]]; then fail=$((fail + 1)); echo "FAIL: agent-edit includes a changes-review suite"; else pass=$((pass + 1)); fi
+# Unknown groups yield an empty filter.
+if [[ -z "$(cd "$here/.." && group_filter nonsense)" ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: unknown group is non-empty"; fi
+
 echo "test_leo-runtests: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]
