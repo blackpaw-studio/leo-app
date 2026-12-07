@@ -78,6 +78,49 @@ struct LeoEditorDocumentMergeTests {
         }
     }
 
+    /// The merge was made against an older agent's text than the conflict
+    /// now shows (a check landed first): writing it would overwrite the
+    /// newer change, so nothing is written and the conflict stands.
+    @Test func saveMergeOfAnOlderAgentTextWritesNothing() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let access = LeoOfflineAccess(local)
+            let document = try await open(try sandbox.file("a.txt", "one\n"), access)
+            type("mine\n", into: document)
+            try sandbox.file("a.txt", "one\ntheirs\n")
+            #expect(await document.checkDisk() == .conflict)
+            try sandbox.file("a.txt", "one\ntheirs, newer and longer\n")
+            #expect(await document.checkDisk() == .conflict)
+
+            #expect(await document.saveMerge("mine\ntheirs\n", mergedWith: "one\ntheirs\n") == .conflict)
+
+            #expect(access.writes.isEmpty)
+            #expect(try sandbox.contents("a.txt") == "one\ntheirs, newer and longer\n")
+            #expect(document.text == "mine\n")
+            #expect(document.diskState == .changed)
+            #expect(document.theirsText == "one\ntheirs, newer and longer\n")
+        }
+    }
+
+    /// Yours moved on since the merge was made (typing in another pane
+    /// showing the file): nothing is written, and the buffer keeps the typing.
+    @Test func saveMergeOfAnOlderMineWritesNothing() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let access = LeoOfflineAccess(local)
+            let document = try await open(try sandbox.file("a.txt", "one\n"), access)
+            type("mine\n", into: document)
+            try sandbox.file("a.txt", "one\ntheirs\n")
+            #expect(await document.checkDisk() == .conflict)
+            type("mine\ntyped elsewhere\n", into: document)
+
+            #expect(await document.saveMerge("mine\ntheirs\n", mergedWith: "one\ntheirs\n", mine: "mine\n") == .conflict)
+
+            #expect(access.writes.isEmpty)
+            #expect(try sandbox.contents("a.txt") == "one\ntheirs\n")
+            #expect(document.text == "mine\ntyped elsewhere\n")
+            #expect(document.diskState == .changed)
+        }
+    }
+
     /// Disconnected during the merge: the result is adopted as an unsaved
     /// edit based on the agent's version, pending; nothing is written until
     /// a save, which then expects the agent's version.

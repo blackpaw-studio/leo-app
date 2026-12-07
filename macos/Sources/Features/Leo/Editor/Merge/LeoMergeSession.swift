@@ -247,6 +247,12 @@ struct LeoMergeSession {
     /// yours, and discards every choice and Result edit. Throws (changing
     /// nothing) only if the task is cancelled while diffing.
     mutating func update(theirs: String) throws {
+        try update(mine: mine, theirs: theirs)
+    }
+
+    /// Yours changed too (typing in another pane showing the file): re-merges
+    /// both against the same base, as `update(theirs:)` does.
+    mutating func update(mine: String, theirs: String) throws {
         self = try LeoMergeSession(base: base, mine: mine, theirs: theirs, maxEditDistance: maxEditDistance)
     }
 

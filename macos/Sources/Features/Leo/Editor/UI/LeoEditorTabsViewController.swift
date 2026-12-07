@@ -164,6 +164,7 @@ final class LeoEditorTabsViewController: NSViewController {
         view.recents = { [weak tabs] in tabs?.recents ?? [] }
         view.agentName = { [weak rowPane] in rowPane?.agentName() }
         view.onFocus = { [weak self] in self?.reportFocus() }
+        view.onCompare = { [weak view] in view?.showMerge() }
         view.onSelectRecent = { [weak self] fileID in self?.openRecent(fileID) }
         view.onCloseRequest = { [weak self, weak tab] in
             guard let self, let tab else { return }

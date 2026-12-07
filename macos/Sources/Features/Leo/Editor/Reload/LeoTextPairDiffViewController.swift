@@ -193,12 +193,14 @@ final class LeoTextPairDiffViewController: NSViewController {
 }
 
 /// A view that fills itself with the text background (the pair view covers
-/// the editor's text).
-private final class LeoOpaqueView: NSView {
+/// the editor's text, and the merge view covers the tab).
+final class LeoOpaqueView: NSView {
     override var isOpaque: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.textBackgroundColor.setFill()
-        dirtyRect.fill()
+        // An unclipped view can get a dirty rect past its bounds: filled
+        // whole, it paints over the views around it (the tab's header).
+        dirtyRect.intersection(bounds).fill()
     }
 }

@@ -195,6 +195,7 @@ extension LeoRuntime {
             LeoEditorAlerts.presentError(error, on: controller.window)
             return
         }
+        fixture.compareHandler = { [weak session] in session?.editor.selected?.requestCompare() }
         fixture.observeSteps { [weak self, weak session, weak controller] step in
             guard let self, let session, let controller else { return }
             self.performAgentEditStep(step, spec: spec, fixture: fixture, session: session, controller: controller)
