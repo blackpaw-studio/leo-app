@@ -98,4 +98,24 @@ struct LeoReloadMappingTests {
         let d = try diff((0..<50).map { "o\($0)" }, (0..<10).map { "n\($0)" }, cap: 2)
         #expect(d.changedNewLines.isEmpty)
     }
+
+    /// One Myers run serves both the change bars and the mapping: the
+    /// reload diff's line changes are the ones `LeoLineDiff` reports.
+    @Test(arguments: [
+        ("a\nb\nc\n", "a\nX\nc\n"),
+        ("a\nb\nc\n", "a\nx\ny\nb\nc\n"),
+        ("a\nb\nc\nd\n", "a\nd\n"),
+        ("a\r\nb\n", "a\nb"),
+        ("", "new\n"),
+        ("same\n", "same\n"),
+    ])
+    func lineDiffMatchesLineDiffChanges(old: String, new: String) throws {
+        let d = try LeoReloadDiff(from: old, to: new)
+        #expect(d.lineDiff == (try LeoLineDiff.changes(from: old, to: new)))
+    }
+
+    @Test func tooLargeLineDiff() throws {
+        let d = try diff((0..<50).map { "o\($0)" }, (0..<10).map { "n\($0)" }, cap: 2)
+        #expect(d.lineDiff == .tooLarge)
+    }
 }

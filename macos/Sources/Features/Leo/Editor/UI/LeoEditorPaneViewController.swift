@@ -56,6 +56,15 @@ final class LeoEditorPaneViewController: NSViewController {
     var onSelectRecent: ((LeoEditorFileID) -> Void)?
     /// Closes this tab (the header's button, ⌘W); closes the document by default.
     var onCloseRequest: (() -> Void)?
+    /// The row's agent, as the reload notice and annotation name it; nil on
+    /// a row that isn't an agent's.
+    var agentName: () -> String? = { nil }
+    /// "Reloaded · …" over the text while a reload's notice is up (06a).
+    let reloadNotice = LeoReloadNoticeView()
+    /// Show Change's diff over the text, until Close.
+    var textPair: LeoTextPairDiffViewController?
+    /// How this tab shows its document's clean reloads.
+    private(set) lazy var reloadPresenter = makeReloadPresenter()
     /// This tab's text took focus.
     var onFocus: (() -> Void)? {
         get { textView.onBecomeFirstResponder }
@@ -109,6 +118,7 @@ final class LeoEditorPaneViewController: NSViewController {
             LeoTitlebarInsets.insetHeader(of: stack, inset: headerTopInset, centring: header.closeControl).store(in: &modelSubscriptions)
         }
         view = stack
+        installReloadNotice(in: stack)
         view.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumWidth).isActive = true
     }
 
@@ -177,6 +187,8 @@ final class LeoEditorPaneViewController: NSViewController {
         documentSubscriptions.removeAll()
         guard let document else {
             shownDocument = nil
+            reloadPresenter.bind(nil)
+            closeTextPair()
             // Let go of the old buffer (its document is closing).
             textView.show(LeoEditorBuffer())
             unbindChangeBars()
@@ -194,6 +206,8 @@ final class LeoEditorPaneViewController: NSViewController {
             // The document's buffer, shared with any other view of it: its
             // text, undo and colours come along.
             textView.show(document.buffer)
+            reloadPresenter.bind(document)
+            closeTextPair()
             textView.setSelectedRange(NSRange(location: 0, length: 0))
             textView.scrollToBeginningOfDocument(nil)
             textView.assertTextKit2()

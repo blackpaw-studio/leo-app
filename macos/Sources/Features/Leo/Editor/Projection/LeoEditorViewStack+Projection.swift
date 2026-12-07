@@ -153,7 +153,9 @@ extension LeoEditorViewStack {
         let offset: CGFloat?
     }
 
-    private func viewportAnchor(line: Int?) -> ViewportAnchor? {
+    /// `line` (nil: the top line in view) and where it sits in view, to
+    /// scroll back to with `reanchor` after the text or projection moves.
+    func viewportAnchor(line: Int?) -> ViewportAnchor? {
         guard let textView, let buffer else { return nil }
         let visible = textView.visibleRect
         if let line {
@@ -169,7 +171,7 @@ extension LeoEditorViewStack {
 
     /// Scrolls `anchor`'s line (or the placeholder now standing for it) back
     /// to where it was.
-    private func reanchor(_ anchor: ViewportAnchor?) {
+    func reanchor(_ anchor: ViewportAnchor?) {
         guard let anchor, let textView, let buffer else { return }
         var line = anchor.line
         if case .hidden(let range) = projection.role(ofLine: line) { line = range.lines.lowerBound }
@@ -253,7 +255,10 @@ extension LeoEditorViewStack {
     /// Frames the overlays of gaps in the viewport and hides the rest
     /// (on layout and on every scroll).
     func layoutOverlays() {
-        defer { onOverlaysLaidOut?() }
+        defer {
+            onOverlaysLaidOut?()
+            layoutObservers.values.forEach { $0() }
+        }
         guard !overlays.isEmpty else { return }
         guard let textView, let buffer else {
             overlays.values.forEach { $0.isHidden = true }
