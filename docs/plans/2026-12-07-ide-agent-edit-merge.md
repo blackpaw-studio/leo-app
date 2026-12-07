@@ -98,7 +98,7 @@ Spec: `docs/specs/2026-12-05-ide-agent-edit-merge.md` (the "spec"). If this plan
 **0. Tart 26.2 runner and test group.** `implement`, effort low. Lane T, from main. This is a glue script, so it is a TDD exception.
 - Files: `scripts/tart/leo-tests-262.sh`, and `macos/scripts/leo-runtests.sh`, which gets an `agent-edit` group: `^(LeoEditorDocument|LeoEditorBuffer|LeoOpenFileWatcher|LeoReload|LeoMerge|LeoPendingSave|LeoEditorBanner|LeoEditorTabBar|LeoUnsavedEditorsGate|LeoTextPairDiff|LeoAgentEdit|LeoOffline)`.
 - Script behaviour:
-  - ssh key auth (no sshpass);
+  - runs commands through `tart exec`;
   - copies `zig-out/share` and a `timeout` shim;
   - runs `leo-runtests.sh`;
   - `trap` deletes the VM;
