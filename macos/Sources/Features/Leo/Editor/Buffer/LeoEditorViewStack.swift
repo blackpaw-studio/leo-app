@@ -8,12 +8,16 @@ import LeoKit
 final class LeoEditorContentStorage: NSTextContentStorage {
     private(set) var characterEdits = 0
     private(set) var processEditingCalls = 0
+    /// Attribute-only passes that reached it outside an editing transaction
+    /// (a probe: the layout managers aren't brought in step with those).
+    private(set) var attributePassesOutsideTransaction = 0
 
     override func processEditing(
         for textStorage: NSTextStorage, edited editMask: NSTextStorageEditActions, range newCharRange: NSRange,
         changeInLength delta: Int, invalidatedRange invalidatedCharRange: NSRange
     ) {
         processEditingCalls += 1
+        if !editMask.contains(.editedCharacters), !hasEditingTransaction { attributePassesOutsideTransaction += 1 }
         if editMask.contains(.editedCharacters) { characterEdits += 1 }
         super.processEditing(for: textStorage, edited: editMask, range: newCharRange, changeInLength: delta, invalidatedRange: invalidatedCharRange)
     }

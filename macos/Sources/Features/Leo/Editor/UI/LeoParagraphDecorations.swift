@@ -73,11 +73,20 @@ final class LeoParagraphDecorations: NSObject, NSTextContentStorageDelegate {
     }
 
     /// Makes the content storage vend the paragraphs of `range` again.
+    ///
+    /// Inside an editing transaction: only there does TextKit 2 bring the
+    /// layout managers in step with the paragraphs it replaced. Outside one,
+    /// macOS 26.2 keeps a fragment whose paragraph is gone (its range reads
+    /// as empty), and laying out the viewport over it spins forever in
+    /// `-[NSTextLayoutManager _estimatedTextLocationForVerticalOffset:…]`
+    /// (CI run 47720667428).
     static func refresh(_ range: NSRange, in contentStorage: NSTextContentStorage) {
         guard let storage = contentStorage.textStorage else { return }
         let clamped = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
         guard clamped.length > 0 else { return }
-        contentStorage.processEditing(for: storage, edited: .editedAttributes, range: clamped, changeInLength: 0, invalidatedRange: clamped)
+        contentStorage.performEditingTransaction {
+            contentStorage.processEditing(for: storage, edited: .editedAttributes, range: clamped, changeInLength: 0, invalidatedRange: clamped)
+        }
         // Re-vending alone leaves the laid-out fragments (and what they drew)
         // in place; the layout managers must drop them too.
         guard let start = contentStorage.location(contentStorage.documentRange.location, offsetBy: clamped.location),
