@@ -175,6 +175,29 @@ struct LeoUnsavedEditorsGateTests {
         }
     }
 
+    /// The quit and window closes ask through the same editor close, so a
+    /// Save that the banner blocks flashes it there too.
+    @Test func aBlockedSaveFlashesTheBannerForTheGateToo() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let log = Log()
+            let dirty = pane(answering: .save, log: log)
+            let view = LeoEditorPaneViewController(model: dirty)
+            view.loadViewIfNeeded()
+            try await open(dirty, try sandbox.file("a.txt", "a"), editing: true)
+            try FileManager.default.removeItem(atPath: sandbox.path("a.txt"))
+            #expect(await dirty.document?.checkDisk() == .deleted)
+            await leoWaitUntil { !view.banner.isHidden }
+            let gate = gate(log: log)
+
+            #expect(await !gate.resolve([entry(dirty, "1", log)]))
+
+            #expect(view.banner.flashCount == 1)
+            #expect(!FileManager.default.fileExists(atPath: sandbox.path("a.txt")))
+            dirty.confirmUnsaved = { _ in .discard }
+            await dirty.close()
+        }
+    }
+
     /// One prompt per editor at a time: a close asked for while the user
     /// is answering one (⌘W twice, ⌘Q during Close Tab) is dropped -- its
     /// outcome is `false`, later -- not queued.

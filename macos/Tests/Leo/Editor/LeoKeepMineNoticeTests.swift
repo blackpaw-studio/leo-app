@@ -72,4 +72,37 @@ struct LeoKeepMineNoticeTests {
             #expect(pane.keepMineNotice.isHidden)
         }
     }
+
+    /// Acceptance 4: the agent's version stays viewable until the tab closes,
+    /// after the notice has gone (an edit, a reload notice, another tab):
+    /// File ▸ Show Agent's Version opens the same diff.
+    @Test func agentsVersionStaysViewableAfterTheNoticeGoes() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (pane, document) = try await conflictedPane(sandbox)
+            #expect(pane.canShowAgentsVersion == false, "nothing kept while the conflict is open")
+            await pane.keepMine()
+            document.edit("mine, more\n")
+            await leoWaitUntil { pane.keepMineNotice.isHidden }
+            pane.resetConflictPresentation()
+            #expect(pane.keepMineNotice.isHidden)
+
+            #expect(pane.canShowAgentsVersion)
+            pane.showAgentsVersion()
+
+            let pair = try #require(pane.textPair)
+            #expect(pair.content.oldText == "theirs, longer\n")
+            #expect(pair.content.newText == "mine\n", "your saved text, not the edit on top")
+        }
+    }
+
+    /// Taking the agent's text leaves nothing to compare.
+    @Test func noAgentsVersionToShowAfterTakeAgents() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (pane, _) = try await conflictedPane(sandbox)
+
+            await pane.takeAgents()
+
+            #expect(pane.canShowAgentsVersion == false)
+        }
+    }
 }

@@ -97,6 +97,7 @@ final class LeoEditorPaneViewController: NSViewController {
         jumpBar.onOpenOutline = { [weak self] anchor in self?.openOutline(from: anchor) }
         contentHost.onUnavailableAction = { [weak self] action in self?.perform(action) }
         banner.onAction = { [weak self] action in self?.perform(action) }
+        model.onSaveBlocked = { [weak self] in self?.flashBanner() }
         bindModel()
         observeKeyWindow()
     }

@@ -548,6 +548,51 @@ struct LeoEditorBannerTests {
         }
     }
 
+    // MARK: Save from the unsaved-changes sheet
+
+    /// A pane whose sheet answers Save, on a dirty a.txt that `disturb` then changes on disk.
+    private func closingPane(
+        _ sandbox: LeoFileSandbox, disturb: () throws -> Void
+    ) async throws -> (pane: LeoEditorPaneViewController, model: LeoEditorPaneModel) {
+        let model = LeoEditorPaneModel(makeAccess: { _ in LeoFileAccessor.local() })
+        let pane = LeoEditorPaneViewController(model: model)
+        pane.loadViewIfNeeded()
+        try await model.open(LeoEditorFileID(host: .local, path: try sandbox.file("a.txt", "one")))
+        let document = try #require(model.document)
+        document.edit("mine")
+        try disturb()
+        _ = await document.checkDisk()
+        await leoWaitUntil { !pane.banner.isHidden }
+        model.confirmUnsaved = { _ in .save }
+        return (pane, model)
+    }
+
+    /// Close, then the sheet's Save, on a deleted file: the save can't go
+    /// through, and the banner (which says why) flashes instead of the
+    /// close just not happening.
+    @Test func sheetSaveOnADeletedFileFlashesTheBanner() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (pane, model) = try await closingPane(sandbox) { try FileManager.default.removeItem(atPath: sandbox.path("a.txt")) }
+
+            #expect(await model.close() == false)
+
+            #expect(pane.banner.flashCount == 1)
+            #expect(!FileManager.default.fileExists(atPath: sandbox.path("a.txt")))
+            #expect(model.document?.isDirty == true)
+        }
+    }
+
+    @Test func sheetSaveOnAConflictedFileFlashesTheBanner() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (pane, model) = try await closingPane(sandbox) { try sandbox.file("a.txt", "theirs, longer") }
+
+            #expect(await model.close() == false)
+
+            #expect(pane.banner.flashCount == 1)
+            #expect(try sandbox.contents("a.txt") == "theirs, longer")
+        }
+    }
+
     @Test func aFailedSaveShowsItsMessageUntilDismissed() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in
             try sandbox.directory("locked")

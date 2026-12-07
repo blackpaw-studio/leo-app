@@ -38,6 +38,14 @@ extension LeoEditorPaneViewController {
         surface(await document.restore(), of: document)
     }
 
+    /// The agent's text from a conflict resolved with Keep Mine is still
+    /// kept (until the tab closes) and differs from what is saved: File ▸
+    /// Show Agent's Version has something to open.
+    var canShowAgentsVersion: Bool {
+        guard let document = model.document, document.diskState == .inSync, let theirs = document.theirsText else { return false }
+        return theirs != (document.baseText ?? document.text)
+    }
+
     /// ⌘S while the banner blocks the save.
     func flashBanner() {
         banner.flash()
@@ -45,7 +53,7 @@ extension LeoEditorPaneViewController {
 
     /// The agent's text (old) → yours as saved (new), read-only in the tab.
     func showAgentsVersion() {
-        guard let document = model.document, let theirs = document.theirsText else { return }
+        guard canShowAgentsVersion, let document = model.document, let theirs = document.theirsText else { return }
         showTextPair(LeoTextPairDiffViewController.Content(
             title: agentEditLabel.versionTitle(fileName: document.displayName), oldText: theirs, newText: document.baseText ?? document.text,
             language: document.language, fileExtension: document.buffer.fileExtension

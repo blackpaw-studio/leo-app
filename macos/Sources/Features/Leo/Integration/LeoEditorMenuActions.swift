@@ -65,6 +65,12 @@ extension TerminalController {
         }
     }
 
+    /// File ▸ Show Agent's Version, while the agent's text kept by Keep Mine
+    /// differs from what is saved.
+    @IBAction func showLeoEditorAgentsVersion(_ sender: Any?) {
+        leoEditorShownPane?.showAgentsVersion()
+    }
+
     private var leoEditorShownPane: LeoEditorPaneViewController? {
         leoEditor?.isOpen == true ? leoSession?.editorPane?.shown : nil
     }
@@ -99,6 +105,8 @@ extension TerminalController {
             return document?.diskState == .changed
         case #selector(keepLeoEditorVersion(_:)):
             return document.map { $0.diskState != .inSync && !$0.isPreview } ?? false
+        case #selector(showLeoEditorAgentsVersion(_:)):
+            return leoEditorShownPane?.canShowAgentsVersion ?? false
         case #selector(toggleLeoEditorRawPresentation(_:)):
             let pane = leoEditorShownPane
             item.title = pane?.presentation.isRaw == true ? "Show Rendered" : "Show Raw"
