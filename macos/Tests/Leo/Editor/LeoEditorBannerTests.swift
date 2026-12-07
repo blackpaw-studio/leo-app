@@ -35,7 +35,7 @@ struct LeoEditorBannerTests {
             #expect(banner.actions == [.quitAnyway])
             #expect(banner.message == "Quitting is waiting for localhost to finish with “\u{2068}a.txt\u{2069}”.")
             #expect(LeoEditorBanner.Action.quitAnyway.title == "Quit Anyway…")
-            #expect(LeoEditorBanner.current(for: document)?.actions == [.reload, .keepMine])
+            #expect(LeoEditorBanner.current(for: document)?.actions == [.keepMine, .takeAgents])
             #expect(LeoEditorBanner.current(for: nil, isQuitWaiting: true) == nil)
         }
     }
@@ -391,26 +391,160 @@ struct LeoEditorBannerTests {
         return condition()
     }
 
-    @Test func aChangedFileOffersReloadAndKeepMine() async throws {
+    private static let rocket = LeoAgentEditLabel(agent: "Rocket", machine: "This Mac")
+    private static let devbox = LeoAgentEditLabel(agent: nil, machine: "devbox")
+
+    /// 06b: who changed it, where, and why saving is paused; Compare… only
+    /// once something is wired to it (step 9).
+    @Test func conflictCopyAndActions() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in
             let document = try await open(sandbox, "a.txt", "a")
             document.edit("mine")
             try sandbox.file("a.txt", "theirs, longer")
             await document.checkDisk()
 
-            let banner = try #require(LeoEditorBanner.current(for: document))
-            #expect(banner.actions == [.reload, .keepMine])
-            #expect(banner.message.hasPrefix("“\u{2068}a.txt\u{2069}” changed on disk."))
+            let banner = try #require(LeoEditorBanner.current(for: document, label: Self.rocket))
+            #expect(banner.message == "Rocket changed this file on This Mac while you have unsaved edits. Saving is paused.")
+            #expect(banner.actions == [.keepMine, .takeAgents])
+            let compare = try #require(LeoEditorBanner.current(for: document, label: Self.rocket, canCompare: true))
+            #expect(compare.actions == [.compare, .keepMine, .takeAgents])
+            #expect(LeoEditorBanner.Action.compare.title == "Compare\u{2026}")
+            #expect(LeoEditorBanner.Action.keepMine.title == "Keep Mine")
+            #expect(LeoEditorBanner.Action.takeAgents.title == "Take Agent\u{2019}s")
         }
     }
 
-    @Test func aDeletedFileOffersKeepMineOnly() async throws {
+    @Test func nonAgentRowWording() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let document = try await open(sandbox, "a.txt", "a")
+            document.edit("mine")
+            try sandbox.file("a.txt", "theirs, longer")
+            await document.checkDisk()
+
+            let banner = try #require(LeoEditorBanner.current(for: document, label: Self.devbox))
+            #expect(banner.message == "This file changed on devbox while you have unsaved edits. Saving is paused.")
+        }
+    }
+
+    @Test func deletedCleanOffersRestore() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in
             let document = try await open(sandbox, "a.txt", "a")
             try FileManager.default.removeItem(atPath: sandbox.path("a.txt"))
             await document.checkDisk()
 
-            #expect(LeoEditorBanner.current(for: document)?.actions == [.keepMine])
+            let banner = try #require(LeoEditorBanner.current(for: document, label: Self.rocket))
+            #expect(banner.message == "Rocket deleted this file")
+            #expect(banner.actions == [.close, .restore])
+            #expect(LeoEditorBanner.current(for: document, label: Self.devbox)?.message == "This file was deleted on devbox")
+            #expect(LeoEditorBanner.Action.restore.title == "Restore")
+            #expect(LeoEditorBanner.Action.close.title == "Close")
+        }
+    }
+
+    @Test func deletedDirtyOffersSaveToRecreate() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let document = try await open(sandbox, "a.txt", "a")
+            document.edit("mine")
+            try FileManager.default.removeItem(atPath: sandbox.path("a.txt"))
+            await document.checkDisk()
+
+            let banner = try #require(LeoEditorBanner.current(for: document, label: Self.rocket))
+            #expect(banner.message == "Rocket deleted this file")
+            #expect(banner.actions == [.saveToRecreate, .close])
+            #expect(LeoEditorBanner.Action.saveToRecreate.title == "Save to Recreate")
+        }
+    }
+
+    /// Every outcome of a banner action says what happened: a failure, a
+    /// further conflict, a save waiting on the machine.
+    @Test func actionOutcomesHaveNotes() {
+        #expect(LeoEditorBanner.note(for: .saved, label: Self.rocket) == nil)
+        #expect(LeoEditorBanner.note(for: .unchanged, label: Self.rocket) == nil)
+        #expect(LeoEditorBanner.note(for: .needsResolution, label: Self.rocket) == nil)
+        #expect(LeoEditorBanner.note(for: .conflict, label: Self.rocket) == "Rocket changed this file again. Nothing was written.")
+        #expect(LeoEditorBanner.note(for: .conflict, label: Self.devbox) == "This file changed again on devbox. Nothing was written.")
+        #expect(LeoEditorBanner.note(for: .failed("Permission denied"), label: Self.rocket) == "Couldn\u{2019}t save: Permission denied")
+        #expect(LeoEditorBanner.note(for: .pending, label: Self.devbox) == "devbox is offline. Nothing was written; saving waits for it to reconnect.")
+        #expect(LeoEditorBanner.note(for: .readOnly, label: Self.rocket) == "This file is read-only.")
+    }
+
+    @Test func aNoteRidesTheBanner() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let document = try await open(sandbox, "a.txt", "a")
+            document.edit("mine")
+            try sandbox.file("a.txt", "theirs, longer")
+            await document.checkDisk()
+
+            #expect(LeoEditorBanner.current(for: document, note: "Hello")?.note == "Hello")
+            #expect(LeoEditorBanner.current(for: document)?.note == nil)
+        }
+    }
+
+    // MARK: Outcomes in the pane
+
+    private func conflictedPane(
+        _ sandbox: LeoFileSandbox, access: any LeoFileAccess = LeoFileAccessor.local(), policy: LeoEditorContentPolicy = .default,
+        theirs: String = "theirs, longer"
+    ) async throws -> (pane: LeoEditorPaneViewController, document: LeoEditorDocument) {
+        let model = LeoEditorPaneModel(makeAccess: { _ in access }, policy: policy)
+        let pane = LeoEditorPaneViewController(model: model)
+        pane.agentName = { "Rocket" }
+        pane.loadViewIfNeeded()
+        try await model.open(LeoEditorFileID(host: .local, path: try sandbox.file("a.txt", "one")))
+        let document = try #require(model.document)
+        document.edit("mine")
+        try sandbox.file("a.txt", theirs)
+        #expect(await document.checkDisk() == .conflict)
+        return (pane, document)
+    }
+
+    /// Keep Mine over a newer agent write conflicts again: the banner says
+    /// so, instead of looking as if nothing happened.
+    @Test func keepMineConflictingAgainSaysSo() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let (pane, document) = try await conflictedPane(sandbox)
+            try sandbox.file("a.txt", "theirs again, even longer")
+
+            await pane.keepMine()
+
+            #expect(document.diskState == .changed)
+            #expect(pane.shownBanner?.note == "Rocket changed this file again. Nothing was written.")
+            #expect(pane.banner.banner?.note == pane.shownBanner?.note)
+            #expect(pane.shownBanner?.actions == [.keepMine, .takeAgents])
+        }
+    }
+
+    /// A failed write isn't hidden behind the conflict banner.
+    @Test func keepMineFailingShowsTheError() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let access = LeoOfflineAccess(local)
+            let (pane, document) = try await conflictedPane(sandbox, access: access)
+            access.isOffline = true
+
+            await pane.keepMine()
+
+            #expect(document.diskState == .changed)
+            let note = try #require(pane.shownBanner?.note)
+            #expect(note.hasPrefix("Couldn\u{2019}t save: "))
+            #expect(try sandbox.contents("a.txt") == "theirs, longer")
+        }
+    }
+
+    /// Take Agent's refusing a version that isn't editable text says why,
+    /// and keeps the conflict.
+    @Test func takeAgentsRefusingNonTextSaysWhy() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let policy = LeoEditorContentPolicy(editableLimit: 20, readLimit: 1000)
+            let (pane, document) = try await conflictedPane(
+                sandbox, policy: policy, theirs: String(repeating: "theirs, past the limit\n", count: 3)
+            )
+
+            await pane.takeAgents()
+
+            #expect(document.text == "mine")
+            #expect(document.diskState == .changed)
+            let note = try #require(pane.shownBanner?.note)
+            #expect(note.contains("Reload from Disk"))
         }
     }
 

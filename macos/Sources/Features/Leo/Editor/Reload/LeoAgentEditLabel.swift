@@ -39,6 +39,28 @@ struct LeoAgentEditLabel: Equatable {
         return changedLines.map { "\(agent) changed \(Self.lines($0))" } ?? "\(agent) changed this file"
     }
 
+    /// The conflict banner (06b): the buffer has unsaved edits.
+    var conflictText: String {
+        let what = agent.map { "\($0) changed this file on \(machine)" } ?? "This file changed on \(machine)"
+        return "\(what) while you have unsaved edits. Saving is paused."
+    }
+
+    /// The deleted banner.
+    var deletedText: String {
+        agent.map { "\($0) deleted this file" } ?? "This file was deleted on \(machine)"
+    }
+
+    /// Under the banner when Keep Mine (or Restore) met a newer change.
+    var changedAgainText: String {
+        agent.map { "\($0) changed this file again. Nothing was written." } ?? "This file changed again on \(machine). Nothing was written."
+    }
+
+    /// The title of Show Agent's Version's view.
+    func versionTitle(fileName: String) -> String {
+        guard let agent else { return "Version of \(fileName) on \(machine)" }
+        return "\(agent)\u{2019}s version of \(fileName)"
+    }
+
     /// The title of Show Change's view.
     func changeTitle(fileName: String) -> String {
         guard let agent else { return "Change to \(fileName) on \(machine)" }

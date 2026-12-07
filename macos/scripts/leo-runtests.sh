@@ -13,7 +13,7 @@ readonly FAILURE_LIST_LIMIT=30
 readonly CHANGES_REVIEW_GROUP_PATTERN='^(LeoChanges|LeoDiff|LeoInlineDiff|LeoComment|LeoReviewBar|LeoReview|LeoHunk|LeoGit|LeoEdge|LeoUncommitted)'
 
 # The `agent-edit` group (docs/plans/2026-12-07-ide-agent-edit-merge.md): the agent-edit merge's suites.
-readonly AGENT_EDIT_GROUP_PATTERN='^(LeoEditorDocument|LeoEditorBuffer|LeoOpenFileWatcher|LeoReload|LeoMerge|LeoPendingSave|LeoEditorBanner|LeoEditorTabBar|LeoUnsavedEditorsGate|LeoTextPairDiff|LeoAgentEdit|LeoAgentAnnotation|LeoOffline)'
+readonly AGENT_EDIT_GROUP_PATTERN='^(LeoEditorDocument|LeoEditorBuffer|LeoOpenFileWatcher|LeoReload|LeoMerge|LeoPendingSave|LeoEditorBanner|LeoEditorTabBar|LeoEditorMenuActions|LeoKeepMineNotice|LeoUnsavedEditorsGate|LeoTextPairDiff|LeoAgentEdit|LeoAgentAnnotation|LeoOffline)'
 
 # Every Tests/Leo suite whose name matches `pattern`, comma-separated.
 suites_matching() {

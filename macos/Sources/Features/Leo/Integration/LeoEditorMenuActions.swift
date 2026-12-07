@@ -4,6 +4,18 @@ import AppKit
 /// from Disk and Keep My Version act on the window's pane wherever focus
 /// is in the window; ⌘W closes the pane only while it has focus (see
 /// `LeoEditorPaneViewController.close(_:)`).
+/// File ▸ Save (⌘S). A save blocked by the banner (the file is in conflict
+/// or deleted) flashes it instead of beeping: the banner says why.
+enum LeoEditorSaveCommand {
+    @MainActor static func run(_ document: LeoEditorDocument, flash: () -> Void, beep: () -> Void) async {
+        switch await document.save() {
+        case .needsResolution: flash()
+        case .readOnly: beep()
+        case .saved, .unchanged, .conflict, .failed, .pending: break
+        }
+    }
+}
+
 extension TerminalController {
     private var leoEditor: LeoEditorTabs? { leoSession?.editor }
 
@@ -28,15 +40,13 @@ extension TerminalController {
         }
     }
 
-    /// File ▸ Save (⌘S). A blocked save (a banner is up, or the file is
-    /// read-only) beeps; failures and conflicts show in the pane's banner.
+    /// File ▸ Save (⌘S). A save blocked by the banner flashes it, a read-only
+    /// file beeps; failures and conflicts show in the pane's banner.
     @IBAction func saveDocument(_ sender: Any?) {
         guard let document = leoEditor?.document else { return }
+        let pane = leoEditorShownPane
         Task {
-            switch await document.save() {
-            case .needsResolution, .readOnly: NSSound.beep()
-            case .saved, .unchanged, .conflict, .failed, .pending: break
-            }
+            await LeoEditorSaveCommand.run(document, flash: { pane?.flashBanner() }, beep: { NSSound.beep() })
         }
     }
 
@@ -48,8 +58,11 @@ extension TerminalController {
 
     /// File ▸ Keep My Version (⌥⌘K), while the file changed or was deleted.
     @IBAction func keepLeoEditorVersion(_ sender: Any?) {
-        guard let document = leoEditor?.document else { return }
-        Task { _ = await document.keepMine() }
+        if let pane = leoEditorShownPane {
+            Task { await pane.keepMine() }
+        } else if let document = leoEditor?.document {
+            Task { _ = await document.keepMine() }
+        }
     }
 
     private var leoEditorShownPane: LeoEditorPaneViewController? {

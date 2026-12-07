@@ -59,6 +59,13 @@ final class LeoEditorPaneViewController: NSViewController {
     /// The row's agent, as the reload notice and annotation name it; nil on
     /// a row that isn't an agent's.
     var agentName: () -> String? = { nil }
+    /// What the last banner action's outcome says under the banner (a
+    /// failure, a further conflict, a save waiting on the machine).
+    var bannerNote: String?
+    /// Step 9's Compare…: the banner shows its button once this is set.
+    var onCompare: (() -> Void)?
+    /// "Kept your version" with Show Agent's Version, after Keep Mine.
+    let keepMineNotice = LeoKeepMineNoticeView()
     /// "Reloaded · …" over the text while a reload's notice is up (06a).
     let reloadNotice = LeoReloadNoticeView()
     /// Show Change's diff over the text, until Close.
@@ -189,6 +196,7 @@ final class LeoEditorPaneViewController: NSViewController {
             shownDocument = nil
             reloadPresenter.bind(nil)
             closeTextPair()
+            resetConflictPresentation()
             // Let go of the old buffer (its document is closing).
             textView.show(LeoEditorBuffer())
             unbindChangeBars()
@@ -208,6 +216,7 @@ final class LeoEditorPaneViewController: NSViewController {
             textView.show(document.buffer)
             reloadPresenter.bind(document)
             closeTextPair()
+            resetConflictPresentation()
             textView.setSelectedRange(NSRange(location: 0, length: 0))
             textView.scrollToBeginningOfDocument(nil)
             textView.assertTextKit2()
@@ -234,6 +243,7 @@ final class LeoEditorPaneViewController: NSViewController {
             observePreview(of: document)
             refreshContent()
         }
+        trimConflictPresentation(for: document)
         let textReplaced = document.contentRevision != shownRevision
         updateChangeBars(for: document, textReplaced: textReplaced)
         if textReplaced {
@@ -270,7 +280,7 @@ final class LeoEditorPaneViewController: NSViewController {
     var shownBanner: LeoEditorBanner? {
         LeoEditorBanner.current(
             for: model.document, isQuitWaiting: model.leaveAnyway != nil && model.isWaitingToClose, canLeave: !model.isOfferShowing,
-            isWaitingToClose: model.isWaitingToClose
+            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil, note: bannerNote
         )
     }
 
@@ -336,8 +346,11 @@ final class LeoEditorPaneViewController: NSViewController {
         guard let document = model.document else { return }
         switch action {
         case .quitAnyway: model.leaveAnyway?()
-        case .reload: Task { await document.reload() }
-        case .keepMine: Task { _ = await document.keepMine() }
+        case .compare: onCompare?()
+        case .keepMine: Task { await keepMine() }
+        case .takeAgents: Task { await takeAgents() }
+        case .restore, .saveToRecreate: Task { await restore() }
+        case .close: closePane()
         case .dismissError: document.dismissError()
         }
     }
@@ -356,7 +369,7 @@ final class LeoEditorPaneViewController: NSViewController {
         }
     }
 
-    private func closePane() {
+    func closePane() {
         if let onCloseRequest { return onCloseRequest() }
         let window = view.window
         Task { [weak self] in
