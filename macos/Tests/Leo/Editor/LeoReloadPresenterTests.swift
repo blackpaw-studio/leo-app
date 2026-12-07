@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import Testing
 
@@ -126,6 +127,46 @@ struct LeoReloadPresenterTests {
             #expect(fixture.document.diskState == .inSync)
             #expect(fixture.document.baseText == lines.joined())
             #expect(fixture.presenter.notice == nil)
+        }
+    }
+
+    /// A rewrite of the same bytes (a formatter, an agent saving again) is
+    /// no reload: no report and no notice of its own, and Undo Reload still
+    /// takes back the last real one.
+    @Test func identicalRewriteIsNoReload() async throws {
+        let original = LeoReloadFixture.numbered(4)
+        try await LeoReloadFixture.run(original) { fixture in
+            var lines = original
+            lines[1] = "agent 1\n"
+            try await fixture.agentWrites(lines)
+            var reports = 0
+            let subscription = fixture.document.reloads.sink { _ in reports += 1 }
+            defer { subscription.cancel() }
+
+            try fixture.sandbox.file("a.txt", lines.joined())
+            // A new version for sure: the same size, so only the time tells.
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: fixture.path)
+            let check = await fixture.document.checkDisk()
+
+            #expect(check == .unchanged)
+            #expect(reports == 0)
+            #expect(fixture.presenter.notice?.changedLines == 1)
+            #expect(fixture.document.diskState == .inSync)
+            #expect(!fixture.document.isDirty)
+            fixture.presenter.undoReload()
+            #expect(fixture.document.text == original.joined())
+        }
+    }
+
+    /// The same rewrite with no reload before it shows nothing.
+    @Test func identicalRewriteShowsNoNotice() async throws {
+        try await LeoReloadFixture.run(LeoReloadFixture.numbered(4)) { fixture in
+            try fixture.sandbox.file("a.txt", LeoReloadFixture.numbered(4).joined())
+            try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: fixture.path)
+
+            #expect(await fixture.document.checkDisk() == .unchanged)
+            #expect(fixture.presenter.notice == nil)
+            #expect(!fixture.document.isDirty)
         }
     }
 

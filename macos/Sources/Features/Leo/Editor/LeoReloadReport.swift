@@ -39,11 +39,10 @@ extension LeoReloadReport {
     /// a large file).
     static func diff(from old: String, to new: String) async -> Diff {
         await Task.detached(priority: .userInitiated) {
-            let result = (try? LeoLineDiff.changes(from: old, to: new)) ?? .tooLarge
-            return Diff(
-                lineDiff: result, changedLineCount: changedLineCount(result, old: old, new: new),
-                reloadDiff: try? LeoReloadDiff(from: old, to: new)
-            )
+            // One Myers run: the change bars come from the mapping's hunks.
+            let reloadDiff = try? LeoReloadDiff(from: old, to: new)
+            let result = reloadDiff?.lineDiff ?? .tooLarge
+            return Diff(lineDiff: result, changedLineCount: changedLineCount(result, old: old, new: new), reloadDiff: reloadDiff)
         }.value
     }
 

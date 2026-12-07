@@ -104,7 +104,7 @@ public enum LeoLineDiff {
         return (old.map(id), new.map(id))
     }
 
-    private static func change(for hunk: LeoDiffHunk) -> [LeoLineChange] {
+    static func change(for hunk: LeoDiffHunk) -> [LeoLineChange] {
         let removed = hunk.oldRange.count
         let inserted = hunk.newRange.count
         let start = hunk.newRange.lowerBound

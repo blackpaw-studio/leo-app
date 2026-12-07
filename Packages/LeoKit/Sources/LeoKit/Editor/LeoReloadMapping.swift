@@ -24,6 +24,12 @@ public struct LeoReloadDiff: Equatable, Sendable {
         return hunks.map(\.newRange)
     }
 
+    /// The change bars for the same diff, so a reload runs Myers once.
+    public var lineDiff: LeoLineDiffResult {
+        guard case .hunks(let hunks) = shape else { return .tooLarge }
+        return .changes(hunks.flatMap(LeoLineDiff.change(for:)))
+    }
+
     init(shape: Shape, newLineCount: Int) {
         self.shape = shape
         self.newLineCount = newLineCount

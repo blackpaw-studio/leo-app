@@ -55,10 +55,15 @@ final class LeoReloadPresenter {
     private var subscriptions: Set<AnyCancellable> = []
     /// Set between a reload's start and its report: its own edit is no user edit.
     private var snapshot: Snapshot?
-    /// The burst's first text and its latest, for Show Change.
-    private var burst: (start: String, latest: String)?
+    /// The burst's first text and its latest, for Show Change, and whether
+    /// that change is known to be past the diff cap (a burst of one reload
+    /// whose diff was).
+    private var burst: (start: String, latest: String, isTooLarge: Bool)?
     private var ageTask: Task<Void, Never>?
     private var selectionObserver: NSObjectProtocol?
+    /// A selection change came inside an editing transaction: the
+    /// annotation is laid out on the next main-actor turn, after the edit.
+    private var isAnnotationRefreshPending = false
 
     init(textView: LeoEditorTextView, clock: LeoReloadClock = .live, label: @escaping () -> LeoAgentEditLabel) {
         self.textView = textView
@@ -69,7 +74,7 @@ final class LeoReloadPresenter {
         annotation.install(in: textView)
         selectionObserver = NotificationCenter.default.addObserver(
             forName: NSTextView.didChangeSelectionNotification, object: textView, queue: nil
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshAnnotation() } }
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.selectionDidChange() } }
         // The view owns its stack and this presenter's owner owns the view: they go together.
         _ = textView.viewStack?.observeLayout { [weak self] in
             self?.highlight.layoutBands()
@@ -122,7 +127,7 @@ final class LeoReloadPresenter {
         guard notice?.canShowChange == true, let burst, let document else { return }
         onShowChange?(LeoTextPairDiffViewController.Content(
             title: label().changeTitle(fileName: document.displayName), oldText: burst.start, newText: burst.latest,
-            language: document.language, fileExtension: document.buffer.fileExtension
+            language: document.language, fileExtension: document.buffer.fileExtension, isTooLarge: burst.isTooLarge
         ))
     }
 
@@ -173,7 +178,7 @@ final class LeoReloadPresenter {
         let joins = burst.map { $0.latest == report.oldText && $0.start == report.burstStartText } ?? false
         let previous = joins ? notice?.changedLines : 0
         let count = previous.flatMap { previous in report.changedLineCount.map { previous + $0 } }
-        burst = (report.burstStartText, report.newText)
+        burst = (report.burstStartText, report.newText, !joins && report.reloadDiff?.isTooLarge == true)
         notice = Notice(label: label(), changedLines: count, canShowChange: !report.isHuge, canUndo: report.isUndoable)
     }
 
@@ -184,6 +189,20 @@ final class LeoReloadPresenter {
     }
 
     // MARK: - Annotation
+
+    /// Laying the annotation out reads layout fragments, which must never
+    /// happen inside an editing transaction (a reload's own selection
+    /// change lands there): such a change refreshes it once the edit is done.
+    private func selectionDidChange() {
+        guard textView?.textLayoutManager?.textContentManager?.hasEditingTransaction == true else { return refreshAnnotation() }
+        guard !isAnnotationRefreshPending else { return }
+        isAnnotationRefreshPending = true
+        Task { [weak self] in
+            guard let self else { return }
+            isAnnotationRefreshPending = false
+            refreshAnnotation()
+        }
+    }
 
     private func refreshAnnotation() {
         guard let textView, let document,

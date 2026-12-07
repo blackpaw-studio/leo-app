@@ -40,6 +40,26 @@ struct LeoAgentAnnotationTests {
         }
     }
 
+    /// The annotation is never laid out inside an editing transaction (the
+    /// 26.2 hang's family): a selection change mid-edit shows it after.
+    @Test func selectionChangeMidEditShowsAfterTheEdit() async throws {
+        try await LeoReloadFixture.run(LeoReloadFixture.numbered(10)) { fixture in
+            try await Self.agentChangesLine2(fixture)
+            let annotation = fixture.presenter.annotation
+            fixture.caret(line: 5)
+            let content = try #require(fixture.rig.textView.textLayoutManager?.textContentManager)
+            var shownMidEdit: String?
+
+            content.performEditingTransaction {
+                fixture.rig.textView.setSelectedRange(NSRange(location: fixture.rig.start(ofLine: 2) + 1, length: 0))
+                shownMidEdit = annotation.shownText
+            }
+
+            #expect(shownMidEdit == nil)
+            try await until("the annotation shows") { await MainActor.run { annotation.shownText == "✦ Rocket · just now" } }
+        }
+    }
+
     @Test func goneAfterEditingLine() async throws {
         try await LeoReloadFixture.run(LeoReloadFixture.numbered(10)) { fixture in
             try await Self.agentChangesLine2(fixture)

@@ -413,6 +413,9 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
             return .failed
         }
         let reason = content.readOnlyReason
+        if reason != .binary, content.text == before, isCleanForReload(since: before) {
+            return adoptUnchangedText(at: contents.stat.version)
+        }
         let hasLines = reason != .binary && !(reason?.isTooLarge ?? false)
         let diff = hasLines ? await LeoReloadReport.diff(from: before, to: content.text) : nil
         // No suspension from here until the text lands.
@@ -453,6 +456,17 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     /// `before` was taken, and no composition under way.
     private func isCleanForReload(since before: String) -> Bool {
         !isDirty && !buffer.isDirty && !buffer.hasMarkedText && buffer.text == before
+    }
+
+    /// The same text again (a formatter, an agent saving what it wrote): no
+    /// reload, so no report, no notice and no undo step. Only the version
+    /// the buffer is based on moves on; a reload burst carries on.
+    private func adoptUnchangedText(at version: LeoFileVersion) -> LeoEditorDiskCheck {
+        base = .version(version)
+        observed = nil
+        diskState = .inSync
+        errorMessage = nil
+        return .unchanged
     }
 
     /// The file changed under unsaved edits: the buffer keeps them, and the
