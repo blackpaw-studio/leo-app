@@ -134,6 +134,10 @@ struct LeoWindowVisibilityState: Equatable {
     var makeChangesModel: (@MainActor (LeoRowKey, LeoRowPane) -> LeoChangesModel?)? {
         didSet { panes.makeChangesModel = makeChangesModel }
     }
+    /// Saves what waited for a machine once it reconnects (wired by the runtime). Unset in tests and previews.
+    var pendingSaves: LeoPendingSaveCoordinator? {
+        didSet { panes.pendingSaves = pendingSaves }
+    }
 
     private func installChangeBars() {
         guard let gitWorkspace else {

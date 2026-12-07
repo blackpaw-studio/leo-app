@@ -35,7 +35,7 @@ extension TerminalController {
         Task {
             switch await document.save() {
             case .needsResolution, .readOnly: NSSound.beep()
-            case .saved, .unchanged, .conflict, .failed: break
+            case .saved, .unchanged, .conflict, .failed, .pending: break
             }
         }
     }

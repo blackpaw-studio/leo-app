@@ -115,6 +115,9 @@ import LeoKit
     /// The machines whose daemon is connected with its clients bound: what a review's send needs
     /// (set when a connection binds, cleared when it drops).
     let daemonReadiness = CurrentValueSubject<Set<LeoHostID>, Never>([])
+    /// Saves editor documents whose save waited for a machine once it reconnects, for every window.
+    private(set) lazy var pendingSaves = LeoPendingSaveCoordinator(
+        connectedHosts: LeoPendingSaveCoordinator.connectedHostsFeed(machines.connectionStates))
     /// Keeps every queued review alive until its machine connects, with no window needed. Made on
     /// first use, after a test has pointed `reviewDrafts` somewhere.
     private(set) lazy var queuedReviews = LeoQueuedReviewKeeper(drafts: reviewDrafts, sessions: reviewSessions) { [weak self] hostKey, agent in
@@ -765,6 +768,7 @@ import LeoKit
                 sleep: { try? await Task.sleep(for: $0) })
         }
         session.makeChangesModel = { [weak self] key, pane in self?.makeChangesModel(for: key, pane: pane) }
+        session.pendingSaves = pendingSaves
         session.drawerEnvironment = LeoDrawerEnvironment(
             shells: LeoDrawerShells(app: { [weak controller] in controller?.ghostty.app }),
             launch: { [weak self] identity in

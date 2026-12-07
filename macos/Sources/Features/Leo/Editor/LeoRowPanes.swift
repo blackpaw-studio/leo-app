@@ -469,6 +469,12 @@ enum LeoEditorGroup: Equatable, Sendable {
 
     /// Builds an agent row's Changes model (wired by the session once it has git); applied to the
     /// panes made before and after. A model is made once per pane, never replaced.
+    /// Saves the rows' documents that waited for their machine once it reconnects (wired by the
+    /// session); every pane's store registers, those made before and after.
+    var pendingSaves: LeoPendingSaveCoordinator? {
+        didSet { all.forEach { pendingSaves?.register($0.tabs.store) } }
+    }
+
     var makeChangesModel: (@MainActor (LeoRowKey, LeoRowPane) -> LeoChangesModel?)? {
         didSet {
             for (key, pane) in panes where pane.changes == nil { pane.changes = makeChangesModel?(key, pane) }
@@ -635,6 +641,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         order.append(key)
         pane.pluginHost = pluginHost
         pane.tabs.store.changeBars = makeChangeBars?(pane)
+        pendingSaves?.register(pane.tabs.store)
         pane.changes = makeChangesModel?(key, pane)
         pane.makeChangesContent = { [weak pane, makeAccess] model in
             guard let pane else { return LeoChangesPlaceholderViewController(model: model) }
