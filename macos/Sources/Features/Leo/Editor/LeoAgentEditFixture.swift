@@ -105,6 +105,22 @@ enum LeoAgentEditFixtureStep: Equatable {
     static let stepNotification = Notification.Name("studio.blackpaw.leo.agent-edit-fixture.step")
     nonisolated static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
 
+    /// How long `row=` waits for the agent list: 50 tries, 100 ms apart.
+    static let rowWaitAttempts = 50
+    static let rowWaitInterval: Duration = .milliseconds(100)
+
+    /// Calls `find` until it returns a value; sleeps `interval` between up to
+    /// `attempts` tries. Nil when it never does.
+    static func waitFor<T>(
+        attempts: Int, interval: Duration, sleep: (Duration) async throws -> Void, find: () -> T?
+    ) async -> T? {
+        for attempt in 0..<attempts {
+            if let found = find() { return found }
+            if attempt < attempts - 1 { try? await sleep(interval) }
+        }
+        return nil
+    }
+
     /// What `compare` does; the editor pane registers it once the resolve
     /// view exists (step 9). Until then `compare` only logs.
     var compareHandler: (@MainActor () -> Void)?
@@ -181,13 +197,7 @@ extension LeoRuntime {
         _ spec: LeoAgentEditFixtureSpec, fixture: LeoAgentEditFixture,
         in session: LeoWindowSession, controller: TerminalController
     ) async {
-        if let row = spec.row {
-            if let key = session.panes.keys.first(where: { $0.agentName == row }) {
-                session.panes.activate(key)
-            } else {
-                LeoAgentEditFixture.logger.error("agent-edit fixture: no row named \(row, privacy: .public); using the active one")
-            }
-        }
+        if let name = spec.row { await activateRow(named: name, in: session) }
         let local: (@MainActor (LeoHostID) throws -> any LeoFileAccess)? = spec.host == .local ? { _ in LeoFileAccessor.local() } : nil
         do {
             try await session.editor.open(LeoEditorFileID(host: spec.host, path: spec.path), access: local)
@@ -200,6 +210,25 @@ extension LeoRuntime {
             guard let self, let session, let controller else { return }
             self.performAgentEditStep(step, spec: spec, fixture: fixture, session: session, controller: controller)
         }
+    }
+
+    /// Waits for the daemon's agent list (the window is up before the first
+    /// snapshot lands), then shows `name`'s row the way the Changes fixture
+    /// does, without selecting it: a selection would attach, and the attach
+    /// resolves the production daemon.
+    private func activateRow(named name: String, in session: LeoWindowSession) async {
+        let row = await LeoAgentEditFixture.waitFor(
+            attempts: LeoAgentEditFixture.rowWaitAttempts, interval: LeoAgentEditFixture.rowWaitInterval,
+            sleep: { try await Task.sleep(for: $0) },
+            find: { [weak self] in self?.model.rows.first { $0.name == name } }
+        )
+        guard let row else {
+            LeoAgentEditFixture.logger.error("agent-edit fixture: no row named \(name, privacy: .public); using the active one")
+            return
+        }
+        let key = LeoRowKey.agent(host: row.host, name: row.name, dispatchID: nil)
+        session.panes.activate(key)
+        await session.panes.pane(for: key).browser.open(LeoEditorAgentContext(host: row.host, name: row.name, workspace: row.workspace))
     }
 
     private func performAgentEditStep(

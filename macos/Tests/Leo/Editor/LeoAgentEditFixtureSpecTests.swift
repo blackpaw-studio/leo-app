@@ -57,5 +57,30 @@ struct LeoAgentEditFixtureSpecTests {
             #expect(throws: LeoAgentEditFixtureError.self) { try LeoAgentEditFixtureStep.parse(step).get() }
         }
     }
+
+    @Test func waitingForARowFindsItOnALaterTry() async {
+        var tries = 0
+        var sleeps = 0
+        let found = await LeoAgentEditFixture.waitFor(attempts: 5, interval: .milliseconds(1), sleep: { _ in sleeps += 1 },
+            find: { () -> String? in
+                tries += 1
+                return tries == 3 ? "scratch" : nil
+            }
+        )
+        #expect(found == "scratch")
+        #expect(sleeps == 2)
+    }
+
+    @Test func waitingForARowThatNeverComesGivesUpAfterTheLastTry() async {
+        var tries = 0
+        let found = await LeoAgentEditFixture.waitFor(attempts: 3, interval: .milliseconds(1), sleep: { _ in },
+            find: { () -> String? in
+                tries += 1
+                return nil
+            }
+        )
+        #expect(found == nil)
+        #expect(tries == 3)
+    }
 }
 #endif
