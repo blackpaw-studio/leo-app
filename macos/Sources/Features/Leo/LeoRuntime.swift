@@ -145,6 +145,7 @@ import LeoKit
     var managedStartup: (@MainActor () async -> Void)?
     #if DEBUG
     private let openFileFixture = LeoOpenFileFixture()
+    private let agentEditFixture = LeoAgentEditFixture()
     private let changesFixture = LeoChangesFixture()
     private var machinesFixture: AnyObject?
     private var agentPaneFixture: AnyObject?
@@ -820,6 +821,12 @@ import LeoKit
             Task { @MainActor in
                 guard let self, let session, let controller else { return }
                 await self.openFixtureFile(path, in: session) { LeoEditorAlerts.presentError($0, on: controller.window) }
+            }
+        }
+        agentEditFixture.windowCameUp { [weak self, weak session, weak controller] spec in
+            Task { @MainActor in
+                guard let self, let session, let controller else { return }
+                await self.startAgentEditFixture(spec, fixture: self.agentEditFixture, in: session, controller: controller)
             }
         }
         #endif
