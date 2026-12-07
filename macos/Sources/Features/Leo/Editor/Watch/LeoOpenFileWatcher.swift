@@ -177,9 +177,8 @@ import LeoKit
     /// One stat, and a check when it shows a version the buffer isn't based on and no check has seen yet.
     private func poll(_ watch: Watch) async {
         guard isReachable, !watch.isStatInFlight else { return }
-        let id = watch.document.fileID
         watch.isStatInFlight = true
-        let result = await dependencies.stat(id)
+        let result = await dependencies.stat(watch.document)
         watch.isStatInFlight = false
         guard isReachable, isCurrent(watch) else { return }
         let seen: Seen

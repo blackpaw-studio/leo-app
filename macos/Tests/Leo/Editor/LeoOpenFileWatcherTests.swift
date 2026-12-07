@@ -11,6 +11,9 @@ private final class FakeDocument: LeoWatchedDocument {
     let fileID: LeoEditorFileID
     var baseVersion: LeoFileVersion?
     private(set) var checks = 0
+    /// While set, a check starts (and is counted) but doesn't finish until `releaseHeld()`.
+    var holdsChecks = false
+    private var held: [CheckedContinuation<Void, Never>] = []
 
     init(_ fileID: LeoEditorFileID, base: LeoFileVersion?) {
         self.fileID = fileID
@@ -19,8 +22,34 @@ private final class FakeDocument: LeoWatchedDocument {
 
     func checkDisk() async -> LeoEditorDiskCheck {
         checks += 1
+        if holdsChecks { await withCheckedContinuation { held.append($0) } }
         return .unchanged
     }
+
+    func releaseHeld() {
+        let waiting = held
+        held = []
+        waiting.forEach { $0.resume() }
+    }
+
+    /// The watcher is given its stat by the rig; the document's own is not used.
+    func statDisk() async -> LeoWatchStat { .failed }
+}
+
+/// The files a watcher stat'ed, in order.
+private final class StatLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ids: [LeoEditorFileID] = []
+    func record(_ id: LeoEditorFileID) { lock.withLock { ids.append(id) } }
+    func count(of id: LeoEditorFileID) -> Int { lock.withLock { ids.filter { $0 == id }.count } }
+}
+
+/// The clock `now` reads, moved by hand.
+private final class NowBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = Date(timeIntervalSince1970: 1_000)
+    var value: Date { lock.withLock { current } }
+    func advance(by seconds: TimeInterval) { lock.withLock { current = current.addingTimeInterval(seconds) } }
 }
 
 /// A file watch the test fires by hand.
@@ -87,6 +116,7 @@ private final class Rig {
     let activity = CurrentValueSubject<String?, Never>(nil)
     let visibility = PassthroughSubject<Void, Never>()
     let stat = FakeStat()
+    let nowBox = NowBox()
     private(set) var sources: [LeoEditorFileID: FakeSource] = [:]
     var armOutcomes: [Bool] = []
     var visible: Set<LeoEditorFileID> = []
@@ -105,8 +135,8 @@ private final class Rig {
                 sources[id] = source
                 return source
             },
-            stat: { [stat] id in await stat.stat(id) })
-        dependencies.now = { Date(timeIntervalSince1970: 1_000) }
+            stat: { [stat] document in await stat.stat(document.fileID) })
+        dependencies.now = { [nowBox] in nowBox.value }
         dependencies.isVisibleInKeyOrMain = { [unowned self] id in visible.contains(id) }
         dependencies.visibilityChanges = visibility.eraseToAnyPublisher()
         dependencies.reachability = reachability.eraseToAnyPublisher()
@@ -185,16 +215,58 @@ struct LeoOpenFileWatcherTests {
         rig.open([document])
         let source = try #require(rig.sources[document.fileID])
 
+        // The leading check ran, and the only sleep waiting is the retry (the throttle's has the same length).
         source.emit(.replaced)
-        try await until { await MainActor.run { document.checks == 1 && rig.clock.pending(2 * second).count == 1 } }
+        try await until { await MainActor.run { document.checks == 1 && rig.clock.pending(throttle).count == 1 } }
         #expect(source.arms == 2)
 
-        rig.clock.fire(2 * second)
-        // Armed again, and the file that came back is checked.
+        rig.clock.fire(throttle)
+        // Armed again, and the file that came back is checked once the throttle window ends.
         try await until { await MainActor.run { source.arms == 3 && rig.clock.pending(throttle).count == 1 } }
         rig.clock.fire(throttle)
         try await until { await MainActor.run { document.checks == 2 } }
-        #expect(rig.clock.pending(2 * second).isEmpty)
+        await rig.settle()
+        #expect(rig.clock.pending(throttle).isEmpty)
+    }
+
+    @Test
+    func anEventAfterTheWindowRunsAtOnce() async throws {
+        let rig = Rig()
+        let document = FakeDocument(local("a.txt"), base: version(1))
+        rig.open([document])
+        let source = try #require(rig.sources[document.fileID])
+        source.emit(.modified)
+        try await until { await MainActor.run { document.checks == 1 } }
+
+        rig.nowBox.advance(by: 0.6)
+        source.emit(.modified)
+
+        try await until { await MainActor.run { document.checks == 2 } }
+        #expect(rig.clock.pending(throttle).isEmpty)
+    }
+
+    @Test
+    func anEventDuringACheckTriggersExactlyOneMore() async throws {
+        let rig = Rig()
+        let document = FakeDocument(local("a.txt"), base: version(1))
+        document.holdsChecks = true
+        rig.open([document])
+        let source = try #require(rig.sources[document.fileID])
+        source.emit(.modified)
+        try await until { await MainActor.run { document.checks == 1 } }
+
+        for _ in 0..<3 { source.emit(.modified) }
+        await rig.settle()
+        #expect(document.checks == 1)
+
+        document.holdsChecks = false
+        document.releaseHeld()
+        try await until { await MainActor.run { rig.clock.pending(throttle).count == 1 } }
+        rig.clock.fire(throttle)
+        try await until { await MainActor.run { document.checks == 2 } }
+        await rig.settle()
+        #expect(document.checks == 2)
+        #expect(rig.clock.pending(throttle).isEmpty)
     }
 
     @Test
@@ -441,6 +513,94 @@ struct LeoOpenFileWatcherTests {
             await view.release()
             #expect(source.cancels == 1)
             followed.stop()
+        }
+    }
+
+    // MARK: A real pane's tabs
+
+    /// A watcher on `pane`'s store the way the runtime builds one, minus the window: every document
+    /// is polled, and a file is visible when a selected tab shows it.
+    private func paneWatcher(_ pane: LeoRowPane, clock: LeoFiringClock, statLog: StatLog = StatLog()) -> LeoOpenFileWatcher {
+        var dependencies = LeoOpenFileWatcherDependencies(
+            sleep: { duration in try await clock.sleep(duration.nanoseconds) },
+            makeEventSource: { _ in nil },
+            stat: { document in
+                statLog.record(document.fileID)
+                return .failed
+            })
+        dependencies.isVisibleInKeyOrMain = { [weak pane] id in
+            pane?.groups.contains { $0.selected?.document?.fileID == id } == true
+        }
+        dependencies.visibilityChanges = LeoRuntime.visibilityChanges(of: pane)
+        return LeoOpenFileWatcher(store: pane.tabs.store, dependencies: dependencies)
+    }
+
+    @Test
+    func aRemoteFileOpenedInAVisibleTabPollsEvery2s() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let pane = LeoRowPane(makeAccess: { _ in LeoFileAccessor.local() })
+            let clock = LeoFiringClock()
+            let watcher = paneWatcher(pane, clock: clock)
+            let path = try sandbox.file("a.txt", "a")
+
+            try await pane.tabs.open(LeoEditorFileID(host: .remote("studio"), path: path))
+
+            // The store announces the document before the tab holds it; the watcher still ends up quick.
+            try await until { await MainActor.run { clock.pending(2 * second).count == 1 && clock.pending(10 * second).isEmpty } }
+            watcher.stop()
+            await pane.release()
+        }
+    }
+
+    @Test
+    func aTabRetargetedToARemoteFilePollsEvery2s() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let pane = LeoRowPane(makeAccess: { _ in LeoFileAccessor.local() })
+            let clock = LeoFiringClock()
+            let watcher = paneWatcher(pane, clock: clock)
+            let first = LeoEditorFileID(host: .remote("studio"), path: try sandbox.file("a.txt", "a"))
+            let next = LeoEditorFileID(host: .remote("studio"), path: try sandbox.file("b.txt", "b"))
+            try await pane.tabs.open(first)
+            try await until { await MainActor.run { clock.pending(2 * second).count == 1 } }
+
+            // The selected tab takes another file: the store announces it before the tab holds it,
+            // and the tab itself is still the selected one.
+            let tab = try #require(pane.tabs.selected)
+            try await tab.open(next)
+
+            try await until { await MainActor.run { tab.document?.fileID == next } }
+            try await until { await MainActor.run { clock.pending(2 * second).count == 1 && clock.pending(10 * second).isEmpty } }
+            watcher.stop()
+            await pane.release()
+        }
+    }
+
+    @Test
+    func selectingATabInTheSecondaryGroupPollsItsFileAtOnce() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let pane = LeoRowPane(makeAccess: { _ in LeoFileAccessor.local() })
+            let clock = LeoFiringClock()
+            let statLog = StatLog()
+            let watcher = paneWatcher(pane, clock: clock, statLog: statLog)
+            func file(_ name: String) throws -> LeoEditorFileID {
+                LeoEditorFileID(host: .remote("studio"), path: try sandbox.file(name, name))
+            }
+            let (primary, hiddenLater, shownFirst) = (try file("p.txt"), try file("x.txt"), try file("y.txt"))
+            try await pane.tabs.open(primary)
+            try await pane.openToSide(hiddenLater)
+            let group = try #require(pane.secondary)
+            try await group.open(shownFirst)
+            // y.txt took the selection: p.txt and y.txt are shown, x.txt is not.
+            try await until { await MainActor.run { clock.pending(2 * second).count == 2 && clock.pending(10 * second).count == 1 } }
+            let polledBefore = statLog.count(of: hiddenLater)
+
+            group.select(try #require(group.tab(for: hiddenLater)), focusing: false)
+
+            // x.txt is shown now: it speeds up and is looked at straight away.
+            try await until { await MainActor.run { statLog.count(of: hiddenLater) > polledBefore } }
+            try await until { await MainActor.run { clock.pending(2 * second).count == 2 && clock.pending(10 * second).count == 1 } }
+            watcher.stop()
+            await pane.release()
         }
     }
 }

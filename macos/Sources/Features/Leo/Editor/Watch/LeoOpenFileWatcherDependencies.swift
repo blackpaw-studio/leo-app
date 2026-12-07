@@ -16,6 +16,9 @@ enum LeoWatchStat: Equatable, Sendable {
     /// The disk version the buffer is based on; nil when it is based on an absent file.
     var baseVersion: LeoFileVersion? { get }
     @discardableResult func checkDisk() async -> LeoEditorDiskCheck
+    /// The file's version on its host, asked of the document's own file access (so a watched file
+    /// costs no extra connection) and not queued behind its saves and reloads.
+    func statDisk() async -> LeoWatchStat
 }
 
 extension LeoEditorDocument: LeoWatchedDocument {}
@@ -31,14 +34,14 @@ struct LeoOpenFileWatcherDependencies {
     /// How often any other remote document is.
     static let hiddenInterval: Duration = .seconds(10)
     /// How often a local watch whose file is absent tries to open it again.
-    static let rearmInterval: Duration = .seconds(2)
+    static let rearmInterval: Duration = .milliseconds(500)
 
     var sleep: @Sendable (Duration) async throws -> Void
     var now: @Sendable () -> Date = { Date() }
     /// A watch on a local file, nil for a document that is polled instead (any remote one).
     var makeEventSource: @MainActor (LeoEditorFileID) -> (any LeoFileEventSource)?
-    /// The file's version on its host, as the row's file access reports it.
-    var stat: @MainActor (LeoEditorFileID) async -> LeoWatchStat
+    /// The file's version on its host; the document's own stat, unless a test swaps it.
+    var stat: @MainActor (any LeoWatchedDocument) async -> LeoWatchStat = { await $0.statDisk() }
     /// Whether a window that is key or main shows this file now, which makes its poll quick.
     var isVisibleInKeyOrMain: @MainActor (LeoEditorFileID) -> Bool = { _ in true }
     /// Fires whenever the answer to `isVisibleInKeyOrMain` may have changed for some file.

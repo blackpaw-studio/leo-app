@@ -2,7 +2,7 @@ import Foundation
 
 /// What happened to a watched local file.
 enum LeoFileEvent: Equatable, Sendable {
-    /// Its bytes changed in place (a write or an extend).
+    /// Its bytes or attributes changed in place (a write, an extend, or a truncate).
     case modified
     /// It was deleted, renamed or revoked: the open descriptor no longer names the path, so the
     /// watcher has to arm again (an atomic save does exactly this on every write).
@@ -25,7 +25,7 @@ protocol LeoFileEventSource: AnyObject, Sendable {
 /// keeping a volume busy. The descriptor is closed by the dispatch source's cancel handler, so it
 /// lives exactly as long as its source: `cancel()` and `deinit` both end it.
 final class LeoDispatchFileEventSource: LeoFileEventSource, @unchecked Sendable {
-    private static let mask: DispatchSource.FileSystemEvent = [.write, .extend, .delete, .rename, .revoke]
+    private static let mask: DispatchSource.FileSystemEvent = [.write, .extend, .attrib, .delete, .rename, .revoke]
     private static let replacingEvents: DispatchSource.FileSystemEvent = [.delete, .rename, .revoke]
 
     private let path: String
