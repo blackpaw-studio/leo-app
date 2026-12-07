@@ -50,6 +50,9 @@ final class LeoEditorViewStack {
     /// Called after every overlay pass (each layout and scroll), so an owner
     /// can place views of its own over this view's gaps (a diff's headers).
     var onOverlaysLaidOut: (() -> Void)?
+    /// Others called after every overlay pass, alongside `onOverlaysLaidOut`
+    /// (a reload's highlight and annotation follow layout and scrolling).
+    var layoutObservers: [UUID: () -> Void] = [:]
     /// Whether VoiceOver hears the placeholder rows as buttons; an owner that
     /// puts its own control over them (a diff's region row) turns this off.
     var exposesPills = true
@@ -123,6 +126,13 @@ final class LeoEditorViewStack {
         }
         self.buffer = buffer
         layoutOverlays()
+    }
+
+    /// Calls `handler` after every overlay pass until the returned cancel runs.
+    func observeLayout(_ handler: @escaping () -> Void) -> () -> Void {
+        let id = UUID()
+        layoutObservers[id] = handler
+        return { [weak self] in MainActor.assumeIsolated { self?.layoutObservers[id] = nil } }
     }
 
     /// Makes this view display `range` again (a colour or a projection

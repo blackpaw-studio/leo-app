@@ -162,6 +162,7 @@ final class LeoEditorTabsViewController: NSViewController {
         if let view = tabViews[id] { return view }
         let view = LeoEditorPaneViewController(model: tab, headerTopInset: headerTopInset)
         view.recents = { [weak tabs] in tabs?.recents ?? [] }
+        view.agentName = { [weak rowPane] in rowPane?.agentName() }
         view.onFocus = { [weak self] in self?.reportFocus() }
         view.onSelectRecent = { [weak self] fileID in self?.openRecent(fileID) }
         view.onCloseRequest = { [weak self, weak tab] in
@@ -411,6 +412,8 @@ final class LeoEditorTabsViewController: NSViewController {
             if shownChanges.isViewLoaded { shownChanges.view.removeFromSuperview() }
             shownChanges.removeFromParent()
         }
+        // Another file is current now: its reload notice goes (decision 4).
+        if let shown, shown !== next { shown.reloadPresenter.endBurst() }
         shown = next
         shownBrowser = nextBrowser
         shownPlugin = nextPlugin

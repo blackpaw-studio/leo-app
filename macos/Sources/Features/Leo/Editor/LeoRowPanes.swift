@@ -60,6 +60,9 @@ enum LeoRowKey: Hashable, Sendable {
     var changes: LeoChangesModel? {
         didSet { if changes !== oldValue { observeChanges() } }
     }
+    /// The row's agent as its sidebar row names it (the reload notice and
+    /// annotation, plan decision 12); nil for a row that isn't an agent's.
+    var agentName: @MainActor () -> String? = { nil }
     /// What the navigator shows; kept here so it outlives the views that show it.
     @Published private(set) var navigatorMode: LeoNavigatorMode = .files
     /// The Changes tab exists (it is made the first time it is shown) and stays: it can't be closed.
@@ -445,6 +448,9 @@ enum LeoEditorGroup: Equatable, Sendable {
     @Published private(set) var isStartScreenOrphan = false
     /// What a row is called in a prompt about its pane (wired by the session).
     var rowName: (LeoRowKey) -> String? = { _ in nil }
+    /// An agent row's display name (wired by the runtime); nil falls back to
+    /// the agent's name.
+    var agentDisplayName: @MainActor (LeoRowKey) -> String? = { _ in nil }
 
     private var panes: [LeoRowKey: LeoRowPane] = [:]
     /// Rows in the order their panes were made, for a stable ask order.
@@ -644,6 +650,10 @@ enum LeoEditorGroup: Equatable, Sendable {
                 keepEdits: { [weak pane] document in await pane?.keepInBackgroundTab(document) ?? false }))
         }
         pane.setOnScreen(key == activeKey)
+        pane.agentName = { [weak self] in
+            guard case .agent(_, let name, _) = key else { return nil }
+            return self?.agentDisplayName(key) ?? name
+        }
         pane.tabs.store.workspaceRoot = { [weak pane] in pane?.browser.root?.path }
         pane.requestCloseAgentBrowser = { [weak self, weak pane] in
             guard let self, let browserKey = self.key(holding: pane)?.agentBrowserKey else { return }

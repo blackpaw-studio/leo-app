@@ -1,0 +1,69 @@
+import AppKit
+
+/// 06a in the tab: the reload notice over the text's top-trailing corner,
+/// and Show Change's read-only diff over the text, until Close.
+extension LeoEditorPaneViewController {
+    /// Who the notice and the annotation name: the row's agent, or the
+    /// file's machine on a row that isn't an agent's.
+    var agentEditLabel: LeoAgentEditLabel {
+        LeoAgentEditLabel(agent: agentName(), host: model.document?.fileID.host ?? .local)
+    }
+
+    func makeReloadPresenter() -> LeoReloadPresenter {
+        let presenter = LeoReloadPresenter(textView: textView) { [weak self] in
+            self?.agentEditLabel ?? LeoAgentEditLabel(agent: nil, host: .local)
+        }
+        presenter.onNoticeChange = { [weak self] notice in
+            guard let self else { return }
+            reloadNotice.update(textPair == nil ? notice : nil)
+        }
+        presenter.onShowChange = { [weak self] content in self?.showTextPair(content) }
+        reloadNotice.onShowChange = { [weak presenter] in presenter?.showChange() }
+        reloadNotice.onUndoReload = { [weak presenter] in presenter?.undoReload() }
+        return presenter
+    }
+
+    /// Puts the notice over the content row's top-trailing corner (clear of
+    /// the scroller), outside the row's stack.
+    func installReloadNotice(in stack: NSStackView) {
+        reloadNotice.translatesAutoresizingMaskIntoConstraints = false
+        stack.addSubview(reloadNotice)
+        let inset = LeoReloadNoticeView.inset
+        NSLayoutConstraint.activate([
+            reloadNotice.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: inset),
+            reloadNotice.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: -(inset + NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay))),
+            reloadNotice.leadingAnchor.constraint(greaterThanOrEqualTo: contentHost.leadingAnchor, constant: inset),
+        ])
+    }
+
+    /// Shows `content` over the text, in place of any shown before.
+    func showTextPair(_ content: LeoTextPairDiffViewController.Content) {
+        closeTextPair()
+        guard let stack = view as? NSStackView else { return }
+        let pair = LeoTextPairDiffViewController(content: content)
+        pair.onClose = { [weak self] in self?.closeTextPair() }
+        addChild(pair)
+        pair.view.translatesAutoresizingMaskIntoConstraints = false
+        stack.addSubview(pair.view, positioned: .above, relativeTo: contentHost)
+        NSLayoutConstraint.activate([
+            pair.view.topAnchor.constraint(equalTo: contentHost.topAnchor),
+            pair.view.bottomAnchor.constraint(equalTo: contentHost.bottomAnchor),
+            pair.view.leadingAnchor.constraint(equalTo: contentHost.leadingAnchor),
+            pair.view.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor),
+        ])
+        textPair = pair
+        reloadNotice.isHidden = true
+        view.window?.makeFirstResponder(pair.closeButton)
+    }
+
+    /// Close: the text is back, focus with it if it was in the view.
+    func closeTextPair() {
+        guard let pair = textPair else { return }
+        let hadFocus = hasFocus
+        textPair = nil
+        pair.view.removeFromSuperview()
+        pair.removeFromParent()
+        reloadNotice.update(reloadPresenter.notice)
+        if hadFocus { focusText() }
+    }
+}

@@ -81,6 +81,14 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     @Published private(set) var isDirty = false
     /// Sent after each save that wrote the file.
     let didSave = PassthroughSubject<Void, Never>()
+    /// Sent just before a clean reload of text replaces the buffer's (each
+    /// view notes its caret and scroll against the old text).
+    let reloadWillApply = PassthroughSubject<Void, Never>()
+    /// Each clean reload of text, once the buffer holds the new text.
+    let reloads = PassthroughSubject<LeoReloadReport, Never>()
+    /// The lines agents changed, kept until edited; made with the first view
+    /// that shows them.
+    private(set) lazy var agentEdits = LeoAgentEditAnnotations(buffer: buffer, reloads: reloads.eraseToAnyPublisher())
     @Published private(set) var diskState = LeoEditorDiskState.inSync
     @Published private(set) var readOnlyReason: LeoEditorReadOnlyReason?
     /// The last save or reload failure, until dismissed or superseded.
@@ -420,8 +428,9 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
 
     /// Lands a clean buffer's reload: undoably when both texts are
     /// editable, else (a read-only file) replacing it with undo forgotten.
-    private func applyReload(_ content: LeoEditorContent, version: LeoFileVersion, before: String, diff: (LeoLineDiffResult, Int?)?) -> LeoReloadReport {
+    private func applyReload(_ content: LeoEditorContent, version: LeoFileVersion, before: String, diff: LeoReloadReport.Diff?) -> LeoReloadReport {
         let isUndoable = !isReadOnly && content.readOnlyReason == nil
+        reloadWillApply.send()
         var burstStart = before
         if isUndoable, let start = buffer.reloadUndoably(to: content.text) {
             burstStart = start
@@ -431,10 +440,13 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
             buffer.endReloadBurst()
             landReload(content, version: version)
         }
-        return LeoReloadReport(
-            oldText: before, newText: content.text, lineDiff: diff?.0, changedLineCount: diff?.1,
-            burstStartText: burstStart, isHuge: content.readOnlyReason?.isTooLarge ?? false, isUndoable: isUndoable
+        let report = LeoReloadReport(
+            oldText: before, newText: content.text, lineDiff: diff?.lineDiff, changedLineCount: diff?.changedLineCount,
+            reloadDiff: diff?.reloadDiff, burstStartText: burstStart, isHuge: content.readOnlyReason?.isTooLarge ?? false,
+            isUndoable: isUndoable
         )
+        reloads.send(report)
+        return report
     }
 
     /// Whether a reload may land now: no unsaved edits, nothing typed since

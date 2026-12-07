@@ -753,6 +753,7 @@ import LeoKit
         session.paneDock = paneDock
         session.ideLayout = ideLayout
         session.agentActivity = { [weak model] in model?.activityLines(for: $0) ?? Just(nil).eraseToAnyPublisher() }
+        session.panes.agentDisplayName = { [weak model] key in model?.rows.first { LeoRowKey.agent($0.identity) == key }?.displayName }
         session.pluginSurfaces = pluginSurfaces
         session.isHostOffline = { [weak machines] host in
             guard case .failed = machines?.connectionState(for: host) else { return false }

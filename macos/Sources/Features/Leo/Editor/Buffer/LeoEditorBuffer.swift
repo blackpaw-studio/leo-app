@@ -266,7 +266,7 @@ final class LeoEditorBuffer {
     /// on); nil when nothing on disk matches it.
     var savedString: String? { savedText.map { $0 as String } }
 
-    private static let reloadActionName = "Reload"
+    static let reloadActionName = "Reload"
 
     /// Replaces the text with `text`, registering an undo (on `target`)
     /// that puts `previous` back, and its redo `text` again. Outside undo

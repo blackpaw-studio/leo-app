@@ -13,6 +13,10 @@ struct LeoReloadReport: Equatable, Sendable {
     /// Lines this reload changed (the larger of the lines it removed and the
     /// lines it added or rewrote); nil for a huge file or a diff past the cap.
     let changedLineCount: Int?
+    /// Old → new as the presentation maps carets and the scroll through it
+    /// and tints the changed lines: one per report, worked out with
+    /// `lineDiff`, off the main actor. Nil for a huge file.
+    let reloadDiff: LeoReloadDiff?
     /// The text before the first reload of the burst this one joined (its
     /// own `oldText` when it starts one): what Undo Reload restores.
     let burstStartText: String
@@ -24,12 +28,22 @@ struct LeoReloadReport: Equatable, Sendable {
 }
 
 extension LeoReloadReport {
+    /// What a report carries about how the lines changed.
+    struct Diff: Sendable {
+        let lineDiff: LeoLineDiffResult
+        let changedLineCount: Int?
+        let reloadDiff: LeoReloadDiff?
+    }
+
     /// Diffs `old` against `new` (off the main actor: it can take a while on
     /// a large file).
-    static func diff(from old: String, to new: String) async -> (LeoLineDiffResult, Int?) {
+    static func diff(from old: String, to new: String) async -> Diff {
         await Task.detached(priority: .userInitiated) {
             let result = (try? LeoLineDiff.changes(from: old, to: new)) ?? .tooLarge
-            return (result, changedLineCount(result, old: old, new: new))
+            return Diff(
+                lineDiff: result, changedLineCount: changedLineCount(result, old: old, new: new),
+                reloadDiff: try? LeoReloadDiff(from: old, to: new)
+            )
         }.value
     }
 
