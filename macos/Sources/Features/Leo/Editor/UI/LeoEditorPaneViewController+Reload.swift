@@ -16,6 +16,8 @@ extension LeoEditorPaneViewController {
         presenter.onNoticeChange = { [weak self] notice in
             guard let self else { return }
             reloadNotice.update(textPair == nil ? notice : nil)
+            // Both capsules sit in the same corner, and a reload is news.
+            if notice != nil { keepMineNotice.isOffered = false }
         }
         presenter.onShowChange = { [weak self] content in self?.showTextPair(content) }
         reloadNotice.onShowChange = { [weak presenter] in presenter?.showChange() }
@@ -27,16 +29,21 @@ extension LeoEditorPaneViewController {
     /// the scroller), outside the row's stack. It never sets the pane's
     /// width: in a narrow pane its text truncates, and past that it overhangs.
     func installReloadNotice(in stack: NSStackView) {
-        reloadNotice.translatesAutoresizingMaskIntoConstraints = false
-        stack.addSubview(reloadNotice)
+        install(capsule: reloadNotice, in: stack)
+        install(capsule: keepMineNotice, in: stack)
+    }
+
+    private func install(capsule: NSView, in stack: NSStackView) {
+        capsule.translatesAutoresizingMaskIntoConstraints = false
+        stack.addSubview(capsule)
         let inset = LeoReloadNoticeView.inset
-        let fits = reloadNotice.leadingAnchor.constraint(greaterThanOrEqualTo: contentHost.leadingAnchor, constant: inset)
+        let fits = capsule.leadingAnchor.constraint(greaterThanOrEqualTo: contentHost.leadingAnchor, constant: inset)
         // Below the split views' holding priorities (250-260), and above the
         // notice text's compression resistance.
         fits.priority = LeoReloadNoticeView.fitPriority
         NSLayoutConstraint.activate([
-            reloadNotice.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: inset),
-            reloadNotice.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: -(inset + NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay))),
+            capsule.topAnchor.constraint(equalTo: contentHost.topAnchor, constant: inset),
+            capsule.trailingAnchor.constraint(equalTo: contentHost.trailingAnchor, constant: -(inset + NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay))),
             fits,
         ])
     }
@@ -58,6 +65,7 @@ extension LeoEditorPaneViewController {
         ])
         textPair = pair
         reloadNotice.isHidden = true
+        keepMineNotice.isSuppressed = true
         view.window?.makeFirstResponder(pair.closeButton)
     }
 
@@ -69,6 +77,7 @@ extension LeoEditorPaneViewController {
         pair.view.removeFromSuperview()
         pair.removeFromParent()
         reloadNotice.update(reloadPresenter.notice)
+        keepMineNotice.isSuppressed = false
         if hadFocus { focusText() }
     }
 }

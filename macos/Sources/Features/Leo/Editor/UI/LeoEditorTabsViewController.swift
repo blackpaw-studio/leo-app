@@ -367,7 +367,8 @@ final class LeoEditorTabsViewController: NSViewController {
             guard let fileID = tab.document?.fileID else { return nil }
             return LeoEditorTabBar.Item(
                 title: LeoEditorHeaderView.title(for: fileID), toolTip: LeoEditorHeaderView.location(of: fileID),
-                isDirty: tab.document?.isDirty == true, isSelected: tab === selected
+                isDirty: tab.document?.isDirty == true, isSelected: tab === selected,
+                hasWarning: tab.document.map { $0.diskState != .inSync } ?? false
             )
         }
         let changes = hasChangesItem

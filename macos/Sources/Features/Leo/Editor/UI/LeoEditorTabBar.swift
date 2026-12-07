@@ -20,6 +20,8 @@ final class LeoEditorTabBar: NSView {
         var isChanges = false
         /// A count after the title (Changes' file count).
         var badge: String?
+        /// The file is in conflict with the disk, or was deleted.
+        var hasWarning = false
 
         /// A leading item that isn't a file: Changes, the browser, or a plugin view.
         var isPinned: Bool { isChanges || isBrowser || pluginSymbol != nil }
@@ -242,6 +244,7 @@ final class LeoEditorTabButton: NSView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let badgeLabel = NSTextField(labelWithString: "")
     let closeButton = NSButton()
+    let warningIcon = NSImageView()
     private var isHovered = false {
         didSet { refresh() }
     }
@@ -318,6 +321,7 @@ final class LeoEditorTabButton: NSView {
         titleLabel.textColor = item.isSelected ? .labelColor : .secondaryLabelColor
         toolTip = item.toolTip
         iconView.isHidden = !item.isPinned
+        warningIcon.isHidden = !item.hasWarning
         badgeLabel.stringValue = item.badge ?? ""
         badgeLabel.isHidden = item.badge == nil
         closeButton.isHidden = !item.canClose
@@ -338,7 +342,8 @@ final class LeoEditorTabButton: NSView {
         closeButton.symbolConfiguration = .init(pointSize: showsDot ? 7 : NSFont.smallSystemFontSize - 1, weight: .semibold)
         closeButton.alphaValue = item.isSelected || isHovered || item.isDirty ? 1 : 0
         let named = item.badge.map { "\(item.title) \($0)" } ?? item.title
-        setAccessibilityLabel(item.isDirty ? "\(named), edited" : named)
+        let state = [item.isDirty ? "edited" : nil, item.hasWarning ? "needs attention" : nil].compactMap { $0 }
+        setAccessibilityLabel(state.isEmpty ? named : "\(named), \(state.joined(separator: ", "))")
         setAccessibilityValue(item.isSelected)
         needsDisplay = true
     }
@@ -374,7 +379,14 @@ final class LeoEditorTabButton: NSView {
         closeButton.refusesFirstResponder = true
         closeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let stack = NSStackView(views: [iconView, titleLabel, badgeLabel, closeButton])
+        warningIcon.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+        warningIcon.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize - 1, weight: .regular)
+        warningIcon.contentTintColor = .systemYellow
+        warningIcon.isHidden = true
+        warningIcon.setContentHuggingPriority(.required, for: .horizontal)
+        warningIcon.setAccessibilityElement(false)
+
+        let stack = NSStackView(views: [iconView, warningIcon, titleLabel, badgeLabel, closeButton])
         stack.orientation = .horizontal
         stack.spacing = 4
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 6)
