@@ -6,11 +6,14 @@ import LeoKit
     /// The standard "Do you want to save the changes…?" sheet: Save (default,
     /// Return), Cancel (Escape), Don't Save (⌘D). `row` names the sidebar
     /// row whose pane it is, when that pane isn't the one on screen (B-274).
-    static func confirmUnsavedChanges(to name: String, in row: String? = nil, on window: NSWindow) async -> LeoUnsavedChangesChoice {
+    static func confirmUnsavedChanges(
+        to name: String, in row: String? = nil, waiting: String? = nil, on window: NSWindow
+    ) async -> LeoUnsavedChangesChoice {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = unsavedChangesMessage(file: name, row: row)
-        alert.informativeText = "Your changes will be lost if you don’t save them."
+        alert.informativeText = waiting.map { "Not saved yet: \($0). Your changes will be lost if you don’t save them." }
+            ?? "Your changes will be lost if you don’t save them."
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
         let dontSave = alert.addButton(withTitle: "Don’t Save")

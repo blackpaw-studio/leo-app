@@ -30,6 +30,9 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
     /// Escape: back to the terminal beside the browser.
     var onEscape: () -> Void = {}
     private let titleLabel = NSTextField(labelWithString: "")
+    /// "Cached 4 min ago", beside the folder's name while its machine is down.
+    private let cachedLabel = NSTextField(labelWithString: "")
+    private let now: () -> Date
     private let footer = NSTextField(wrappingLabelWithString: "")
     private let footerBox = NSStackView()
     private let uploadProgress = NSProgressIndicator()
@@ -46,7 +49,11 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
 
     /// Binds to the model right away, as the editor pane does: a collapsed
     /// split item's view isn't loaded until it is shown.
-    init(model: LeoWorkspaceBrowserModel, rowPane: LeoRowPane? = nil, headerTopInset: LeoToolbarInset? = nil) {
+    init(
+        model: LeoWorkspaceBrowserModel, rowPane: LeoRowPane? = nil, headerTopInset: LeoToolbarInset? = nil,
+        now: @escaping () -> Date = { Date() }
+    ) {
+        self.now = now
         self.model = model
         self.rowPane = rowPane
         self.headerTopInset = headerTopInset
@@ -179,6 +186,9 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
 
     private func showModel() {
         titleLabel.stringValue = headerTitle
+        let cached = model.cachedText(now: now())
+        cachedLabel.stringValue = cached.map(LeoSFTPServerText.sanitized) ?? ""
+        cachedLabel.isHidden = cached == nil
         let messages = [model.uploadError, model.downloadError, model.openError].compactMap { $0 }
         footer.stringValue = messages.joined(separator: "\n")
         footerBox.isHidden = messages.isEmpty
@@ -205,6 +215,9 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
         let name = root.path.map { ($0 as NSString).lastPathComponent } ?? root.agent
         return LeoSFTPServerText.sanitized(name.isEmpty ? "/" : name)
     }
+
+    /// The header's "Cached N min ago"; nil while the machine is reachable.
+    var cachedNote: String? { cachedLabel.isHidden ? nil : cachedLabel.stringValue }
 
     var footerMessage: String? { footerBox.isHidden ? nil : footer.stringValue }
     /// The header spinner: an upload to the workspace folder itself, or
@@ -283,7 +296,12 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
         uploadProgress.setAccessibilityLabel("Uploading files")
         let reload = Self.button(symbol: "arrow.clockwise", label: "Reload Files", action: #selector(reloadClicked(_:)), target: self)
         let close = Self.button(symbol: "xmark", label: "Close Files", action: #selector(close(_:)), target: self)
-        let header = NSStackView(views: [titleLabel, NSView(), uploadProgress, reload, close])
+        cachedLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        cachedLabel.textColor = .secondaryLabelColor
+        cachedLabel.lineBreakMode = .byTruncatingTail
+        cachedLabel.isHidden = true
+        cachedLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let header = NSStackView(views: [titleLabel, NSView(), cachedLabel, uploadProgress, reload, close])
         header.orientation = .horizontal
         header.spacing = 6
         header.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 8)

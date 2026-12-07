@@ -480,6 +480,15 @@ enum LeoEditorGroup: Equatable, Sendable {
         didSet { all.forEach { pendingSaves?.register($0.tabs.store) } }
     }
 
+    /// The unreachable machines, for each browser's "Cached N min ago"; applied to the panes made
+    /// before and after.
+    private(set) var hostOutages: [LeoHostID: LeoOfflineHost] = [:]
+
+    func setHostOutages(_ outages: [LeoHostID: LeoOfflineHost]) {
+        hostOutages = outages
+        all.forEach { $0.browser.setHostOutages(outages) }
+    }
+
     /// Builds an agent row's Changes model (wired by the session once it has git); applied to the
     /// panes made before and after. A model is made once per pane, never replaced.
     var makeChangesModel: (@MainActor (LeoRowKey, LeoRowPane) -> LeoChangesModel?)? {
@@ -657,6 +666,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         pane.pluginHost = pluginHost
         pane.tabs.store.changeBars = makeChangeBars?(pane)
         pendingSaves?.register(pane.tabs.store)
+        pane.browser.setHostOutages(hostOutages)
         pane.changes = makeChangesModel?(key, pane)
         if pane.fileWatcher == nil { pane.fileWatcher = makeFileWatcher?(key, pane) }
         pane.makeChangesContent = { [weak pane, makeAccess] model in

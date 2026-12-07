@@ -97,6 +97,24 @@ import AppKit
     /// While any close is asking about (or saving) its editors.
     var isAsking: Bool { !resolutions.isEmpty }
 
+    /// "waiting for hera": what a save-pending document is waiting on (nil
+    /// for any other). Like a failed save, it keeps its window open, and
+    /// nothing about it persists across a quit.
+    static func waitingText(for document: LeoEditorDocument) -> String? {
+        guard document.isPendingSave, document.isDirty else { return nil }
+        return "waiting for \(document.fileID.host.displayName)"
+    }
+
+    /// One line per save-pending editor among `entries`, "a.txt — waiting for hera":
+    /// the unsaved-changes list's offline rows.
+    static func pendingListing(_ entries: [Entry]) -> [String] {
+        entries.compactMap { entry in
+            entry.editor.document.flatMap { document in
+                waitingText(for: document).map { "\(document.displayName) \u{2014} \($0)" }
+            }
+        }
+    }
+
     static func hasUnsavedEdits(_ editor: LeoEditorPaneModel) -> Bool {
         editor.document?.isDirty == true
     }

@@ -928,3 +928,35 @@ final class LeoHangingAccess: LeoFileAccess, @unchecked Sendable {
         await base.close()
     }
 }
+
+/// A save-pending document (offline remote save) shows in the gate's list
+/// as waiting for its machine; a plain dirty one does not.
+@MainActor
+@Suite(.hostOnly)
+struct LeoUnsavedEditorsGatePendingTests {
+    @Test func listsPendingWithWaitingFor() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let host = LeoHostID.remote("hera")
+            let access = LeoOfflineAccess(local)
+            let hosts = CurrentValueSubject<Set<LeoHostID>, Never>([host])
+            let store = LeoEditorDocumentStore()
+            let coordinator = LeoPendingSaveCoordinator(connectedHosts: hosts.eraseToAnyPublisher())
+            coordinator.register(store)
+            let pane = LeoEditorPaneModel(makeAccess: { _ in access }, store: store)
+            try await pane.open(LeoEditorFileID(host: host, path: try sandbox.file("a.txt", "one\n")))
+            let document = try #require(pane.document)
+            let entry = LeoUnsavedEditorsGate.Entry(editor: pane) {}
+
+            document.edit("mine\n", revision: document.contentRevision)
+            #expect(LeoUnsavedEditorsGate.pendingListing([entry]).isEmpty)
+
+            hosts.send([])
+            access.isOffline = true
+            try #require(await document.save() == .pending)
+
+            #expect(LeoUnsavedEditorsGate.pendingListing([entry]) == ["a.txt \u{2014} waiting for hera"])
+            #expect(LeoUnsavedEditorsGate.waitingText(for: document) == "waiting for hera")
+            #expect(LeoUnsavedEditorsGate.hasUnsavedEdits(pane), "like a failed save, it still blocks the close")
+        }
+    }
+}
