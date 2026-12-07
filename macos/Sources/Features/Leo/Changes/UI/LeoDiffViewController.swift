@@ -989,7 +989,7 @@ final class LeoDiffViewController: NSViewController {
             side.scrollView.reflectScrolledClipView(clip)
             side.textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
         }
-        scrollSync?.level(from: side.side)
+        scrollSync?.level(from: side)
         positionHeaders()
     }
 
