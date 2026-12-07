@@ -46,8 +46,8 @@ public struct LeoMergeResult: Equatable, Sendable {
     /// renders mine's side. Lines taken from theirs keep their own endings;
     /// every other line gets theirs' majority ending. The final newline
     /// follows the side that supplied the last line (theirs for
-    /// mine-then-theirs); a last line common to both sides takes whichever
-    /// side changed the flag from base.
+    /// mine-then-theirs), and only when it is that side's own last line;
+    /// a line last on both sides takes whichever side changed the flag from base.
     public func text(choosing choices: [ConflictID: Choice]) -> String {
         let lines = chunks.flatMap { lines(for: $0, choices: choices) }
         return lines.enumerated().map { index, line in
@@ -67,7 +67,7 @@ public struct LeoMergeResult: Equatable, Sendable {
     private func lines(for chunk: LeoMergeChunk, choices: [ConflictID: Choice]) -> [Line] {
         switch chunk.kind {
         case .unchanged, .both:
-            return theirsLines(chunk.theirs, endsWithNewline: commonFinalNewline)
+            return sharedLines(chunk)
         case .theirs:
             return theirsLines(chunk.theirs)
         case .mine:
@@ -81,12 +81,36 @@ public struct LeoMergeResult: Equatable, Sendable {
         }
     }
 
-    private func theirsLines(_ range: Range<Int>, endsWithNewline: Bool? = nil) -> [Line] {
-        let endsWithNewline = endsWithNewline ?? theirs.hasFinalNewline
-        return range.map { Line(content: theirs.contents[$0], terminator: theirs.terminators[$0], endsWithNewline: endsWithNewline) }
+    // A line is followed by a newline unless it is its side's own last line;
+    // only then does it take that side's final-newline flag.
+
+    private func theirsLines(_ range: Range<Int>) -> [Line] {
+        range.map { index in
+            Line(
+                content: theirs.contents[index],
+                terminator: theirs.terminators[index],
+                endsWithNewline: theirs.isLast(index) ? theirs.hasFinalNewline : true)
+        }
     }
 
     private func mineLines(_ range: Range<Int>) -> [Line] {
-        mine.contents[range].map { Line(content: $0, terminator: nil, endsWithNewline: mine.hasFinalNewline) }
+        range.map { index in
+            Line(content: mine.contents[index], terminator: nil, endsWithNewline: mine.isLast(index) ? mine.hasFinalNewline : true)
+        }
+    }
+
+    /// Lines both sides share, rendered from theirs. The flag is the common
+    /// one when the line is last on both sides, else the flag of the side
+    /// it is last on (the other side deleted the lines after it there).
+    private func sharedLines(_ chunk: LeoMergeChunk) -> [Line] {
+        zip(chunk.mine, chunk.theirs).map { mineIndex, theirsIndex in
+            let endsWithNewline = switch (mine.isLast(mineIndex), theirs.isLast(theirsIndex)) {
+            case (true, true): commonFinalNewline
+            case (true, false): mine.hasFinalNewline
+            case (false, true): theirs.hasFinalNewline
+            case (false, false): true
+            }
+            return Line(content: theirs.contents[theirsIndex], terminator: theirs.terminators[theirsIndex], endsWithNewline: endsWithNewline)
+        }
     }
 }

@@ -139,6 +139,23 @@ struct LeoThreeWayMergeTests {
         #expect(try merge("a\nz", "a\nz\nb", "A\nz").text(choosing: [:]) == "A\nz\nb")
     }
 
+    @Test("a side's final-newline flag applies only to that side's own last line")
+    func finalNewlineFlagOnlyOnTheSidesLastLine() throws {
+        // Theirs deleted the last line; mine only dropped the newline after it. The surviving
+        // line is followed by a newline on both sides, so it keeps one.
+        let theirsDeleted = try merge("b\nc\n", "b\nc", "b\n")
+        #expect(theirsDeleted.chunks == [
+            chunk(.unchanged, 0..<1, 0..<1, 0..<1),
+            chunk(.theirs, 1..<2, 1..<2, 1..<1),
+        ])
+        #expect(Array(theirsDeleted.text(choosing: [:]).utf8) == Array("b\n".utf8))
+        // The reverse: mine deleted it, theirs dropped the newline after it.
+        #expect(Array(try merge("b\nc\n", "b\n", "b\nc").text(choosing: [:]).utf8) == Array("b\n".utf8))
+        // The deleting side's own flag still wins when the surviving line is its last line.
+        #expect(Array(try merge("b\nc\n", "b", "b\nc\n").text(choosing: [:]).utf8) == Array("b".utf8))
+        #expect(Array(try merge("b\nc\n", "b\nc\n", "b").text(choosing: [:]).utf8) == Array("b".utf8))
+    }
+
     @Test("an ending-only change on mine is not kept: endings follow theirs and it never conflicts")
     func mineEndingOnlyChangeFollowsTheirs() throws {
         // Leo has no convert-line-endings command and typed newlines are LF, so the merge

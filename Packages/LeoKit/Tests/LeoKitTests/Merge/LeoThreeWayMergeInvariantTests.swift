@@ -95,6 +95,9 @@ struct LeoThreeWayMergeInvariantTests {
             let rendered = choiceSets.map { choice in
                 result.text(choosing: Dictionary(uniqueKeysWithValues: result.conflicts.map { ($0, choice) }))
             }
+            for (choice, text) in zip(choiceSets, rendered) {
+                checkLastLineNewline(result, choice, text, mine: mine, theirs: theirs, context)
+            }
             if mine == base { #expect(rendered.allSatisfy { Array($0.utf8) == Array(theirs.text.utf8) }, context) }
             if theirs == base { checkUntouchedTheirs(rendered, mine: mine, base: base, context) }
             if mine.hasFinalNewline == base.hasFinalNewline, theirs.hasFinalNewline == base.hasFinalNewline {
@@ -119,6 +122,42 @@ struct LeoThreeWayMergeInvariantTests {
             #expect(LeoMergeText(text).contents == LeoMergeText(mine.text).contents, context)
             #expect(LeoMergeText(text).hasFinalNewline == mine.hasFinalNewline, context)
         }
+    }
+
+    /// The result's last line ends with a newline exactly when the line that
+    /// supplied it does on its own side. A line both sides share (.unchanged,
+    /// .both) may take either side's, and must when they agree.
+    private func checkLastLineNewline(
+        _ result: LeoMergeResult,
+        _ choice: LeoMergeResult.Choice,
+        _ text: String,
+        mine: Version,
+        theirs: Version,
+        _ context: Comment
+    ) {
+        func newline(_ version: Version, _ range: Range<Int>) -> Set<Bool>? {
+            range.last.map { [version.lines[$0].terminator != nil] }
+        }
+        let expected = result.chunks.reversed().lazy.compactMap { chunk -> Set<Bool>? in
+            let mineLast = newline(mine, chunk.mine)
+            let theirsLast = newline(theirs, chunk.theirs)
+            switch chunk.kind {
+            case .unchanged, .both: return theirsLast.map { $0.union(mineLast ?? []) }
+            case .mine: return mineLast
+            case .theirs: return theirsLast
+            case .conflict:
+                switch choice {
+                case .mine: return mineLast
+                case .theirs: return theirsLast
+                case .mineThenTheirs: return theirsLast ?? mineLast
+                }
+            }
+        }.first
+        guard let expected else {
+            #expect(text.isEmpty, context)
+            return
+        }
+        #expect(expected.contains(text.utf8.last == UInt8(ascii: "\n")), context)
     }
 
     private func checkTiling(_ result: LeoMergeResult, counts: [Int], _ context: Comment) {

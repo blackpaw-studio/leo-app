@@ -95,6 +95,8 @@ struct LeoMergeText: Equatable, Sendable {
 
     var hasFinalNewline: Bool { terminators.last.flatMap { $0 } != nil }
 
+    func isLast(_ index: Int) -> Bool { index == contents.count - 1 }
+
     init(_ text: String) {
         let lines = LeoLineDiff.lines(of: text)
         let terminators = lines.map(Self.terminator(of:))
