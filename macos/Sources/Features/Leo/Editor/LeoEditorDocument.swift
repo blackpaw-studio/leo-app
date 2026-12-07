@@ -277,9 +277,12 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     /// Offline, the result is adopted as an unsaved edit based on the
     /// agent's version, and the save is pending (`.pending`). `.unchanged`,
     /// writing nothing, without a text conflict to resolve, while a view
-    /// composes, or while a close is decided.
-    func saveMerge(_ result: String) async -> LeoEditorSaveOutcome {
-        await queue.run { await self.performSaveMerge(result) }
+    /// composes, or while a close is decided. Given `theirs` (the agent's
+    /// text the result was merged with), a conflict now showing other text
+    /// -- a check that landed first -- is `.conflict`, with nothing written:
+    /// the result would overwrite the newer change.
+    func saveMerge(_ result: String, mergedWith theirs: String? = nil) async -> LeoEditorSaveOutcome {
+        await queue.run { await self.performSaveMerge(result, mergedWith: theirs) }
     }
 
     /// The reconnect's save: `save()`, but only while a save is pending (a
@@ -591,11 +594,12 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
         }
     }
 
-    private func performSaveMerge(_ result: String) async -> LeoEditorSaveOutcome {
+    private func performSaveMerge(_ result: String, mergedWith merged: String?) async -> LeoEditorSaveOutcome {
         guard !isReadOnly else { return .readOnly }
         guard diskState == .changed, case .version(let theirsVersion)? = observed, let theirs = theirsText,
             !isEditLocked, !buffer.hasMarkedText
         else { return .unchanged }
+        if let merged, merged != theirs { return .conflict }
         do {
             let written = try await access.write(Data(result.utf8), to: fileID.path, expecting: theirsVersion)
             // A composition begun while it was written keeps the buffer as
