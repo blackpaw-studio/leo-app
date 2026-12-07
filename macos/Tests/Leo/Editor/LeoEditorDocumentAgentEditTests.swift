@@ -242,6 +242,29 @@ struct LeoEditorDocumentAgentEditTests {
         }
     }
 
+    /// The agent's version isn't editable text (past the editable limit):
+    /// Take Agent's can't make it one undoable edit, so it refuses, leaving
+    /// the buffer, its undo and the conflict as they were (Reload, which
+    /// forgets undo, is the explicit way to take it).
+    @Test func takeTheirsRefusesANonTextVersionKeepingBufferAndUndo() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, access in
+            let policy = LeoEditorContentPolicy(editableLimit: 20, readLimit: 1000)
+            let document = try await open(try sandbox.file("a.txt", "one\n"), access, policy: policy)
+            type("mine\n", into: document)
+            try sandbox.file("a.txt", String(repeating: "theirs, past the limit\n", count: 3))
+            #expect(await document.checkDisk() == .conflict)
+
+            #expect(await document.takeTheirs() == false)
+
+            #expect(document.text == "mine\n")
+            #expect(document.isDirty)
+            #expect(document.diskState == .changed)
+            #expect(document.errorMessage != nil, "the refusal says why")
+            document.buffer.undoManager.undo()
+            #expect(document.text == "one\n", "undo is intact")
+        }
+    }
+
     /// Acceptance 4: Keep Mine writes yours over the version it saw, and the
     /// agent's text stays in memory.
     @Test(arguments: LeoFileBackendKind.allCases)

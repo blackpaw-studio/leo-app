@@ -544,16 +544,16 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     }
 
     private func performTakeTheirs() async -> Bool {
-        guard !isReadOnly, diskState == .changed, case .version(var version)? = observed else { return false }
+        guard !isReadOnly, diskState == .changed, case .version(var version)? = observed, !buffer.hasMarkedText else { return false }
         var theirs = theirsText
         if theirs == nil {
             // Not read when the change was found: take the file as it is now.
             guard let current = await readTheirs() else { return false }
-            guard current.content.readOnlyReason == nil else {
-                // Not editable text: it can only replace the buffer outright.
-                buffer.endReloadBurst()
-                landReload(current.content, version: current.version)
-                return true
+            if let reason = current.content.readOnlyReason {
+                // Not editable text: it could only replace the buffer with undo
+                // forgotten. Refused; Reload from Disk takes it, explicitly.
+                errorMessage = "\(reason.notice) Reload from Disk to take it in place of your edits (they can\u{2019}t be undone)."
+                return false
             }
             (theirs, version) = (current.content.text, current.version)
         }
