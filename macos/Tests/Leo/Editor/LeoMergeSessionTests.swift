@@ -64,8 +64,9 @@ struct LeoMergeSessionTests {
     @Test func arrowEditAppliedToTheOldTextGivesTheNewText() throws {
         var session = try session()
         let before = session.text
-        let arrow = session.choose(.theirs, for: try conflictID(session))
-        #expect((before as NSString).replacingCharacters(in: NSRange(arrow.range), with: arrow.replacement) == session.text)
+        let change = session.choose(.theirs, for: try conflictID(session))
+        #expect((before as NSString).replacingCharacters(in: NSRange(change.edit.range), with: change.edit.replacement) == session.text)
+        #expect((session.text as NSString).replacingCharacters(in: NSRange(change.inverse.range), with: change.inverse.replacement) == before)
     }
 
     @Test func arrowReplacementKeepsTheirsLineEndings() throws {
@@ -252,5 +253,141 @@ struct LeoMergeSessionTests {
         #expect(extents.last?.theirs.upperBound == 7)
         #expect(extents.last?.mine.upperBound == 7)
         #expect(extents.last?.result.upperBound == 7)
+    }
+
+    // MARK: - Boundaries after an arrow shrinks or grows a chunk
+
+    @Test func arrowThatShrinksAChunkKeepsLaterBoundaries() throws {
+        var session = try LeoMergeSession(base: "a\nb\nz\n", mine: "a\nm1\nm2\nm3\nz\n", theirs: "a\nt\nz\n")
+        let id = try conflictID(session)
+        session.choose(.theirs, for: id)
+        #expect(session.text == "a\nt\nz\n")
+        #expect(session.extents.map(\.result) == [0..<1, 1..<2, 2..<3])
+        session.choose(.mine, for: id)
+        #expect(session.text == "a\nm1\nm2\nm3\nz\n")
+        #expect(session.extents.map(\.result) == [0..<1, 1..<4, 4..<5])
+        #expect(session.canSave)
+    }
+
+    /// Chunks of different sizes, one empty on a side, so every arrow moves boundaries.
+    private func unevenSession() throws -> LeoMergeSession {
+        try LeoMergeSession(
+            base: "a\nX\nb\nY\nc\nZ\nd\n",
+            mine: "a\nm1\nm2\nm3\nb\nc\nm5\nd\n",
+            theirs: "a\nt1\nb\nT1\nT2\nc\nt5a\nt5b\nt5c\nd\n")
+    }
+
+    @Test func anySequenceOfArrowsKeepsExtentsContiguousAndTheResultTheMerge() throws {
+        let start = try unevenSession()
+        let reference = try LeoThreeWayMerge.merge(base: start.base, mine: start.mine, theirs: start.theirs)
+        let moves = start.conflicts.flatMap { id in [LeoMergeSession.Side.mine, .theirs].map { (id, $0) } }
+        #expect(moves.count == 6)
+        var sequences: [[(LeoMergeResult.ConflictID, LeoMergeSession.Side)]] = [[]]
+        for _ in 0..<4 { sequences = sequences.flatMap { prefix in [prefix] + moves.map { prefix + [$0] } } }
+        var checked = Set<String>()
+        for sequence in sequences where checked.insert(sequence.map { "\($0.0.index)\($0.1)" }.joined()).inserted {
+            var session = start
+            for (id, side) in sequence {
+                session.choose(side, for: id)
+                let choices = session.resolutions.compactMapValues { resolution -> LeoMergeResult.Choice? in
+                    switch resolution {
+                    case .mine: .mine
+                    case .theirs: .theirs
+                    case .edited: nil
+                    }
+                }
+                #expect(session.text == reference.text(choosing: choices))
+                let results = session.extents.map(\.result)
+                #expect(results.first?.lowerBound == 0)
+                #expect(zip(results, results.dropFirst()).allSatisfy { $0.upperBound == $1.lowerBound })
+                #expect(results.last?.upperBound == session.text.split(separator: "\n", omittingEmptySubsequences: false).count - 1)
+            }
+        }
+        #expect(checked.count > 1000)
+    }
+
+    // MARK: - Undo and redo of an arrow, as the view does them
+
+    /// The view's Result buffer: applies the session's edits as plain text.
+    private struct FakeBuffer {
+        var text: String
+
+        mutating func apply(_ edit: LeoLineEdit) {
+            text = (text as NSString).replacingCharacters(in: NSRange(edit.range), with: edit.replacement)
+        }
+    }
+
+    private func undoneArrow(_ session: inout LeoMergeSession, buffer: inout FakeBuffer, _ change: LeoMergeSession.ArrowChange) {
+        buffer.apply(change.inverse)
+        session.undo(change)
+    }
+
+    @Test(arguments: [
+        ("a\nb\nz\n", "a\nB\nz\n", "a\nT\nz\n"),  // normal chunk
+        ("a\nb\nz\n", "a\nz\n", "a\nT\nz\n"),  // empty on mine's side
+        ("a\nb\nz\n", "a\nB\nz\n", "a\nz\n"),  // empty on theirs' side
+    ])
+    func chooseUndoChooseAgain(base: String, mine: String, theirs: String) throws {
+        var session = try LeoMergeSession(base: base, mine: mine, theirs: theirs)
+        var buffer = FakeBuffer(text: session.text)
+        let initial = session.text
+        let id = try conflictID(session)
+
+        let change = session.choose(.theirs, for: id)
+        buffer.apply(change.edit)
+        #expect(buffer.text == session.text)
+        undoneArrow(&session, buffer: &buffer, change)
+        #expect(buffer.text == initial)
+        #expect(session.text == initial)
+        #expect(!session.canSave)
+        #expect(session.resolutions[id] == nil)
+        #expect(session.label(forChunk: session.chunks.firstIndex { $0.kind == .conflict(id) }!) == "conflict 1 · not chosen yet, yours shown")
+
+        let again = session.choose(.theirs, for: id)
+        buffer.apply(again.edit)
+        #expect(buffer.text == session.text)
+        #expect(session.canSave)
+        #expect(session.resolutions[id] == .theirs)
+        let reference = try LeoThreeWayMerge.merge(base: base, mine: mine, theirs: theirs)
+        #expect(session.text == reference.text(choosing: [id: .theirs]))
+    }
+
+    @Test(arguments: [
+        ("a\nb\nz\n", "a\nB\nz\n", "a\nT\nz\n"),
+        ("a\nb\nz\n", "a\nz\n", "a\nT\nz\n"),
+        ("a\nb\nz\n", "a\nB\nz\n", "a\nz\n"),
+    ])
+    func chooseUndoRedo(base: String, mine: String, theirs: String) throws {
+        var session = try LeoMergeSession(base: base, mine: mine, theirs: theirs)
+        var buffer = FakeBuffer(text: session.text)
+        let id = try conflictID(session)
+        let change = session.choose(.theirs, for: id)
+        buffer.apply(change.edit)
+        let chosenText = session.text
+        undoneArrow(&session, buffer: &buffer, change)
+        #expect(!session.canSave)
+
+        buffer.apply(change.edit)
+        session.redo(change)
+        #expect(buffer.text == chosenText)
+        #expect(session.text == chosenText)
+        #expect(session.canSave)
+        #expect(session.resolutions[id] == .theirs)
+        #expect(session.extents.map(\.result) == change.after.extents.map(\.result))
+    }
+
+    @Test func undoingAnArrowAfterAnEarlierEditedConflictKeepsThatEdit() throws {
+        var session = try threeConflicts()
+        var buffer = FakeBuffer(text: session.text)
+        let typed = edit(in: session.text, replacing: "m2", with: "typed")
+        session.apply(typed)
+        buffer.apply(typed)
+        let change = session.choose(.theirs, for: try conflictID(session, 2))
+        buffer.apply(change.edit)
+        undoneArrow(&session, buffer: &buffer, change)
+        #expect(session.resolutions[try conflictID(session, 0)] == .edited)
+        #expect(session.resolutions[try conflictID(session, 2)] == nil)
+        #expect(session.text == buffer.text)
+        #expect(!session.canSave)
     }
 }

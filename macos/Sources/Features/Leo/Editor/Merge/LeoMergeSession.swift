@@ -9,16 +9,42 @@ import LeoKit
 /// once an arrow picked a side or an edit touched it: `canSave` stays false
 /// until then, which is what makes the mine default safe.
 ///
-/// The view feeds the user's Result edits to `apply(_:)`. `choose(_:for:)`
-/// returns the edit the view must apply to the Result buffer (as one undoable
-/// replacement); the session has already applied it, so it must not be fed
-/// back through `apply(_:)`.
+/// Contract for the view (step 9):
+/// - The user's typing, pasting and deleting in the Result go to `apply(_:)`,
+///   and only those.
+/// - An arrow goes to `choose(_:for:)`, which already updated the session and
+///   returns an `ArrowChange`. The view applies `change.edit` to the Result
+///   buffer as one undoable replacement, with a "session is driving the
+///   buffer" flag set so the buffer's edit callback does not feed it to
+///   `apply(_:)`.
+/// - That undo group, when undone or redone, must not replay edits through
+///   `apply(_:)` (that would mark the conflict `.edited`, enable Save while
+///   the Result shows mine's default, and re-anchor lines of an empty chunk
+///   into the next one). Instead the view's undo action applies
+///   `change.inverse` to the buffer (flag set) and calls `undo(_:)`; redo
+///   applies `change.edit` (flag set) and calls `redo(_:)`. Both restore a
+///   whole session snapshot, so choices, boundaries and text come back
+///   together with the buffer.
+/// - User edits made after an arrow are undone first (the undo stack is
+///   LIFO) through ordinary `apply(_:)`, so by the time the arrow's undo
+///   runs the buffer text equals `change.after.text`.
 struct LeoMergeSession {
     typealias ConflictID = LeoMergeResult.ConflictID
 
     enum Side: Equatable { case mine, theirs }
 
     enum Resolution: Equatable { case mine, theirs, edited }
+
+    /// What an arrow did: the replacement for the Result buffer, its inverse,
+    /// and the session before and after, for the view's undo and redo.
+    struct ArrowChange {
+        /// Replaces the chunk's old Result lines with the chosen side's.
+        let edit: LeoLineEdit
+        /// Undoes `edit` on the text it produced.
+        let inverse: LeoLineEdit
+        let before: LeoMergeSession
+        let after: LeoMergeSession
+    }
 
     let base: String
     let mine: String
@@ -147,7 +173,8 @@ struct LeoMergeSession {
             }
         }
         boundaries = boundaries.map(shift.anchor)
-        replace(clamped)
+        replaceText(clamped)
+        normalizeBoundaries()
     }
 
     /// Takes `side` for the conflict: its lines replace the chunk's current
@@ -155,9 +182,12 @@ struct LeoMergeSession {
     /// from `text(choosing:)` (never from mine's raw text) so line endings and
     /// the final newline follow the merge's rules. Returns the replacement the
     /// Result buffer must make.
-    mutating func choose(_ side: Side, for id: ConflictID) -> LeoLineEdit {
+    @discardableResult
+    mutating func choose(_ side: Side, for id: ConflictID) -> ArrowChange {
+        let before = self
         guard let chunkIndex = chunks.firstIndex(where: { $0.kind == .conflict(id) }) else {
-            return LeoLineEdit(range: 0..<0, replacement: "")
+            let nothing = LeoLineEdit(range: 0..<0, replacement: "")
+            return ArrowChange(edit: nothing, inverse: nothing, before: before, after: self)
         }
         var sides = resolutions.compactMapValues { resolution -> Side? in
             switch resolution {
@@ -191,14 +221,27 @@ struct LeoMergeSession {
             lower -= Self.terminator(before: lower, in: current).utf16.count
         }
         let edit = LeoLineEdit(range: lower..<upper, replacement: replacement)
+        let replaced = current.substring(with: NSRange(location: lower, length: upper - lower))
+        let inverse = LeoLineEdit(range: lower..<(lower + replacement.utf16.count), replacement: replaced)
         let oldLines = boundaries[chunkIndex]..<boundaries[chunkIndex + 1]
-        replace(edit)
+        // The boundaries move by the chunk's change in size before they are
+        // clamped to the new text: clamping the old ones first would squash
+        // every chunk after a chunk that shrank.
         let delta = counts[chunkIndex] - oldLines.count
         boundaries = boundaries.enumerated().map { $0.offset > chunkIndex ? $0.element + delta : $0.element }
+        replaceText(edit)
         normalizeBoundaries()
         resolutions[id] = side == .mine ? .mine : .theirs
-        return edit
+        return ArrowChange(edit: edit, inverse: inverse, before: before, after: self)
     }
+
+    /// Restores the session from before `change`, after the view applied
+    /// `change.inverse` to the Result buffer.
+    mutating func undo(_ change: ArrowChange) { self = change.before }
+
+    /// Restores the session from after `change`, after the view applied
+    /// `change.edit` to the Result buffer.
+    mutating func redo(_ change: ArrowChange) { self = change.after }
 
     /// The agent's file changed again: re-merges against the same base and
     /// yours, and discards every choice and Result edit. Throws (changing
@@ -209,11 +252,10 @@ struct LeoMergeSession {
 
     // MARK: - Text and boundaries
 
-    private mutating func replace(_ edit: LeoLineEdit) {
+    private mutating func replaceText(_ edit: LeoLineEdit) {
         text = (text as NSString).replacingCharacters(
             in: NSRange(location: edit.range.lowerBound, length: edit.range.count), with: edit.replacement)
         lineIndex = lineIndex.applying(edit)
-        normalizeBoundaries()
     }
 
     /// Keeps the boundaries ordered and inside the text, the last at its end.
