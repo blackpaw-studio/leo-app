@@ -19,7 +19,9 @@ extension LeoMergeViewController {
         let changedAgain = row(in: chrome.changedAgainRow, [
             symbolView("exclamationmark.triangle.fill", tint: .systemYellow), chrome.changedAgainLabel, updateButton,
         ])
-        let footer = row(in: NSView(), [chrome.hintLabel, keepMineButton, takeAgentsButton, saveMergeButton])
+        // A narrow tab drops Keep Mine and Take Agent's (Cancel's banner
+        // has both) before it would push the tab wider; Save Merge stays.
+        let footer = row(in: NSView(), [chrome.hintLabel, keepMineButton, takeAgentsButton, saveMergeButton], detachable: [keepMineButton, takeAgentsButton])
         let panes = NSView()
         let footerSeparator = NSBox()
         footerSeparator.boxType = .separator
@@ -79,6 +81,9 @@ extension LeoMergeViewController {
         cancelButton.controlSize = .small
         updateButton.bezelStyle = .push
         updateButton.controlSize = .small
+        // Its title is long; in a narrow tab it truncates after the row's label.
+        updateButton.lineBreakMode = .byTruncatingTail
+        updateButton.setContentCompressionResistancePriority(LeoMergeChrome.givesWaySecond, for: .horizontal)
         for button in [keepMineButton, takeAgentsButton, saveMergeButton] { button.bezelStyle = .push }
         // The primary action, but no Return key equivalent: Return is a
         // newline in the Result.
@@ -89,8 +94,13 @@ extension LeoMergeViewController {
         gutter.contentTop = LeoMergeChrome.headingHeight
     }
 
-    private func row(in band: NSView, _ views: [NSView]) -> NSView {
+    private func row(in band: NSView, _ views: [NSView], detachable: [NSView] = []) -> NSView {
         let stack = NSStackView(views: views)
+        if !detachable.isEmpty {
+            // Short of room, the stack detaches these rather than widen the tab.
+            for view in detachable { stack.setVisibilityPriority(.detachOnlyIfNecessary, for: view) }
+            stack.setClippingResistancePriority(LeoMergeChrome.givesWaySecond, for: .horizontal)
+        }
         stack.orientation = .horizontal
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)

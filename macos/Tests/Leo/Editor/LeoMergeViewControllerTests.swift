@@ -272,6 +272,47 @@ struct LeoMergeViewControllerTests {
         }
     }
 
+    /// 06c: the resolve view takes the tab from the jump bar down, in the
+    /// narrowest tab too. The tab's header (its file name) keeps its row
+    /// above it, the view's own header band is its first row, nothing in it
+    /// pushes the tab wider, and Save Merge stays on screen.
+    @Test func resolveViewFitsTheTabBelowItsHeader() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, access in
+            let model = LeoEditorPaneModel(makeAccess: { _ in access })
+            let pane = LeoEditorPaneViewController(model: model)
+            let narrowest = LeoEditorPaneViewController.minimumWidth
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: narrowest, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = pane.view
+            defer { window.contentView = nil }
+            try await model.open(LeoEditorFileID(host: .local, path: try sandbox.file("a.txt", Fixtures.base)))
+            let shown = try #require(model.document)
+            shown.buffer.replaceUndoably(with: Fixtures.mine, actionName: "Typing", isOwnGroup: true)
+            try sandbox.file("a.txt", Fixtures.theirs)
+            try #require(await shown.checkDisk() == .conflict)
+            window.layoutIfNeeded()
+            let header = try #require(pane.view.subviews.first { $0 is LeoEditorHeaderView })
+            let headerBefore = header.convert(header.bounds, to: nil)
+
+            pane.showMerge(dependencies: .inline)
+            let merge = try #require(pane.merge)
+            await merge.settle()
+            window.layoutIfNeeded()
+
+            let covered = merge.view.convert(merge.view.bounds, to: nil)
+            let headerFrame = header.convert(header.bounds, to: nil)
+            #expect(!header.isHidden && headerFrame == headerBefore, "the tab's header keeps its row: \(headerBefore) → \(headerFrame)")
+            #expect(merge.view.frame.width == headerBefore.width, "the view spans the tab, no wider: \(merge.view.frame), tab \(headerBefore)")
+            let save = merge.saveMergeButton.convert(merge.saveMergeButton.bounds, to: merge.view)
+            #expect(!merge.saveMergeButton.isHiddenOrHasHiddenAncestor && merge.view.bounds.contains(save), "Save Merge stays on screen: \(save)")
+            #expect(covered.maxY <= headerFrame.minY + 1, "the tab's header shows above: view \(covered), header \(headerFrame)")
+            let band = merge.chrome.header.convert(merge.chrome.header.bounds, to: nil)
+            #expect(abs(band.maxY - covered.maxY) <= 1, "the header band is the view's first row: band \(band), view \(covered)")
+            merge.cancelButton.performClick(nil)
+            await model.release()
+        }
+    }
+
     /// Compare… in a tab's banner and the capture fixture's `compare` step
     /// (the tab model's request) both open the resolve view.
     @Test func tabsWireCompareAndTheFixtureRequestOpensTheView() async throws {

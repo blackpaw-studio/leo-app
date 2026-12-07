@@ -24,6 +24,12 @@ final class LeoMergeChrome {
 
     static let rowHeight: CGFloat = 30
     static let headingHeight: CGFloat = 26
+    /// In a narrow tab the chrome gives way before it pushes the tab wider:
+    /// all of it below the tab's own hold on its width (`defaultLow`), so it
+    /// never wins against the split. Details go first, then names, then counts.
+    static let givesWayFirst = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue - 3)
+    static let givesWaySecond = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue - 2)
+    static let givesWayLast = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.defaultLow.rawValue - 1)
 
     let header = LeoMergeBand(tint: .systemOrange)
     let headerLabel = NSTextField(labelWithString: "")
@@ -39,15 +45,20 @@ final class LeoMergeChrome {
     private var state: State?
 
     init() {
+        // One line, cut at the end: a narrow tab never wraps it out of its band.
+        headerLabel.maximumNumberOfLines = 1
+        headerLabel.cell?.wraps = false
         headerLabel.lineBreakMode = .byTruncatingTail
-        headerLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        headerLabel.setContentCompressionResistancePriority(Self.givesWayFirst, for: .horizontal)
         changedAgainLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        changedAgainLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        changedAgainLabel.setContentCompressionResistancePriority(Self.givesWayFirst, for: .horizontal)
         conflictLabel.textColor = .secondaryLabelColor
         conflictLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        conflictLabel.lineBreakMode = .byTruncatingTail
+        conflictLabel.setContentCompressionResistancePriority(Self.givesWayLast, for: .horizontal)
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.lineBreakMode = .byTruncatingTail
-        hintLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        hintLabel.setContentCompressionResistancePriority(Self.givesWayFirst, for: .horizontal)
         resultHeading.subtitle = "editable \u{00B7} what Merge saves"
         yoursHeading.subtitle = "unsaved edits"
         changedAgainRow.isHidden = true
@@ -56,13 +67,21 @@ final class LeoMergeChrome {
     func update(_ state: State) {
         guard state != self.state else { return }
         self.state = state
+        let truncating = NSMutableParagraphStyle()
+        truncating.lineBreakMode = .byTruncatingTail
         let header = NSMutableAttributedString(
             string: "Resolve \(LeoSFTPServerText.sanitized(state.fileName))",
-            attributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold), .foregroundColor: NSColor.labelColor])
+            attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold), .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: truncating,
+            ])
         if let summary = state.summary {
             header.append(NSAttributedString(
                 string: " \u{00B7} \(summary)",
-                attributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.secondaryLabelColor]))
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.secondaryLabelColor,
+                    .paragraphStyle: truncating,
+                ]))
         }
         headerLabel.attributedStringValue = header
         changedAgainRow.isHidden = state.changedAgain == nil
@@ -101,10 +120,12 @@ final class LeoMergeHeading: NSStackView {
         let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         icon.contentTintColor = .secondaryLabelColor
         titleLabel.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.setContentCompressionResistancePriority(LeoMergeChrome.givesWaySecond, for: .horizontal)
         subtitleLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.lineBreakMode = .byTruncatingTail
-        subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        subtitleLabel.setContentCompressionResistancePriority(LeoMergeChrome.givesWayFirst, for: .horizontal)
         for view in [icon, titleLabel, subtitleLabel] { addArrangedSubview(view) }
         orientation = .horizontal
         spacing = 6
