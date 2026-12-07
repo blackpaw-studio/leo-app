@@ -765,6 +765,9 @@ import LeoKit
                 sleep: { try? await Task.sleep(for: $0) })
         }
         session.makeChangesModel = { [weak self] key, pane in self?.makeChangesModel(for: key, pane: pane) }
+        session.makeFileWatcher = { [weak self, weak session] key, pane in
+            self?.makeFileWatcher(for: key, pane: pane, window: { session?.window })
+        }
         session.drawerEnvironment = LeoDrawerEnvironment(
             shells: LeoDrawerShells(app: { [weak controller] in controller?.ghostty.app }),
             launch: { [weak self] identity in

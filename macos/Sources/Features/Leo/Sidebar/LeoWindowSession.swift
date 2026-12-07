@@ -135,6 +135,11 @@ struct LeoWindowVisibilityState: Equatable {
         didSet { panes.makeChangesModel = makeChangesModel }
     }
 
+    /// Builds a row's watch on its open files (wired by the runtime). Unset in tests and previews.
+    var makeFileWatcher: (@MainActor (LeoRowKey, LeoRowPane) -> LeoOpenFileWatcher?)? {
+        didSet { panes.makeFileWatcher = makeFileWatcher }
+    }
+
     private func installChangeBars() {
         guard let gitWorkspace else {
             panes.makeChangeBars = nil
