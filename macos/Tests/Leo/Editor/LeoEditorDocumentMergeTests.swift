@@ -90,6 +90,7 @@ struct LeoEditorDocumentMergeTests {
             try sandbox.file("a.txt", "one\ntheirs\n")
             #expect(await document.checkDisk() == .conflict)
             let theirsVersion = document.observedVersion
+            document.isHostConnected = { _ in false }
             access.isOffline = true
 
             #expect(await document.saveMerge("mine\ntheirs\n") == .pending)
@@ -108,6 +109,28 @@ struct LeoEditorDocumentMergeTests {
             #expect(await document.save() == .saved)
             #expect(try sandbox.contents("a.txt") == "mine\ntheirs\n")
             #expect(!document.isPendingSave)
+        }
+    }
+
+    /// A connection error while the machine is connected fails with the
+    /// real error: the conflict and the buffer stay as they were.
+    @Test func saveMergeConnectionErrorWhileConnectedFails() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let access = LeoOfflineAccess(local)
+            let document = try await open(try sandbox.file("a.txt", "one\n"), access, host: Self.remote)
+            type("mine\n", into: document)
+            try sandbox.file("a.txt", "one\ntheirs\n")
+            #expect(await document.checkDisk() == .conflict)
+            document.isHostConnected = { _ in true }
+            access.isOffline = true
+
+            let message = LeoFileAccessError.disconnected.localizedDescription
+            #expect(await document.saveMerge("mine\ntheirs\n") == .failed(message))
+
+            #expect(document.text == "mine\n")
+            #expect(document.diskState == .changed)
+            #expect(!document.isPendingSave)
+            #expect(document.errorMessage == message)
         }
     }
 

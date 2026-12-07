@@ -467,14 +467,14 @@ enum LeoEditorGroup: Equatable, Sendable {
         didSet { all.forEach { $0.tabs.store.changeBars = makeChangeBars?($0) } }
     }
 
-    /// Builds an agent row's Changes model (wired by the session once it has git); applied to the
-    /// panes made before and after. A model is made once per pane, never replaced.
     /// Saves the rows' documents that waited for their machine once it reconnects (wired by the
     /// session); every pane's store registers, those made before and after.
     var pendingSaves: LeoPendingSaveCoordinator? {
         didSet { all.forEach { pendingSaves?.register($0.tabs.store) } }
     }
 
+    /// Builds an agent row's Changes model (wired by the session once it has git); applied to the
+    /// panes made before and after. A model is made once per pane, never replaced.
     var makeChangesModel: (@MainActor (LeoRowKey, LeoRowPane) -> LeoChangesModel?)? {
         didSet {
             for (key, pane) in panes where pane.changes == nil { pane.changes = makeChangesModel?(key, pane) }

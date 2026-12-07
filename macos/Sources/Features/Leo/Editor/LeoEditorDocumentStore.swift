@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import LeoKit
 
 /// A row's open documents (engine spec, "one buffer per file"): one
 /// `LeoEditorDocument` per file, shared by every view of it -- editor tabs,
@@ -36,6 +37,12 @@ import Foundation
 
     /// The row's agent workspace folder, for the jump bar's relative path (nil: none).
     var workspaceRoot: @MainActor () -> String? = { nil }
+
+    /// Whether a host is connected, handed to every document here, open now and later
+    /// (`LeoEditorDocument.isHostConnected`); set by `LeoPendingSaveCoordinator.register`.
+    var isHostConnected: (@MainActor (LeoHostID) -> Bool)? {
+        didSet { for document in documents { document.isHostConnected = isHostConnected } }
+    }
 
     init() {}
 
@@ -90,6 +97,7 @@ import Foundation
         let task = Task { @MainActor [weak self] () throws -> LeoEditorDocument in
             do {
                 let document = try await open()
+                document.isHostConnected = self?.isHostConnected
                 let landed = self?.pending.removeValue(forKey: fileID)
                 self?.entries[fileID] = Entry(
                     document: document, references: landed?.waiters ?? 1, ungated: landed?.ungatedWaiters ?? (isGated ? 0 : 1))

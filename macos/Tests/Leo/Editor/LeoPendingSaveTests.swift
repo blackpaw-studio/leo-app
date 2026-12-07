@@ -67,6 +67,44 @@ struct LeoPendingSaveTests {
         }
     }
 
+    /// A connection error while the machine is connected (sshd's session
+    /// limit, an sftp-server that died) is no reason to wait: no reconnect
+    /// will come to save it. The save fails with the real error.
+    @Test func disconnectedErrorWhileHostConnectedFailsWithError() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let access = LeoOfflineAccess(local)
+            let harness = Harness()
+            let document = try await harness.open(try sandbox.file("a.txt", "one\n"), access)
+            document.edit("mine\n", revision: document.contentRevision)
+            access.isOffline = true
+
+            let message = LeoFileAccessError.disconnected.localizedDescription
+            #expect(await document.save() == .failed(message))
+
+            #expect(document.errorMessage == message)
+            #expect(!document.isPendingSave)
+            #expect(document.isDirty)
+            #expect(access.writes.isEmpty)
+        }
+    }
+
+    /// The same error once the registry has the machine disconnected: pending.
+    @Test func disconnectedErrorWhileHostDisconnectedGoesPending() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, local in
+            let access = LeoOfflineAccess(local)
+            let harness = Harness()
+            let document = try await harness.open(try sandbox.file("a.txt", "one\n"), access)
+            document.edit("mine\n", revision: document.contentRevision)
+            access.isOffline = true
+            harness.disconnect()
+
+            #expect(await document.save() == .pending)
+
+            #expect(document.isPendingSave)
+            #expect(document.errorMessage == nil)
+        }
+    }
+
     @Test func reconnectUnchangedWrites() async throws {
         try await withLeoFileSandbox(.local) { sandbox, local in
             let access = LeoOfflineAccess(local)
@@ -175,11 +213,11 @@ struct LeoPendingSaveTests {
             let elsewhere = try await harness.open(try sandbox.file("c.txt", "c\n"), access, host: Self.other)
             access.isOffline = true
             harness.disconnect(Self.other)
+            harness.disconnect()
             for (document, text) in [(first, "a, mine\n"), (second, "b, mine\n"), (elsewhere, "c, mine\n")] {
                 document.edit(text, revision: document.contentRevision)
                 try #require(await document.save() == .pending)
             }
-            harness.disconnect()
             access.isOffline = false
             access.gatesWrites = true
 

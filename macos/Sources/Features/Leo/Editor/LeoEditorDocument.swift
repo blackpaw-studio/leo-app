@@ -101,6 +101,12 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     /// a conflict or deleted banner, a failed save, or a buffer left with
     /// nothing to save ends it.
     @Published private(set) var isPendingSave = false
+    /// Whether the machine registry has a host connected, from whoever
+    /// saves pending documents on reconnect (`LeoPendingSaveCoordinator`,
+    /// through the document's store). A save goes pending only when it says
+    /// the file's machine is not connected; nil (no reconnect will come to
+    /// save it), every failure fails.
+    var isHostConnected: (@MainActor (LeoHostID) -> Bool)?
 
     /// What the disk holds, as far as the buffer is concerned.
     private enum DiskVersion: Equatable {
@@ -830,10 +836,12 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
         return .pending
     }
 
-    /// The machine is unreachable (its tunnel or file service is down), so
-    /// a save can wait for it. This Mac never reconnects: its failures fail.
+    /// The save can wait for the machine: a connection error while the
+    /// registry has the machine disconnected. With it connected (sshd's
+    /// session limit, an sftp-server that died) no reconnect would come, so
+    /// the real error shows. This Mac never reconnects: its failures fail.
     private func isOffline(_ error: Error) -> Bool {
-        guard fileID.host != .local else { return false }
+        guard fileID.host != .local, let isHostConnected, !isHostConnected(fileID.host) else { return false }
         switch error as? LeoFileAccessError {
         case .disconnected?, .unavailable?: return true
         default: return false

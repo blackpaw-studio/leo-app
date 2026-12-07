@@ -44,9 +44,12 @@ import LeoKit
 
     /// Adds `store`'s documents to what reconnects save (once, however
     /// often it registers). Held weakly: a store that goes is forgotten.
+    /// Its documents also learn which machines are connected: only a save to
+    /// one that isn't goes pending.
     func register(_ store: LeoEditorDocumentStore) {
         stores.removeAll { $0.store == nil || $0.store === store }
         stores.append(WeakStore(store: store))
+        store.isHostConnected = { [weak self] host in self?.connected.contains(host) ?? false }
     }
 
     /// Waits until no machine's run is under way.
