@@ -49,9 +49,9 @@ public struct LeoMergeResult: Equatable, Sendable {
     /// mine-then-theirs), and only when it is that side's own last line;
     /// a line last on both sides takes whichever side changed the flag from base.
     public func text(choosing choices: [ConflictID: Choice]) -> String {
-        let lines = chunks.flatMap { lines(for: $0, choices: choices) }
-        return lines.enumerated().map { index, line in
-            let isLast = index == lines.count - 1
+        let rendered = chunks.flatMap { lines(for: $0, choices: choices) }
+        return rendered.enumerated().map { index, line in
+            let isLast = index == rendered.count - 1
             return isLast && !line.endsWithNewline ? line.content : line.content + (line.terminator ?? terminator)
         }.joined()
     }
