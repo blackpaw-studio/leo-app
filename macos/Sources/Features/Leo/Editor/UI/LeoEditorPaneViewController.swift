@@ -62,7 +62,8 @@ final class LeoEditorPaneViewController: NSViewController {
     /// What the last banner action's outcome says under the banner (a
     /// failure, a further conflict, a save waiting on the machine).
     var bannerNote: String?
-    /// Step 9's Compare…: the banner shows its button once this is set.
+    /// Compare… (06c): the banner shows its button once this is set and
+    /// the conflict has the agent's text to merge.
     var onCompare: (() -> Void)?
     /// "Kept your version" with Show Agent's Version, after Keep Mine.
     let keepMineNotice = LeoKeepMineNoticeView()
@@ -70,6 +71,8 @@ final class LeoEditorPaneViewController: NSViewController {
     let reloadNotice = LeoReloadNoticeView()
     /// Show Change's diff over the text, until Close.
     var textPair: LeoTextPairDiffViewController?
+    /// The resolve view (06c) over the tab, until it exits.
+    var merge: LeoMergeViewController?
     /// How this tab shows its document's clean reloads.
     private(set) lazy var reloadPresenter = makeReloadPresenter()
     /// This tab's text took focus.
@@ -150,6 +153,7 @@ final class LeoEditorPaneViewController: NSViewController {
     /// A pane just shown may join its window only on the next layout, so
     /// a focus request that can't land yet is retried once, next turn.
     func focusText() {
+        if let merge { return merge.focusResult() }
         if let window = view.window, window.makeFirstResponder(contentHost.focusTarget) { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, let window = view.window else { return }
@@ -182,6 +186,10 @@ final class LeoEditorPaneViewController: NSViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] reveal in self?.apply(reveal) }
             .store(in: &modelSubscriptions)
+        model.compareRequests
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.onCompare?() }
+            .store(in: &modelSubscriptions)
         // A close waiting on the document says so (a pending quit offers to
         // quit anyway), and locks the text once it's decided.
         model.$leaveAnyway.map { _ in () }
@@ -196,6 +204,7 @@ final class LeoEditorPaneViewController: NSViewController {
         guard let document else {
             shownDocument = nil
             reloadPresenter.bind(nil)
+            closeMerge()
             closeTextPair()
             resetConflictPresentation()
             // Let go of the old buffer (its document is closing).
@@ -216,6 +225,7 @@ final class LeoEditorPaneViewController: NSViewController {
             // text, undo and colours come along.
             textView.show(document.buffer)
             reloadPresenter.bind(document)
+            closeMerge()
             closeTextPair()
             resetConflictPresentation()
             textView.setSelectedRange(NSRange(location: 0, length: 0))
@@ -278,10 +288,12 @@ final class LeoEditorPaneViewController: NSViewController {
     }
 
     /// The banner for the model as it is now.
+    /// None while the resolve view is up: its header takes the banner's place.
     var shownBanner: LeoEditorBanner? {
-        LeoEditorBanner.current(
+        guard merge == nil else { return nil }
+        return LeoEditorBanner.current(
             for: model.document, isQuitWaiting: model.leaveAnyway != nil && model.isWaitingToClose, canLeave: !model.isOfferShowing,
-            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil, note: bannerNote
+            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil && canCompare, note: bannerNote
         )
     }
 

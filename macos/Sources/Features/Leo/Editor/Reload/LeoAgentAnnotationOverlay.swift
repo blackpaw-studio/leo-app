@@ -44,6 +44,20 @@ final class LeoAgentAnnotationOverlay: NSTextField {
         isHidden = false
     }
 
+    /// Shows `text` at the start of `row` (in the text view), vertically
+    /// centred in it: a note where a line has no text to follow.
+    func show(_ text: String, inRow row: NSRect) {
+        if stringValue != text {
+            stringValue = text
+            setAccessibilityLabel(text)
+        }
+        shownText = text
+        let size = intrinsicContentSize
+        let frame = NSRect(origin: NSPoint(x: row.minX + Self.gap, y: (row.midY - size.height / 2).rounded()), size: size)
+        if self.frame != frame { self.frame = frame }
+        isHidden = false
+    }
+
     func hide() {
         shownText = nil
         isHidden = true

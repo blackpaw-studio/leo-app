@@ -55,6 +55,11 @@ struct LeoAgentEditLabel: Equatable {
         agent.map { "\($0) changed this file again. Nothing was written." } ?? "This file changed again on \(machine). Nothing was written."
     }
 
+    /// The resolve view's row when the file changed again while it was open.
+    var mergeChangedAgainText: String {
+        agent.map { "\($0) changed the file again" } ?? "This file changed again on \(machine)"
+    }
+
     /// The title of Show Agent's Version's view.
     func versionTitle(fileName: String) -> String {
         guard let agent else { return "Version of \(fileName) on \(machine)" }
