@@ -49,6 +49,13 @@ final class LeoEditorBuffer {
     /// A load that waits for a composition to end, and what runs as it lands.
     private var pendingExternalText: (text: String, willApply: (() -> Void)?)?
     private var isHighlightingStarted = false
+    /// The reloads since the last edit (and since `endReloadBurst`): the
+    /// text before the first, and the undo target only their undo actions
+    /// use -- a new one per burst -- so replacing the previous reload's
+    /// action can never remove the user's own, or an earlier burst's.
+    private var reloadBurst: (start: String, target: LeoReloadUndoTarget)?
+    /// While a reload's own edit is forwarded (it doesn't end the burst).
+    private var isApplyingReload = false
     private var isHighlightEditsScheduled = false
     /// Whether the edit being forwarded moved a line start.
     private var lineIndexChanged = false
@@ -157,11 +164,23 @@ final class LeoEditorBuffer {
     /// Makes the storage hold `text` as one undoable edit named `actionName`
     /// (only what differs is replaced, so the colours of untouched paragraphs
     /// survive). Every view's typing coalescing is broken first, so Undo takes
-    /// back this edit alone.
-    func replaceUndoably(with text: String, actionName: String) {
+    /// back this edit alone. `isOwnGroup` also makes it an undo group of its
+    /// own, never sharing one with an edit made earlier this run-loop pass.
+    func replaceUndoably(with text: String, actionName: String, isOwnGroup: Bool = false) {
         let change = LeoTextDiff.change(from: textStorage.mutableString, to: text as NSString)
         guard !change.isEmpty else { return }
+        if isOwnGroup { beginOwnUndoGroup() }
         replaceUndoably(change.old, with: (text as NSString).substring(with: change.new), actionName: actionName)
+        if isOwnGroup { undoManager.endUndoGrouping() }
+    }
+
+    /// Opens an undo group of its own: an event's automatic group still
+    /// open (an edit made this run-loop pass) is closed first, so undoing
+    /// what follows never takes that edit back with it. Close it with
+    /// `endUndoGrouping`.
+    private func beginOwnUndoGroup() {
+        if undoManager.groupsByEvent, undoManager.groupingLevel == 1 { undoManager.endUndoGrouping() }
+        undoManager.beginUndoGrouping()
     }
 
     private func replaceUndoably(_ range: NSRange, with string: String, actionName: String) {
@@ -212,6 +231,65 @@ final class LeoEditorBuffer {
         if isHighlightingStarted { highlighting.reload(language: language, fileExtension: fileExtension) }
     }
 
+    /// A reload from disk into a clean buffer that no view is composing in:
+    /// one undo group of its own that restores the text before it (only what
+    /// differs is replaced, so colours of untouched paragraphs survive), and
+    /// `text` is then what is saved. A reload while a burst is under way (no
+    /// edit since its last reload, and `endReloadBurst` not called) joins
+    /// it: the previous reload's undo is replaced by one restoring the text
+    /// from before the burst. Returns that text; nil, changing nothing,
+    /// while a view composes (the caller treats that as an edit).
+    @discardableResult
+    func reloadUndoably(to text: String) -> String? {
+        guard !hasMarkedText else { return nil }
+        let current = self.text
+        let burst = reloadBurst ?? (start: current, target: LeoReloadUndoTarget(buffer: self))
+        // Saved first, so the edit leaves the buffer clean without a flip.
+        savedText = text as NSString
+        if text != current {
+            if reloadBurst != nil { undoManager.removeAllActions(withTarget: burst.target) }
+            reloadBurst = burst
+            isApplyingReload = true
+            defer { isApplyingReload = false }
+            replaceForReload(with: text, undoTo: burst.start, target: burst.target)
+        }
+        updateDirty()
+        return burst.start
+    }
+
+    /// The reload notice went: the next reload starts a burst of its own.
+    func endReloadBurst() {
+        reloadBurst = nil
+    }
+
+    /// The text last saved or loaded (the disk version the buffer is based
+    /// on); nil when nothing on disk matches it.
+    var savedString: String? { savedText.map { $0 as String } }
+
+    private static let reloadActionName = "Reload"
+
+    /// Replaces the text with `text`, registering an undo (on `target`)
+    /// that puts `previous` back, and its redo `text` again. Outside undo
+    /// and redo it is a group of its own (`beginOwnUndoGroup`).
+    private func replaceForReload(with text: String, undoTo previous: String, target: LeoReloadUndoTarget) {
+        let change = LeoTextDiff.change(from: textStorage.mutableString, to: text as NSString)
+        guard !change.isEmpty else { return }
+        for stack in viewStacks { stack.textView?.breakUndoCoalescing() }
+        if previous != text {
+            let isOwnGroup = !undoManager.isUndoing && !undoManager.isRedoing
+            if isOwnGroup { beginOwnUndoGroup() }
+            undoManager.registerUndo(withTarget: target) { [target] _ in
+                MainActor.assumeIsolated { target.buffer?.replaceForReload(with: previous, undoTo: text, target: target) }
+            }
+            undoManager.setActionName(Self.reloadActionName)
+            if isOwnGroup { undoManager.endUndoGrouping() }
+        }
+        let inserted = (text as NSString).substring(with: change.new)
+        performEditing {
+            textStorage.replaceCharacters(in: change.old, with: NSAttributedString(string: inserted, attributes: baseAttributes))
+        }
+    }
+
     /// A view's composition may have ended: colour the pass that was held
     /// back, apply a load that waited, and show the projections that did.
     func compositionMayHaveEnded() {
@@ -256,6 +334,8 @@ final class LeoEditorBuffer {
     private func didForward(_ edit: LeoStorageFanOut.Edit) {
         guard edit.mask.contains(.editedCharacters) else { return }
         let change = LeoTextEditObserver.Edit(range: edit.range, delta: edit.delta)
+        // Any edit but a reload's own (typing, undo, a load) ends the burst.
+        if !isApplyingReload { reloadBurst = nil }
         updateDirty()
         for stack in viewStacks { stack.textView?.bufferDidEdit(change, lineIndexChanged: lineIndexChanged) }
         onTextEdit?(change)
@@ -291,5 +371,16 @@ final class LeoEditorBuffer {
         guard dirty != isDirty else { return }
         isDirty = dirty
         onDirtyChange?(dirty)
+    }
+}
+
+/// The undo target of one burst of reloads (`LeoEditorBuffer.reloadUndoably`):
+/// removing its actions removes those reloads' and nothing else.
+@MainActor
+final class LeoReloadUndoTarget {
+    weak var buffer: LeoEditorBuffer?
+
+    init(buffer: LeoEditorBuffer) {
+        self.buffer = buffer
     }
 }
