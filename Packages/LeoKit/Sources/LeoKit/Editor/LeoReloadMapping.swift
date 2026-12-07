@@ -11,7 +11,18 @@ public struct LeoReloadDiff: Equatable, Sendable {
 
     let shape: Shape
     /// Lines in the new text, numbered as the editor does.
-    let newLineCount: Int
+    public let newLineCount: Int
+
+    /// Past the edit-distance cap: there are no blocks to show or map through.
+    public var isTooLarge: Bool { shape == .tooLarge }
+
+    /// The new-side lines of each changed or inserted block, in order. A
+    /// pure deletion is an empty range at its position, which a highlight
+    /// skips. Empty when `isTooLarge`.
+    public var changedNewLines: [Range<Int>] {
+        guard case .hunks(let hunks) = shape else { return [] }
+        return hunks.map(\.newRange)
+    }
 
     init(shape: Shape, newLineCount: Int) {
         self.shape = shape

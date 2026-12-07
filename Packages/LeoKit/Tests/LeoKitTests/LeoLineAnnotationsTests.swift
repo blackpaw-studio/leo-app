@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import LeoKit
+import LeoKit
 
 @Suite("LeoLineAnnotations")
 struct LeoLineAnnotationsTests {
@@ -39,5 +39,17 @@ struct LeoLineAnnotationsTests {
         // Delete l1 through l4 whole lines.
         let result = annotated(2..<4).applying(edit(3..<15, ""), in: LeoLineIndex(text))
         #expect(result.ranges.isEmpty)
+    }
+
+    @Test func insertAtRangeStartShifts() {
+        // Whole lines inserted at the start of l2, the range's first line.
+        let result = annotated(2..<4).applying(edit(6..<6, "x\n"), in: LeoLineIndex(text))
+        #expect(result.ranges.map(\.lines) == [3..<5])
+    }
+
+    @Test func insertAtRangeEndKeeps() {
+        // Whole lines inserted at the start of l4, just past the range.
+        let result = annotated(2..<4).applying(edit(12..<12, "x\n"), in: LeoLineIndex(text))
+        #expect(result.ranges.map(\.lines) == [2..<4])
     }
 }

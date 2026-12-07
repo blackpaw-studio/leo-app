@@ -19,15 +19,15 @@ import Foundation
 /// leaves what follows it starting a line: `endLine` keeps its start, on
 /// `startLine + insertedBreaks`.
 public struct LeoLineShift: Equatable, Sendable {
-    public let startLine: Int
-    public let endLine: Int
-    public let insertedBreaks: Int
+    let startLine: Int
+    let endLine: Int
+    let insertedBreaks: Int
     /// The edit starts a line and its replacement is whole lines.
-    public let replacesWholeLines: Bool
+    let replacesWholeLines: Bool
     /// The edit ends exactly at the start of `endLine`.
-    public let endsAtLineStart: Bool
+    let endsAtLineStart: Bool
     /// The edit replaces nothing.
-    public let isInsertion: Bool
+    let isInsertion: Bool
 
     public init(_ edit: LeoLineEdit, in lines: LeoLineIndex) {
         let lower = min(max(edit.range.lowerBound, 0), lines.length)
@@ -44,9 +44,9 @@ public struct LeoLineShift: Equatable, Sendable {
     private static let lineFeed: UInt16 = 0x0A
 
     /// The line holding the end of the edit, after it.
-    public var lastEditedLine: Int { startLine + insertedBreaks }
+    var lastEditedLine: Int { startLine + insertedBreaks }
 
-    public var delta: Int { insertedBreaks - (endLine - startLine) }
+    var delta: Int { insertedBreaks - (endLine - startLine) }
 
     /// Whether `line`'s start was inside the replaced text.
     private func lostStart(_ line: Int) -> Bool {
