@@ -320,7 +320,7 @@ final class LeoEditorPaneViewController: NSViewController {
         switch action {
         case .quitAnyway: model.leaveAnyway?()
         case .reload: Task { await document.reload() }
-        case .keepMine: document.keepMine()
+        case .keepMine: Task { _ = await document.keepMine() }
         case .dismissError: document.dismissError()
         }
     }

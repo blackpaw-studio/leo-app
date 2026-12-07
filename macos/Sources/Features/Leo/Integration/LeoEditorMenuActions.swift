@@ -48,7 +48,8 @@ extension TerminalController {
 
     /// File ▸ Keep My Version (⌥⌘K), while the file changed or was deleted.
     @IBAction func keepLeoEditorVersion(_ sender: Any?) {
-        leoEditor?.document?.keepMine()
+        guard let document = leoEditor?.document else { return }
+        Task { _ = await document.keepMine() }
     }
 
     private var leoEditorShownPane: LeoEditorPaneViewController? {

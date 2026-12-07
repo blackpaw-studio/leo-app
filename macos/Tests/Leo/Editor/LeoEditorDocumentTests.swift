@@ -153,7 +153,7 @@ struct LeoEditorDocumentTests {
             let revision = document.contentRevision
             try sandbox.file("a.txt", "one, then two")
 
-            #expect(await document.checkDisk() == .reloaded)
+            #expect(await document.checkDisk().isReloaded)
 
             #expect(document.text == "one, then two")
             #expect(!document.isDirty)
@@ -188,10 +188,10 @@ struct LeoEditorDocumentTests {
             #expect(await document.save() == .needsResolution)
             #expect(try sandbox.contents("a.txt") == "theirs, longer")
 
-            document.keepMine()
+            // Keep Mine saves at once (agent-edit spec).
+            #expect(await document.keepMine() == .saved)
             #expect(document.diskState == .inSync)
-            #expect(document.isDirty)
-            #expect(await document.save() == .saved)
+            #expect(!document.isDirty)
             #expect(try sandbox.contents("a.txt") == "mine")
         }
     }
@@ -203,8 +203,9 @@ struct LeoEditorDocumentTests {
             document.edit("mine")
             try sandbox.file("a.txt", "theirs, longer")
             await document.checkDisk()
-            document.keepMine()
-            try sandbox.file("a.txt", "theirs again, even longer")
+            #expect(await document.keepMine() == .saved)
+            document.edit("mine, edited again")
+            try sandbox.file("a.txt", "theirs again, even longer, longest")
 
             #expect(await document.checkDisk() == .conflict)
             #expect(document.diskState == .changed)
@@ -267,12 +268,11 @@ struct LeoEditorDocumentTests {
             try FileManager.default.removeItem(atPath: sandbox.path("a.txt"))
             await document.checkDisk()
 
-            document.keepMine()
+            #expect(await document.keepMine() == .saved)
 
-            #expect(document.isDirty)
-            #expect(await document.save() == .saved)
             #expect(try sandbox.contents("a.txt") == "one")
             #expect(!document.isDirty)
+            #expect(document.diskState == .inSync)
         }
     }
 
@@ -284,7 +284,7 @@ struct LeoEditorDocumentTests {
             await document.checkDisk()
             try sandbox.file("a.txt", "restored")
 
-            #expect(await document.checkDisk() == .reloaded)
+            #expect(await document.checkDisk().isReloaded)
             #expect(document.diskState == .inSync)
             #expect(document.text == "restored")
         }
@@ -298,7 +298,7 @@ struct LeoEditorDocumentTests {
             let document = try await open(try sandbox.file("a.txt", "one"), access)
             let shown = document.contentRevision
             try sandbox.file("a.txt", "one, then two")
-            #expect(await document.checkDisk() == .reloaded)
+            #expect(await document.checkDisk().isReloaded)
 
             document.edit("one!", revision: shown)
 
@@ -331,8 +331,7 @@ struct LeoEditorDocumentTests {
             #expect(document.text == "one!")
             #expect(document.isDirty)
             #expect(document.diskState == .changed)
-            document.keepMine()
-            #expect(await document.save() == .saved)
+            #expect(await document.keepMine() == .saved)
             #expect(try sandbox.contents("a.txt") == "one!")
         }
     }
@@ -426,7 +425,7 @@ final class LeoGatedWriteAccess: LeoFileAccess, @unchecked Sendable {
 }
 
 /// `base`, except `read` throws while `failsReads` is set.
-private final class LeoFailingReadAccess: LeoFileAccess, @unchecked Sendable {
+final class LeoFailingReadAccess: LeoFileAccess, @unchecked Sendable {
     func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let lock = NSLock()
@@ -474,7 +473,7 @@ private final class LeoThreadProbe: @unchecked Sendable {
 
 /// `base`, except that while `gatesReads` is set, `read` waits for
 /// `release()` (after signalling `waitUntilReading()`).
-private final class LeoGatedReadAccess: LeoFileAccess, @unchecked Sendable {
+final class LeoGatedReadAccess: LeoFileAccess, @unchecked Sendable {
     func remove(_ path: String) async throws { throw LeoFileAccessError.unavailable(reason: "This test double doesn’t remove files") }
     private let base: any LeoFileAccess
     private let lock = NSLock()

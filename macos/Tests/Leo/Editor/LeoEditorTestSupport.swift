@@ -7,3 +7,11 @@ extension LeoEditorDocument {
         edit(newText, revision: contentRevision)
     }
 }
+
+extension LeoEditorDiskCheck {
+    /// `.reloaded`, with or without a report.
+    var isReloaded: Bool {
+        if case .reloaded = self { return true }
+        return false
+    }
+}

@@ -58,7 +58,7 @@ struct LeoHunkRevertTests {
 
         let agent = "// the agent's version\n" + LeoDiffFixtures.newWithFirstHunkReverted
         try fixture.writeOnDisk(agent)
-        #expect(await document.checkDisk() == .reloaded)
+        #expect(await document.checkDisk().isReloaded)
         #expect(fixture.controller.revertNotice == nil, "the file changed: no Undo")
         await fixture.controller.undoRevert()
         #expect(fixture.disk == agent)
