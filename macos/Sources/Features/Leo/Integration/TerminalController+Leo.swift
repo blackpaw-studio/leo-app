@@ -158,7 +158,7 @@ extension TerminalController {
         window.leoToolbar.bind(sidebarVisible: leoSession.$isSidebarVisible)
         window.leoToolbar.bind(sideBySideChatWidth: leoSession.$sideBySideChatWidth)
         window.leoToolbar.bind(surfaceZoomed: window.surfaceZoomedPublisher)
-        window.leoToolbar.bind(offline: leoOfflineTexts)
+        window.leoToolbar.bind(offline: leoOfflineTexts())
         if let updateModel {
             window.leoToolbar.bind(updateVisible: updateModel.$state.map { !$0.isHidden })
         }
@@ -203,21 +203,21 @@ extension TerminalController {
         leoSession.showMessages(of: row.id) { Task { await chat.setTaskFilter(task) } }
     }
 
-    /// Fires (next turn, after the change landed) whenever the shown row or
-    /// the rows' data change.
     /// The toolbar's "Disconnected · hera unreachable · last seen 4 min ago" while the shown row's
     /// machine is down; nil otherwise.
-    var leoOfflineTexts: AnyPublisher<String?, Never> {
+    func leoOfflineTexts(now: @escaping () -> Date = { Date() }) -> AnyPublisher<String?, Never> {
         guard let leoRuntime else { return Empty().eraseToAnyPublisher() }
         return Publishers.CombineLatest(leoRuntime.hostOutagesRefreshing, leoSelectionChanges.prepend(()))
             .receive(on: DispatchQueue.main)
             .map { [weak self] outages, _ in
                 guard let host = self?.selectedLeoRow?.host, let outage = outages[host] else { return nil }
-                return LeoOfflineText.toolbar(outage, now: Date())
+                return LeoOfflineText.toolbar(outage, now: now())
             }
             .eraseToAnyPublisher()
     }
 
+    /// Fires (next turn, after the change landed) whenever the shown row or
+    /// the rows' data change.
     var leoSelectionChanges: AnyPublisher<Void, Never> {
         guard let leoRuntime, let leoSession else { return Empty().eraseToAnyPublisher() }
         return leoRuntime.model.objectWillChange.map { _ in () }

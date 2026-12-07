@@ -105,16 +105,6 @@ import AppKit
         return "waiting for \(document.fileID.host.displayName)"
     }
 
-    /// One line per save-pending editor among `entries`, "a.txt — waiting for hera":
-    /// the unsaved-changes list's offline rows.
-    static func pendingListing(_ entries: [Entry]) -> [String] {
-        entries.compactMap { entry in
-            entry.editor.document.flatMap { document in
-                waitingText(for: document).map { "\(document.displayName) \u{2014} \($0)" }
-            }
-        }
-    }
-
     static func hasUnsavedEdits(_ editor: LeoEditorPaneModel) -> Bool {
         editor.document?.isDirty == true
     }
