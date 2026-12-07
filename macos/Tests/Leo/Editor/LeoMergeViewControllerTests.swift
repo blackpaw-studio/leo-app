@@ -313,6 +313,32 @@ struct LeoMergeViewControllerTests {
         }
     }
 
+    /// The view paints only its own frame. AppKit can hand an unclipped
+    /// view a dirty rect past its bounds; filled whole, it blanked the tab's
+    /// header above the view (06c capture).
+    @Test func viewPaintsNothingOutsideItsFrame() async throws {
+        try await withConflict { _, document in
+            let rig = await LeoMergeViewRig(document: document)
+            defer { rig.close() }
+            let root = rig.controller.view
+            let above: CGFloat = 60
+            let size = NSSize(width: root.bounds.width, height: root.bounds.height + above)
+            let bitmap = try #require(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            NSColor.clear.set()
+            NSRect(origin: .zero, size: size).fill(using: .copy)
+            root.draw(NSRect(origin: .zero, size: size))
+            NSGraphicsContext.restoreGraphicsState()
+
+            // The bitmap's rows run top down: its first rows are above the view.
+            #expect((bitmap.colorAt(x: 10, y: Int(size.height) - 10)?.alphaComponent ?? 0) > 0, "it paints its own frame")
+            #expect((bitmap.colorAt(x: 10, y: Int(above / 2))?.alphaComponent ?? 1) == 0, "nothing above it, where the tab's header is")
+        }
+    }
+
     /// Compare… in a tab's banner and the capture fixture's `compare` step
     /// (the tab model's request) both open the resolve view.
     @Test func tabsWireCompareAndTheFixtureRequestOpensTheView() async throws {

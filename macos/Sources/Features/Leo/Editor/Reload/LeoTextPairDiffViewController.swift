@@ -199,6 +199,8 @@ final class LeoOpaqueView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.textBackgroundColor.setFill()
-        dirtyRect.fill()
+        // An unclipped view can get a dirty rect past its bounds: filled
+        // whole, it paints over the views around it (the tab's header).
+        dirtyRect.intersection(bounds).fill()
     }
 }
