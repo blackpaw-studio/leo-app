@@ -33,12 +33,11 @@ final class LeoMergeResultEditor {
     /// Takes `side` for conflict `id` in the Result, as one undoable edit.
     func choose(_ side: LeoMergeSession.Side, for id: LeoMergeResult.ConflictID) {
         let change = session.choose(side, for: id)
-        guard !change.edit.range.isEmpty || !change.edit.replacement.isEmpty else {
-            // The Result already held the side's lines: the choice alone.
-            return registerArrow(change)
-        }
         buffer.breakUndoCoalescing()
-        drive { buffer.applyUnregistered(change.edit) }
+        // The Result may already hold the side's lines: then the choice alone.
+        if !change.edit.range.isEmpty || !change.edit.replacement.isEmpty {
+            drive { buffer.applyUnregistered(change.edit) }
+        }
         registerArrow(change)
         buffer.breakUndoCoalescing()
     }

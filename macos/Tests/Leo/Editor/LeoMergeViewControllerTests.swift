@@ -495,6 +495,48 @@ struct LeoMergeViewControllerTests {
         }
     }
 
+    /// An arrow that changes nothing (yours deleted the lines the agent
+    /// changed, and the Result already holds the deletion) still ends the
+    /// typing before it: typing after it is an undo of its own, and ⌘Z takes
+    /// back only that, the text and the session in step.
+    @Test func noOpArrowKeepsTheTypingAfterItSeparate() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, access in
+            let document = try await LeoMergeConflict.open(
+                sandbox, access: access, base: "a\nb\nc\nd\n", mine: "a\nb\nd\n", theirs: "a\nb\nC, changed\nd\n")
+            let rig = await LeoMergeViewRig(document: document)
+            defer { rig.close() }
+            let controller = rig.controller
+            let id = try conflictID(controller)
+            let textView = try #require(controller.resultPane?.textView)
+            // Each step its own undo group, as AppKit makes one per event: a
+            // test's turns aren't events, and typing after a closed group throws.
+            let undoManager = controller.resultBuffer.undoManager
+            undoManager.groupsByEvent = false
+            defer { undoManager.groupsByEvent = true }
+            func event(_ step: () throws -> Void) rethrows {
+                undoManager.beginUndoGrouping()
+                defer { undoManager.endUndoGrouping() }
+                try step()
+            }
+            try event { try rig.type("// a", inResultAt: 0) }
+            let typed = controller.resultBuffer.text
+
+            try event { try #require(controller.arrowButton(for: id, taking: .mine)).performClick(nil) }
+            #expect(controller.resultBuffer.text == typed, "the Result already held the deletion: the arrow changes nothing")
+            #expect(controller.session?.resolutions[id] == .mine)
+            let afterArrow = try state(controller)
+            event { textView.insertText("b", replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            #expect(controller.resultBuffer.text.hasPrefix("// ab"))
+
+            try #require(
+                undoManager.undoActionName != LeoMergeResultEditor.arrowActionName, "the typing after the arrow is on top of the undo stack")
+            undoManager.undo()
+
+            #expect(try state(controller) == afterArrow, "⌘Z takes back the typing only")
+            #expect(controller.session?.resolutions[id] == .mine)
+        }
+    }
+
     /// Past the diff cap: one whole-file conflict, said as such.
     @Test func tooLargeIsOneWholeFileConflict() async throws {
         try await withConflict { _, document in
