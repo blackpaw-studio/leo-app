@@ -31,6 +31,10 @@ import Foundation
     /// Changes model refreshes on it.
     let didSave = PassthroughSubject<LeoEditorFileID, Never>()
 
+    /// The open documents, sent whenever one opens or the last view of one lets go (the file watcher follows it).
+    var documentsDidChange: AnyPublisher<[LeoEditorDocument], Never> { membership.eraseToAnyPublisher() }
+    private let membership = CurrentValueSubject<[LeoEditorDocument], Never>([])
+
     /// The row's change bars (nil for a store with no git workspace to ask).
     var changeBars: LeoChangeBarsModel?
 
@@ -94,6 +98,7 @@ import Foundation
                 self?.entries[fileID] = Entry(
                     document: document, references: landed?.waiters ?? 1, ungated: landed?.ungatedWaiters ?? (isGated ? 0 : 1))
                 self?.saveSubscriptions[fileID] = document.didSave.sink { [weak self] in self?.didSave.send(fileID) }
+                self?.announceMembership()
                 return document
             } catch {
                 self?.pending[fileID] = nil
@@ -130,8 +135,13 @@ import Foundation
         }
         entries[document.fileID] = nil
         saveSubscriptions[document.fileID] = nil
+        announceMembership()
         // Nothing shows it any more: its `HEAD` text goes too.
         changeBars?.close(document.fileID)
         return true
+    }
+
+    private func announceMembership() {
+        membership.send(documents)
     }
 }

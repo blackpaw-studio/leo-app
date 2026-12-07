@@ -729,6 +729,18 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
         }
     }
 
+    /// The file watcher's poll: one stat on this document's own access, outside the operation queue
+    /// (a save in flight must not hold a poll back). A failure says nothing about the file.
+    func statDisk() async -> LeoWatchStat {
+        do {
+            return .version(try await access.stat(fileID.path).version)
+        } catch LeoFileAccessError.notFound {
+            return .absent
+        } catch {
+            return .failed
+        }
+    }
+
     private func currentDiskVersion() async -> Result<DiskVersion, Error> {
         do {
             return .success(try await diskVersion())

@@ -60,6 +60,10 @@ enum LeoRowKey: Hashable, Sendable {
     var changes: LeoChangesModel? {
         didSet { if changes !== oldValue { observeChanges() } }
     }
+    /// The row's watch on its open files, for an agent's edits (wired by `LeoRowPanes`); stopped when the row releases.
+    var fileWatcher: LeoOpenFileWatcher?
+    /// Fires when `isOnScreen` flips, so the file watcher can re-read which documents are shown.
+    let onScreenChanges = PassthroughSubject<Void, Never>()
     /// What the navigator shows; kept here so it outlives the views that show it.
     @Published private(set) var navigatorMode: LeoNavigatorMode = .files
     /// The Changes tab exists (it is made the first time it is shown) and stays: it can't be closed.
@@ -71,7 +75,7 @@ enum LeoRowKey: Hashable, Sendable {
     /// The Changes tab's content, made once and closed when the row releases.
     private var changesContent: NSViewController?
     /// The row is the one the window shows (a pane on its own is); Changes polls only while it is on screen.
-    private var isOnScreen = true
+    private(set) var isOnScreen = true
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
     #if DEBUG
     /// Set by the shown navigator; the `LEO_CHANGES_FIXTURE` capture pops its menus through it.
@@ -242,6 +246,7 @@ enum LeoRowKey: Hashable, Sendable {
     func setOnScreen(_ onScreen: Bool) {
         guard isOnScreen != onScreen else { return }
         isOnScreen = onScreen
+        onScreenChanges.send()
         updateChangesVisibility()
     }
 
@@ -407,6 +412,8 @@ enum LeoRowKey: Hashable, Sendable {
         isTearingDown = true
         defer { isTearingDown = false }
         changes?.stop()
+        fileWatcher?.stop()
+        fileWatcher = nil
         // The diff's hold on its document goes before the tabs let theirs go.
         await (changesContent as? LeoChangesTabContent)?.close()
         // The tabs first: from here no open in flight adds one.
@@ -472,6 +479,14 @@ enum LeoEditorGroup: Equatable, Sendable {
     var makeChangesModel: (@MainActor (LeoRowKey, LeoRowPane) -> LeoChangesModel?)? {
         didSet {
             for (key, pane) in panes where pane.changes == nil { pane.changes = makeChangesModel?(key, pane) }
+        }
+    }
+
+    /// Builds a row's file watcher (wired by the session once it has machines); applied to the panes
+    /// made before and after. A watcher is made once per pane.
+    var makeFileWatcher: (@MainActor (LeoRowKey, LeoRowPane) -> LeoOpenFileWatcher?)? {
+        didSet {
+            for (key, pane) in panes where pane.fileWatcher == nil { pane.fileWatcher = makeFileWatcher?(key, pane) }
         }
     }
 
@@ -636,6 +651,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         pane.pluginHost = pluginHost
         pane.tabs.store.changeBars = makeChangeBars?(pane)
         pane.changes = makeChangesModel?(key, pane)
+        if pane.fileWatcher == nil { pane.fileWatcher = makeFileWatcher?(key, pane) }
         pane.makeChangesContent = { [weak pane, makeAccess] model in
             guard let pane else { return LeoChangesPlaceholderViewController(model: model) }
             return LeoChangesDiffHostViewController(dependencies: .row(
