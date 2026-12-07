@@ -27,6 +27,7 @@ public enum LeoThreeWayMerge {
         return LeoMergeResult(
             chunks: chunks(for: regions, mine: mine, theirs: theirs),
             isTooLarge: mineDiff.isTooLarge || theirsDiff.isTooLarge,
+            base: base,
             mine: mine,
             theirs: theirs)
     }

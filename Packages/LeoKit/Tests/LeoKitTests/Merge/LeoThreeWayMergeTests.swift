@@ -106,24 +106,52 @@ struct LeoThreeWayMergeTests {
         #expect(try merge("", "", "").text(choosing: [:]) == "")
     }
 
-    @Test("a final newline is kept when either side has one; a missing one is not a line change")
-    func trailingNewlineKeptIfEitherHas() throws {
-        // Mine dropped the final newline, theirs kept it: no conflict on the last line.
+    @Test("the final newline follows the side that supplied the last line; a missing one is not a line change")
+    func finalNewlineFollowsItsSide() throws {
+        // Untouched mine gives back theirs exactly, dropped final newline included; and the reverse.
+        #expect(Array(try merge("a\nb\n", "a\nb\n", "a\nB").text(choosing: [:]).utf8) == Array("a\nB".utf8))
+        #expect(Array(try merge("a\nb\n", "a\nB", "a\nb\n").text(choosing: [:]).utf8) == Array("a\nB".utf8))
+        #expect(Array(try merge("a\nb", "a\nb", "a\nB\n").text(choosing: [:]).utf8) == Array("a\nB\n".utf8))
+        #expect(Array(try merge("a\nb", "a\nB\n", "a\nb").text(choosing: [:]).utf8) == Array("a\nB\n".utf8))
+
+        // An unchanged last line: whichever side changed the flag from base wins.
         let mineDropped = try merge("a\nb\n", "a\nb", "A\nb\n")
         #expect(mineDropped.chunks == [
             chunk(.theirs, 0..<1, 0..<1, 0..<1),
             chunk(.unchanged, 1..<2, 1..<2, 1..<2),
         ])
-        #expect(mineDropped.text(choosing: [:]) == "A\nb\n")
-
-        // Mine added it, theirs has none.
+        #expect(mineDropped.text(choosing: [:]) == "A\nb")
+        #expect(try merge("a\nb\n", "A\nb\n", "a\nb").text(choosing: [:]) == "A\nb")
         #expect(try merge("a\nb", "a\nb\n", "A\nb").text(choosing: [:]) == "A\nb\n")
+        #expect(try merge("a\nb", "A\nb", "a\nb\n").text(choosing: [:]) == "A\nb\n")
 
-        // Neither side has it.
-        #expect(try merge("a\nb\n", "a\nB", "a\nb").text(choosing: [:]) == "a\nB")
+        // A .both last line uses the same rule.
+        #expect(try merge("a\nb\n", "a\nB", "a\nB\n").text(choosing: [:]) == "a\nB")
+
+        // Neither side touches the flag: base's is kept.
+        #expect(try merge("a\nm\nb", "A\nm\nb", "a\nm\nB").text(choosing: [:]) == "A\nm\nB")
+        #expect(try merge("a\nm\nb\n", "A\nm\nb\n", "a\nm\nB\n").text(choosing: [:]) == "A\nm\nB\n")
+
+        // Mine deleted the last line, keeping the newline on the line before it.
+        #expect(try merge("a\nb\nc", "a\nb\n", "A\nb\nc").text(choosing: [:]) == "A\nb\n")
 
         // A line that ended the file without a newline gets one when a line follows it.
         #expect(try merge("a\nz", "a\nz\nb", "A\nz").text(choosing: [:]) == "A\nz\nb")
+    }
+
+    @Test("an ending-only change on mine is not kept: endings follow theirs and it never conflicts")
+    func mineEndingOnlyChangeFollowsTheirs() throws {
+        // Leo has no convert-line-endings command and typed newlines are LF, so the merge
+        // normalises mine's lines to the file's (theirs') convention instead of keeping them.
+        let converted = try merge("a\nb\nc\n", "a\r\nb\r\nc\r\n", "a\nB\nc\n")
+        #expect(converted.chunks == [
+            chunk(.unchanged, 0..<1, 0..<1, 0..<1),
+            chunk(.theirs, 1..<2, 1..<2, 1..<2),
+            chunk(.unchanged, 2..<3, 2..<3, 2..<3),
+        ])
+        #expect(converted.conflicts.isEmpty)
+        #expect(Array(converted.text(choosing: [:]).utf8) == Array("a\nB\nc\n".utf8))
+        #expect(Array(try merge("a\nb\n", "a\r\nb\r\n", "a\nb\n").text(choosing: [:]).utf8) == Array("a\nb\n".utf8))
     }
 
     @Test("line endings follow theirs; an ending-only difference is not a change")
@@ -165,6 +193,15 @@ struct LeoThreeWayMergeTests {
         #expect(theirsOnly.isTooLarge)
         #expect(theirsOnly.chunks == [chunk(.theirs, 0..<6, 0..<6, 0..<7)])
         #expect(theirsOnly.text(choosing: [:]) == theirs)
+
+        // Over the cap, the final newline still follows the side that supplied the last line.
+        let unterminated = "A\n2\nB\n4\nC\n6\nD"
+        #expect(Array(try merge(base, base, unterminated, cap: 2).text(choosing: [:]).utf8) == Array(unterminated.utf8))
+        #expect(Array(try merge(base, "1\nX\n3\nY", base, cap: 2).text(choosing: [:]).utf8) == Array("1\nX\n3\nY".utf8))
+        let flags = try merge(base, mine, unterminated, cap: 2)
+        #expect(flags.text(choosing: [conflictID(0): .theirs]) == unterminated)
+        #expect(flags.text(choosing: [conflictID(0): .mine]) == mine)
+        #expect(flags.text(choosing: [conflictID(0): .mineThenTheirs]) == mine + unterminated)
     }
 
     @Test("both sides deleting the same lines is .both")
@@ -191,10 +228,25 @@ struct LeoThreeWayMergeTests {
         #expect(result.text(choosing: [conflictID(0): .theirs]) == "a\nC")
         #expect(result.text(choosing: [conflictID(0): .mineThenTheirs]) == "a\nB\nC")
 
-        // Theirs has the final newline: every choice keeps it.
+        // Only theirs has the final newline: the flag follows the chosen side, and theirs for mine-then-theirs.
         let theirsTerminated = try merge("a\nb", "a\nB", "a\nC\n")
-        #expect(theirsTerminated.text(choosing: [conflictID(0): .mine]) == "a\nB\n")
+        #expect(theirsTerminated.text(choosing: [conflictID(0): .mine]) == "a\nB")
+        #expect(theirsTerminated.text(choosing: [conflictID(0): .theirs]) == "a\nC\n")
         #expect(theirsTerminated.text(choosing: [conflictID(0): .mineThenTheirs]) == "a\nB\nC\n")
+
+        // Only mine has it.
+        let mineTerminated = try merge("a\nb", "a\nB\n", "a\nC")
+        #expect(mineTerminated.text(choosing: [conflictID(0): .mine]) == "a\nB\n")
+        #expect(mineTerminated.text(choosing: [conflictID(0): .theirs]) == "a\nC")
+        #expect(mineTerminated.text(choosing: [conflictID(0): .mineThenTheirs]) == "a\nB\nC")
+
+        // Mine-then-theirs with an empty theirs side ends on mine's line, so mine's flag.
+        let theirsDeleted = try merge("a\nb", "a\nB\n", "a\n")
+        #expect(theirsDeleted.chunks == [
+            chunk(.unchanged, 0..<1, 0..<1, 0..<1),
+            chunk(conflict(0), 1..<2, 1..<2, 1..<1),
+        ])
+        #expect(theirsDeleted.text(choosing: [conflictID(0): .mineThenTheirs]) == "a\nB\n")
     }
 
     @Test("mixed CRLF and LF in mine: ending-only lines are unchanged, real edits merge, output follows theirs")
