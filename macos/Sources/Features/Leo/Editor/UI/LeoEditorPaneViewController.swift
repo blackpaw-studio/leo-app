@@ -293,7 +293,7 @@ final class LeoEditorPaneViewController: NSViewController {
         guard merge == nil else { return nil }
         return LeoEditorBanner.current(
             for: model.document, isQuitWaiting: model.leaveAnyway != nil && model.isWaitingToClose, canLeave: !model.isOfferShowing,
-            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil && canCompare, note: bannerNote
+            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil && agentName() != nil && canCompare, note: bannerNote
         )
     }
 

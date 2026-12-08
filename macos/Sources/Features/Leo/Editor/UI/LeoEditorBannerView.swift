@@ -224,7 +224,7 @@ final class LeoEditorBannerView: NSView {
 
 /// The accent-coloured wash over the banner that fades out once; it never
 /// takes a click, and with Reduce Motion it doesn't animate at all.
-private final class LeoBannerFlashView: NSView {
+final class LeoBannerFlashView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true

@@ -46,6 +46,13 @@ extension LeoEditorPaneViewController {
         return theirs != (document.baseText ?? document.text)
     }
 
+    /// File ▸ Save (⌘S). While the resolve view is open it writes nothing and flashes the view's header.
+    func saveFromMenu(beep: () -> Void) async {
+        if let merge { return merge.flashHeader() }
+        guard let document = model.document else { return }
+        await LeoEditorSaveCommand.run(document, flash: { [weak self] in self?.flashBanner() }, beep: beep)
+    }
+
     /// ⌘S while the banner blocks the save.
     func flashBanner() {
         banner.flash()
