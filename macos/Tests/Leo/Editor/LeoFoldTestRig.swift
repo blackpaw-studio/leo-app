@@ -57,8 +57,8 @@ final class LeoFoldTestRig {
     let pause = LeoManualPause()
     let controller: LeoFoldController
 
-    init(_ buffer: LeoEditorBuffer, ranges: [LeoFoldRange]) {
-        view = LeoProjectionTestRig(buffer)
+    init(_ buffer: LeoEditorBuffer, ranges: [LeoFoldRange], size: NSSize = LeoProjectionTestRig.size) {
+        view = LeoProjectionTestRig(buffer, size: size)
         parse = LeoStubFoldRanges(ranges)
         let pause = pause
         controller = LeoFoldController.install(on: view.textView, source: parse.source) { try await pause.sleep($0) }!

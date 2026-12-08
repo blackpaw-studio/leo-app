@@ -7,7 +7,7 @@
 # `-XCTest All <bundle>` on its own argv; Ghostty.Config.loadConfig skips CLI
 # arg parsing whenever isRunningXCTest() is true specifically so that argv
 # never reaches config parsing, so no test failures need to be tolerated here.
-# Env: LEO_TEST_FILTER (optional, comma-separated Suite or Suite/test(); runs
+# Env: LEO_TEST_CONFIGURATION (default Debug; Release for the LEO_PERF suites, which pass TEST_RUNNER_LEO_PERF=1 through), LEO_TEST_FILTER (optional, comma-separated Suite or Suite/test(); runs
 # only those through `xcodebuild test-without-building -only-testing`, not the
 # injected host), DERIVED_DATA, DEVELOPER_DIR, optional LEO_HOST_TESTS=1 (host tier). Optional LEO_TEST_INJECT_LIB (the dylib injected into the host; empty = none; script tests only). Optional LOG (default $RUNNER_TEMP/leo-tests.log).
 #
@@ -45,6 +45,7 @@ echo "::group::build-for-testing"
 xcodebuild build-for-testing \
   -project Ghostty.xcodeproj \
   -scheme Ghostty \
+  -configuration "${LEO_TEST_CONFIGURATION:-Debug}" \
   -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$DERIVED_DATA" \
   -packageAuthorizationProvider netrc \
@@ -103,7 +104,8 @@ for f in failures:
 ' || true
   echo "::endgroup::"
 }
-app="$DERIVED_DATA/Build/Products/Debug/Leo.app"
+config="${LEO_TEST_CONFIGURATION:-Debug}"
+app="$DERIVED_DATA/Build/Products/$config/Leo.app"
 
 # Runs `cmd` as the test host: output to `out`, its status in `rc`. A hung
 # test ends the run only at the timeout and leaves no trace of where, so the
@@ -149,6 +151,7 @@ run_filtered() {
   supervise "$out" env LEO_HOST_TESTS="$host_tests" TEST_RUNNER_LEO_HOST_TESTS="$host_tests" \
     xcodebuild test-without-building \
     -project Ghostty.xcodeproj -scheme Ghostty \
+    -configuration "$config" \
     -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$DERIVED_DATA" \
     -skipMacroValidation \
