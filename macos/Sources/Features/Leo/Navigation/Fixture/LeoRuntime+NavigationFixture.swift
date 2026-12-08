@@ -20,6 +20,7 @@ extension LeoRuntime {
             }
         })
         fixture.registerSearchVerbs(session: session)
+        fixture.registerReplaceVerbs(session: session)
         fixture.registerSymbolVerbs(driver: session.quickOpen)
         if let relative = spec.open {
             let local: (@MainActor (LeoHostID) throws -> any LeoFileAccess)? = spec.host == .local ? { _ in LeoFileAccessor.local() } : nil

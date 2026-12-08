@@ -7,6 +7,8 @@ import Foundation
 struct LeoRgFile {
     var path: String
     var lines: [(number: Int, text: String, bytes: [Range<Int>])]
+    /// Set for a name that isn't UTF-8: rg reports it as bytes, not text.
+    var pathBytes: [UInt8]?
 }
 
 /// Answers every `rg` with the same `--json` output: the system boundary the search model
@@ -26,14 +28,15 @@ struct LeoScriptedRipgrepRunner: LeoCommandRunner {
     static func json(_ files: [LeoRgFile], searched: Int) -> Data {
         var records: [[String: Any]] = []
         for file in files {
-            records.append(["type": "begin", "data": ["path": ["text": file.path]]])
+            let path: [String: Any] = file.pathBytes.map { ["bytes": Data($0).base64EncodedString()] } ?? ["text": file.path]
+            records.append(["type": "begin", "data": ["path": path]])
             for line in file.lines {
                 records.append(["type": "match", "data": [
-                    "path": ["text": file.path], "lines": ["text": line.text + "\n"], "line_number": line.number,
+                    "path": path, "lines": ["text": line.text + "\n"], "line_number": line.number,
                     "submatches": line.bytes.map { ["start": $0.lowerBound, "end": $0.upperBound] },
                 ]])
             }
-            records.append(["type": "end", "data": ["path": ["text": file.path]]])
+            records.append(["type": "end", "data": ["path": path]])
         }
         records.append(["type": "summary", "data": ["stats": ["searches": searched]]])
         var output = Data()

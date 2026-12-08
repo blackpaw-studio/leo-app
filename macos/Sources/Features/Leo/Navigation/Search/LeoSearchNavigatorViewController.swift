@@ -14,7 +14,9 @@ final class LeoSearchNavigatorViewController: NSViewController {
 
     let search: LeoProjectSearchModel
     let opener: LeoSearchResultOpener?
-    /// Replace All (step 10 writes); the button shows but stays off until it is set.
+    /// Replace All's planning, writing and undo; nil leaves the button off.
+    let replace: LeoReplaceAllCoordinator?
+    /// Replace All: plans and asks (wired to `replace`); the button stays off until it is set.
     var onReplaceAll: (() -> Void)? {
         didSet { if isViewLoaded { reloadNow() } }
     }
@@ -29,16 +31,24 @@ final class LeoSearchNavigatorViewController: NSViewController {
     private let replaceButton = NSButton(title: "Replace All", target: nil, action: nil)
     private let replaceNoteLabel = NSTextField(wrappingLabelWithString: "")
     private let statsLabel = NSTextField(labelWithString: "")
+    let noticeView = NSStackView()
+    let noticeLabel = NSTextField(wrappingLabelWithString: "")
+    let undoButton = NSButton(title: "Undo Replace All", target: nil, action: nil)
+    let dismissButton = NSButton(title: "Dismiss", target: nil, action: nil)
+    /// The confirmation sheet while it is up.
+    var confirmationAlert: NSAlert?
     private let progress = NSProgressIndicator()
 
     private(set) var rows: [LeoSearchNavigatorRow] = []
     private var filesByPath: [String: LeoSearchFileResult] = [:]
     private var subscription: AnyCancellable?
+    private var replaceSubscription: AnyCancellable?
     private var isRedrawScheduled = false
 
-    init(search: LeoProjectSearchModel, opener: LeoSearchResultOpener?) {
+    init(search: LeoProjectSearchModel, opener: LeoSearchResultOpener?, replace: LeoReplaceAllCoordinator? = nil) {
         self.search = search
         self.opener = opener
+        self.replace = replace
         super.init(nibName: nil, bundle: nil)
         fields.search = search
     }
@@ -51,6 +61,7 @@ final class LeoSearchNavigatorViewController: NSViewController {
         view = root
         build(in: root)
         subscription = search.objectWillChange.sink { [weak self] in self?.scheduleRedraw() }
+        replaceSubscription = replace?.objectWillChange.sink { [weak self] in self?.scheduleRedraw() }
         reloadNow()
     }
 
@@ -134,7 +145,7 @@ final class LeoSearchNavigatorViewController: NSViewController {
         let label = search.replaceLabel
         replaceButton.title = label ?? "Replace All"
         replaceButton.isHidden = label == nil
-        replaceButton.isEnabled = search.canReplaceAll && onReplaceAll != nil
+        replaceButton.isEnabled = search.canReplaceAll && onReplaceAll != nil && replace?.isBusy != true && replace?.confirmation == nil
         let reason = label == nil ? nil : search.replaceDisabledReason
         replaceNoteLabel.stringValue = reason ?? ""
         replaceNoteLabel.isHidden = reason == nil
@@ -142,6 +153,8 @@ final class LeoSearchNavigatorViewController: NSViewController {
         let stats = search.footerText
         statsLabel.stringValue = stats ?? ""
         statsLabel.isHidden = stats == nil
+        reloadNotice()
+        syncConfirmationSheet()
     }
 
     // MARK: Actions
@@ -152,10 +165,7 @@ final class LeoSearchNavigatorViewController: NSViewController {
 
     @objc private func collapseClicked(_ sender: Any?) { toggleCollapseAll() }
 
-    @objc private func replaceClicked(_ sender: Any?) {
-        guard search.canReplaceAll else { return }
-        onReplaceAll?()
-    }
+    @objc private func replaceClicked(_ sender: Any?) { requestReplaceAll() }
 
     @objc private func rowClicked(_ sender: Any?) {
         activate(row: tableView.clickedRow)
@@ -299,7 +309,7 @@ final class LeoSearchNavigatorViewController: NSViewController {
         statsLabel.alignment = .center
         statsLabel.lineBreakMode = .byTruncatingMiddle
         statsLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        let footer = NSStackView(views: [replaceButton, replaceNoteLabel, statsLabel])
+        let footer = NSStackView(views: [replaceButton, replaceNoteLabel, buildNotice(), statsLabel])
         footer.orientation = .vertical
         footer.alignment = .width
         footer.spacing = 6

@@ -164,7 +164,14 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
             old.view.removeFromSuperview()
             old.removeFromParent()
         }
-        let navigator = LeoSearchNavigatorViewController(search: search.model, opener: search.opener)
+        let navigator = LeoSearchNavigatorViewController(search: search.model, opener: search.opener, replace: search.replace)
+        navigator.onReplaceAll = { [weak replace = search.replace] in
+            replace?.run { replace in
+                guard case .refused(let reason) = await replace.replaceAll() else { return }
+                NSSound.beep()
+                replace.show([reason])
+            }
+        }
         addChild(navigator)
         stack.insertArrangedSubview(navigator.view, at: stack.arrangedSubviews.firstIndex(of: filesScrollView).map { $0 + 1 } ?? 3)
         navigator.view.setContentHuggingPriority(.defaultLow, for: .vertical)

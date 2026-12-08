@@ -8,15 +8,24 @@ import LeoKit
     let scope: LeoQuickOpenScope
     let model: LeoProjectSearchModel
     let opener: LeoSearchResultOpener
+    let replace: LeoReplaceAllCoordinator
     private var outageSubscription: AnyCancellable?
 
     init(
-        scope: LeoQuickOpenScope, model: LeoProjectSearchModel, opener: LeoSearchResultOpener,
+        scope: LeoQuickOpenScope, model: LeoProjectSearchModel, opener: LeoSearchResultOpener, replace: LeoReplaceAllCoordinator,
         outages: some Publisher<[LeoHostID: LeoOfflineHost], Never>
     ) {
         self.scope = scope
         self.model = model
         self.opener = opener
+        self.replace = replace
+        opener.onReplaceInFile = { [weak replace] tab in
+            replace?.run { replace in
+                guard case .refused(let reason) = await replace.replaceInFile(tab) else { return }
+                NSSound.beep()
+                replace.show([reason])
+            }
+        }
         outageSubscription = outages
             .map { $0[scope.host].map { "\($0.machine) is offline" } }
             .removeDuplicates()
@@ -34,6 +43,7 @@ import LeoKit
 
     /// The row's workspace changed or the row went: stop searching and take the preview away.
     func close() {
+        replace.cancel()
         model.cancel()
         opener.endPreview()
     }
@@ -74,7 +84,9 @@ extension LeoWindowSession {
             ripgrep: ripgrepAvailability, sleep: { try await Task.sleep(for: $0) })
         let opener = LeoSearchResultOpener(search: model, host: root.host, root: path, tabs: { [weak pane] in pane?.focused })
         opener.onError = { [weak self] error in LeoEditorAlerts.presentError(error, on: self?.window) }
-        return LeoRowSearch(scope: scope, model: model, opener: opener, outages: pane.browser.$hostOutages)
+        let replace = LeoReplaceAllCoordinator(
+            search: model, host: root.host, root: path, store: { [weak pane] in pane?.tabs.store }, makeAccess: panes.makeAccess)
+        return LeoRowSearch(scope: scope, model: model, opener: opener, replace: replace, outages: pane.browser.$hostOutages)
     }
 }
 
