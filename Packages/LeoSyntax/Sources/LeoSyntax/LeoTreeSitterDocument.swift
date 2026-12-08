@@ -8,7 +8,7 @@ import TreeSitterClient
 /// injection for Markdown). The editor draws `highlights(in:)` for what is
 /// on screen and asks again when `onInvalidate` says text changed colour.
 ///
-/// Folding (`foldRanges`) is deferred to M2. `outline()` runs the grammar's
+/// `foldRanges(in:)` (LeoTreeSitterDocument+Folds.swift) and `outline()` run the grammar's
 /// `tags.scm` over a parse of a text snapshot, off the main actor, once per
 /// buffer revision (the jump bar and outline ask on demand, not per keystroke).
 @MainActor
@@ -60,9 +60,15 @@ public final class LeoTreeSitterDocument {
     private let client: TreeSitterClient
     private let tagsLanguage: Language
     private let tagsQuery: Query?
-    private let content: @MainActor () -> String
-    /// Bumped by every edit: an outline belongs to the revision it was parsed from.
-    private var revision = 0
+    let content: @MainActor () -> String
+    /// What `foldRanges` parses with (the grammar, its `folds.scm` if any, and which language it is).
+    let foldSource: FoldSource
+    /// Bumped by every edit: an outline or a fold set belongs to the revision it was parsed from.
+    var revision = 0
+    var cachedFolds: (revision: Int, ranges: [FoldRange])?
+    var foldsInFlight: (revision: Int, task: Task<[FoldRange], Never>)?
+    /// How many fold parses started (a test counts them).
+    internal(set) var foldParseCount = 0
     private var cachedOutline: (revision: Int, outline: Outline)?
     private var inFlight: (revision: Int, task: Task<Outline, Never>)?
     /// How many outline parses started (a test counts them).
@@ -87,6 +93,7 @@ public final class LeoTreeSitterDocument {
         self.content = content
         tagsLanguage = configuration.language
         tagsQuery = configuration.queries[.custom("tags")]
+        foldSource = FoldSource(language: language, configuration: configuration)
         let inline = language == .markdown ? LeoTreeSitterLanguages.markdownInlineConfiguration() : nil
         let languageProvider: LanguageLayer.LanguageProvider = { name in
             name == "markdown_inline" ? inline : nil
