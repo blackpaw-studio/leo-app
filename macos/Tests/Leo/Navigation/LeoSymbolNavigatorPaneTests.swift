@@ -37,7 +37,9 @@ struct LeoSymbolNavigatorPaneTests {
             window.contentView = pane.view
             defer { window.contentView = nil }
             let rig = Rig(tabs: tabs, pane: pane, window: window)
-            await leoWaitUntil { rig.textView.string.utf16.count > 0 && model.document?.buffer.highlighting.engine == .treeSitter }
+            await leoWaitUntil { rig.textView.string.utf16.count > 0 }
+            // The first compile of a grammar takes a second or so: wait on it, not on a count of turns.
+            await model.document?.buffer.highlighting.settled()
             window.layoutIfNeeded()
             try await body(rig)
         }
@@ -57,6 +59,30 @@ struct LeoSymbolNavigatorPaneTests {
 
             #expect(navigator.items.count == 41, "one header and the 40 functions")
             #expect(navigator.header == "a.py · tree-sitter")
+        }
+    }
+
+    @Test func aPythonClassesDefsAreMethodsAndTitleFromTheirName() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let tabs = LeoEditorTabs(makeAccess: { _ in LeoFileAccessor.local() })
+            let source = "class Box:\n    def open(self):\n        def helper():\n            pass\n\ndef f():\n    pass\n"
+            try await tabs.open(LeoEditorFileID(host: .local, path: try sandbox.file("b.py", source)))
+            let model = try #require(tabs.selected)
+            let pane = LeoEditorPaneViewController(model: model)
+            _ = pane.view
+            await model.document?.buffer.highlighting.settled()
+
+            let navigator = LeoSymbolNavigator(environment: LeoSymbolEnvironment(session: { await LeoSymbolSession.make(tabs: tabs) }))
+            navigator.begin(filter: "")
+            await navigator.settled()
+
+            let headers = navigator.items.compactMap { if case .header(let title) = $0 { title } else { nil } }
+            #expect(headers == ["Types", "Functions", "Methods"])
+            let titles = navigator.items.compactMap { item -> String? in
+                guard case .symbol(let symbol) = item else { return nil }
+                return symbol.title
+            }
+            #expect(titles == ["Box", "helper()", "f()", "open(self)"])
         }
     }
 

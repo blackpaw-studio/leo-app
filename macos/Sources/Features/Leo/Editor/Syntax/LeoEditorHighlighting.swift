@@ -101,7 +101,16 @@ final class LeoEditorHighlighting {
     /// Runs when the text has been snapshotted for a parse, before it lands: lets a test edit mid-parse.
     var onOutlineSnapshot: (@MainActor () -> Void)?
 
+    /// The file has a grammar but is past `symbolsLimit`: it lists no symbols, and that is why.
+    var isTooLargeForSymbols: Bool {
+        guard (buffer?.textStorage.length ?? 0) > Self.symbolsLimit, let language = loadedLanguage else { return false }
+        return LeoSyntaxLanguage(rawValue: language.rawValue) != nil
+    }
+
     func outline() async -> LeoTreeSitterDocument.Outline? {
+        // The grammar may still be compiling (the first load of one takes about a second): the
+        // document that parses comes when it is done, so wait for it rather than answer "none".
+        while let compiling = grammarTask { await compiling.value }
         guard engine == .treeSitter, (buffer?.textStorage.length ?? 0) <= Self.symbolsLimit, let document else { return .empty }
         document.didSnapshot = onOutlineSnapshot
         return await document.outline()

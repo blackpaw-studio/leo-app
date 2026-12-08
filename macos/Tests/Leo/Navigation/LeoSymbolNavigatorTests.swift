@@ -36,9 +36,11 @@ struct LeoSymbolNavigatorTests {
     }
 
     private func navigator(
-        _ recorder: Recorder, entries: [LeoJumpBar.OutlineEntry] = LeoSymbolNavigatorTests.entries, language: String = "Swift"
+        _ recorder: Recorder, entries: [LeoJumpBar.OutlineEntry] = LeoSymbolNavigatorTests.entries, language: String = "Swift",
+        isTooLarge: Bool = false
     ) -> LeoSymbolNavigator {
-        let loaded = session(recorder, entries: entries, language: language)
+        var loaded = session(recorder, entries: entries, language: language)
+        loaded.isTooLarge = isTooLarge
         return LeoSymbolNavigator(environment: LeoSymbolEnvironment(session: { loaded }))
     }
 
@@ -193,6 +195,13 @@ struct LeoSymbolNavigatorTests {
 
         #expect(list.message == "No symbols for JSON")
         #expect(list.items.isEmpty)
+    }
+
+    @Test func aTooLargeFileSaysSoInsteadOfNoSymbols() async {
+        let list = await started(navigator(Recorder(), entries: [], language: "Swift", isTooLarge: true))
+
+        #expect(list.message == LeoSymbolNavigator.tooLargeMessage)
+        #expect(!list.message!.contains("No symbols"))
     }
 
     @Test func noOpenFileShowsMessage() async {

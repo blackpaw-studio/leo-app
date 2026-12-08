@@ -86,7 +86,9 @@ extension LeoEditorPaneViewController {
             guard let outline = await buffer.highlighting.outline(), !Task.isCancelled, let self,
                   self.model.document === document else { return }
             self.statusDetails.outline = outline.symbols.map {
-                .init(name: $0.name, kind: $0.kind, line: $0.line, container: $0.container, signature: $0.signature)
+                .init(
+                    name: $0.name, kind: $0.kind, line: $0.line, container: $0.container, containerKind: $0.containerKind,
+                    signature: $0.signature, nameInSignature: $0.nameInSignature)
             }
             self.statusDetails.enclosing = outline.enclosing(at: self.textView.selectedRange().location).map(\.name)
             self.updateStatus()

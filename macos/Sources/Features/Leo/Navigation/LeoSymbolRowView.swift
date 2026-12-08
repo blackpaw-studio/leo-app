@@ -67,7 +67,7 @@ final class LeoSymbolRowView: NSTableCellView {
 
     func show(_ item: LeoSymbolFilter.Item) {
         self.item = item
-        let kind = LeoSymbolKind.from(captureKind: item.entry.kind)
+        let kind = item.entry.symbolKind
         // Names come from files on a host: no control characters reach a label.
         shownTitle = LeoSFTPServerText.sanitized(item.title)
         badge.stringValue = kind.badge
@@ -88,7 +88,7 @@ final class LeoSymbolRowView: NSTableCellView {
         titleLabel.attributedStringValue = Self.title(shownTitle, matching: item.nameIndices, color: primary)
         containerLabel.textColor = secondary
         lineLabel.textColor = isEmphasized ? primary.withAlphaComponent(0.8) : .tertiaryLabelColor
-        let accent = Self.badgeColor(for: LeoSymbolKind.from(captureKind: item.entry.kind))
+        let accent = Self.badgeColor(for: item.entry.symbolKind)
         badge.textColor = isEmphasized ? .white : accent
         badge.layer?.backgroundColor = (isEmphasized ? NSColor.white.withAlphaComponent(0.25) : accent.withAlphaComponent(0.18)).cgColor
     }

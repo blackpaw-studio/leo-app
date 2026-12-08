@@ -8,6 +8,8 @@ import LeoKit
 struct LeoSymbolSession {
     var fileName: String
     var language: String
+    /// The file has a grammar but is past what is parsed for symbols: an empty list says so.
+    var isTooLarge = false
     var entries: [LeoJumpBar.OutlineEntry]
     /// Scrolls `line` (1-based) into view and bands it; the caret stays put.
     var preview: @MainActor (_ line: Int) -> Void
@@ -38,6 +40,7 @@ struct LeoSymbolEnvironment {
         }
     }
 
+    static let tooLargeMessage = "This file is too large to list its symbols"
     static let headerSuffix = " · tree-sitter"
 
     /// Group headers and symbols, flat; the selection indexes into it and never rests on a header.
@@ -173,7 +176,9 @@ struct LeoSymbolEnvironment {
 
     private func emptyMessage(hasSections: Bool) -> String? {
         guard !hasSections, let session else { return nil }
-        if session.entries.isEmpty { return "No symbols for \(session.language)" }
+        if session.entries.isEmpty {
+            return session.isTooLarge ? Self.tooLargeMessage : "No symbols for \(session.language)"
+        }
         return "No matching symbols"
     }
 

@@ -18,15 +18,22 @@ extension LeoSymbolSession {
         guard model.document === document else { return nil }
         let fileID = document.fileID
         let entries = (outline ?? .empty).symbols.map {
-            LeoJumpBar.OutlineEntry(name: $0.name, kind: $0.kind, line: $0.line, container: $0.container, signature: $0.signature)
+            LeoJumpBar.OutlineEntry(
+                name: $0.name, kind: $0.kind, line: $0.line, container: $0.container, containerKind: $0.containerKind,
+                signature: $0.signature, nameInSignature: $0.nameInSignature)
         }
         return LeoSymbolSession(
-            fileName: (fileID.path as NSString).lastPathComponent, language: document.language.displayName, entries: entries,
+            fileName: (fileID.path as NSString).lastPathComponent, language: document.language.displayName,
+            isTooLarge: document.buffer.highlighting.isTooLargeForSymbols, entries: entries,
             preview: { model.preview(line: $0) },
             endPreview: { model.endPreview(restoringScroll: $0) },
             jump: { line in
-                // Previews reach the view on the main queue: one turn of it lets the end of the
-                // last one land before the reveal, which would otherwise scroll under a late band.
+                // Depends on `LeoEditorPaneViewController` taking `model.previewRequests` through
+                // `.receive(on: DispatchQueue.main)`: every preview (and the end the navigator just
+                // sent) is delivered by a block already queued on the main queue, and the main queue
+                // is first-in-first-out. One turn of it here lets all of them land before the reveal,
+                // so none can scroll over it or leave a band behind. Deliver them synchronously and
+                // this hop is a harmless no-op; deliver them any later and it is not enough.
                 await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
                 try await tabs.open(fileID, line: line)
             })
