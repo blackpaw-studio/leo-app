@@ -121,11 +121,11 @@ struct LeoRipgrepJSONParserTests {
     }
 
     /// One match record for `a.txt` whose line is `line` (sent as bytes) with the given byte ranges.
-    static func matchRecord(_ line: [UInt8], submatches: [Range<Int>]) -> Data {
+    static func matchRecord(_ line: [UInt8], submatches: [Range<Int>], line number: Int = 1) -> Data {
         let ranges = submatches.map { #"{"match":{"text":"m"},"start":\#($0.lowerBound),"end":\#($0.upperBound)}"# }
         let record = """
             {"type":"match","data":{"path":{"text":"a.txt"},"lines":{"bytes":"\(Data(line).base64EncodedString())"},\
-            "line_number":1,"absolute_offset":0,"submatches":[\(ranges.joined(separator: ","))]}}
+            "line_number":\(number),"absolute_offset":0,"submatches":[\(ranges.joined(separator: ","))]}}
 
             """
         return Data(record.utf8)
@@ -160,6 +160,23 @@ struct LeoRipgrepJSONParserTests {
         #expect(ranges.count == LeoRipgrepJSONParser.maxRangesPerLine)
         #expect(ranges.first == 0..<1)
         #expect(ranges.last == (LeoRipgrepJSONParser.maxRangesPerLine - 1)..<LeoRipgrepJSONParser.maxRangesPerLine)
+    }
+
+    @Test func aLinePastTheRangeCapStillCountsEveryMatch() throws {
+        let count = LeoRipgrepJSONParser.maxRangesPerLine + 50
+        let line = Array(String(repeating: "x", count: count).utf8) + [UInt8(ascii: "\n")]
+        let result = try #require(Self.parseAll(Self.matchRecord(line, submatches: (0..<count).map { $0..<$0 + 1 })).first)
+        #expect(result.matches.first?.occurrences == count)
+        #expect(result.occurrences == count)
+    }
+
+    @Test func occurrencesCountEveryMatchOnEveryLine() throws {
+        let three = Array("xaxbx\n".utf8)
+        let one = Array("x\n".utf8)
+        let data = Self.matchRecord(three, submatches: [0..<1, 2..<3, 4..<5]) + Self.matchRecord(one, submatches: [0..<1], line: 2)
+        let result = try #require(Self.parseAll(data).first)
+        #expect(result.matches.map(\.occurrences) == [3, 1])
+        #expect(result.occurrences == 4)
     }
 
     @Test func aCancelledParseStopsBetweenRecords() async throws {
@@ -205,6 +222,15 @@ struct LeoGitGrepParserTests {
     }
 
     static let literal = LeoSearchQuery(pattern: "match")
+
+    @Test func gitGrepCountsEveryMatchOnALineEvenThoughItKeepsOneRange() throws {
+        let nul = "\u{0}"
+        let lines = "a.txt\(nul)1\(nul)1\(nul)needle needle needle\na.txt\(nul)2\(nul)1\(nul)needle\n"
+        let matches = "a.txt\(nul)1\(nul)1\(nul)needle\na.txt\(nul)1\(nul)8\(nul)needle\na.txt\(nul)1\(nul)15\(nul)needle\na.txt\(nul)2\(nul)1\(nul)needle\n"
+        let file = try #require(Self.parseAll(lines, matches, query: LeoSearchQuery(pattern: "needle")).first)
+        #expect(file.matches.map(\.occurrences) == [3, 1])
+        #expect(file.matches[0].ranges.count == 1)
+    }
 
     @Test func longLinesAreCutAtMaxColumnsAndFarMatchesLoseTheirRange() throws {
         let nul = "\u{0}"

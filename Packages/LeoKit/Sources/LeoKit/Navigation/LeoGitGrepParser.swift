@@ -33,6 +33,10 @@ public struct LeoGitGrepParser {
     /// plain run listed are kept, so the `-o` run can't grow this past the lines.
     private var firstMatchText: [LineKey: [UInt8]] = [:]
     private var listedLines: Set<LineKey> = []
+    /// `-o` records per listed line: the line's occurrences. git reads the whole line, so this
+    /// counts matches past the 400-byte cut of the stored row text too (the row shows less
+    /// than it counts; the Replace planner works on the real content and agrees).
+    private var occurrenceCounts: [LineKey: Int] = [:]
 
     /// Lines read from the plain run so far, and the files they are in: what a streamed search
     /// checks against its caps.
@@ -67,6 +71,7 @@ public struct LeoGitGrepParser {
             let key = LineKey(path: record.path, line: record.line)
             // One byte past the longest kept line: a longer match can't fit, so it still fails
             // verification instead of passing on a cut prefix.
+            if listedLines.contains(key) { occurrenceCounts[key, default: 0] += 1 }
             if firstMatchText[key] == nil, listedLines.contains(key) {
                 firstMatchText[key] = Array(record.text.prefix(LeoSearchCommand.maxColumns + 1))
             }
@@ -82,6 +87,7 @@ public struct LeoGitGrepParser {
         order = []
         linesByPath = [:]
         firstMatchText = [:]
+        occurrenceCounts = [:]
         listedLines = []
         lineCount = 0
         return results
@@ -110,8 +116,10 @@ public struct LeoGitGrepParser {
 
     private func match(for pending: PendingLine, path: [UInt8]) -> LeoSearchMatch {
         let text = LeoSearchText.strippingLineEnding(String(lossyUTF8: pending.text))
-        let verified = firstMatchText[LineKey(path: path, line: pending.line)].flatMap { range(of: $0, in: pending) }
-        return LeoSearchMatch(line: pending.line, ranges: verified.map { [$0] } ?? [], lineText: text)
+        let key = LineKey(path: path, line: pending.line)
+        let verified = firstMatchText[key].flatMap { range(of: $0, in: pending) }
+        return LeoSearchMatch(line: pending.line, ranges: verified.map { [$0] } ?? [], lineText: text,
+                              occurrences: occurrenceCounts[key])
     }
 
     /// The UTF-16 range of `matchText` at git's column, if the line really holds those bytes there.

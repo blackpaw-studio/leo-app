@@ -325,6 +325,23 @@ struct LeoProjectSearchModelTests {
         #expect(single.model.resultsText == "1 result in 1 file")
     }
 
+    /// 3 matches on line 1 and 1 on line 2 of one file: every count says 4, rows stay 2.
+    @Test func everyCountAgreesOnOccurrences() async {
+        let path = #"{"text":"./a.txt"}"#
+        func record(_ line: Int, _ ranges: [(Int, Int)]) -> String {
+            let subs = ranges.map { #"{"match":{"text":"x"},"start":\#($0.0),"end":\#($0.1)}"# }.joined(separator: ",")
+            return #"{"type":"match","data":{"path":\#(path),"lines":{"text":"xaxbx\n"},"line_number":\#(line),"absolute_offset":0,"submatches":[\#(subs)]}}"# + "\n"
+        }
+        let text = #"{"type":"begin","data":{"path":\#(path)}}"# + "\n" + record(1, [(0, 1), (2, 3), (4, 5)]) + record(2, [(0, 1)])
+            + #"{"type":"end","data":{"path":\#(path),"binary_offset":null,"stats":{}}}"# + "\n"
+        let rig = Self.rig(rg: { _ in [.text(text), .exit(0)] })
+        rig.model.input.replacement = "y"
+        await rig.search("x")
+        #expect(rig.model.files.first?.matches.count == 2)
+        #expect(rig.model.resultsText == "4 results in 1 file")
+        #expect(rig.model.replaceLabel == "Replace All · 4 in 1 File")
+    }
+
     @Test func footerStatsFromSummary() async {
         let base = ContinuousClock.now
         let readings = LeoClockReadings([base, base + .milliseconds(300)])

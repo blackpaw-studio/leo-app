@@ -32,7 +32,7 @@ struct LeoSearchFileHeader: Equatable {
     init(_ file: LeoSearchFileResult, isDeleted: Bool) {
         let path = file.path as NSString
         self.init(
-            name: path.lastPathComponent, folder: path.deletingLastPathComponent, count: file.matches.count,
+            name: path.lastPathComponent, folder: path.deletingLastPathComponent, count: file.occurrences,
             isDeleted: isDeleted)
     }
 }

@@ -132,7 +132,8 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
 
     // MARK: Results
 
-    public var matchCount: Int { files.reduce(0) { $0 + $1.matches.count } }
+    /// Occurrences, not rows (VS Code counts the same way): a line with 3 matches adds 3.
+    public var matchCount: Int { files.reduce(0) { $0 + $1.occurrences } }
     public var fileCount: Int { files.count }
 
     /// "9 results in 5 files", or "No results" once a search came back empty.
@@ -174,12 +175,12 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
         files.filter { !$0.pathIsLossy && !deleted.contains($0.path) }
     }
 
-    /// "Replace All · 9 in 5 Files", from the engine's counts (the confirmation sheet recounts
-    /// with the planner on the real content). Nil when there is nothing to replace.
+    /// "Replace All · 9 in 5 Files": occurrences, as the results header, the preview banner and the
+    /// confirmation sheet count them. Nil when there is nothing to replace.
     public var replaceLabel: String? {
         let replaceable = replaceableFiles
         guard !replaceable.isEmpty else { return nil }
-        let matches = replaceable.reduce(0) { $0 + $1.matches.count }
+        let matches = replaceable.reduce(0) { $0 + $1.occurrences }
         return "Replace All · \(number(matches)) in \(count(replaceable.count, "File"))"
     }
 

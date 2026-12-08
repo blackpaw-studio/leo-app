@@ -114,14 +114,15 @@ public struct LeoRipgrepJSONParser {
             throw LeoGitParseError.malformed("rg match record without lines")
         }
         // `rg --json` ignores `--max-columns`: a minified line can carry hundreds of thousands.
-        let kept = (data.submatches ?? []).prefix(Self.maxRangesPerLine).filter { $0.start <= $0.end }
+        let all = data.submatches ?? []
+        let kept = all.prefix(Self.maxRangesPerLine).filter { $0.start <= $0.end }
         let offsets = LeoSearchText.utf16Offsets(ofBytes: kept.flatMap { [$0.start, $0.end] }, in: lines)
         let ranges = kept.compactMap { submatch -> Range<Int>? in
             guard let lower = offsets[submatch.start], let upper = offsets[submatch.end] else { return nil }
             return lower..<upper
         }
         let text = LeoSearchText.strippingLineEnding(String(lossyUTF8: lines))
-        matches.append(LeoSearchMatch(line: number, ranges: ranges, lineText: text))
+        matches.append(LeoSearchMatch(line: number, ranges: ranges, lineText: text, occurrences: all.count))
     }
 
     private mutating func flushFile() -> LeoSearchFileResult? {

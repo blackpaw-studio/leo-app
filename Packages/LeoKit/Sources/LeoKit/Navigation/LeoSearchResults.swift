@@ -3,9 +3,20 @@ import Foundation
 /// One matching line. `ranges` are UTF-16 offsets into `lineText`, ready for NSRange.
 public struct LeoSearchMatch: Sendable, Equatable {
     public let line: Int
+    /// Highlight ranges, capped per line for display; may hold fewer than `occurrences`.
     public let ranges: [Range<Int>]
     /// The line without its line ending.
     public let lineText: String
+    /// Every match on the line, uncapped: the figure all totals and Replace labels sum.
+    public let occurrences: Int
+
+    /// `occurrences` defaults to the kept ranges, at least 1 (a listed line holds a match).
+    public init(line: Int, ranges: [Range<Int>], lineText: String, occurrences: Int? = nil) {
+        self.line = line
+        self.ranges = ranges
+        self.lineText = lineText
+        self.occurrences = max(occurrences ?? ranges.count, 1)
+    }
 }
 
 public struct LeoSearchFileResult: Sendable, Equatable {
@@ -15,6 +26,8 @@ public struct LeoSearchFileResult: Sendable, Equatable {
     /// be shown but must not be opened or rewritten.
     public let pathIsLossy: Bool
     public let matches: [LeoSearchMatch]
+    /// Occurrences in the file, summed over its rows.
+    public var occurrences: Int { matches.reduce(0) { $0 + $1.occurrences } }
 
     public init(path: String, pathIsLossy: Bool = false, matches: [LeoSearchMatch]) {
         self.path = path

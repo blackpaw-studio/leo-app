@@ -84,6 +84,7 @@ Workspace-wide symbol search (needs LSP), go to definition, references, search h
 
 ## Decisions made during build
 
+- **Counts are occurrences everywhere:** the results header, Replace All button, preview banner and confirmation sheet all count occurrences (as VS Code does); rows stay one per line. The rg parser keeps an exact per-line count apart from its display-capped ranges, and git grep counts its `-o` records per line.
 - **Quick Open ranking:** a match in the file name always ranks above a folder-only match. This is strict tiering, as VS Code ranks label matches, not a blended score. Only the 10 most recent files get a boost.
 - **Matcher perf test:** release build with `LEO_PERF=1`, 200k paths, 150 ms budget. It warms up first, then asserts the median of 5 runs.
 - **File list:**
