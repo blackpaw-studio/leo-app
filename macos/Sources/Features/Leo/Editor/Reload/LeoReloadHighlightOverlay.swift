@@ -18,6 +18,8 @@ final class LeoReloadHighlightOverlay: NSView {
     private(set) var bandFrames: [NSRect] = []
     /// 1 when the reload lands, 0 once the fade ends.
     var opacity: Float { layer?.opacity ?? 0 }
+    /// Whether the bands are fading out (a reload's); a preview's hold.
+    var isFading: Bool { fade != nil }
 
     private let clock: LeoReloadClock
     private weak var textView: LeoEditorTextView?
@@ -48,15 +50,18 @@ final class LeoReloadHighlightOverlay: NSView {
         textView.addSubview(self)
     }
 
-    /// Tints `lines` (empty ranges, pure deletions, are skipped) and starts
-    /// the fade; a highlight still fading is replaced.
-    func show(_ lines: [Range<Int>]) {
+    /// Tints `lines` (empty ranges, pure deletions, are skipped), replacing
+    /// any highlight still showing. A reload's bands fade; with `fades`
+    /// false (an editor preview) they hold until `clear`.
+    func show(_ lines: [Range<Int>], fades: Bool = true) {
         bandLines = lines.filter { !$0.isEmpty }
         guard !bandLines.isEmpty else { return clear() }
-        startedAt = clock.now()
+        fade?.cancel()
+        fade = nil
+        startedAt = fades ? clock.now() : nil
         setOpacity(1)
         layoutBands()
-        startFade()
+        if fades { startFade() }
     }
 
     /// Takes the highlight away at once.

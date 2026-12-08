@@ -329,16 +329,19 @@ public actor LeoGitWorkspace {
         return try parsing { try LeoGitBlameParser.parse(result.stdout) }.newestCommit
     }
 
-    // MARK: Files and search
+    // MARK: Files
 
-    /// Every file in the workspace: `git ls-files` in a repository, `rg --files` otherwise.
+    /// Every file in the workspace: `git ls-files` in a repository (all of it, or with
+    /// `.workspace` just the workspace folder's subtree, relative to that folder), `rg --files`
+    /// otherwise.
     /// Throws `.command(.toolMissing("rg"))` outside a repository on a host without rg, so the
     /// caller can fall back to an SFTP walk.
-    public func listFiles() async throws(LeoGitError) -> LeoFileList {
+    public func listFiles(scope: LeoFileListScope = .repository) async throws(LeoGitError) -> LeoFileList {
         let state = try await repository()
         let command: LeoCommand
         if case .repository(let root) = state {
-            command = LeoGitCommand(directory: root).listFiles()
+            // git prints cwd-relative paths and lists only the cwd's subtree.
+            command = LeoGitCommand(directory: scope == .workspace ? directory : root).listFiles()
         } else {
             command = LeoSearchCommand.files(directory: directory)
         }
