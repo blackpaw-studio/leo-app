@@ -50,7 +50,30 @@ public enum LeoTreeSitterLanguages {
     }
 
     private static let grammars = LeoLoadCache<CacheKey, LanguageConfiguration> { key in
-        load(key.language, fileExtension: key.isTSX ? "tsx" : nil)
+        withOutlineQuery(load(key.language, fileExtension: key.isTSX ? "tsx" : nil), for: key.language)
+    }
+
+    /// Swaps in Leo's outline query where the grammar's own tags query is missing or too coarse
+    /// (`LeoOutlineQueries`). A query that fails to compile leaves the grammar's own in place.
+    private static func withOutlineQuery(_ configuration: LanguageConfiguration?, for language: LeoSyntaxLanguage) -> LanguageConfiguration? {
+        guard let configuration, let source = outlineSource(for: language),
+              let tags = try? Query(language: configuration.language, data: Data(source.utf8)) else { return configuration }
+        var queries = configuration.queries
+        queries[.custom("tags")] = tags
+        return LanguageConfiguration(configuration.language, name: configuration.name, queries: queries)
+    }
+
+    private static func outlineSource(for language: LeoSyntaxLanguage) -> String? {
+        switch language {
+        case .swift: LeoOutlineQueries.swift
+        case .zig: LeoOutlineQueries.zig
+        case .go: LeoOutlineQueries.go
+        case .typescript:
+            queriesURL(inBundleNamed: "LeoSyntax_TreeSitterJavaScript")
+                .flatMap { try? String(contentsOf: $0.appendingPathComponent("tags.scm"), encoding: .utf8) }
+                .map { $0 + "\n" + LeoOutlineQueries.typeScriptAdditions }
+        default: nil
+        }
     }
 
     private static func load(_ language: LeoSyntaxLanguage, fileExtension: String?) -> LanguageConfiguration? {
