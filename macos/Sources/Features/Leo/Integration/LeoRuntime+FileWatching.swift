@@ -11,11 +11,9 @@ extension LeoRuntime {
         var dependencies = LeoOpenFileWatcherDependencies(
             sleep: { try await Task.sleep(for: $0) },
             makeEventSource: { id in id.host == .local ? LeoDispatchFileEventSource(path: id.path) : nil })
-        dependencies.isVisibleInKeyOrMain = { [weak pane] id in
-            guard let pane, pane.isOnScreen, let window = window(), window.isKeyWindow || window.isMainWindow,
-                window.occlusionState.contains(.visible), !window.isMiniaturized
-            else { return false }
-            return pane.groups.contains { $0.selected?.document?.fileID == id }
+        dependencies.isShownToUser = { [weak pane] id in
+            guard let pane else { return false }
+            return Self.isShown(id, in: pane, window: window().map(LeoWindowVisibility.init))
         }
         dependencies.visibilityChanges = Self.visibilityChanges(of: pane)
         if case .agent(let host, let name, let dispatchID) = key {
@@ -26,14 +24,20 @@ extension LeoRuntime {
         return LeoOpenFileWatcher(store: pane.tabs.store, dependencies: dependencies)
     }
 
-    /// Anything that can change whether a window that is key or main shows a file: the window's focus,
-    /// occlusion or minimizing, a tab being selected or retargeted in either group, and the row coming on or off screen. The pane's
+    /// Whether the user can see `id`: the row is on screen, its window is neither occluded nor
+    /// miniaturized (key or main does not matter: Leo on a second monitor is still seen), and a
+    /// group's selected tab holds the file.
+    static func isShown(_ id: LeoEditorFileID, in pane: LeoRowPane, window: LeoWindowVisibility?) -> Bool {
+        guard pane.isOnScreen, let window, window.isUnoccluded, !window.isMiniaturized
+        else { return false }
+        return pane.groups.contains { $0.selected?.document?.fileID == id }
+    }
+
+    /// Anything that can change whether a window shows a file: its occlusion or minimizing, a tab being selected or retargeted in either group, and the row coming on or off screen. The pane's
     /// own changes publish before they land, so those are read a turn later.
     static func visibilityChanges(of pane: LeoRowPane) -> AnyPublisher<Void, Never> {
         let center = NotificationCenter.default
         let windows: [AnyPublisher<Void, Never>] = [
-            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
-            NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
             NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
             NSWindow.didDeminiaturizeNotification,
         ].map { center.publisher(for: $0).map { _ in }.eraseToAnyPublisher() }
@@ -53,5 +57,20 @@ extension LeoRuntime {
             .map { tab in tab.map { $0.$document.map { _ in }.eraseToAnyPublisher() } ?? Just(()).eraseToAnyPublisher() }
             .switchToLatest()
             .eraseToAnyPublisher()
+    }
+}
+
+/// What the file watcher reads off a window to decide whether the user can see it.
+struct LeoWindowVisibility: Equatable {
+    var isUnoccluded: Bool
+    var isMiniaturized: Bool
+
+    init(isUnoccluded: Bool, isMiniaturized: Bool) {
+        self.isUnoccluded = isUnoccluded
+        self.isMiniaturized = isMiniaturized
+    }
+
+    init(_ window: NSWindow) {
+        self.init(isUnoccluded: window.occlusionState.contains(.visible), isMiniaturized: window.isMiniaturized)
     }
 }

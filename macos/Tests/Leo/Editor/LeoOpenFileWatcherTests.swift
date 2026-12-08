@@ -137,7 +137,7 @@ private final class Rig {
             },
             stat: { [stat] document in await stat.stat(document.fileID) })
         dependencies.now = { [nowBox] in nowBox.value }
-        dependencies.isVisibleInKeyOrMain = { [unowned self] id in visible.contains(id) }
+        dependencies.isShownToUser = { [unowned self] id in visible.contains(id) }
         dependencies.visibilityChanges = visibility.eraseToAnyPublisher()
         dependencies.reachability = reachability.eraseToAnyPublisher()
         dependencies.agentWorking = working.eraseToAnyPublisher()
@@ -520,7 +520,9 @@ struct LeoOpenFileWatcherTests {
 
     /// A watcher on `pane`'s store the way the runtime builds one, minus the window: every document
     /// is polled, and a file is visible when a selected tab shows it.
-    private func paneWatcher(_ pane: LeoRowPane, clock: LeoFiringClock, statLog: StatLog = StatLog()) -> LeoOpenFileWatcher {
+    private func paneWatcher(_ pane: LeoRowPane, clock: LeoFiringClock, statLog: StatLog = StatLog(), windowState: CurrentValueSubject<LeoWindowVisibility, Never>? = nil) -> LeoOpenFileWatcher {
+        let windowState = windowState ?? CurrentValueSubject(LeoWindowVisibility(isUnoccluded: true, isMiniaturized: false))
+        let windowChanges = windowState.dropFirst().map { _ in }
         var dependencies = LeoOpenFileWatcherDependencies(
             sleep: { duration in try await clock.sleep(duration.nanoseconds) },
             makeEventSource: { _ in nil },
@@ -528,10 +530,11 @@ struct LeoOpenFileWatcherTests {
                 statLog.record(document.fileID)
                 return .failed
             })
-        dependencies.isVisibleInKeyOrMain = { [weak pane] id in
-            pane?.groups.contains { $0.selected?.document?.fileID == id } == true
+        dependencies.isShownToUser = { [weak pane] id in
+            guard let pane else { return false }
+            return LeoRuntime.isShown(id, in: pane, window: windowState.value)
         }
-        dependencies.visibilityChanges = LeoRuntime.visibilityChanges(of: pane)
+        dependencies.visibilityChanges = LeoRuntime.visibilityChanges(of: pane).merge(with: windowChanges).eraseToAnyPublisher()
         return LeoOpenFileWatcher(store: pane.tabs.store, dependencies: dependencies)
     }
 
@@ -599,6 +602,51 @@ struct LeoOpenFileWatcherTests {
             // x.txt is shown now: it speeds up and is looked at straight away.
             try await until { await MainActor.run { statLog.count(of: hiddenLater) > polledBefore } }
             try await until { await MainActor.run { clock.pending(2 * second).count == 2 && clock.pending(10 * second).count == 1 } }
+            watcher.stop()
+            await pane.release()
+        }
+    }
+
+    // MARK: A real window's visibility
+
+    private func windowState(unoccluded: Bool = true) -> CurrentValueSubject<LeoWindowVisibility, Never> {
+        CurrentValueSubject(LeoWindowVisibility(isUnoccluded: unoccluded, isMiniaturized: false))
+    }
+
+    @Test
+    func aRemoteFileInAVisibleWindowThatIsNeitherKeyNorMainPollsEvery2s() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let pane = LeoRowPane(makeAccess: { _ in LeoFileAccessor.local() })
+            let clock = LeoFiringClock()
+            let watcher = paneWatcher(pane, clock: clock, windowState: windowState())
+
+            try await pane.tabs.open(LeoEditorFileID(host: .remote("studio"), path: try sandbox.file("a.txt", "a")))
+
+            try await until { await MainActor.run { clock.pending(2 * second).count == 1 && clock.pending(10 * second).isEmpty } }
+            watcher.stop()
+            await pane.release()
+        }
+    }
+
+    @Test
+    func occludingTheWindowSlowsThePollAndRevealingItStatsAtOnce() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let pane = LeoRowPane(makeAccess: { _ in LeoFileAccessor.local() })
+            let clock = LeoFiringClock()
+            let statLog = StatLog()
+            let window = windowState()
+            let watcher = paneWatcher(pane, clock: clock, statLog: statLog, windowState: window)
+            let id = LeoEditorFileID(host: .remote("studio"), path: try sandbox.file("a.txt", "a"))
+            try await pane.tabs.open(id)
+            try await until { await MainActor.run { clock.pending(2 * second).count == 1 } }
+
+            window.value.isUnoccluded = false
+            try await until { await MainActor.run { clock.pending(10 * second).count == 1 && clock.pending(2 * second).isEmpty } }
+
+            let polledBefore = statLog.count(of: id)
+            window.value.isUnoccluded = true
+            try await until { await MainActor.run { statLog.count(of: id) > polledBefore } }
+            try await until { await MainActor.run { clock.pending(2 * second).count == 1 && clock.pending(10 * second).isEmpty } }
             watcher.stop()
             await pane.release()
         }
