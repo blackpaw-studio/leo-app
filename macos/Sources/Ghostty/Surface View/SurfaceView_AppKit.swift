@@ -230,6 +230,11 @@ extension Ghostty {
         /// Leo (B-266): this surface shows a dispatch subagent, whose failed
         /// attach is reported by `GhosttyAttachContentHost`.
         var leoWatchingDispatch = false
+        /// Leo: performs a key that is one of Leo's fixed menu shortcuts. A surface asks it before it
+        /// weighs a binding's flags (injected in tests; the app's menu by default).
+        var leoFixedShortcuts: @MainActor (NSEvent) -> Bool = { event in
+            (NSApp.delegate as? AppDelegate)?.performLeoFixedMenuShortcut(with: event) ?? false
+        }
         /// Leo (B-288): the dispatch was attached read-only (an older leo),
         /// so the "watching · read-only" indicator says why typing does
         /// nothing. A writable attach shows none.
@@ -1381,6 +1386,12 @@ extension Ghostty {
 
             // If this is a binding then we want to perform it.
             if let bindingFlags {
+                // Leo: a fixed menu shortcut (⌘, ⇧⌘F …) wins over any binding on its key, `performable`
+                // ones included (B-397); only a key sequence or table in progress keeps the keys.
+                if keySequence.isEmpty, keyTables.isEmpty, leoFixedShortcuts(event) {
+                    return true
+                }
+
                 // Attempt to trigger a menu item for this key binding. We only do this if:
                 //   - We're not in a key sequence or table (those are separate bindings)
                 //   - The binding is NOT `all` (menu uses FirstResponder chain)
