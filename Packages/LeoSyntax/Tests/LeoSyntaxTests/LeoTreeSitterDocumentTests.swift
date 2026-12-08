@@ -64,3 +64,146 @@ struct LeoTreeSitterDocumentTests {
         #expect(with < without)
     }
 }
+
+// MARK: - Symbol details (container, signature, name range) per language
+
+extension LeoTreeSitterDocumentTests {
+    private func symbols(
+        _ language: LeoSyntaxLanguage, _ fileExtension: String, _ source: String
+    ) async throws -> [LeoTreeSitterDocument.Symbol] {
+        let document = try #require(LeoTreeSitterDocument(
+            language: language, fileExtension: fileExtension, content: { source }, onInvalidate: { _ in }))
+        return try #require(await document.outline()).symbols
+    }
+
+    private func symbol(
+        _ symbols: [LeoTreeSitterDocument.Symbol], _ name: String, _ kind: String? = nil
+    ) throws -> LeoTreeSitterDocument.Symbol {
+        try #require(symbols.first { $0.name == name && (kind == nil || $0.kind == kind) }, "no \(kind ?? "") \(name)")
+    }
+
+    @Test("symbols carry a name range, the enclosing type and a one-line signature (Python, JavaScript)")
+    func symbolsCarryContainerSignatureAndRange() async throws {
+        let python = "class Greeter:\n    def greet(self, name):\n        return name\n\ndef free(): pass\n"
+        let py = try await symbols(.python, "py", python)
+        let greeter = try symbol(py, "Greeter")
+        #expect(greeter.container == nil)
+        #expect(greeter.signature == "class Greeter:")
+        #expect(greeter.nameRange == (python as NSString).range(of: "Greeter"))
+        let greet = try symbol(py, "greet")
+        #expect(greet.container == "Greeter")
+        #expect(greet.signature == "def greet(self, name):")
+        #expect(greet.nameRange == (python as NSString).range(of: "greet"))
+        #expect(try symbol(py, "free").container == nil)
+
+        let javaScript = "class Box {\n  open(a) { return a }\n}\nfunction go() {}\n"
+        let js = try await symbols(.javascript, "js", javaScript)
+        #expect(try symbol(js, "Box").signature == "class Box {")
+        let open = try symbol(js, "open")
+        #expect(open.container == "Box")
+        #expect(open.signature == "open(a) { return a }")
+        #expect(open.nameRange == (javaScript as NSString).range(of: "open"))
+        #expect(try symbol(js, "go").container == nil)
+    }
+
+    @Test("a signature is one trimmed line of at most 120 characters")
+    func signatureIsBounded() async throws {
+        let long = "func " + String(repeating: "a", count: 200) + "() {}\n"
+        let sig = try symbol(try await symbols(.swift, "swift", long), String(repeating: "a", count: 200)).signature
+        #expect(sig.count == 120)
+        #expect(!sig.contains("\n"))
+    }
+
+    private static let swiftSource = """
+    struct Outer {
+        var count = 1
+        enum Mode { case fast, slow }
+        func method(_ a: Int) -> Int {
+            let inner = 2
+            return a
+        }
+        init() {}
+        subscript(i: Int) -> Int { i }
+    }
+    extension Outer: Equatable {}
+    protocol Shape { func area() -> Double }
+    actor Store {}
+    final class Impl: Shape { func area() -> Double { 0 } }
+    func free() {}
+    """
+
+    @Test("Swift symbols carry struct, enum, extension, protocol and member kinds, containers and signatures")
+    func swiftSymbolsCarryKindContainerSignature() async throws {
+        let all = try await symbols(.swift, "swift", Self.swiftSource)
+        func row(_ name: String, _ kind: String) throws -> (container: String?, signature: String) {
+            let found = try symbol(all, name, kind)
+            return (found.container, found.signature)
+        }
+        #expect(try row("Outer", "struct") == (nil, "struct Outer {"))
+        #expect(try row("count", "property") == ("Outer", "var count = 1"))
+        #expect(try row("Mode", "enum") == ("Outer", "enum Mode { case fast, slow }"))
+        #expect(try row("fast", "constant").container == "Mode")
+        #expect(try row("slow", "constant").container == "Mode")
+        #expect(try row("method", "method") == ("Outer", "func method(_ a: Int) -> Int {"))
+        #expect(try row("init", "method") == ("Outer", "init() {}"))
+        #expect(try row("subscript", "method").container == "Outer")
+        #expect(try row("Outer", "extension") == (nil, "extension Outer: Equatable {}"))
+        #expect(try row("Shape", "interface").container == nil)
+        #expect(try row("area", "method").container == "Shape")
+        #expect(try row("Store", "class").container == nil)
+        #expect(all.filter { $0.name == "area" }.map(\.container) == ["Shape", "Impl"])
+        #expect(try row("free", "function") == (nil, "func free() {}"))
+        #expect(!all.contains { $0.name == "inner" }, "locals stay out of the outline")
+        #expect(all.map(\.line) == all.map(\.line).sorted())
+    }
+
+    @Test("TypeScript, Go and Zig list their declarations")
+    func otherLanguagesHaveSymbols() async throws {
+        let ts = try await symbols(.typescript, "ts", """
+        interface Shape { area(): number }
+        class Box { open(a: number) { return a } }
+        enum Mode { A }
+        type Id = string
+        function go() {}
+        """)
+        #expect(try symbol(ts, "Shape").kind == "interface")
+        #expect(try symbol(ts, "Box").kind == "class")
+        #expect(try symbol(ts, "open").container == "Box")
+        #expect(try symbol(ts, "Mode").kind == "enum")
+        #expect(try symbol(ts, "Id").kind == "type")
+        #expect(try symbol(ts, "go").kind == "function")
+
+        let goSymbols = try await symbols(.go, "go", """
+        package main
+        type Server struct{}
+        type Handler interface{ Serve() }
+        func (s *Server) Run() {}
+        func main() {}
+        const Limit = 3
+        """)
+        #expect(try symbol(goSymbols, "Server").kind == "struct")
+        #expect(try symbol(goSymbols, "Handler").kind == "interface")
+        #expect(try symbol(goSymbols, "Run").kind == "method")
+        #expect(try symbol(goSymbols, "main").kind == "function")
+        #expect(try symbol(goSymbols, "Limit").kind == "constant")
+
+        let zig = try await symbols(.zig, "zig", """
+        const Point = struct {
+            x: i32,
+            pub fn norm(self: Point) i32 { return self.x; }
+        };
+        pub fn main() void {}
+        const limit = 3;
+        """)
+        #expect(try symbol(zig, "Point").kind == "struct")
+        #expect(try symbol(zig, "norm").container == "Point")
+        #expect(try symbol(zig, "norm").kind == "method")
+        #expect(try symbol(zig, "main").kind == "function")
+        #expect(try symbol(zig, "limit").kind == "constant")
+    }
+
+    @Test("a language with no outline query lists no symbols")
+    func noQueryNoSymbols() async throws {
+        #expect(try await symbols(.markdown, "md", "# Title\n").isEmpty)
+    }
+}

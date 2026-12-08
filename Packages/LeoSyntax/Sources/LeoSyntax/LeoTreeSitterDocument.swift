@@ -31,11 +31,20 @@ public final class LeoTreeSitterDocument {
         public let name: String
         public let kind: String
         public let line: Int
+        public let nameRange: NSRange
+        public let container: String?
+        public let signature: String
 
-        public init(name: String, kind: String, line: Int) {
+        public init(
+            name: String, kind: String, line: Int,
+            nameRange: NSRange = NSRange(location: 0, length: 0), container: String? = nil, signature: String = ""
+        ) {
             self.name = name
             self.kind = kind
             self.line = line
+            self.nameRange = nameRange
+            self.container = container
+            self.signature = signature
         }
     }
 
@@ -172,11 +181,38 @@ public final class LeoTreeSitterDocument {
         let range: NSRange
     }
 
+    /// The longest a signature runs (a declaration's first line, trimmed).
+    private nonisolated static let signatureLimit = 120
+
+    private nonisolated static func signature(of range: NSRange, in source: NSString) -> String {
+        let firstLine = source.substring(with: range).prefix { !$0.isNewline }
+        return String(firstLine.trimmingCharacters(in: .whitespaces).prefix(signatureLimit))
+    }
+
+    /// Each definition's innermost enclosing definition that can hold members (never a property
+    /// or a constant), by name. `sorted` runs outermost first, as `parse` orders it.
+    private nonisolated static func withContainers(_ sorted: [Definition]) -> [Definition] {
+        var open: [Definition] = []
+        return sorted.map { definition in
+            while let last = open.last, NSIntersectionRange(last.range, definition.range) != definition.range { open.removeLast() }
+            let container = open.last?.symbol.name
+            if definition.symbol.kind != "property", definition.symbol.kind != "constant" { open.append(definition) }
+            return Definition(
+                symbol: Symbol(
+                    name: definition.symbol.name, kind: definition.symbol.kind, line: definition.symbol.line,
+                    nameRange: definition.symbol.nameRange, container: container, signature: definition.symbol.signature),
+                range: definition.range)
+        }
+    }
+
     /// The declaration node a name belongs to: its parent, or the parent's when that is only a
     /// `pattern` (a property's name) wrapper.
     private nonisolated static func declaration(containing name: Node) -> Node {
         guard let parent = name.parent else { return name }
         if parent.nodeType == "pattern", let outer = parent.parent { return outer }
+        // Go: `type X struct{}` is a `type_declaration` around its one `type_spec`; a grouped
+        // `type ( ... )` keeps each spec as its own declaration.
+        if parent.nodeType?.hasSuffix("_spec") == true, let outer = parent.parent, outer.namedChildCount == 1 { return outer }
         return parent
     }
 
@@ -184,7 +220,14 @@ public final class LeoTreeSitterDocument {
 
     /// A node tagged as both `method` and `function` (a method also matches the general function
     /// pattern) counts once, as the more specific.
-    private nonisolated static let kindRank = ["method": 2, "function": 1]
+    private nonisolated static func rank(of kind: String) -> Int {
+        switch kind {
+        case "method": 3
+        case "function": 2
+        case "constant", "type": 0
+        default: 1
+        }
+    }
 
     private func startParse() -> Task<Outline, Never> {
         guard let tagsQuery else { return Task { .empty } }
@@ -208,14 +251,17 @@ public final class LeoTreeSitterDocument {
                   NSMaxRange(name.range) <= nsSource.length else { continue }
             let kind = String(tagName.dropFirst("definition.".count))
             let declaration = Self.declaration(containing: name.node)
+            guard NSMaxRange(declaration.range) <= nsSource.length else { continue }
             let definition = Definition(
                 symbol: Symbol(
-                    name: nsSource.substring(with: name.range), kind: kind, line: Int(declaration.pointRange.lowerBound.row)),
+                    name: nsSource.substring(with: name.range), kind: kind, line: Int(declaration.pointRange.lowerBound.row),
+                    nameRange: name.range, signature: Self.signature(of: declaration.range, in: nsSource)),
                 range: declaration.range)
-            if let existing = byName[name.range], Self.kindRank[existing.symbol.kind, default: 0] >= Self.kindRank[kind, default: 0] { continue }
+            if let existing = byName[name.range], Self.rank(of: existing.symbol.kind) >= Self.rank(of: kind) { continue }
             byName[name.range] = definition
         }
-        return Outline(definitions: byName.values.sorted { ($0.range.location, -$0.range.length) < ($1.range.location, -$1.range.length) })
+        let sorted = byName.values.sorted { ($0.range.location, -$0.range.length, $0.symbol.nameRange.location) < ($1.range.location, -$1.range.length, $1.symbol.nameRange.location) }
+        return Outline(definitions: Self.withContainers(sorted))
     }
 
     private var text: TreeSitterClient.TextProvider {
