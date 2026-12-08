@@ -193,6 +193,39 @@ private func ranges(_ selection: LeoMultiSelection) -> [NSRange] { selection.car
         #expect(selection.addingNextOccurrence(in: text).primary.lower == 16)
     }
 
+    @Test func nextOccurrenceFromCaretMatchesWholeWordsOnly() {
+        let text = "if i print(i) { i }" as NSString
+        var selection = LeoMultiSelection(caretAt: 4).addingNextOccurrence(in: text)
+        #expect(ranges(selection) == [NSRange(location: 3, length: 1)])
+        selection = selection.addingNextOccurrence(in: text)
+        #expect(selection.carets.map(\.lower) == [3, 11], "skips the i in if and print")
+        selection = selection.addingNextOccurrence(in: text)
+        #expect(selection.carets.map(\.lower) == [3, 11, 16])
+        #expect(selection.addingNextOccurrence(in: text) == selection)
+    }
+
+    @Test func nextOccurrenceFromSelectionMatchesSubstring() {
+        let text = "if i print(i)" as NSString
+        let selection = LeoMultiSelection([LeoCaret(anchor: 3, head: 4)]).addingNextOccurrence(in: text)
+        #expect(selection.carets.map(\.lower) == [3, 7], "the i inside print counts")
+        #expect(selection.addingNextOccurrence(in: text).carets.map(\.lower) == [3, 7, 11])
+    }
+
+    @Test func nextOccurrenceIsCaseSensitive() {
+        let text = "Foo foo FOO Foo" as NSString
+        let selection = LeoMultiSelection([LeoCaret(anchor: 0, head: 3)]).addingNextOccurrence(in: text)
+        #expect(selection.carets.map(\.lower) == [0, 12])
+        let word = LeoMultiSelection(caretAt: 5).addingNextOccurrence(in: text).addingNextOccurrence(in: text)
+        #expect(word.carets.map(\.lower) == [4], "foo matches only foo, as a word")
+    }
+
+    @Test func movingEndsTheWholeWordSequence() {
+        let text = "i if i" as NSString
+        let started = LeoMultiSelection(caretAt: 0).addingNextOccurrence(in: text)
+        let reselected = LeoMultiSelection(started.carets)
+        #expect(reselected.addingNextOccurrence(in: text).carets.map(\.lower) == [0, 2], "a fresh selection matches substrings")
+    }
+
     @Test func nextOccurrenceOnNoWordChangesNothing() {
         let selection = LeoMultiSelection(caretAt: 2)
         #expect(selection.addingNextOccurrence(in: "a  b" as NSString) == selection)

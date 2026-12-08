@@ -15,16 +15,18 @@ extension LeoMultiSelection {
         return LeoMultiSelection(rest, primary: hit == primaryIndex ? rest[rest.count - 1] : primary)
     }
 
-    /// ⌘D: with an empty primary, selects the word under it. Otherwise adds
-    /// the next occurrence of the primary's text after it, wrapping and
-    /// skipping occurrences already selected. The new one becomes primary.
+    /// ⌘D, as VS Code does it. With an empty primary, selects the word under
+    /// it and the sequence then matches whole words only. With a selection the
+    /// user made, it matches the text as a substring. Both are case-sensitive.
+    /// Adds the next occurrence after the primary, wrapping and skipping ones
+    /// already selected. The new one becomes primary.
     public func addingNextOccurrence(in text: NSString) -> LeoMultiSelection {
         let current = primary
         if current.isEmpty {
             guard let word = LeoWordCharacters.range(at: current.head, in: text) else { return self }
             var rest = carets
             rest[primaryIndex] = LeoCaret(anchor: word.location, head: NSMaxRange(word))
-            return LeoMultiSelection(rest, primary: rest[primaryIndex])
+            return LeoMultiSelection(rest, primary: rest[primaryIndex], matchesWholeWords: true)
         }
         let needle = text.substring(with: current.range)
         let scopes = [
@@ -39,14 +41,20 @@ extension LeoMultiSelection {
                     range: NSRange(location: cursor, length: NSMaxRange(scope) - cursor)
                 )
                 guard found.location != NSNotFound else { break }
-                if !carets.contains(where: { $0.range == found }) {
+                if !matchesWholeWords || Self.isWholeWord(found, in: text), !carets.contains(where: { $0.range == found }) {
                     let added = LeoCaret(anchor: found.location, head: NSMaxRange(found))
-                    return LeoMultiSelection(carets + [added], primary: added)
+                    return LeoMultiSelection(carets + [added], primary: added, matchesWholeWords: matchesWholeWords)
                 }
                 cursor = NSMaxRange(found)
             }
         }
         return self
+    }
+
+    private static func isWholeWord(_ range: NSRange, in text: NSString) -> Bool {
+        let before = range.location == 0 || !LeoWordCharacters.isWord(text.character(at: range.location - 1))
+        let after = NSMaxRange(range) == text.length || !LeoWordCharacters.isWord(text.character(at: NSMaxRange(range)))
+        return before && after
     }
 
     /// ⌥-drag: one caret per line from `start` to `end`, spanning their visual

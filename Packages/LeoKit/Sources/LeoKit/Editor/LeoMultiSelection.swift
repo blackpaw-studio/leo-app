@@ -32,10 +32,19 @@ public struct LeoCaret: Equatable, Hashable, Sendable {
 public struct LeoMultiSelection: Equatable, Sendable {
     public private(set) var carets: [LeoCaret]
     public private(set) var primaryIndex: Int
+    /// Whether the current ⌘D sequence began from an empty caret, so it
+    /// matches whole words only. Only `addingNextOccurrence` keeps it: every
+    /// other change builds a new selection, which starts back at substrings.
+    public private(set) var matchesWholeWords: Bool
 
     /// Sorts and merges `carets`. `primary` picks which merged caret is
     /// primary (the one containing it); by default the last one given.
     public init(_ carets: [LeoCaret], primary: LeoCaret? = nil) {
+        self.init(carets, primary: primary, matchesWholeWords: false)
+    }
+
+    init(_ carets: [LeoCaret], primary: LeoCaret?, matchesWholeWords: Bool) {
+        self.matchesWholeWords = matchesWholeWords
         let source = carets.isEmpty ? [LeoCaret(0)] : carets
         let wanted = primary ?? source[source.count - 1]
         let merged = Self.normalize(source)
