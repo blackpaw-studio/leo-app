@@ -8,6 +8,7 @@ import LeoKit
 final class LeoEditorGutterView: NSView {
     let lineNumbers: LeoLineNumberLane
     let changeBars = LeoChangeBarLane()
+    let foldLane: LeoFoldLane
     private(set) var lanes: [LeoGutterLane]
     private weak var scrollView: NSScrollView?
     private weak var textView: LeoEditorTextView?
@@ -16,7 +17,7 @@ final class LeoEditorGutterView: NSView {
     private var widthConstraint: NSLayoutConstraint?
 
     /// `lanes` picks the lanes, left to right, from the line numbers and the
-    /// change bars (by default both, bars first).
+    /// change bars (by default bars, numbers, then `foldLane`: the fold chevrons).
     init(
         scrollView: NSScrollView, textView: LeoEditorTextView, rowSource: LeoGutterRowSource? = nil,
         lanes: ((LeoLineNumberLane, LeoChangeBarLane) -> [LeoGutterLane])? = nil
@@ -25,9 +26,9 @@ final class LeoEditorGutterView: NSView {
         self.textView = textView
         self.rowSource = rowSource ?? LeoTextKit2GutterRowSource(textView: textView)
         lineNumbers = LeoLineNumberLane(font: textView.theme.font)
-        self.lanes = lanes?(lineNumbers, changeBars) ?? [changeBars, lineNumbers]
+        foldLane = LeoFoldLane(controller: { [weak textView] in textView?.viewStack?.foldController })
+        self.lanes = lanes?(lineNumbers, changeBars) ?? [changeBars, lineNumbers, foldLane]
         super.init(frame: .zero)
-        setAccessibilityElement(false)
         clipsToBounds = true
         widthConstraint = widthAnchor.constraint(equalToConstant: 0)
         widthConstraint?.isActive = true
@@ -37,6 +38,9 @@ final class LeoEditorGutterView: NSView {
         ) { [weak self] _ in MainActor.assumeIsolated { self?.needsDisplay = true } })
         observers.append(NotificationCenter.default.addObserver(
             forName: NSView.frameDidChangeNotification, object: textView, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.needsDisplay = true } })
+        observers.append(NotificationCenter.default.addObserver(
+            forName: LeoFoldController.didChange, object: textView, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.needsDisplay = true } })
         textView.onLineIndexChange = { [weak self] in self?.contentChanged() }
         contentChanged()
@@ -82,6 +86,33 @@ final class LeoEditorGutterView: NSView {
         guard let textView else { return [] }
         let offset = convert(NSPoint.zero, from: textView).y
         return rowSource.rows(in: textView.visibleRect).map { $0.shifted(by: offset) }
+    }
+
+    // MARK: - Folds
+
+    /// The fold chevrons in view, in the gutter's coordinates; none when
+    /// the gutter has no fold lane.
+    var foldChevrons: [LeoFoldChevron] {
+        guard let index = lanes.firstIndex(where: { $0 === foldLane }) else { return [] }
+        let originX = lanes[..<index].reduce(0) { $0 + $1.width }
+        return foldLane.chevrons(for: visibleRows, originX: originX)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let chevron = foldChevrons.first(where: { $0.rect.contains(point) }) else { return super.mouseDown(with: event) }
+        foldLane.toggle(chevron)
+    }
+
+    /// The gutter is decorative to VoiceOver except for its chevrons, which are buttons.
+    override func isAccessibilityElement() -> Bool { !foldChevrons.isEmpty }
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+
+    override func accessibilityLabel() -> String? { "Code folding" }
+
+    override func accessibilityChildren() -> [Any]? {
+        foldChevrons.map { LeoFoldChevronElement(chevron: $0, lane: foldLane, parent: self) }
     }
 
     override func draw(_ dirtyRect: NSRect) {
