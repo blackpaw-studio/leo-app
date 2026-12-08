@@ -94,7 +94,7 @@ struct LeoTreeSitterDocumentFoldTests {
         let document = try document(box, .swift, "swift")
         let first = await document.foldRanges(in: nil)
         _ = await document.foldRanges(in: 0..<1)
-        #expect(document.foldParseCount == 1)
+        #expect(document.folds.computationCount == 1)
         let end = (box.text as NSString).length
         let suffix = "func two() {\n    work()\n}\n"
         document.willChange(in: NSRange(location: end, length: 0))
@@ -103,7 +103,7 @@ struct LeoTreeSitterDocumentFoldTests {
         let second = await document.foldRanges(in: nil)
         #expect(first.map(\.startLine) == [0])
         #expect(second.map(\.startLine) == [0, 3])
-        #expect(document.foldParseCount == 2)
+        #expect(document.folds.computationCount == 2)
     }
 
     @Test("Python def, class and if/else blocks fold through their last body line")

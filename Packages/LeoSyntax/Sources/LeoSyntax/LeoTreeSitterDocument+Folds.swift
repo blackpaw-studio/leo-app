@@ -31,39 +31,25 @@ extension LeoTreeSitterDocument {
         }
     }
 
+    /// Fold ranges and whether an edit has landed since they were computed.
+    public struct FoldResult: Sendable {
+        public let ranges: [FoldRange]
+        /// True when the text has changed since `ranges` were computed. Ask again after the next pause.
+        public let isStale: Bool
+    }
+
     /// The blocks that can fold and touch `lines` (every one when nil), outermost first, at most
-    /// one per header line (the longest). Parsed from a text snapshot on a utility task once per
-    /// buffer revision, so a viewport query after the first reuses the whole-document set. When an
-    /// edit lands mid-parse it parses again, so the answer always belongs to the revision it returns at.
+    /// one per header line (the longest). Never waits for more than one computation: when edits
+    /// keep arriving it answers with the last ranges, stale (`foldResult(in:)` says which).
     public func foldRanges(in lines: Range<Int>? = nil) async -> [FoldRange] {
-        let all = await currentFoldRanges()
-        guard let lines else { return all }
-        return all.filter { $0.startLine < lines.upperBound && $0.endLine >= lines.lowerBound }
+        await foldResult(in: lines).ranges
     }
 
-    private func currentFoldRanges() async -> [FoldRange] {
-        while true {
-            let asked = revision
-            if let cachedFolds, cachedFolds.revision == asked { return cachedFolds.ranges }
-            let task: Task<[FoldRange], Never>
-            if let foldsInFlight, foldsInFlight.revision == asked {
-                task = foldsInFlight.task
-            } else {
-                foldParseCount += 1
-                let source = content()
-                let foldSource = foldSource
-                task = Task.detached(priority: .utility) { Self.foldRanges(in: source, using: foldSource) }
-                foldsInFlight = (asked, task)
-            }
-            let ranges = await task.value
-            guard asked == revision else { continue }
-            cachedFolds = (asked, ranges)
-            if foldsInFlight?.revision == asked { foldsInFlight = nil }
-            return ranges
-        }
+    public func foldResult(in lines: Range<Int>? = nil) async -> FoldResult {
+        await folds.ranges(in: lines)
     }
 
-    private nonisolated static func foldRanges(in source: String, using fold: FoldSource) -> [FoldRange] {
+    nonisolated static func foldRanges(in source: String, using fold: FoldSource) -> [FoldRange] {
         let parser = Parser()
         guard (try? parser.setLanguage(fold.language)) != nil, let tree = parser.parse(source) else { return [] }
         guard let query = fold.query else { return [] }

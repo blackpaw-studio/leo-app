@@ -60,15 +60,11 @@ public final class LeoTreeSitterDocument {
     private let client: TreeSitterClient
     private let tagsLanguage: Language
     private let tagsQuery: Query?
-    let content: @MainActor () -> String
-    /// What `foldRanges` parses with (the grammar, its `folds.scm` if any, and which language it is).
-    let foldSource: FoldSource
-    /// Bumped by every edit: an outline or a fold set belongs to the revision it was parsed from.
-    var revision = 0
-    var cachedFolds: (revision: Int, ranges: [FoldRange])?
-    var foldsInFlight: (revision: Int, task: Task<[FoldRange], Never>)?
-    /// How many fold parses started (a test counts them).
-    internal(set) var foldParseCount = 0
+    private let content: @MainActor () -> String
+    /// Bumped by every edit: an outline belongs to the revision it was parsed from.
+    private var revision = 0
+    /// Fold ranges (LeoFoldEngine): one computation at a time, cached per revision.
+    let folds: LeoFoldEngine
     private var cachedOutline: (revision: Int, outline: Outline)?
     private var inFlight: (revision: Int, task: Task<Outline, Never>)?
     /// How many outline parses started (a test counts them).
@@ -104,7 +100,7 @@ public final class LeoTreeSitterDocument {
         self.content = content
         tagsLanguage = configuration.language
         tagsQuery = configuration.queries[.custom("tags")]
-        foldSource = FoldSource(configuration: configuration)
+        folds = LeoFoldEngine(source: FoldSource(configuration: configuration), content: content)
         let inline = language == .markdown ? LeoTreeSitterLanguages.markdownInlineConfiguration() : nil
         let languageProvider: LanguageLayer.LanguageProvider = { name in
             name == "markdown_inline" ? inline : nil
@@ -141,6 +137,7 @@ public final class LeoTreeSitterDocument {
     /// text before it), `delta` the change in length.
     public func didChange(in range: NSRange, delta: Int) {
         revision += 1
+        folds.didChange()
         client.didChangeContent(in: range, delta: delta)
     }
 
