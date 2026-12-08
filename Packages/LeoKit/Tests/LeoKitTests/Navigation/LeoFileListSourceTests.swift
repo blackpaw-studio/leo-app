@@ -41,6 +41,51 @@ private actor TreeFiles: LeoFileAccess {
     func close() async {}
 }
 
+/// One directory of `count` files, made one entry at a time: `produced` is how many a listing read.
+private actor HugeDirectory: LeoFileAccess {
+    let count: Int
+    let nameLength: Int
+    private(set) var produced = 0
+
+    init(count: Int, nameLength: Int) {
+        self.count = count
+        self.nameLength = nameLength
+    }
+
+    private func entry(_ index: Int) -> LeoFileEntry {
+        produced += 1
+        let name = String(String(index).reversed()).padding(toLength: nameLength, withPad: "x", startingAt: 0)
+        return LeoFileEntry(name: name, kind: .file, size: 1, modified: .distantPast)
+    }
+
+    func list(_ path: String) async throws -> [LeoFileEntry] {
+        path == "/w" ? (0..<count).map(entry) : []
+    }
+
+    /// Reads one entry past the budget, as a real bounded listing does to learn there is more.
+    func list(_ path: String, within budget: LeoListingBudget) async throws -> LeoBoundedListing {
+        guard path == "/w" else { return LeoBoundedListing(entries: [], isTruncated: false) }
+        var read: [LeoFileEntry] = []
+        var bytes = 0
+        for index in 0..<count {
+            let next = entry(index)
+            bytes += next.name.utf8.count
+            read.append(next)
+            if read.count > budget.entries || bytes > budget.nameBytes { break }
+        }
+        return budget.apply(to: read)
+    }
+
+    func stat(_ path: String) async throws -> LeoFileStat { throw LeoFileAccessError.notFound(path: path) }
+    func homeDirectory() async throws -> String { "/home" }
+    func read(_ path: String, maxBytes: UInt64) async throws -> LeoFileContents { throw LeoFileAccessError.notFound(path: path) }
+    func write(_ data: Data, to path: String, expecting expected: LeoFileVersion?) async throws -> LeoFileStat {
+        throw LeoFileAccessError.unavailable(reason: "read only")
+    }
+    func remove(_ path: String) async throws {}
+    func close() async {}
+}
+
 @Suite struct LeoFileListSourceTests {
     private static func workspace(_ runner: any LeoCommandRunner) -> LeoGitWorkspace {
         LeoGitWorkspace(runner: runner, directory: "/repo/sub", versionCache: LeoGitVersionCache(), sleep: { _ in })
@@ -98,6 +143,22 @@ private actor TreeFiles: LeoFileAccess {
         let capped = try await LeoFileTreeWalker(files: big).walk(root: "/w")
         #expect(capped.paths.count == LeoFileTreeWalker.entryLimit)
         #expect(capped.isTruncated)
+    }
+
+    @Test func aWalkOverAHugeDirectoryReadsNoMoreThanItsBudget() async throws {
+        let files = HugeDirectory(count: 10_000, nameLength: 8)
+        let walked = try await LeoFileTreeWalker(files: files, limit: 100).walk(root: "/w")
+        #expect(walked.paths.count == 100)
+        #expect(walked.isTruncated)
+        #expect(await files.produced <= 101, "the listing stops at the cap instead of reading the whole directory")
+    }
+
+    @Test func aWalkStopsAtItsNameByteBudget() async throws {
+        let files = HugeDirectory(count: 10_000, nameLength: 100)
+        let walked = try await LeoFileTreeWalker(files: files, limit: 20_000, nameByteLimit: 1_000).walk(root: "/w")
+        #expect(walked.paths.count == 10)
+        #expect(walked.isTruncated)
+        #expect(await files.produced <= 11)
     }
 
     @Test func walkNeverFollowsSymlinkedDirectories() async throws {

@@ -28,6 +28,12 @@ import OSLog
     /// Files planned at once: reads overlap (an SFTP round trip each), within the host's limits.
     static let planningWidth = 4
     static let cancelledMessage = "Replace All was cancelled. Nothing was changed."
+    static let searchChangedMessage = "The search changed while Replace All was planning. Nothing was changed."
+    static let tooMuchTextMessage = "Too much text to replace at once. Narrow the search."
+    static let notAResultMessage = "This file isn’t in the search results"
+    static let outsideWorkspaceMessage = "This file is outside the workspace"
+    /// Bytes of original and rewritten text a plan may hold before confirming: about 256 MB.
+    static let defaultPlanTextBudget = 256 << 20
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
 
     /// Set while a planned Replace All waits to be confirmed (the sheet shows it).
@@ -43,20 +49,26 @@ import OSLog
     private let store: @MainActor () -> LeoEditorDocumentStore?
     private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let policy: LeoEditorContentPolicy
+    private let planTextBudget: Int
     private let now: @Sendable () -> ContinuousClock.Instant
 
     private var pending: Pending?
     private var undoLog: UndoLog?
     private var task: Task<Void, Never>?
     private var planningTask: Task<Result<Pending, Refusal>, Never>?
+    /// The search fields a running plan was started with; a change to them cancels it.
+    private var planningInput: LeoProjectSearchInput?
+    private var inputWatch: AnyCancellable?
 
     /// `store` is the row's open documents (nil: none); `makeAccess` gives a file access for the
-    /// host, closed after each operation; `policy` decides what is text and its size limit.
+    /// host, closed after each operation; `policy` decides what is text and its size limit;
+    /// `planTextBudget` caps the original and rewritten text a plan holds until it is confirmed.
     init(
         search: LeoProjectSearchModel, host: LeoHostID, root: String,
         store: @escaping @MainActor () -> LeoEditorDocumentStore?,
         makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
         policy: LeoEditorContentPolicy = .default,
+        planTextBudget: Int = LeoReplaceAllCoordinator.defaultPlanTextBudget,
         now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
     ) {
         self.search = search
@@ -65,7 +77,12 @@ import OSLog
         self.store = store
         self.makeAccess = makeAccess
         self.policy = policy
+        self.planTextBudget = planTextBudget
         self.now = now
+        // `$input` publishes before the change lands, with the new value, on the main actor.
+        inputWatch = search.$input.dropFirst().sink { [weak self] input in
+            MainActor.assumeIsolated { self?.searchInputWillChange(to: input) }
+        }
     }
 
     // MARK: Replace All
@@ -89,8 +106,16 @@ import OSLog
             return await plan(results, input: input, access: access)
         }
         planningTask = planning
+        planningInput = input
         let planned = await planning.value
         planningTask = nil
+        planningInput = nil
+        // The fields stay editable while a (remote) plan runs: only what is on screen is written.
+        guard searchIsStill(input) else {
+            await access.close()
+            show([Self.searchChangedMessage])
+            return .refused(Self.searchChangedMessage)
+        }
         if planning.isCancelled {
             await access.close()
             show([Self.cancelledMessage])
@@ -110,7 +135,8 @@ import OSLog
             self.pending = pending
             notice = previousNotice
             let confirmation = LeoReplaceAllConfirmation(
-                replacements: pending.files.reduce(0) { $0 + $1.edits.count }, files: pending.files.count, skipped: pending.skipped)
+                replacements: pending.files.reduce(0) { $0 + $1.edits.count }, files: pending.files.count,
+                skipped: pending.skipped, replacement: input.replacement)
             self.confirmation = confirmation
             return .confirm(confirmation)
         }
@@ -125,6 +151,10 @@ import OSLog
         if let reason = offlineReason {
             show([reason])
             return .refused(reason)
+        }
+        guard searchIsStill(pending.input) else {
+            show([Self.searchChangedMessage])
+            return .refused(Self.searchChangedMessage)
         }
         isBusy = true
         defer { isBusy = false }
@@ -150,6 +180,16 @@ import OSLog
         Task { await pending.access.close() }
     }
 
+    /// The search shows exactly `input`'s results, finished: what a plan on `input` replaces.
+    private func searchIsStill(_ input: LeoProjectSearchInput) -> Bool {
+        search.input == input && search.phase == .finished
+    }
+
+    private func searchInputWillChange(to input: LeoProjectSearchInput) {
+        guard let planningInput, input != planningInput else { return }
+        planningTask?.cancel()
+    }
+
     /// Hides the notice; Undo Replace All is no longer offered.
     func dismissNotice() {
         notice = nil
@@ -166,6 +206,8 @@ import OSLog
         guard search.canReplaceInFile else { return .refused(LeoProjectSearchModel.emptyReplacementReason) }
         guard let document = tab.document else { return .refused("No file is open") }
         guard !document.isReadOnly else { return .refused("This file is read-only") }
+        if let refusal = await refusalForReplacingIn(document.fileID) { return .refused(refusal) }
+        guard tab.document === document else { return .refused("The file changed while its replacements were planned. Try again.") }
         let text = document.text
         switch await Self.plan(text: text, input: search.input, now: now) {
         case .failure(let refusal):
@@ -178,6 +220,33 @@ import OSLog
             }
             document.buffer.replaceUndoably(edits, actionName: Self.replaceInFileActionName, tag: UUID())
             return .done(LeoReplaceAllReport(replacements: edits.count, files: 1, skipped: [], canUndo: false))
+        }
+    }
+
+    /// Why Replace in This File may not touch `fileID`: it is not one of the search's results, or
+    /// it fails workspace containment (a symlink, say). Nil when it may.
+    private func refusalForReplacingIn(_ fileID: LeoEditorFileID) async -> String? {
+        let target = Array(fileID.path.utf8)
+        let result = search.files.first { result in
+            // As the results open it (the opener), or normalized: either names the same file.
+            let joined = (root as NSString).appendingPathComponent(result.path)
+            let resolved = LeoWorkspaceContainment.resolve(result.path, in: root)
+            return Array(joined.utf8) == target || resolved.map { Array($0.utf8) == target } == true
+        }
+        guard fileID.host == host, let result, !result.pathIsLossy, !search.isDeleted(result.path) else {
+            return Self.notAResultMessage
+        }
+        let access: any LeoFileAccess
+        do { access = try makeAccess(host) } catch { return Self.describe(error) }
+        defer { Task { await access.close() } }
+        do {
+            switch try await LeoWorkspaceContainment(root: root, access: access).check(result.path) {
+            case .contained: return nil
+            case .outside: return Self.outsideWorkspaceMessage
+            case .missing, .notAFile: return Self.notAResultMessage
+            }
+        } catch {
+            return Self.describe(error)
         }
     }
 
@@ -258,9 +327,19 @@ import OSLog
         let target: Target
         let edits: [LeoReplaceEdit]
         let newText: String
+
+        /// Text this plan holds until it is confirmed: the rewrite, plus the original for a file
+        /// on disk (a buffer's text is the document's own).
+        var heldBytes: Int {
+            switch target {
+            case .buffer: newText.utf8.count
+            case .disk(_, let original, _): newText.utf8.count + original.count
+            }
+        }
     }
 
     private struct Pending {
+        let input: LeoProjectSearchInput
         let files: [PlannedFile]
         let skipped: [LeoReplaceSkip]
         let access: any LeoFileAccess
@@ -292,10 +371,18 @@ import OSLog
             }
             for _ in 0..<Self.planningWidth { start() }
             var done = 0
+            var heldBytes = 0
             while let (index, result) = await group.next() {
                 if case .failure(let refusal) = result {
                     group.cancelAll()
                     return refusal
+                }
+                if case .success(.planned(let file)) = result {
+                    heldBytes += file.heldBytes
+                    guard heldBytes <= planTextBudget else {
+                        group.cancelAll()
+                        return Refusal(message: Self.tooMuchTextMessage)
+                    }
                 }
                 plans[index] = try? result.get()
                 done += 1
@@ -315,7 +402,7 @@ import OSLog
             case .nothing?, nil: break
             }
         }
-        return .success(Pending(files: files, skipped: Self.sorted(skipped), access: access))
+        return .success(Pending(input: input, files: files, skipped: Self.sorted(skipped), access: access))
     }
 
     private func showProgress(_ done: Int, of total: Int) {

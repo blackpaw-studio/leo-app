@@ -34,13 +34,20 @@ struct LeoReplaceAllConfirmation: Equatable, Sendable {
     let files: Int
     /// Files found unfit while planning; they will not be touched.
     let skipped: [LeoReplaceSkip]
+    /// The Replace field's text as planned: what each match becomes.
+    let replacement: String
+
+    /// Longest replacement the sheet quotes in full.
+    static let shownReplacementLength = 120
 
     var title: String {
         "Replace \(LeoReplaceText.count(replacements, "occurrence")) in \(LeoReplaceText.count(files, "file"))?"
     }
 
     var detail: String {
-        var lines = ["Open files are changed in the editor and left unsaved; the others are written now."]
+        let shown = replacement.count > Self.shownReplacementLength
+            ? String(replacement.prefix(Self.shownReplacementLength)) + "…" : replacement
+        var lines = ["Each match becomes “\(shown)”.", "Open files are changed in the editor and left unsaved; the others are written now."]
         lines += LeoReplaceText.lines(for: skipped, context: .planned)
         return lines.joined(separator: "\n")
     }

@@ -120,6 +120,59 @@ struct LeoRipgrepJSONParserTests {
         #expect(try parser.finish().map(\.path) == ["a.txt"])
     }
 
+    /// One match record for `a.txt` whose line is `line` (sent as bytes) with the given byte ranges.
+    static func matchRecord(_ line: [UInt8], submatches: [Range<Int>]) -> Data {
+        let ranges = submatches.map { #"{"match":{"text":"m"},"start":\#($0.lowerBound),"end":\#($0.upperBound)}"# }
+        let record = """
+            {"type":"match","data":{"path":{"text":"a.txt"},"lines":{"bytes":"\(Data(line).base64EncodedString())"},\
+            "line_number":1,"absolute_offset":0,"submatches":[\(ranges.joined(separator: ","))]}}
+
+            """
+        return Data(record.utf8)
+    }
+
+    @Test func manySubmatchesAfterMultibyteAndInvalidBytesGetExactUTF16Offsets() throws {
+        // "é" (2 bytes, 1 unit), "😀" (4 bytes, 2 units), a stray 0xFF (1 byte, one U+FFFD), then "ab ab ab".
+        let prefix: [UInt8] = Array("é😀".utf8) + [0xFF]
+        let line = prefix + Array("ab ab ab\n".utf8)
+        let byteRanges = [0, 3, 6].map { (prefix.count + $0)..<(prefix.count + $0 + 2) }
+        let result = try #require(Self.parseAll(Self.matchRecord(line, submatches: byteRanges)).first)
+        let match = try #require(result.matches.first)
+        #expect(match.ranges == [4..<6, 7..<9, 10..<12])
+        #expect(match.ranges.allSatisfy { (match.lineText as NSString).substring(with: NSRange($0)) == "ab" })
+    }
+
+    @Test(arguments: [
+        Array("plain ascii".utf8), Array("héllo wörld 😀 match".utf8), [0xE1, 0x80, 0x41, 0xFF, 0xF0, 0x9F, 0x98],
+        [0xC3], Array("😀😀".utf8) + [0x80, 0x80] + Array("é".utf8),
+    ])
+    func oneOffsetPassAgreesWithDecodingEachPrefix(bytes: [UInt8]) {
+        let offsets = Array(-1...(bytes.count + 2))
+        let all = LeoSearchText.utf16Offsets(ofBytes: offsets, in: bytes)
+        #expect(offsets.map { all[$0] } == offsets.map { LeoSearchText.utf16Offset(ofByte: $0, in: bytes) })
+    }
+
+    @Test func aLineKeepsAtMostTheDisplayCapOfRanges() throws {
+        let count = LeoRipgrepJSONParser.maxRangesPerLine + 50
+        let line = Array(String(repeating: "x", count: count).utf8) + [UInt8(ascii: "\n")]
+        let result = try #require(Self.parseAll(Self.matchRecord(line, submatches: (0..<count).map { $0..<$0 + 1 })).first)
+        let ranges = try #require(result.matches.first?.ranges)
+        #expect(ranges.count == LeoRipgrepJSONParser.maxRangesPerLine)
+        #expect(ranges.first == 0..<1)
+        #expect(ranges.last == (LeoRipgrepJSONParser.maxRangesPerLine - 1)..<LeoRipgrepJSONParser.maxRangesPerLine)
+    }
+
+    @Test func aCancelledParseStopsBetweenRecords() async throws {
+        var data = Data()
+        for _ in 0..<1_000 { data += Self.matchRecord(Array("x\n".utf8), submatches: [0..<1]) }
+        let task = Task { () throws -> [LeoSearchFileResult] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            var parser = LeoRipgrepJSONParser()
+            return try parser.consume(data) + parser.finish()
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
     @Test func malformedJSONAndTruncatedTailThrow() {
         var parser = LeoRipgrepJSONParser()
         #expect(throws: LeoGitParseError.self) { try parser.consume(Data("not json\n".utf8)) }

@@ -22,8 +22,10 @@ public enum LeoWorkspaceContainmentResult: Equatable, Sendable {
 public actor LeoWorkspaceContainment {
     private let root: String
     private let access: any LeoFileAccess
-    /// Entry kinds by name, per folder listed so far (absolute folder path).
-    private var listings: [String: [String: LeoFileKind]] = [:]
+    /// Entry kinds by name, per folder listed so far (absolute folder path). Both keyed by their
+    /// UTF-8 bytes: `String` equality treats `é` precomposed and decomposed as one name, while a
+    /// byte-exact filesystem (Linux over SFTP) holds both, so a file could mask a symlink sibling.
+    private var listings: [ByteKey: [ByteKey: LeoFileKind]] = [:]
 
     public init(root: String, access: any LeoFileAccess) {
         self.root = root
@@ -44,11 +46,11 @@ public actor LeoWorkspaceContainment {
         var folder = LeoWorkspacePath(root)?.absolute ?? root
         for (index, name) in parts.enumerated() {
             guard let kinds = try await listing(of: folder) else { return .missing }
-            guard let kind = kinds[name] else { return .missing }
+            guard let kind = kinds[ByteKey(name)] else { return .missing }
             let isLast = index == parts.count - 1
             switch kind {
             case .symlink: return .outside
-            case .directory where !isLast: folder = (folder as NSString).appendingPathComponent(name)
+            case .directory where !isLast: folder = folder.hasSuffix("/") ? folder + name : folder + "/" + name
             case .file where isLast: return .contained(absolute)
             default: return .notAFile
             }
@@ -56,17 +58,27 @@ public actor LeoWorkspaceContainment {
         return .notAFile
     }
 
-    private func listing(of folder: String) async throws -> [String: LeoFileKind]? {
-        if let cached = listings[folder] { return cached }
+    private func listing(of folder: String) async throws -> [ByteKey: LeoFileKind]? {
+        let key = ByteKey(folder)
+        if let cached = listings[key] { return cached }
         let entries: [LeoFileEntry]
         do {
             entries = try await access.list(folder)
         } catch LeoFileAccessError.notFound, LeoFileAccessError.notADirectory {
             return nil
         }
-        let kinds = Dictionary(entries.map { ($0.name, $0.kind) }) { first, _ in first }
-        listings[folder] = kinds
+        let kinds = Dictionary(entries.map { (ByteKey($0.name), $0.kind) }) { first, _ in first }
+        listings[key] = kinds
         return kinds
+    }
+
+    /// A name or path compared by its exact UTF-8 bytes, never by Unicode canonical equivalence.
+    private struct ByteKey: Hashable {
+        let bytes: [UInt8]
+
+        init(_ string: String) {
+            bytes = Array(string.utf8)
+        }
     }
 
     /// The path's names, `.` and empty ones dropped; nil for anything that isn't a plain relative path.
