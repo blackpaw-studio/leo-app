@@ -33,7 +33,7 @@ public enum LeoSymbolFilter {
             return (position, item(entry, indices: match.nameIndices), match.score)
         }
         let ranked = text.isEmpty ? matched : matched.sorted { ($1.score, $0.position) < ($0.score, $1.position) }
-        let titled = ranked.map { (title: LeoSymbolKind.from(captureKind: $0.item.entry.kind).groupTitle, item: $0.item) }
+        let titled = ranked.map { (title: $0.item.entry.symbolKind.groupTitle, item: $0.item) }
         return LeoSymbolKind.orderedGroupTitles(of: Set(titled.map(\.title))).map { title in
             Section(title: title, items: titled.filter { $0.title == title }.map(\.item))
         }
@@ -43,15 +43,45 @@ public enum LeoSymbolFilter {
         Item(entry: entry, title: title(of: entry), nameIndices: indices)
     }
 
-    /// The signature from the name on, without its opening brace; the name alone when the
-    /// signature doesn't hold it.
+    /// The signature from the name on, without its opening brace or trailing colon; the name
+    /// alone when the signature doesn't hold it. The name is where the symbol's own range says;
+    /// without one, the first match that is a whole identifier (the `f` of `def f()` is not the one
+    /// in `def`, and the type `Read` in `func (r *Read) Read()` is not the method).
     static func title(of entry: LeoJumpBar.OutlineEntry) -> String {
-        guard let found = entry.signature.range(of: entry.name) else { return entry.name }
-        var title = entry.signature[found.lowerBound...].trimmingCharacters(in: .whitespaces)
+        let signature = entry.signature as NSString
+        guard let start = nameStart(of: entry, in: signature) else { return entry.name }
+        var title = signature.substring(from: start).trimmingCharacters(in: .whitespaces)
         // Swift, JavaScript and the like open a body with `{`; Python with `:`.
         if title.hasSuffix("{") || title.hasSuffix(":") {
             title = String(title.dropLast()).trimmingCharacters(in: .whitespaces)
         }
         return title.isEmpty ? entry.name : title
+    }
+
+    private static func nameStart(of entry: LeoJumpBar.OutlineEntry, in signature: NSString) -> Int? {
+        if let range = entry.nameInSignature, NSMaxRange(range) <= signature.length,
+           signature.substring(with: range) == entry.name {
+            return range.location
+        }
+        var search = NSRange(location: 0, length: signature.length)
+        while search.length > 0 {
+            let found = signature.range(of: entry.name, options: [], range: search)
+            guard found.location != NSNotFound else { return nil }
+            if isWholeIdentifier(found, in: signature) { return found.location }
+            let next = found.location + 1
+            search = NSRange(location: next, length: signature.length - next)
+        }
+        return nil
+    }
+
+    private static func isWholeIdentifier(_ range: NSRange, in text: NSString) -> Bool {
+        func isIdentifier(_ unit: unichar) -> Bool {
+            guard let scalar = UnicodeScalar(unit) else { return false }
+            return CharacterSet.alphanumerics.contains(scalar) || scalar == "_" || scalar == "$"
+        }
+        let before = range.location > 0 ? text.character(at: range.location - 1) : nil
+        let afterIndex = NSMaxRange(range)
+        let after = afterIndex < text.length ? text.character(at: afterIndex) : nil
+        return !(before.map(isIdentifier) ?? false) && !(after.map(isIdentifier) ?? false)
     }
 }

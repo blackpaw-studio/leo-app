@@ -32,19 +32,28 @@ public final class LeoTreeSitterDocument {
         public let kind: String
         public let line: Int
         public let nameRange: NSRange
+        /// The name of the innermost definition around this one that can hold members.
         public let container: String?
+        /// The capture kind of that definition (`class`, `function`, ...): a `function` in a `class` is a method.
+        public let containerKind: String?
         public let signature: String
+        /// Where `name` sits in `signature` (UTF-16), nil when the signature line doesn't hold it
+        /// (a name on a later line, or past the signature's length limit).
+        public let nameInSignature: NSRange?
 
         public init(
             name: String, kind: String, line: Int,
-            nameRange: NSRange = NSRange(location: 0, length: 0), container: String? = nil, signature: String = ""
+            nameRange: NSRange = NSRange(location: 0, length: 0), container: String? = nil, containerKind: String? = nil,
+            signature: String = "", nameInSignature: NSRange? = nil
         ) {
             self.name = name
             self.kind = kind
             self.line = line
             self.nameRange = nameRange
             self.container = container
+            self.containerKind = containerKind
             self.signature = signature
+            self.nameInSignature = nameInSignature
         }
     }
 
@@ -201,20 +210,33 @@ public final class LeoTreeSitterDocument {
 
     /// The declaration's first line that isn't an attribute; a multi-line attribute is skipped to
     /// its closing parenthesis. Falls back to the first line when every line is an attribute.
-    private nonisolated static func signature(of range: NSRange, in source: NSString) -> String {
-        let lines = source.substring(with: range).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+    /// `start` is where that line's text begins in `source` (UTF-16).
+    private nonisolated static func signature(of range: NSRange, in source: NSString) -> (text: String, start: Int) {
+        var lines: [(text: String, start: Int)] = []
+        source.enumerateSubstrings(in: range, options: [.byLines]) { line, lineRange, _, _ in
+            guard let line else { return }
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let leading = trimmed.isEmpty ? 0 : (line as NSString).range(of: trimmed).location
+            lines.append((trimmed, lineRange.location + leading))
+        }
         var unclosedParentheses = 0
-        for line in lines where !line.isEmpty {
+        for line in lines where !line.text.isEmpty {
             if unclosedParentheses > 0 {
-                unclosedParentheses = max(0, unclosedParentheses + parenthesisBalance(line))
-            } else if opensAttributeArguments(line) {
-                unclosedParentheses = parenthesisBalance(line)
-            } else if !isAttributeOnly(line) {
-                return String(line.prefix(signatureLimit))
+                unclosedParentheses = max(0, unclosedParentheses + parenthesisBalance(line.text))
+            } else if opensAttributeArguments(line.text) {
+                unclosedParentheses = parenthesisBalance(line.text)
+            } else if !isAttributeOnly(line.text) {
+                return (String(line.text.prefix(signatureLimit)), line.start)
             }
         }
-        return String((lines.first ?? "").prefix(signatureLimit))
+        return (String((lines.first?.text ?? "").prefix(signatureLimit)), lines.first?.start ?? range.location)
+    }
+
+    /// `name`'s place in a signature that begins at `start` in the source; nil when it isn't inside it.
+    private nonisolated static func nameInSignature(_ name: NSRange, signature: (text: String, start: Int)) -> NSRange? {
+        let local = NSRange(location: name.location - signature.start, length: name.length)
+        guard local.location >= 0, NSMaxRange(local) <= (signature.text as NSString).length else { return nil }
+        return local
     }
 
     /// Each definition's innermost enclosing definition that can hold members (never a property
@@ -223,12 +245,13 @@ public final class LeoTreeSitterDocument {
         var open: [Definition] = []
         return sorted.map { definition in
             while let last = open.last, NSIntersectionRange(last.range, definition.range) != definition.range { open.removeLast() }
-            let container = open.last?.symbol.name
+            let container = open.last?.symbol
             if definition.symbol.kind != "property", definition.symbol.kind != "constant" { open.append(definition) }
             return Definition(
                 symbol: Symbol(
                     name: definition.symbol.name, kind: definition.symbol.kind, line: definition.symbol.line,
-                    nameRange: definition.symbol.nameRange, container: container, signature: definition.symbol.signature),
+                    nameRange: definition.symbol.nameRange, container: container?.name, containerKind: container?.kind,
+                    signature: definition.symbol.signature, nameInSignature: definition.symbol.nameInSignature),
                 range: definition.range)
         }
     }
@@ -280,10 +303,12 @@ public final class LeoTreeSitterDocument {
             let kind = String(tagName.dropFirst("definition.".count))
             let declaration = Self.declaration(containing: name.node)
             guard NSMaxRange(declaration.range) <= nsSource.length else { continue }
+            let signature = Self.signature(of: declaration.range, in: nsSource)
             let definition = Definition(
                 symbol: Symbol(
                     name: nsSource.substring(with: name.range), kind: kind, line: Int(declaration.pointRange.lowerBound.row),
-                    nameRange: name.range, signature: Self.signature(of: declaration.range, in: nsSource)),
+                    nameRange: name.range, signature: signature.text,
+                    nameInSignature: Self.nameInSignature(name.range, signature: signature)),
                 range: declaration.range)
             if let existing = byName[name.range], Self.rank(of: existing.symbol.kind) >= Self.rank(of: kind) { continue }
             byName[name.range] = definition

@@ -26,6 +26,17 @@ public enum LeoSymbolKind: Equatable, Sendable {
         }
     }
 
+    /// `from(captureKind:)`, except that a `function` directly inside a type is a method: Python
+    /// and JavaScript tags call every `def` and function a function. A function nested in a
+    /// function stays one.
+    public static func from(captureKind: String, containerKind: String?) -> LeoSymbolKind {
+        if captureKind == "function", let containerKind, memberHolders.contains(containerKind) { return .method }
+        return from(captureKind: captureKind)
+    }
+
+    /// The capture kinds whose functions are methods.
+    private static let memberHolders: Set<String> = ["class", "struct", "enum", "interface", "extension"]
+
     /// C class, S struct, E enum, P protocol or interface, X extension, T type alias, N module,
     /// M method, F function, V property (variable), K constant, ? anything else.
     public var badge: String {

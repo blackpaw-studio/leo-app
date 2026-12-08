@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import LeoKit
@@ -53,6 +54,48 @@ struct LeoSymbolFilterTests {
 
         #expect(item.title == "go()")
         #expect(item.nameIndices == [0, 1])
+    }
+
+    private func title(_ name: String, signature: String, in range: NSRange?) throws -> (title: String, indices: [Int]) {
+        let entry = LeoJumpBar.OutlineEntry(name: name, kind: "function", line: 0, signature: signature, nameInSignature: range)
+        let item = try #require(LeoSymbolFilter.sections([entry], query: name).first?.items.first)
+        return (item.title, item.nameIndices)
+    }
+
+    @Test func aGoReceiverMethodStartsAtItsNameNotAtTheTypeThatContainsIt() throws {
+        let signature = "func (r *Reader) Read(p []byte) {"
+
+        let placed = try title("Read", signature: signature, in: NSRange(location: 17, length: 4))
+        #expect(placed.title == "Read(p []byte)")
+        #expect(placed.indices == [0, 1, 2, 3])
+
+        let guessed = try title("Read", signature: signature, in: nil)
+        #expect(guessed.title == "Read(p []byte)", "without the range, the first whole-identifier match")
+    }
+
+    @Test func aReceiverTypeNamedLikeTheMethodStillTitlesFromTheMethod() throws {
+        let placed = try title("Read", signature: "func (r *Read) Read() {", in: NSRange(location: 15, length: 4))
+
+        #expect(placed.title == "Read()")
+    }
+
+    @Test func aPythonDefStartsAtTheNameNotAtTheLetterInDef() throws {
+        let placed = try title("f", signature: "def f():", in: NSRange(location: 4, length: 1))
+        #expect(placed.title == "f()")
+        #expect(placed.indices == [0])
+
+        #expect(try title("f", signature: "def f():", in: nil).title == "f()", "the fallback skips the f inside def")
+    }
+
+    @Test func aOneLetterSwiftNameSkipsTheLettersOfTheKeyword() throws {
+        #expect(try title("c", signature: "func c() {}", in: NSRange(location: 5, length: 1)).title == "c() {}")
+        #expect(try title("e", signature: "let e = 1", in: NSRange(location: 4, length: 1)).title == "e = 1")
+        #expect(try title("c", signature: "func c() {}", in: nil).title == "c() {}")
+        #expect(try title("e", signature: "let e = 1", in: nil).title == "e = 1")
+    }
+
+    @Test func aRangeThatDoesNotFitTheSignatureIsIgnored() throws {
+        #expect(try title("go", signature: "func go() {", in: NSRange(location: 50, length: 2)).title == "go()")
     }
 
     @Test func aSymbolWithoutASignatureShowsItsName() throws {
