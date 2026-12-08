@@ -16,4 +16,7 @@ public enum LeoCommandOutputLimit {
     public static let fileList = 64 << 20
     public static let search = 16 << 20
     public static let small = 1 << 20
+    /// The ceiling on a streamed command's stdout. Streams stop at their consumer's caps long
+    /// before this; it only bounds a consumer that never says stop.
+    public static let stream = 64 << 20
 }

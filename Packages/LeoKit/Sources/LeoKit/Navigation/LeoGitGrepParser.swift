@@ -29,8 +29,17 @@ public struct LeoGitGrepParser {
     // Keyed by the raw name bytes: two names that decode to the same text are different files.
     private var order: [[UInt8]] = []
     private var linesByPath: [[UInt8]: [PendingLine]] = [:]
-    /// The first `-o` text per line: the only second-run record that is used.
+    /// The first `-o` text per line: the only second-run record that is used. Only lines the
+    /// plain run listed are kept, so the `-o` run can't grow this past the lines.
     private var firstMatchText: [LineKey: [UInt8]] = [:]
+    private var listedLines: Set<LineKey> = []
+
+    /// Lines read from the plain run so far, and the files they are in: what a streamed search
+    /// checks against its caps.
+    public private(set) var lineCount = 0
+    public var fileCount: Int { order.count }
+    /// True once every listed line has its first `-o` record: the `-o` run has nothing more to say.
+    public var hasEveryFirstMatch: Bool { firstMatchText.count >= listedLines.count }
 
     public init() {}
 
@@ -38,15 +47,29 @@ public struct LeoGitGrepParser {
     public mutating func consumeLines(_ chunk: Data) throws {
         for record in try lineReader.consume(chunk) {
             if linesByPath[record.path] == nil { order.append(record.path) }
-            linesByPath[record.path, default: []].append(PendingLine(line: record.line, column: record.column, text: record.text))
+            // Keep at most rg's --max-columns bytes of a line (minified files have megabyte lines);
+            // a match past the cut can't be verified, so it is listed without a range.
+            let text = Self.prefix(record.text, maxBytes: LeoSearchCommand.maxColumns)
+            linesByPath[record.path, default: []].append(PendingLine(line: record.line, column: record.column, text: text))
+            listedLines.insert(LineKey(path: record.path, line: record.line))
+            lineCount += 1
         }
+    }
+
+    /// Drops a plain-run record cut off when the run was stopped at a cap, so `finish` works.
+    public mutating func discardPartialLine() {
+        lineReader.discardPartialRecord()
     }
 
     /// Feeds the `-o` run: each record's text is one match.
     public mutating func consumeMatches(_ chunk: Data) throws {
         for record in try matchReader.consume(chunk) {
             let key = LineKey(path: record.path, line: record.line)
-            if firstMatchText[key] == nil { firstMatchText[key] = record.text }
+            // One byte past the longest kept line: a longer match can't fit, so it still fails
+            // verification instead of passing on a cut prefix.
+            if firstMatchText[key] == nil, listedLines.contains(key) {
+                firstMatchText[key] = Array(record.text.prefix(LeoSearchCommand.maxColumns + 1))
+            }
         }
     }
 
@@ -55,15 +78,32 @@ public struct LeoGitGrepParser {
         if lineReader.hasPartialRecord || matchReader.hasPartialRecord {
             throw LeoGitParseError.truncated("git grep output ends mid-record")
         }
-        let results = order.map { rawPath in
+        let results = pendingResults()
+        order = []
+        linesByPath = [:]
+        firstMatchText = [:]
+        listedLines = []
+        lineCount = 0
+        return results
+    }
+
+    /// The files read so far, in order, with the ranges known so far (none before the `-o` run).
+    /// A streamed search uses it to pick the files the `-o` run is limited to.
+    public func pendingResults() -> [LeoSearchFileResult] {
+        order.map { rawPath in
             let name = LeoGitPathText.decode(rawPath)
             let matches = (linesByPath[rawPath] ?? []).map { match(for: $0, path: rawPath) }
             return LeoSearchFileResult(path: name.text, pathIsLossy: name.isLossy, matches: matches)
         }
-        order = []
-        linesByPath = [:]
-        firstMatchText = [:]
-        return results
+    }
+
+    /// At most `maxBytes` of `bytes`, cut back to a character boundary.
+    private static func prefix(_ bytes: [UInt8], maxBytes: Int) -> [UInt8] {
+        guard bytes.count > maxBytes else { return bytes }
+        var end = maxBytes
+        // bytes[end] is the first byte dropped; a continuation byte there means a split character.
+        while end > 0, bytes[end] & 0xC0 == 0x80 { end -= 1 }
+        return Array(bytes[..<end])
     }
 
     // MARK: Ranges

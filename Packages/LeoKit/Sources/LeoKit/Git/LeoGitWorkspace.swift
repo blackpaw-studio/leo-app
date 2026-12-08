@@ -128,7 +128,7 @@ public actor LeoGitWorkspace {
         return text
     }
 
-    private func parsing<T>(_ body: () throws -> T) throws(LeoGitError) -> T {
+    func parsing<T>(_ body: () throws -> T) throws(LeoGitError) -> T {
         do { return try body() } catch let error as LeoGitParseError { throw .parse(error) } catch {
             throw .parse(.malformed("\(error)"))
         }
@@ -329,7 +329,7 @@ public actor LeoGitWorkspace {
         return try parsing { try LeoGitBlameParser.parse(result.stdout) }.newestCommit
     }
 
-    // MARK: Files and search
+    // MARK: Files
 
     /// Every file in the workspace: `git ls-files` in a repository (all of it, or with
     /// `.workspace` just the workspace folder's subtree, relative to that folder), `rg --files`
@@ -345,69 +345,16 @@ public actor LeoGitWorkspace {
         } else {
             command = LeoSearchCommand.files(directory: directory)
         }
-        let result = try await execute(command)
-        guard result.status == 0 else { throw .failed(status: result.status, stderr: result.stderr) }
-        let decoded = result.stdout.split(separator: 0, omittingEmptySubsequences: true)
-            .prefix(Self.fileLimit + 1).map { LeoGitPathText.decode($0) }
-        let kept = decoded.prefix(Self.fileLimit)
-        return LeoFileList(
-            paths: kept.map(\.text), isTruncated: decoded.count > Self.fileLimit,
-            lossyPaths: Set(kept.filter(\.isLossy).map(\.text)))
-    }
-
-    /// Project search in the workspace folder: `rg`, falling back to `git grep` inside a
-    /// repository when `rg` isn't installed on the host.
-    public func search(_ query: LeoSearchQuery) async throws(LeoGitError) -> LeoSearchResults {
-        let result: LeoCommandResult
-        do throws(LeoCommandError) {
-            result = try await runner.run(LeoSearchCommand.ripgrep(query, directory: directory))
-        } catch {
-            guard error == .toolMissing("rg") else { throw .command(error) }
-            guard case .repository = try await repository() else { throw .command(error) }
-            return try await gitGrep(query)
+        var listing = LeoFileListAccumulator(limit: Self.fileLimit)
+        let exit = try await drain(command) { (chunk: Data) throws(LeoGitError) -> Bool in
+            listing.consume(chunk)
+            return !listing.isTruncated
         }
-        return try collectRipgrep(result)
-    }
-
-    private func gitGrep(_ query: LeoSearchQuery) async throws(LeoGitError) -> LeoSearchResults {
-        // Two runs: the lines with their first column, then every match's text (`-o`).
-        let lines = try await execute(LeoSearchCommand.gitGrep(query, directory: directory))
-        guard lines.status == 0 || lines.status == 1 else { throw .failed(status: lines.status, stderr: lines.stderr) }
-        var parser = LeoGitGrepParser()
-        try parsing { try parser.consumeLines(lines.stdout) }
-        if lines.status == 0 {
-            let matches = try await execute(LeoSearchCommand.gitGrep(query, directory: directory, onlyMatching: true))
-            guard matches.status == 0 || matches.status == 1 else { throw .failed(status: matches.status, stderr: matches.stderr) }
-            try parsing { try parser.consumeMatches(matches.stdout) }
+        // A nil exit means the listing stopped early: at the cap, or at the stream's output ceiling.
+        if let exit {
+            guard exit.status == 0 else { throw .failed(status: exit.status, stderr: exit.stderr) }
+            listing.finish()
         }
-        let files = try parsing { try parser.finish() }
-        return Self.capped(files)
-    }
-
-    private func collectRipgrep(_ result: LeoCommandResult) throws(LeoGitError) -> LeoSearchResults {
-        // 0 = matches, 1 = none, 2 = an error somewhere (maybe with partial results).
-        if result.status == 2, result.stdout.isEmpty { throw .failed(status: 2, stderr: result.stderr) }
-        guard result.status <= 2 else { throw .failed(status: result.status, stderr: result.stderr) }
-        var parser = LeoRipgrepJSONParser()
-        let files = try parsing { try parser.consume(result.stdout) + parser.finish() }
-        return Self.capped(files)
-    }
-
-    private static func capped(_ files: [LeoSearchFileResult]) -> LeoSearchResults {
-        var kept: [LeoSearchFileResult] = []
-        var matchCount = 0
-        for file in files {
-            if kept.count >= LeoSearchQuery.maxFiles || matchCount >= LeoSearchQuery.maxMatches {
-                return LeoSearchResults(files: kept, isTruncated: true)
-            }
-            let room = LeoSearchQuery.maxMatches - matchCount
-            if file.matches.count > room {
-                kept.append(LeoSearchFileResult(path: file.path, pathIsLossy: file.pathIsLossy, matches: Array(file.matches.prefix(room))))
-                return LeoSearchResults(files: kept, isTruncated: true)
-            }
-            kept.append(file)
-            matchCount += file.matches.count
-        }
-        return LeoSearchResults(files: kept, isTruncated: false)
+        return listing.list(forcingTruncation: exit == nil)
     }
 }
