@@ -140,9 +140,6 @@ struct LeoFoldModelTests {
         #expect(grown.folded == [10])
         let typed = Self.applying(model, replacing: Self.end(10)..<Self.end(10), with: "abc")
         #expect(typed == model)
-        let enter = Self.applying(model, replacing: Self.end(10)..<Self.end(10), with: "\n")
-        #expect(enter.ranges == [Self.range(10, 15)])
-        #expect(enter.folded == [10])
     }
 
     @Test("a whole line pasted in front of the header moves the header down with its text")
@@ -169,13 +166,67 @@ struct LeoFoldModelTests {
 
     @Test("deleting the closing line, or collapsing the body away, drops the range")
     func deletingClosingLineDropsRange() {
-        let model = LeoFoldModel(ranges: [Self.range(10, 14)]).foldingAll()
+        let model = LeoFoldModel(ranges: [Self.range(10, 14)])
         let closing = Self.applying(model, replacing: Self.start(14)..<Self.start(15), with: "")
         #expect(closing.ranges.isEmpty)
         #expect(closing.folded.isEmpty)
-        let body = Self.applying(model, replacing: Self.start(11)..<Self.start(14), with: "")
+        let body = Self.applying(model.foldingAll(), replacing: Self.start(11)..<Self.start(14), with: "")
         #expect(body.ranges.isEmpty)
         #expect(body.folded.isEmpty)
+    }
+
+    @Test("Return at the end of a folded header unfolds it; the range stays")
+    func returnAtHeaderEndDropsFold() {
+        let model = LeoFoldModel(ranges: [Self.range(10, 14)]).foldingAll()
+        let enter = Self.applying(model, replacing: Self.end(10)..<Self.end(10), with: "\n")
+        #expect(enter.folded.isEmpty)
+        #expect(enter.ranges == [Self.range(10, 15)])
+        // The same for a Return that also types indentation.
+        let indented = Self.applying(model, replacing: Self.end(10)..<Self.end(10), with: "\n  ")
+        #expect(indented.folded.isEmpty)
+    }
+
+    @Test("Return inside a folded header keeps the fold on the split-off tail")
+    func returnInsideHeaderKeepsFoldOnTail() {
+        let model = LeoFoldModel(ranges: [Self.range(10, 14)]).foldingAll()
+        let split = Self.applying(model, replacing: (Self.start(10) + 1)..<(Self.start(10) + 1), with: "\n")
+        #expect(split.ranges == [Self.range(11, 15)])
+        #expect(split.folded == [11])
+    }
+
+    /// Not covered: an edit that leaves a fold only its closing line. The model
+    /// drops that bodiless range, the projection would keep a lone `}` hidden;
+    /// the view reveals a fold before any edit that touches it, so it never lands.
+    @Test("the model and its projection agree on hidden lines after every edit")
+    func modelAndProjectionAgree() {
+        let model = LeoFoldModel(ranges: [Self.range(10, 14), Self.range(20, 25, hidesClosing: false), Self.range(30, 36)])
+            .foldingAll()
+        let index = LeoLineIndex(Self.text)
+        let edits: [(String, LeoLineEdit)] = [
+            ("return at header end", .init(range: Self.end(10)..<Self.end(10), replacement: "\n")),
+            ("return with indent", .init(range: Self.end(10)..<Self.end(10), replacement: "\n  ")),
+            ("return in header", .init(range: (Self.start(10) + 1)..<(Self.start(10) + 1), replacement: "\n")),
+            ("two returns in header", .init(range: (Self.start(10) + 1)..<(Self.start(10) + 1), replacement: "\n\n")),
+            ("return replacing header tail", .init(range: (Self.start(10) + 1)..<Self.end(10), replacement: "\n")),
+            ("typing at header end", .init(range: Self.end(10)..<Self.end(10), replacement: "abc")),
+            ("deleting header", .init(range: Self.start(10)..<Self.start(11), replacement: "")),
+            ("joining header to body", .init(range: Self.end(10)..<Self.start(11), replacement: "")),
+            ("merging header into line above", .init(range: Self.end(9)..<Self.start(10), replacement: "")),
+            ("inserting above", .init(range: Self.start(3)..<Self.start(3), replacement: "a\nb\n")),
+            ("deleting above", .init(range: Self.start(3)..<Self.start(5), replacement: "")),
+            ("whole line at header start", .init(range: Self.start(10)..<Self.start(10), replacement: "new\n")),
+            ("whole line at body start", .init(range: Self.start(11)..<Self.start(11), replacement: "new\n")),
+            ("whole line inside body", .init(range: Self.start(12)..<Self.start(12), replacement: "new\n")),
+            ("deleting part of the body", .init(range: Self.start(12)..<Self.start(13), replacement: "")),
+            ("deleting closing line", .init(range: Self.start(14)..<Self.start(15), replacement: "")),
+            ("whole line after the fold", .init(range: Self.start(15)..<Self.start(15), replacement: "new\n")),
+            ("return at unhidden-closing fold header", .init(range: Self.end(20)..<Self.end(20), replacement: "\n"))
+        ]
+        for (name, edit) in edits {
+            let viaModel = model.applying(edit, in: index).projection()
+            let viaProjection = model.projection().applying(edit, in: index)
+            #expect(viaModel.hiddenRanges.map(\.lines) == viaProjection.hiddenRanges.map(\.lines), "\(name)")
+        }
     }
 
     // MARK: - Reparse

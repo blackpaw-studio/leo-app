@@ -121,20 +121,31 @@ public struct LeoFoldModel: Equatable, Sendable {
     /// The model after `edit`, made to the text `lines` indexes: each range
     /// and fold follows its text. A range goes (with its fold) when the edit
     /// removes or merges its header or closing line, or leaves it no body.
+    ///
+    /// A folded range moves exactly as the projection's inline range does
+    /// (`LeoTextProjection.applying`), so the two never disagree: the fold
+    /// goes, keeping its range, when `LeoLineShift.detachesHost` says the
+    /// header lost its place (Return at its end); it follows its text
+    /// otherwise, so a Return inside the header leaves the fold on the tail.
     public func applying(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoFoldModel {
         guard !ranges.isEmpty else { return self }
         let shift = LeoLineShift(edit, in: lines)
+        var movedFolds = Set<Int>()
         let moved = ranges.compactMap { range -> LeoFoldRange? in
+            if folded.contains(range.startLine), !shift.detachesHost(range.startLine, by: edit, in: lines) {
+                guard let hidden = shift.range(range.hiddenLines) else { return nil }
+                let start = hidden.lowerBound - 1
+                movedFolds.insert(start)
+                return LeoFoldRange(
+                    startLine: start, endLine: range.hidesClosingLine ? hidden.upperBound - 1 : hidden.upperBound,
+                    hidesClosingLine: range.hidesClosingLine
+                )
+            }
             guard let start = shift.range(range.startLine..<(range.startLine + 1))?.lowerBound,
                   let end = shift.range(range.endLine..<(range.endLine + 1))?.lowerBound
             else { return nil }
             return LeoFoldRange(startLine: start, endLine: end, hidesClosingLine: range.hidesClosingLine)
         }
-        // Each header that kept a range keeps its fold, under its new line.
-        let movedFolds = Set(ranges.compactMap { range -> Int? in
-            guard folded.contains(range.startLine) else { return nil }
-            return shift.range(range.startLine..<(range.startLine + 1))?.lowerBound
-        })
         return LeoFoldModel(ranges: moved, folded: movedFolds)
     }
 
