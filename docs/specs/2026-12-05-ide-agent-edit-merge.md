@@ -119,10 +119,49 @@ Offline: ⌘S → `isPendingSave` → reconnect → `save()` → written or bann
 - Keep Mine while offline returns a failed save ("Couldn't save: …"), not a pending one. This is an accepted gap.
 - Save Merge has no Return shortcut.
 - Accepted risk: typing in another pane while Save Merge's own write is in flight is replaced by the merge. One "Merge" undo step restores it.
+- Acceptance 1's 3 s remote target applies to a window the user can see, whether or not Leo is frontmost. A covered or minimized window polls every 10 s and checks at once when it is revealed.
+- Compare… appears only on an agent row. ⌘S while the resolve view is open writes nothing and flashes the resolve header.
+- The status bar shows "Changed on disk · not saved" while conflicted and "Deleted on disk · not saved" while deleted with unsaved edits (mockup 06b).
+- Accepted: the reload notice can cover the tail of a long changed line near the top of the file, a truncated banner has no tooltip, and Undo Revert is silent when the agent wrote exactly the reverted text.
 
 ### Acceptance mapping
 
-Filled in at the integration gate.
+Tests are `Suite/test`. Captures were taken at the gate with the capture fixture (`LEO_AGENT_EDIT_FIXTURE`) against an isolated daemon. The remote cases used a scratch loopback SFTP machine, so they went through real sftp and the app's ssh tunnel but crossed no network.
+
+1. **Reload:**
+   - Tests:
+     - `LeoEditorDocumentAgentEditTests/cleanReloadReturnsReportWithDiff`;
+     - `LeoReloadPresenterTests/caretKeepsLogicalLine`, `undoReloadRestoresAsUnsaved`;
+     - `LeoOpenFileWatcherTests/localWriteChecksOnce`, `remoteVisiblePolls2sHidden10s`, `aFileThatBecomesVisibleSpeedsUpAndPollsAtOnce`, `aRemoteFileInAVisibleWindowThatIsNeitherKeyNorMainPollsEvery2s`.
+   - Captures: 06a mid-fade and after.
+   - Timing, from write to notice:
+     - local 0.18–1.26 s; each capture takes about 1 s, so this is likely under 1 s;
+     - remote with Leo frontmost, 1.0–1.5 s;
+     - remote with Leo visible but behind another app, 0.06–1.90 s across 6 runs;
+     - remote with Leo's window covered: no reload at 4 s, reloaded by 8 s, and once revealed, reloaded within 0.64 s.
+2. **Unsaved edits are never changed or written:**
+   - `LeoEditorDocumentAgentEditTests/dirtyChangeKeepsBufferAndTheirsText`, `saveWhileConflictedNeverWrites`;
+   - `LeoEditorDocumentStaleTheirsTests/saveMergeAfterRefusedRevertNeverDropsTheNewerAgentWrite`;
+   - `LeoMergeGateFixesTests`, for ⌘S during a merge.
+   - Capture: 06b.
+3. **Resolve view:**
+   - `LeoMergeSessionTests/autoMergedChunksInResultWithoutInput`;
+   - `LeoMergeViewControllerTests/saveMergeWritesResultTextExactly`;
+   - `LeoEditorDocumentMergeTests/saveMergeWritesExactResultAndBecomesBase`.
+   - Captures: 06c before and after picking a side.
+4. **Keep Mine:**
+   - `LeoEditorDocumentAgentEditTests/keepMineWritesExpectingObservedAndKeepsTheirs`;
+   - `LeoKeepMineNoticeTests/showAgentsVersionOpensDiff`, `agentsVersionStaysViewableAfterTheNoticeGoes`.
+5. **Offline:**
+   - `LeoPendingSaveTests/commandSOfflineMarksPendingNoWrite`, `reconnectUnchangedWrites`, `reconnectChangedShowsConflict`;
+   - `LeoMergeViewControllerTests/disconnectDuringMergeSaveBecomesPending`.
+   - Capture: 08a.
+   - Round trip: machine off → edit → save (pending) → the agent changes the file → machine on. Result: the 06b banner, and the file on disk untouched.
+6. **Deleted file:**
+   - `LeoEditorDocumentTests/aDeletedFileShowsItsBannerCleanOrDirty`;
+   - `LeoEditorBannerTests/deletedCleanOffersRestore`, `deletedDirtyOffersSaveToRecreate`;
+   - `LeoOpenFileWatcherTests/renameReArms`.
+   - Captures: the deleted banner, clean and dirty.
 
 ## Open questions
 
