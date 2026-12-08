@@ -19,7 +19,7 @@ readonly AGENT_EDIT_GROUP_PATTERN='^(LeoEditorDocument|LeoEditorBuffer|LeoOpenFi
 readonly NAVIGATION_GROUP_PATTERN='^(LeoQuickOpen|LeoSymbolNavigator|LeoSymbolOutline|LeoJumpBar|LeoProjectSearch|LeoSearchNavigator|LeoReplace(All|Integration)|LeoEditorPreview|LeoWorkspaceBrowserReveal|LeoNavigationMenu|LeoNavigationFixture)'
 
 # The `engine-m2` group (docs/plans/2026-12-08-ide-editor-engine-m2.md): folding, multi-cursor, the editor engine.
-readonly ENGINE_M2_GROUP_PATTERN='^(LeoFold|LeoMultiCursor|LeoCaretOverlay|LeoEditorKeys|LeoProjection|LeoParagraphRefresh|LeoEditorGutter|LeoEditorTextKit2|LeoEditorSharedBuffer|LeoEngineM2)'
+readonly ENGINE_M2_GROUP_PATTERN='^(LeoFold[A-Z]|LeoMultiCursor|LeoCaretOverlay|LeoEditorKeys|LeoProjection|LeoParagraphRefresh|LeoEditorGutter|LeoEditorTextKit2|LeoEditorSharedBuffer|LeoEngineM2)'
 
 # Every Tests/Leo suite whose name matches `pattern`, comma-separated.
 suites_matching() {
