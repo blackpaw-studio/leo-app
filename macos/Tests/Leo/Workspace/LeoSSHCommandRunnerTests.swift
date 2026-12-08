@@ -165,8 +165,18 @@ struct LeoSSHCommandRunnerTests {
         #expect(await log.stdout == Data("found".utf8))
         #expect(await log.exit == .exit(status: 1, stderr: "warn"))
         let expected = try LeoSSHCommand(configuration: Self.configuration).execArguments(
-            controlPath: Self.controlPath, directory: "/srv/repo", argv: ["rg", "x"])
+            controlPath: Self.controlPath, directory: "/srv/repo", argv: ["rg", "x"], stopsWhenStdinCloses: true)
         #expect(sandbox.recordedArguments == expected)
+    }
+
+    @Test func aStreamRunsTheScriptThatStopsWhenSshGoesAway() async throws {
+        let sandbox = try Sandbox(exit: 0)
+        _ = await Self.stream(Self.runner(sandbox), LeoExecTestSupport.command(["rg", "x"], directory: "/srv/repo"))
+        let ssh = LeoSSHCommand(configuration: Self.configuration)
+        let streamed = try ssh.execArguments(controlPath: Self.controlPath, directory: "/srv/repo", argv: ["rg", "x"], stopsWhenStdinCloses: true)
+        let plain = try ssh.execArguments(controlPath: Self.controlPath, directory: "/srv/repo", argv: ["rg", "x"])
+        #expect(sandbox.recordedArguments == streamed)
+        #expect(sandbox.recordedArguments != plain, "a buffered run keeps the plain exec script")
     }
 
     @Test func streamWithoutALiveConnectionNeverLaunches() async throws {

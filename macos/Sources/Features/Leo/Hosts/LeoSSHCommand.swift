@@ -172,15 +172,32 @@ struct LeoSSHCommand: Sendable {
         #"PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$HOME/.local/bin"; export PATH; "#
         + #"cd -- "$1" || exit 125; shift; command -v -- "$1" >/dev/null || exit 127; exec "$@""#
 
+    /// The script for a streamed command (no stdin data). A cancelled stream only kills the
+    /// local ssh, and without a pty the remote command gets no SIGHUP, so it would run on to the
+    /// end of its scan. Here the command runs in the background while a watcher reads the
+    /// session's stdin, which the local side holds open; when ssh goes away that stdin hits EOF
+    /// and the watcher signals the whole process group, which sshd made for this session alone
+    /// (it calls setsid for a session without a pty). Otherwise the command's exit status is
+    /// passed through and the watcher is stopped. The checks and their 125/127 are as above.
+    static let leoStreamExecScript =
+        #"PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$HOME/.local/bin"; export PATH; "#
+        + #"cd -- "$1" || exit 125; shift; command -v -- "$1" >/dev/null || exit 127; "#
+        + #"exec 3<&0 </dev/null; "$@" 3<&- & leo_pid=$!; "#
+        + #"(cat <&3 >/dev/null 2>&1; kill -TERM 0) >/dev/null 2>&1 & leo_watch=$!; exec 3<&-; "#
+        + #"wait "$leo_pid"; leo_status=$?; kill "$leo_watch" 2>/dev/null; exit "$leo_status""#
+
     /// `ssh <target> /bin/sh -c '<leoExecScript>' leo-exec '<directory>' '<argv>'…` as a mux
     /// client of the tunnel's master at `controlPath`, with the same overrides as the SFTP
     /// client (no pty, no forwarding, never a connection of its own). No caller passes shell
     /// text: each of `directory` and `argv` is quoted as one word, and a NUL in any of them is
     /// refused. `execArguments(remoteCommand:)` below opens a fresh connection and stays for
     /// its existing callers.
-    func execArguments(controlPath: String, directory: String, argv: [String]) throws -> [String] {
+    /// `stopsWhenStdinCloses` runs `leoStreamExecScript` instead, for a streamed command whose
+    /// runner holds ssh's stdin open.
+    func execArguments(controlPath: String, directory: String, argv: [String], stopsWhenStdinCloses: Bool = false) throws -> [String] {
         var arguments = try muxClientArguments(controlPath: controlPath, clearsForwardings: true, isSession: true)
-        let words = ["/bin/sh", "-c", try leoShellQuote(Self.leoExecScript), "leo-exec", try leoShellQuote(directory)]
+        let script = stopsWhenStdinCloses ? Self.leoStreamExecScript : Self.leoExecScript
+        let words = ["/bin/sh", "-c", try leoShellQuote(script), "leo-exec", try leoShellQuote(directory)]
             + (try argv.map(leoShellQuote))
         arguments += [target, words.joined(separator: " ")]
         return arguments

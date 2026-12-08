@@ -36,10 +36,15 @@ struct LeoSSHCommandRunner: LeoStreamingCommandRunner {
 
     /// The command's stdout as it arrives. The exit status is mapped as `run` maps it, so a
     /// missing tool, a missing folder or a lost connection ends the stream with that error in
-    /// place of `.exit`.
+    /// place of `.exit`. A command without stdin data runs under `leoStreamExecScript` with ssh's
+    /// stdin held open, so ending the stream stops the remote command too, not just local ssh.
     func stream(_ request: LeoCommand) -> LeoCommandStream {
         let launch: LeoExecProcess.Request
-        do throws(LeoCommandError) { launch = try self.launch(for: request) } catch { return .failed(error) }
+        do throws(LeoCommandError) {
+            launch = try self.launch(for: request, stopsWhenStdinCloses: request.stdin == nil)
+        } catch {
+            return .failed(error)
+        }
         return .producing { [self] continuation in
             do {
                 for try await event in process.stream(launch) {
@@ -57,18 +62,19 @@ struct LeoSSHCommandRunner: LeoStreamingCommandRunner {
 
     /// The ssh launch for `request`, checked first: refused commands and a missing master never
     /// start ssh.
-    private func launch(for request: LeoCommand) throws(LeoCommandError) -> LeoExecProcess.Request {
+    private func launch(for request: LeoCommand, stopsWhenStdinCloses: Bool = false) throws(LeoCommandError) -> LeoExecProcess.Request {
         if let reason = request.invalidReason { throw .launchFailed(reason) }
         try requireLiveConnection()
         let arguments: [String]
         do {
-            arguments = try command.execArguments(controlPath: controlPath, directory: request.directory, argv: request.argv)
+            arguments = try command.execArguments(
+                controlPath: controlPath, directory: request.directory, argv: request.argv, stopsWhenStdinCloses: stopsWhenStdinCloses)
         } catch {
             throw .launchFailed("cannot build the ssh command")
         }
         return LeoExecProcess.Request(
             executable: sshExecutable, arguments: arguments, directory: nil, environment: nil, stdin: request.stdin,
-            timeout: request.timeout, outputLimit: request.outputLimit)
+            timeout: request.timeout, outputLimit: request.outputLimit, keepsStdinOpen: stopsWhenStdinCloses)
     }
 
     /// No master means no connection: fail now rather than let ssh try to dial.

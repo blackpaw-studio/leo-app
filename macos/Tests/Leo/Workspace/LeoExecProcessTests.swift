@@ -253,14 +253,32 @@ struct LeoExecProcessTests {
 
     // MARK: Streaming
 
-    static func stream(_ arguments: [String], process: LeoExecProcess = LeoExecProcess(), limit: Int = 1 << 20) async -> LeoStreamLog {
+    static func stream(
+        _ arguments: [String], process: LeoExecProcess = LeoExecProcess(), limit: Int = 1 << 20,
+        ceiling: Int = LeoCommandOutputLimit.stream
+    ) async -> LeoStreamLog {
         let log = LeoStreamLog()
         await log.consume(
             process.stream(
                 LeoExecProcess.Request(
                     executable: sh, arguments: arguments, directory: "/", environment: nil, stdin: nil, timeout: .seconds(30),
-                    outputLimit: limit)))
+                    outputLimit: limit),
+                ceiling: ceiling))
         return log
+    }
+
+    @Test func aStreamPastItsCeilingFailsAsOutputTooLargeAndKillsTheGroup() async throws {
+        let directory = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pidFile = directory.appendingPathComponent("grandchild")
+        // The grandchild keeps no pipe open, so only a kill of the group can end it early.
+        let script = "sleep \(Int(Self.hangGuard * 2)) >/dev/null 2>&1 & echo $! > '\(pidFile.path)'; head -c 200000 /dev/zero"
+        let log = await Self.stream(["-c", script], ceiling: 1_000)
+        let grandchild = try #require(LeoExecTestSupport.pid(in: pidFile))
+        defer { kill(grandchild, SIGKILL) }
+        #expect(await log.failure == .outputTooLarge)
+        #expect(await log.stdout.count <= 64 * 1024 + 1_000, "reading stops at the chunk that crossed the ceiling")
+        await awaitCondition(timeout: Self.hangGuard, message: "the grandchild outlived the ceiling kill") { kill(grandchild, 0) != 0 }
     }
 
     @Test func aStreamYieldsAllOutputPastTheLimitThenTheExit() async throws {
