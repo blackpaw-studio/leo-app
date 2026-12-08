@@ -278,7 +278,8 @@ final class LeoMultiCursorController {
         let index = textView.lineIndex
         let lines = index.line(at: caret.lower)...index.line(at: max(caret.lower, caret.upper - 1))
         guard !stack.projection.hiddenRanges(intersecting: lines).isEmpty else { return }
-        stack.revealHidden(touching: lines, forEditing: false)
+        // ⌘D is a jump: it opens the folds holding the match (decision 3).
+        stack.revealHidden(touching: lines, reason: .selection(isUserMove: false))
     }
 
     private func scrollToPrimary() {
