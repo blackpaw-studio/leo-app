@@ -153,6 +153,34 @@ final class LeoFoldController {
         guard projection != stack.intendedProjection else { return }
         stack.apply(projection)
         stack.textView?.assertTextKit2()
+        if stack.projection == projection { moveCaretsOutOfFolds() }
+    }
+
+    /// Every caret end a fold just hid goes to the end of the fold's header
+    /// line, the primary and any others alike (carets that meet there merge),
+    /// so typing never lands in hidden text or opens the fold it went into.
+    private func moveCaretsOutOfFolds() {
+        guard let stack, let textView = stack.textView, let buffer = stack.buffer else { return }
+        let index = buffer.lineIndex
+        let projection = stack.projection
+        let visible = { (offset: Int) -> Int in
+            guard case .hidden(let fold) = projection.role(ofLine: index.line(at: offset)), fold.presentation == .inline else { return offset }
+            return stack.headerEnd(of: fold, in: index)
+        }
+        if let carets = textView.multiCursor, carets.selection.isMulti {
+            let selection = carets.selection
+            let moved = selection.carets.map { LeoCaret(anchor: visible($0.anchor), head: visible($0.head), goalX: $0.goalX) }
+            guard moved != selection.carets else { return }
+            carets.setSelection(LeoMultiSelection(moved, primary: moved[selection.primaryIndex]))
+            return
+        }
+        let ranges = textView.selectedRanges.map(\.rangeValue)
+        let moved = ranges.map { range in
+            let start = visible(range.location)
+            return NSRange(location: start, length: max(visible(NSMaxRange(range)) - start, 0))
+        }
+        guard moved != ranges else { return }
+        textView.setSelectedRanges(moved.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
     }
 
     // MARK: - From the view
