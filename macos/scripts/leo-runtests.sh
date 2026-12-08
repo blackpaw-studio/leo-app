@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build + run the Leo Swift test suite headlessly (works with a locked console).
 # Usage: macos/scripts/leo-runtests.sh [label]   (from any checkout or lane root)
-#        macos/scripts/leo-runtests.sh --group changes-review|agent-edit|navigation   (only that group's suites, host tier on)
+#        macos/scripts/leo-runtests.sh --group changes-review|agent-edit|navigation|engine-m2   (only that group's suites, host tier on)
 # Logs: /tmp/leo-build-<label>.log, /tmp/leo-tests-<label>.log.
 # Sourcing this file only defines its functions (see test_leo-runtests.sh).
 set -uo pipefail
@@ -18,6 +18,9 @@ readonly AGENT_EDIT_GROUP_PATTERN='^(LeoEditorDocument|LeoEditorBuffer|LeoOpenFi
 # The `navigation` group (docs/plans/2026-12-07-ide-navigation.md): Quick Open, symbols, project search.
 readonly NAVIGATION_GROUP_PATTERN='^(LeoQuickOpen|LeoSymbolNavigator|LeoSymbolOutline|LeoJumpBar|LeoProjectSearch|LeoSearchNavigator|LeoReplace(All|Integration)|LeoEditorPreview|LeoWorkspaceBrowserReveal|LeoNavigationMenu|LeoNavigationFixture)'
 
+# The `engine-m2` group (docs/plans/2026-12-08-ide-editor-engine-m2.md): folding, multi-cursor, the editor engine.
+readonly ENGINE_M2_GROUP_PATTERN='^(LeoFold|LeoMultiCursor|LeoCaretOverlay|LeoEditorKeys|LeoProjection|LeoParagraphRefresh|LeoEditorGutter|LeoEditorTextKit2|LeoEditorSharedBuffer|LeoEngineM2)'
+
 # Every Tests/Leo suite whose name matches `pattern`, comma-separated.
 suites_matching() {
   grep -rhE '^(@MainActor )?(final )?(struct|class) [A-Za-z0-9]+Tests?\b' Tests/Leo \
@@ -31,6 +34,7 @@ group_filter() {
     changes-review) suites_matching "$CHANGES_REVIEW_GROUP_PATTERN" ;;
     agent-edit) suites_matching "$AGENT_EDIT_GROUP_PATTERN" ;;
     navigation) suites_matching "$NAVIGATION_GROUP_PATTERN" ;;
+    engine-m2) suites_matching "$ENGINE_M2_GROUP_PATTERN" ;;
   esac
 }
 
