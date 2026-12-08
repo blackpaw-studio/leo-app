@@ -94,10 +94,15 @@ final class LeoQuickOpenRowView: NSTableCellView {
 
 /// The selection as a rounded accent bar inset from the list's edges.
 final class LeoQuickOpenTableRowView: NSTableRowView {
+    /// The field has focus, not the list, yet the selection is the accent colour (03a).
+    override var isEmphasized: Bool {
+        get { true }
+        set {}
+    }
+
     override func drawSelection(in dirtyRect: NSRect) {
         guard selectionHighlightStyle != .none else { return }
-        let color: NSColor = isEmphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
-        color.setFill()
+        NSColor.selectedContentBackgroundColor.setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 6, dy: 1), xRadius: 8, yRadius: 8).fill()
     }
 }

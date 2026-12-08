@@ -48,9 +48,22 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         layer?.borderColor = NSColor.separatorColor.cgColor
     }
 
+    /// The row the list highlights, -1 for none.
+    var highlightedRow: Int { table.selectedRow }
+
     // MARK: - Layout
 
     private func build() {
+        // The blur alone lets the terminal and the editor header show through the list.
+        let backing = LeoQuickOpenBackingView()
+        backing.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(backing)
+        NSLayoutConstraint.activate([
+            backing.topAnchor.constraint(equalTo: topAnchor),
+            backing.bottomAnchor.constraint(equalTo: bottomAnchor),
+            backing.leadingAnchor.constraint(equalTo: leadingAnchor),
+            backing.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
         let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil) ?? NSImage())
         icon.contentTintColor = .secondaryLabelColor
         icon.symbolConfiguration = .init(pointSize: 17, weight: .regular)
@@ -178,7 +191,11 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         titleTag.stringValue = controller.title
         cachedTag.isHidden = !controller.isCached
         if field.stringValue != controller.query, field.currentEditor() == nil { field.stringValue = controller.query }
+        // `reloadData` re-selects row 0 (the list allows no empty selection) and says so: that
+        // notification is the view's own doing, not the user's, and must not reach the model.
+        isSyncingSelection = true
         table.reloadData()
+        isSyncingSelection = false
         syncSelection()
         let shown = min(controller.rows.count, Self.visibleRows)
         listHeight?.constant = LeoQuickOpenRowView.height * CGFloat(max(shown, 2))
@@ -276,5 +293,23 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         let target = Self.target(for: flags)
         Task { await controller.accept(target) }
         return true
+    }
+}
+
+/// An opaque-leaning layer under the panel's content, in the window background colour.
+private final class LeoQuickOpenBackingView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.94).cgColor
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        needsDisplay = true
     }
 }
