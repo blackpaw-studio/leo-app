@@ -8,10 +8,12 @@ import LeoKit
 ///
 /// - the child leads its own process group, and every signal goes to the whole group, so a
 ///   hook or filter it started cannot outlive a timeout or cancel;
-/// - stdout past `outputLimit` kills the group and fails as `.outputTooLarge`;
+/// - stdout past `outputLimit` kills the group and fails as `.outputTooLarge` (a buffered run;
+///   `stream` hands stdout over as it arrives instead, and the caller stops it);
 /// - at the timeout it sends SIGTERM, then SIGKILL after one second, then stops waiting one
 ///   second later, all through `LeoProcessScheduler` so tests step it by hand;
-/// - cancelling the calling task fails as `.cancelled` at once and kills the group;
+/// - cancelling the calling task fails as `.cancelled` at once and kills the group; for a
+///   stream, so does ending the stream early (cancelling its consumer, or letting go of it);
 /// - on every way of finishing the pipe readers end and their descriptors close, even when a
 ///   process that left the group still holds the other end.
 ///
@@ -45,14 +47,40 @@ struct LeoExecProcess: Sendable {
     }
 
     func run(_ request: Request) async throws(LeoCommandError) -> LeoCommandResult {
-        let run = LeoExecRun(scheduler: scheduler, outputLimit: request.outputLimit)
+        let run = LeoExecRun(scheduler: scheduler, output: .buffered(limit: request.outputLimit))
         onRunCreated?(run)
         let outcome: Result<LeoCommandResult, LeoCommandError> = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in run.start(request, continuation: continuation) }
+            await withCheckedContinuation { continuation in
+                run.start(request) { continuation.resume(returning: $0) }
+            }
         } onCancel: {
             run.cancel()
         }
         return try outcome.get()
+    }
+
+    /// The same run, with stdout handed over chunk by chunk as it is read and no output limit.
+    /// The stream ends with `.exit` (its `stdout` stays empty) or throws what `run` would.
+    /// Ending it early (the consumer is cancelled or lets go) cancels the run, which kills the
+    /// group exactly as a cancelled `run` does.
+    func stream(_ request: Request) -> LeoCommandStream {
+        LeoCommandStream { continuation in
+            let run = LeoExecRun(scheduler: scheduler, output: .streamed { continuation.yield(.stdout($0)) })
+            onRunCreated?(run)
+            // Set before the launch, so an end that comes first still reaches the run.
+            continuation.onTermination = { termination in
+                if case .cancelled = termination { run.cancel() }
+            }
+            run.start(request) { outcome in
+                switch outcome {
+                case .success(let result):
+                    continuation.yield(.exit(status: result.status, stderr: result.stderr))
+                    continuation.finish()
+                case .failure(let error):
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
     }
 }
 
@@ -63,16 +91,29 @@ extension Duration {
     }
 }
 
-/// One run's state. Every field but `readBuffer` is guarded by `lock`; the continuation resumes
+/// Where a run's stdout goes.
+private enum LeoExecOutput {
+    /// Kept for the result, failing the run as `.outputTooLarge` past `limit`.
+    case buffered(limit: Int)
+    /// Handed over chunk by chunk, in order, on the run's queue; never limited.
+    case streamed(@Sendable (Data) -> Void)
+}
+
+/// One run's state. Every field but `readBuffer` is guarded by `lock`; the completion is called
 /// exactly once. The dispatch sources run on `queue`, which owns `readBuffer`.
 private final class LeoExecRun: @unchecked Sendable {
+    typealias Completion = @Sendable (Result<LeoCommandResult, LeoCommandError>) -> Void
+
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "studio.blackpaw.leo.exec", qos: .userInitiated)
     private let scheduler: LeoProcessScheduler
     private let outputLimit: Int
+    /// The streamed output's receiver, dropped when the run ends so nothing reaches it later
+    /// (and so it no longer holds the stream that holds this run).
+    private var onOutput: (@Sendable (Data) -> Void)?
     private let finished = DispatchSemaphore(value: 0)
     private var readBuffer = [UInt8](repeating: 0, count: 64 * 1024)
-    private var continuation: CheckedContinuation<Result<LeoCommandResult, LeoCommandError>, Never>?
+    private var completion: Completion?
     private var sources: [any DispatchSourceProtocol] = []
     /// The child's pid, which is its process group id, until the leader has been reaped. The
     /// leader stays unreaped until the run is over, so the id cannot be reused while a signal
@@ -87,22 +128,29 @@ private final class LeoExecRun: @unchecked Sendable {
     private var completed = false
     private var endedAbnormally = false
 
-    init(scheduler: LeoProcessScheduler, outputLimit: Int) {
+    init(scheduler: LeoProcessScheduler, output: LeoExecOutput) {
         self.scheduler = scheduler
-        self.outputLimit = outputLimit
+        switch output {
+        case .buffered(let limit):
+            outputLimit = limit
+        case .streamed(let receiver):
+            outputLimit = .max
+            onOutput = receiver
+        }
     }
 
     // MARK: Start
 
-    func start(_ launch: LeoExecProcess.Request, continuation: CheckedContinuation<Result<LeoCommandResult, LeoCommandError>, Never>) {
+    func start(_ launch: LeoExecProcess.Request, completion: @escaping Completion) {
         lock.lock()
         if cancelRequested {
             completed = true
+            onOutput = nil
             lock.unlock()
-            continuation.resume(returning: .failure(.cancelled))
+            completion(.failure(.cancelled))
             return
         }
-        self.continuation = continuation
+        self.completion = completion
         lock.unlock()
 
         let child: LeoSpawnedProcess
@@ -152,6 +200,12 @@ private final class LeoExecRun: @unchecked Sendable {
         }
         lock.lock()
         guard !completed else { lock.unlock(); return }
+        if isOutput, let onOutput {
+            lock.unlock()
+            // On the run's serial queue, so chunks arrive in order and all before the exit.
+            onOutput(Data(readBuffer[..<count]))
+            return
+        }
         if isOutput {
             stdout.append(contentsOf: readBuffer[..<count])
         } else if stderr.count < LeoExecProcess.stderrLimit {
@@ -237,15 +291,16 @@ private final class LeoExecRun: @unchecked Sendable {
 
     // MARK: Ending
 
-    /// Resumes the caller once, ends every reader and the writer (closing their descriptors, whoever
+    /// Reports the outcome once, ends every reader and the writer (closing their descriptors, whoever
     /// still holds the other ends), and lets the reaper finish.
     private func complete(_ result: Result<LeoCommandResult, LeoCommandError>) {
         lock.lock()
         guard !completed else { lock.unlock(); return }
         completed = true
         if case .failure = result { endedAbnormally = true }
-        let continuation = self.continuation
-        self.continuation = nil
+        let completion = self.completion
+        self.completion = nil
+        onOutput = nil
         let ending = sources
         sources = []
         stdout = Data()
@@ -253,7 +308,7 @@ private final class LeoExecRun: @unchecked Sendable {
         lock.unlock()
         ending.forEach { $0.cancel() }
         finished.signal()
-        continuation?.resume(returning: result)
+        completion?(result)
     }
 
     private func timeoutFired() {

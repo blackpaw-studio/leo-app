@@ -250,4 +250,33 @@ struct LeoExecProcessTests {
         #expect(await outcome.value?.failure == .timedOut)
         await awaitCondition(timeout: Self.hangGuard, message: "the readers were never ended, so the run is still held") { created.value == nil }
     }
+
+    // MARK: Streaming
+
+    static func stream(_ arguments: [String], process: LeoExecProcess = LeoExecProcess(), limit: Int = 1 << 20) async -> LeoStreamLog {
+        let log = LeoStreamLog()
+        await log.consume(
+            process.stream(
+                LeoExecProcess.Request(
+                    executable: sh, arguments: arguments, directory: "/", environment: nil, stdin: nil, timeout: .seconds(30),
+                    outputLimit: limit)))
+        return log
+    }
+
+    @Test func aStreamYieldsAllOutputPastTheLimitThenTheExit() async throws {
+        let log = await Self.stream(["-c", "head -c 200000 /dev/zero; echo err >&2; exit 3"], limit: 1_000)
+        #expect(await log.stdout.count == 200_000, "the output limit does not apply to a stream")
+        #expect(await log.exit == .exit(status: 3, stderr: "err\n"))
+        #expect(await log.didEnd)
+        #expect(await log.failure == nil)
+    }
+
+    @Test func aFinishedStreamReleasesItsRun() async throws {
+        let manual = LeoManualScheduler()
+        let created = LeoWeakBox()
+        let process = LeoExecProcess(scheduler: manual.scheduler, onRunCreated: { created.value = $0 })
+        let log = await Self.stream(["-c", "echo hi"], process: process)
+        #expect(await log.stdout == Data("hi\n".utf8))
+        await awaitCondition(timeout: Self.hangGuard, message: "the finished stream's run is still held") { created.value == nil }
+    }
 }
