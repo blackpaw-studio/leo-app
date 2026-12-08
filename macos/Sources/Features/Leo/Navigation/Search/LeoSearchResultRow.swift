@@ -57,15 +57,17 @@ final class LeoSearchFileRowView: NSTableCellView {
         icon.symbolConfiguration = .init(pointSize: 11, weight: .regular)
         icon.contentTintColor = .systemOrange
         name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        name.lineBreakMode = .byTruncatingTail
+        LeoSearchRowText.makeSingleLine(name)
+        name.setContentCompressionResistancePriority(.init(2), for: .horizontal)
         folder.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         folder.textColor = .tertiaryLabelColor
+        LeoSearchRowText.makeSingleLine(folder)
         folder.lineBreakMode = .byTruncatingMiddle
         folder.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         folder.setContentHuggingPriority(.init(1), for: .horizontal)
         count.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
         count.textColor = .secondaryLabelColor
-        for view in [chevron, icon, name, count] {
+        for view in [chevron, icon, count] {
             view.setContentHuggingPriority(.required, for: .horizontal)
             view.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         }
@@ -90,9 +92,9 @@ final class LeoSearchFileRowView: NSTableCellView {
         let attributes: [NSAttributedString.Key: Any] = header.isDeleted
             ? [.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: NSColor.secondaryLabelColor]
             : [.foregroundColor: NSColor.labelColor]
-        name.attributedStringValue = NSAttributedString(
+        name.attributedStringValue = LeoSearchRowText.truncatingTail(NSAttributedString(
             string: LeoSFTPServerText.sanitized(header.name),
-            attributes: attributes.merging([.font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)]) { $1 })
+            attributes: attributes.merging([.font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)]) { $1 }))
         folder.stringValue = LeoSFTPServerText.sanitized(header.folder)
         count.stringValue = header.count.formatted()
         let state = isCollapsed ? "collapsed" : "expanded"
@@ -115,8 +117,7 @@ final class LeoSearchMatchRowView: NSTableCellView {
         number.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         number.textColor = .tertiaryLabelColor
         number.alignment = .right
-        text.lineBreakMode = .byTruncatingTail
-        text.cell?.truncatesLastVisibleLine = true
+        LeoSearchRowText.makeSingleLine(text)
         text.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         for view in [number, text] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -136,7 +137,27 @@ final class LeoSearchMatchRowView: NSTableCellView {
 
     func show(_ match: LeoSearchMatch, replacements: [String]?) {
         number.stringValue = "\(match.line)"
-        text.attributedStringValue = LeoSearchResultText.attributed(match, replacements: replacements)
+        text.attributedStringValue = LeoSearchRowText.truncatingTail(LeoSearchResultText.attributed(match, replacements: replacements))
         setAccessibilityLabel("Line \(match.line): \(text.stringValue)")
+    }
+}
+
+/// One-line row text: never wraps, cut at the tail.
+enum LeoSearchRowText {
+    static func makeSingleLine(_ field: NSTextField) {
+        field.lineBreakMode = .byTruncatingTail
+        field.maximumNumberOfLines = 1
+        field.usesSingleLineMode = true
+        field.cell?.wraps = false
+        field.cell?.truncatesLastVisibleLine = true
+    }
+
+    /// An attributed string's own paragraph style wins over its field's line break mode.
+    static func truncatingTail(_ text: NSAttributedString) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let copy = NSMutableAttributedString(attributedString: text)
+        copy.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: copy.length))
+        return copy
     }
 }
