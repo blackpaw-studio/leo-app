@@ -100,7 +100,7 @@ public final class LeoTreeSitterDocument {
         self.content = content
         tagsLanguage = configuration.language
         tagsQuery = configuration.queries[.custom("tags")]
-        folds = LeoFoldEngine(source: FoldSource(configuration: configuration), content: content)
+        folds = LeoFoldEngine(configuration: configuration, content: content, length: length)
         let inline = language == .markdown ? LeoTreeSitterLanguages.markdownInlineConfiguration() : nil
         let languageProvider: LanguageLayer.LanguageProvider = { name in
             name == "markdown_inline" ? inline : nil
@@ -130,6 +130,7 @@ public final class LeoTreeSitterDocument {
 
     /// Call before the edit lands, with the range it replaces.
     public func willChange(in range: NSRange) {
+        folds.willChange(in: range)
         client.willChangeContent(in: range)
     }
 
@@ -137,7 +138,7 @@ public final class LeoTreeSitterDocument {
     /// text before it), `delta` the change in length.
     public func didChange(in range: NSRange, delta: Int) {
         revision += 1
-        folds.didChange()
+        folds.didChange(in: range, delta: delta)
         client.didChangeContent(in: range, delta: delta)
     }
 

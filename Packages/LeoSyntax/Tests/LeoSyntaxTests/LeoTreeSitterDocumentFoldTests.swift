@@ -88,6 +88,40 @@ struct LeoTreeSitterDocumentFoldTests {
         #expect(viewport.map(\.startLine) == [3, 6])
     }
 
+    @Test("a viewport asked before any whole-document pass queries only those lines, and matches the whole set")
+    func viewportFirstMatchesWholeDocumentSlice() async throws {
+        let source = (0..<6).map { "func f\($0)() {\n    work()\n}\n" }.joined()
+        let viewportDocument = try document(Box(source), .swift, "swift")
+        let viewport = await viewportDocument.foldResult(in: 4..<9)
+        #expect(!viewport.isStale)
+        #expect(viewport.ranges.map(\.startLine) == [3, 6])
+        #expect(viewportDocument.folds.computationCount == 0)
+
+        let whole = try await document(Box(source), .swift, "swift").foldRanges(in: nil)
+        #expect(viewport.ranges == whole.filter { $0.startLine < 9 && $0.endLine >= 4 })
+    }
+
+    @Test("after edits the incrementally updated tree gives the ranges a fresh parse of the same text gives")
+    func incrementalTreeMatchesFreshParse() async throws {
+        let box = Box("struct A {\n    func f() {\n        work()\n    }\n}\n")
+        let document = try document(box, .swift, "swift")
+        _ = await document.foldRanges(in: nil)
+        func replace(_ range: NSRange, with replacement: String) {
+            document.willChange(in: range)
+            box.text = (box.text as NSString).replacingCharacters(in: range, with: replacement)
+            document.didChange(in: range, delta: (replacement as NSString).length - range.length)
+        }
+        replace(NSRange(location: 0, length: 0), with: "// header\nenum E {\n    case a\n}\n")
+        replace(NSRange(location: (box.text as NSString).range(of: "work()").location, length: 6), with: "items.map { x in\n            x\n        }")
+        replace((box.text as NSString).range(of: "    case a\n"), with: "")
+
+        let incremental = await document.foldRanges(in: nil)
+        let fresh = try await self.document(Box(box.text), .swift, "swift").foldRanges(in: nil)
+        #expect(!incremental.isEmpty)
+        #expect(incremental == fresh)
+        #expect(await document.foldRanges(in: 3..<6) == fresh.filter { $0.startLine < 6 && $0.endLine >= 3 })
+    }
+
     @Test("the ranges are cached per revision and recomputed after an edit")
     func cacheInvalidatesOnReparse() async throws {
         let box = Box("func one() {\n    work()\n}\n")
