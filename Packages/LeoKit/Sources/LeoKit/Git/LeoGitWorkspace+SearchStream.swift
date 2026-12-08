@@ -25,7 +25,7 @@ extension LeoGitWorkspace {
                 let outcome = try await self.streamSearch(query, useRipgrep: useRipgrep) { continuation.yield(.file($0)) }
                 let summary = LeoSearchSummary(
                     engine: outcome.engine, searchedFiles: outcome.searchedFiles, elapsed: now() - start,
-                    isTruncated: outcome.isTruncated)
+                    isTruncated: outcome.isTruncated, cap: outcome.cap)
                 continuation.yield(.finished(summary))
                 continuation.finish()
             } catch {
@@ -58,6 +58,7 @@ extension LeoGitWorkspace {
         let engine: LeoSearchEngine
         let searchedFiles: Int?
         let isTruncated: Bool
+        var cap: LeoSearchCapKind?
     }
 
     private func streamSearch(
@@ -87,12 +88,13 @@ extension LeoGitWorkspace {
             admit(try parsing { try parser.consume(chunk) })
             return !cap.isTruncated
         }
-        guard let exit else { return SearchOutcome(engine: .ripgrep, searchedFiles: nil, isTruncated: true) }
+        guard let exit else { return SearchOutcome(engine: .ripgrep, searchedFiles: nil, isTruncated: true, cap: cap.stoppedAt) }
         // 0 = matches, 1 = none, 2 = an error somewhere (maybe with partial results).
         if exit.status == 2, !sawOutput { throw .failed(status: 2, stderr: exit.stderr) }
         guard exit.status <= 2 else { throw .failed(status: exit.status, stderr: exit.stderr) }
         admit(try parsing { try parser.finish() })
-        return SearchOutcome(engine: .ripgrep, searchedFiles: parser.summary?.searchedFiles, isTruncated: cap.isTruncated)
+        return SearchOutcome(engine: .ripgrep, searchedFiles: parser.summary?.searchedFiles, isTruncated: cap.isTruncated,
+                             cap: cap.stoppedAt)
     }
 
     /// Two runs: the lines with their first column, then every match's text (`-o`). The lines run
@@ -122,7 +124,10 @@ extension LeoGitWorkspace {
         for file in try parsing({ try parser.finish() }) {
             if let kept = cap.admit(file) { publish(kept) }
         }
-        return SearchOutcome(engine: .gitGrep, searchedFiles: nil, isTruncated: stoppedAtCap || cap.isTruncated)
+        // The lines run stops past either cap; the file cap is the one it names when files lead.
+        let linesCap: LeoSearchCapKind? = stoppedAtCap ? (parser.fileCount > LeoSearchQuery.maxFiles ? .files : .rows) : nil
+        return SearchOutcome(engine: .gitGrep, searchedFiles: nil, isTruncated: stoppedAtCap || cap.isTruncated,
+                             cap: cap.stoppedAt ?? linesCap)
     }
 
     /// The `-o` run, or nil when there is nothing to ask it: no lines, or no file it can name.

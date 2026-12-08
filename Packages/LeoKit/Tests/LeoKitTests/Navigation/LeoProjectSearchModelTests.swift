@@ -295,12 +295,37 @@ struct LeoProjectSearchModelTests {
 
     // MARK: Caps and stats
 
+    /// Rows are capped, occurrences are summed: the message names the cap that stopped the search,
+    /// in the unit it counts, even when the occurrence total passes the other cap's number.
+    @Test func truncationMessageNamesTheCapThatStoppedTheSearch() async {
+        let twoPerLine = #"{"type":"match","data":{"path":{"text":"./a.txt"},"lines":{"text":"xx\n"},"line_number":\#(1),"absolute_offset":0,"submatches":[{"match":{"text":"x"},"start":0,"end":1},{"match":{"text":"x"},"start":1,"end":2}]}}"# + "\n"
+        let begin = #"{"type":"begin","data":{"path":{"text":"./a.txt"}}}"# + "\n"
+        let end = #"{"type":"end","data":{"path":{"text":"./a.txt"},"binary_offset":null,"stats":{}}}"# + "\n"
+        let rows = Self.rig(rg: { _ in [.text(begin + String(repeating: twoPerLine, count: LeoSearchQuery.maxMatches + 1) + end), .hang] })
+        await rows.search("x")
+        #expect(rows.model.matchCount > LeoSearchQuery.maxMatches, "occurrences pass the row cap")
+        #expect(rows.model.truncationMessage == "Showing the first 10,000 matching lines, refine the search")
+
+        // 2,000 files stop the search with more than 10,000 occurrences: still the file cap.
+        let subs = (0..<6).map { #"{"match":{"text":"x"},"start":\#($0),"end":\#($0 + 1)}"# }.joined(separator: ",")
+        let wide = (0...LeoSearchQuery.maxFiles).map { index -> Step in
+            let path = #"{"text":"./f\#(index).txt"}"#
+            return .text(#"{"type":"begin","data":{"path":\#(path)}}"# + "\n"
+                + #"{"type":"match","data":{"path":\#(path),"lines":{"text":"xxxxxx\n"},"line_number":1,"absolute_offset":0,"submatches":[\#(subs)]}}"# + "\n"
+                + #"{"type":"end","data":{"path":\#(path),"binary_offset":null,"stats":{}}}"# + "\n")
+        }
+        let files = Self.rig(rg: { _ in wide + [.exit(0)] })
+        await files.search("x")
+        #expect(files.model.matchCount >= LeoSearchQuery.maxMatches)
+        #expect(files.model.truncationMessage == "Showing the first 2,000 files, refine the search")
+    }
+
     @Test func truncationMessage() async {
         let matchCap = Self.rig(rg: { _ in [.text(LeoSearchStreamTests.rgFile("a.txt", matches: LeoSearchQuery.maxMatches + 1)), .hang] })
         await matchCap.search("x")
         #expect(matchCap.model.summary?.isTruncated == true)
         #expect(matchCap.model.matchCount == LeoSearchQuery.maxMatches)
-        #expect(matchCap.model.truncationMessage == "Showing the first 10,000 matches, refine the search")
+        #expect(matchCap.model.truncationMessage == "Showing the first 10,000 matching lines, refine the search")
         #expect(matchCap.model.replaceIsPartial)
 
         let names = (0...LeoSearchQuery.maxFiles).map { ("f\($0).txt", 1) }
@@ -445,7 +470,7 @@ struct LeoProjectSearchModelTests {
         #expect(!matchCap.model.canReplaceAll)
         #expect(
             matchCap.model.replaceDisabledReason
-                == "Results are limited to the first 10,000 matches. Narrow the search to replace all.")
+                == "Results are limited to the first 10,000 matching lines. Narrow the search to replace all.")
         #expect(matchCap.model.replaceLabel != nil, "the counts stay; replacing in one file stays the app's call")
 
         let names = (0...LeoSearchQuery.maxFiles).map { ("f\($0).txt", 1) }
