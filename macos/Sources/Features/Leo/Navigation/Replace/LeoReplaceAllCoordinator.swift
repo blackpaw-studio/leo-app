@@ -28,6 +28,7 @@ import OSLog
     /// Files planned at once: reads overlap (an SFTP round trip each), within the host's limits.
     static let planningWidth = 4
     static let cancelledMessage = "Replace All was cancelled. Nothing was changed."
+    static let searchChangedMessage = "The search changed while Replace All was planning. Nothing was changed."
     static let tooMuchTextMessage = "Too much text to replace at once. Narrow the search."
     /// Bytes of original and rewritten text a plan may hold before confirming: about 256 MB.
     static let defaultPlanTextBudget = 256 << 20
@@ -53,6 +54,9 @@ import OSLog
     private var undoLog: UndoLog?
     private var task: Task<Void, Never>?
     private var planningTask: Task<Result<Pending, Refusal>, Never>?
+    /// The search fields a running plan was started with; a change to them cancels it.
+    private var planningInput: LeoProjectSearchInput?
+    private var inputWatch: AnyCancellable?
 
     /// `store` is the row's open documents (nil: none); `makeAccess` gives a file access for the
     /// host, closed after each operation; `policy` decides what is text and its size limit;
@@ -73,6 +77,10 @@ import OSLog
         self.policy = policy
         self.planTextBudget = planTextBudget
         self.now = now
+        // `$input` publishes before the change lands, with the new value, on the main actor.
+        inputWatch = search.$input.dropFirst().sink { [weak self] input in
+            MainActor.assumeIsolated { self?.searchInputWillChange(to: input) }
+        }
     }
 
     // MARK: Replace All
@@ -96,8 +104,16 @@ import OSLog
             return await plan(results, input: input, access: access)
         }
         planningTask = planning
+        planningInput = input
         let planned = await planning.value
         planningTask = nil
+        planningInput = nil
+        // The fields stay editable while a (remote) plan runs: only what is on screen is written.
+        guard searchIsStill(input) else {
+            await access.close()
+            show([Self.searchChangedMessage])
+            return .refused(Self.searchChangedMessage)
+        }
         if planning.isCancelled {
             await access.close()
             show([Self.cancelledMessage])
@@ -117,7 +133,8 @@ import OSLog
             self.pending = pending
             notice = previousNotice
             let confirmation = LeoReplaceAllConfirmation(
-                replacements: pending.files.reduce(0) { $0 + $1.edits.count }, files: pending.files.count, skipped: pending.skipped)
+                replacements: pending.files.reduce(0) { $0 + $1.edits.count }, files: pending.files.count,
+                skipped: pending.skipped, replacement: input.replacement)
             self.confirmation = confirmation
             return .confirm(confirmation)
         }
@@ -132,6 +149,10 @@ import OSLog
         if let reason = offlineReason {
             show([reason])
             return .refused(reason)
+        }
+        guard searchIsStill(pending.input) else {
+            show([Self.searchChangedMessage])
+            return .refused(Self.searchChangedMessage)
         }
         isBusy = true
         defer { isBusy = false }
@@ -155,6 +176,16 @@ import OSLog
         self.pending = nil
         confirmation = nil
         Task { await pending.access.close() }
+    }
+
+    /// The search shows exactly `input`'s results, finished: what a plan on `input` replaces.
+    private func searchIsStill(_ input: LeoProjectSearchInput) -> Bool {
+        search.input == input && search.phase == .finished
+    }
+
+    private func searchInputWillChange(to input: LeoProjectSearchInput) {
+        guard let planningInput, input != planningInput else { return }
+        planningTask?.cancel()
     }
 
     /// Hides the notice; Undo Replace All is no longer offered.
@@ -277,6 +308,7 @@ import OSLog
     }
 
     private struct Pending {
+        let input: LeoProjectSearchInput
         let files: [PlannedFile]
         let skipped: [LeoReplaceSkip]
         let access: any LeoFileAccess
@@ -339,7 +371,7 @@ import OSLog
             case .nothing?, nil: break
             }
         }
-        return .success(Pending(files: files, skipped: Self.sorted(skipped), access: access))
+        return .success(Pending(input: input, files: files, skipped: Self.sorted(skipped), access: access))
     }
 
     private func showProgress(_ done: Int, of total: Int) {

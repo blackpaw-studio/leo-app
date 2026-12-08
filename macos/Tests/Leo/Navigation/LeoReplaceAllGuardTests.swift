@@ -11,6 +11,71 @@ struct LeoReplaceAllGuardTests {
     private typealias Support = LeoReplaceAllTests
     private static let original = "\(Support.old)\n"
 
+    /// A rig whose reads wait for `reads`, over `a.swift` holding one match.
+    private static func heldRig(_ sandbox: LeoFileSandbox, reads: LeoReplaceReadGate) async throws -> Support.Rig {
+        try sandbox.file("a.swift", original)
+        return await Support.rig(root: sandbox.root, reported: [Support.reported("a.swift", [(1, Support.old)])], access: {
+            LeoReplaceHeldAccess(base: LeoFileAccessor.local(), reads: reads)
+        })
+    }
+
+    // MARK: The search changed
+
+    @Test
+    func aReplacementChangedMidPlanWritesNothing() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let reads = LeoReplaceReadGate()
+            let rig = try await Self.heldRig(sandbox, reads: reads)
+
+            let start = Task { await rig.replace.replaceAll() }
+            await reads.arrivals(1)
+            rig.model.input.replacement = "Other"
+            reads.releaseAll()
+
+            #expect(await start.value == .refused(LeoReplaceAllCoordinator.searchChangedMessage))
+            #expect(rig.replace.confirmation == nil)
+            #expect(await rig.replace.confirm() == nil)
+            #expect(try sandbox.contents("a.swift") == Self.original)
+            await rig.pane.release()
+        }
+    }
+
+    @Test
+    func aQueryChangedMidPlanWritesNothing() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let reads = LeoReplaceReadGate()
+            let rig = try await Self.heldRig(sandbox, reads: reads)
+
+            let start = Task { await rig.replace.replaceAll() }
+            await reads.arrivals(1)
+            rig.model.input.pattern = "Old"
+            reads.releaseAll()
+
+            #expect(await start.value == .refused(LeoReplaceAllCoordinator.searchChangedMessage))
+            #expect(rig.replace.confirmation == nil)
+            #expect(await rig.replace.confirm() == nil)
+            #expect(try sandbox.contents("a.swift") == Self.original)
+            rig.model.cancel()
+            await rig.pane.release()
+        }
+    }
+
+    @Test
+    func aReplacementChangedBeforeConfirmingWritesNothing() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            try sandbox.file("a.swift", Self.original)
+            let rig = await Support.rig(root: sandbox.root, reported: [Support.reported("a.swift", [(1, Support.old)])])
+            let confirmation = try Support.confirmation(await rig.replace.replaceAll())
+            #expect(confirmation.detail.contains("“\(Support.new)”"), "the sheet says what each match becomes")
+
+            rig.model.input.replacement = "Other"
+
+            #expect(await rig.replace.confirm() == .refused(LeoReplaceAllCoordinator.searchChangedMessage))
+            #expect(try sandbox.contents("a.swift") == Self.original)
+            await rig.pane.release()
+        }
+    }
+
     // MARK: Memory budget
 
     @Test
