@@ -3,7 +3,7 @@ import LeoKit
 
 /// Runs `LeoCommand`s on this Mac. The directory becomes the working directory, `PATH` is
 /// extended by the Homebrew prefixes, and nothing goes through a shell.
-struct LeoLocalCommandRunner: LeoCommandRunner {
+struct LeoLocalCommandRunner: LeoStreamingCommandRunner {
     /// Variables that would redirect git away from the directory it is run in.
     static let repositoryOverrides: Set<String> = [
         "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_PREFIX",
@@ -30,15 +30,27 @@ struct LeoLocalCommandRunner: LeoCommandRunner {
     }
 
     func run(_ command: LeoCommand) async throws(LeoCommandError) -> LeoCommandResult {
+        try await process.run(try request(for: command))
+    }
+
+    /// The command's stdout as it arrives; refused the same way `run` refuses it.
+    func stream(_ command: LeoCommand) -> LeoCommandStream {
+        do throws(LeoCommandError) {
+            return process.stream(try request(for: command))
+        } catch {
+            return .failed(error)
+        }
+    }
+
+    /// The launch for `command`, or why it can't start: invalid, tool missing, folder missing.
+    private func request(for command: LeoCommand) throws(LeoCommandError) -> LeoExecProcess.Request {
         if let reason = command.invalidReason { throw .launchFailed(reason) }
         let tool = command.argv[0]
         guard let executable = lookup.resolve(tool) else { throw .toolMissing(tool) }
         guard directoryExists(command.directory) else { throw .launchFailed("workspace folder is missing") }
-        return try await process.run(
-            LeoExecProcess.Request(
-                executable: executable, arguments: Array(command.argv.dropFirst()), directory: command.directory,
-                environment: environment(), stdin: command.stdin, timeout: command.timeout,
-                outputLimit: command.outputLimit))
+        return LeoExecProcess.Request(
+            executable: executable, arguments: Array(command.argv.dropFirst()), directory: command.directory,
+            environment: environment(), stdin: command.stdin, timeout: command.timeout, outputLimit: command.outputLimit)
     }
 
     /// The app's environment minus the repository overrides, with the extended `PATH` and no

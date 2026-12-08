@@ -57,6 +57,16 @@ struct LeoRipgrepJSONParserTests {
     }
 
     @Test(arguments: versions)
+    func summaryReportsSearchedFiles(version: String) throws {
+        var parser = LeoRipgrepJSONParser()
+        #expect(parser.summary == nil)
+        _ = try parser.consume(LeoGitFixtures.data(version, "search.fixed", tool: "rg"))
+        _ = try parser.finish()
+        // rg's `stats.searches` for the fixture tree (binary.dat counts; .git does not).
+        #expect(parser.summary == LeoRipgrepSummary(searchedFiles: 8))
+    }
+
+    @Test(arguments: versions)
     func chunkSplitMidRecordYieldsSameResults(version: String) throws {
         let data = try LeoGitFixtures.data(version, "search.fixed", tool: "rg")
         let whole = try Self.parseAll(data)
@@ -142,6 +152,26 @@ struct LeoGitGrepParserTests {
     }
 
     static let literal = LeoSearchQuery(pattern: "match")
+
+    @Test func longLinesAreCutAtMaxColumnsAndFarMatchesLoseTheirRange() throws {
+        let nul = "\u{0}"
+        let far = String(repeating: "a", count: 1_000) + "needle"
+        let near = "needle" + String(repeating: "b", count: 1_000)
+        let wide = String(repeating: "é", count: 300) + " needle"  // two bytes each: the cut lands mid-character
+        let lines = [("far.txt", 1_001, far), ("near.txt", 1, near), ("wide.txt", 602, wide)]
+            .map { "\($0.0)\(nul)1\(nul)\($0.1)\(nul)\($0.2)\n" }.joined()
+        let matches = [("far.txt", 1_001), ("near.txt", 1), ("wide.txt", 602)]
+            .map { "\($0.0)\(nul)1\(nul)\($0.1)\(nul)needle\n" }.joined()
+        let results = try Self.parseAll(lines, matches, query: LeoSearchQuery(pattern: "needle"))
+        let byPath = Dictionary(uniqueKeysWithValues: results.map { ($0.path, $0.matches[0]) })
+
+        for match in byPath.values {
+            #expect(match.lineText.utf8.count <= LeoSearchCommand.maxColumns, "a kept line is at most rg's --max-columns bytes")
+        }
+        #expect(byPath["near.txt"]?.ranges == [0..<6], "a match inside the kept bytes keeps its range")
+        #expect(byPath["far.txt"]?.ranges == [], "a match past the cut is listed without a range")
+        #expect(byPath["wide.txt"]?.lineText == String(repeating: "é", count: 200), "the cut never splits a character")
+    }
 
     static func fixture(_ version: String, _ lines: String, _ matches: String, query: LeoSearchQuery) throws -> [LeoSearchFileResult] {
         try parseAll(lines: LeoGitFixtures.data(version, lines), matches: LeoGitFixtures.data(version, matches), query: query)

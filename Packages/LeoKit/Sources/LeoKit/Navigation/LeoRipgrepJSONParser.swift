@@ -24,11 +24,16 @@ public struct LeoRipgrepJSONParser {
         let end: Int
     }
 
+    private struct Stats: Decodable {
+        let searches: Int?
+    }
+
     private struct Payload: Decodable {
         let path: Text?
         let lines: Text?
         let line_number: Int?
         let submatches: [Submatch]?
+        let stats: Stats?
     }
 
     private struct Message: Decodable {
@@ -37,6 +42,8 @@ public struct LeoRipgrepJSONParser {
     }
 
     private var buffer: [UInt8] = []
+    /// rg's closing `summary` record, once it has been read.
+    public private(set) var summary: LeoRipgrepSummary?
     private var path: String?
     private var pathIsLossy = false
     private var matches: [LeoSearchMatch] = []
@@ -81,8 +88,11 @@ public struct LeoRipgrepJSONParser {
             return nil
         case "end":
             return flushFile()
+        case "summary":
+            if let searches = message.data?.stats?.searches { summary = LeoRipgrepSummary(searchedFiles: searches) }
+            return nil
         default:
-            return nil  // context, summary
+            return nil  // context
         }
     }
 
@@ -113,5 +123,15 @@ public struct LeoRipgrepJSONParser {
         }
         guard let path, !matches.isEmpty else { return nil }
         return LeoSearchFileResult(path: path, pathIsLossy: pathIsLossy, matches: matches)
+    }
+}
+
+/// What rg's closing `summary` record says about the whole search.
+public struct LeoRipgrepSummary: Sendable, Equatable {
+    /// Files rg searched (`stats.searches`), for "Searched N files".
+    public let searchedFiles: Int
+
+    public init(searchedFiles: Int) {
+        self.searchedFiles = searchedFiles
     }
 }
