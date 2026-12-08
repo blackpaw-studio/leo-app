@@ -15,7 +15,13 @@ struct LeoReplaceTemplate {
         segments = [.text(literal)]
     }
 
-    /// `$0`–`$9` are group references and `\` escapes the next character; see `LeoReplacePlanner`.
+    /// Regex-mode rules, as VS Code's:
+    /// - `$0`–`$9` insert that group (one digit: `$10` is group 1 then "0"); a group that didn't
+    ///   take part inserts nothing, and a number past the last group stays literal (`$5`).
+    /// - `$$` is a literal `$`, so `$$1` writes "$1". Any other `$` is written as typed.
+    /// - `\\` is one backslash, `\$` a literal `$`, `\n` a newline and `\t` a tab.
+    /// - Any other backslash is written as typed with what follows it, so `C:\Users` stays
+    ///   `C:\Users`; a trailing backslash stays too. (`C:\temp\new` has a tab and a newline.)
     init(regex template: String) {
         var segments: [Segment] = []
         var text = ""
@@ -27,7 +33,10 @@ struct LeoReplaceTemplate {
             index += 1
             switch (character, next) {
             case let ("\\", escaped?):
-                text.append(escaped)
+                text += Self.escape(escaped)
+                index += Self.escapes.keys.contains(escaped) ? 1 : 0
+            case ("$", "$"):
+                text.append("$")
                 index += 1
             case let ("$", digitCharacter?):
                 guard let digit = Self.digit(digitCharacter) else {
@@ -58,6 +67,15 @@ struct LeoReplaceTemplate {
                 return range.location == NSNotFound ? "" : text.substring(with: range)
             }
         }.joined()
+    }
+
+    /// What `\` followed by each special character writes.
+    private static let escapes: [Character: String] = ["\\": "\\", "$": "$", "n": "\n", "t": "\t"]
+
+    /// What `\` plus `character` writes: the escape's meaning, or else the backslash alone, as
+    /// typed, with `character` then read on its own.
+    private static func escape(_ character: Character) -> String {
+        escapes[character] ?? "\\"
     }
 
     private static func digit(_ character: Character) -> Int? {

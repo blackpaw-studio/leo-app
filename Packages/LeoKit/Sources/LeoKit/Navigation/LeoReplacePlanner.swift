@@ -15,6 +15,8 @@ public struct LeoReplaceEdit: Sendable, Equatable {
 public enum LeoReplaceError: Error, Sendable, Equatable {
     /// The pattern compiles for rg but not for ICU; carries ICU's message.
     case patternDoesNotCompile(String)
+    /// `shouldStop` answered true before the plan finished.
+    case cancelled
 }
 
 /// Decides exactly what Replace writes. rg finds results; this, run on the real content, decides
@@ -30,17 +32,20 @@ public enum LeoReplaceError: Error, Sendable, Equatable {
 /// - Literal mode (`.*` off) escapes the pattern and writes the replacement exactly as typed.
 /// - Whole word follows rg's `-w`: the match must not touch a word character on either side
 ///   (`(?<!\w)(?:…)(?!\w)`), so `-x-` still matches between spaces.
-/// - Regex replacements: `$0`–`$9` insert that group (one digit, so `$10` is group 1 then "0");
-///   a group that didn't take part inserts nothing, a number past the last group stays literal;
-///   `\` makes the next character literal (`\$1` writes "$1"). Nothing else is special.
+/// - Regex replacements: `$0`–`$9`, `$$` and VS Code's backslash escapes; see `LeoReplaceTemplate`.
 /// - ICU matches code points as stored: it doesn't normalise, so "é" precomposed doesn't match
 ///   "e" + U+0301, and a match on "e" there leaves the accent on the replacement.
 /// - Preserve case: see `LeoReplaceCase`.
 public enum LeoReplacePlanner {
     /// The edits that replacing `query` with `replacement` makes in `text`, in ascending order.
     /// An empty pattern plans nothing.
+    ///
+    /// `shouldStop` is asked before each line and while ICU works inside a match (it calls back
+    /// during catastrophic backtracking too); once it answers true the plan ends with `.cancelled`.
+    /// Callers wire `Task.isCancelled` and a deadline into it.
     public static func plan(
-        text: String, query: LeoSearchQuery, replacement: String, preserveCase: Bool
+        text: String, query: LeoSearchQuery, replacement: String, preserveCase: Bool,
+        shouldStop: @Sendable () -> Bool = { false }
     ) -> Result<[LeoReplaceEdit], LeoReplaceError> {
         let regex: NSRegularExpression?
         do {
@@ -52,8 +57,12 @@ public enum LeoReplacePlanner {
         let template = query.isRegex ? LeoReplaceTemplate(regex: replacement) : LeoReplaceTemplate(literal: replacement)
         // A real NSString, made once: matching a native Swift string per line bridges it per call.
         let nsText = NSString(string: text)
-        let edits = lineContentRanges(of: text).flatMap { line in
-            matches(of: regex, in: nsText, line: line).map { match -> LeoReplaceEdit in
+        var edits: [LeoReplaceEdit] = []
+        for line in lineContentRanges(of: text) {
+            guard !shouldStop(),
+                  let lineMatches = matches(of: regex, in: nsText, line: line, shouldStop: shouldStop)
+            else { return .failure(.cancelled) }
+            edits += lineMatches.map { match in
                 var newText = template.expand(match, in: nsText)
                 if preserveCase {
                     newText = LeoReplaceCase.apply(of: nsText.substring(with: match.range), to: newText)
@@ -143,19 +152,25 @@ public enum LeoReplacePlanner {
     }
 
     /// Matches inside one line, bounds opaque and anchoring, skipping an empty match that sits
-    /// right where the previous match ended.
+    /// right where the previous match ended. nil when `shouldStop` ended the search.
     private static func matches(
-        of regex: NSRegularExpression, in text: NSString, line: NSRange
-    ) -> [NSTextCheckingResult] {
+        of regex: NSRegularExpression, in text: NSString, line: NSRange, shouldStop: () -> Bool
+    ) -> [NSTextCheckingResult]? {
         var kept: [NSTextCheckingResult] = []
         var previousEnd: Int?
-        regex.enumerateMatches(in: text as String, options: [], range: line) { match, _, _ in
+        var stopped = false
+        regex.enumerateMatches(in: text as String, options: .reportProgress, range: line) { match, _, stop in
+            if shouldStop() {
+                stopped = true
+                stop.pointee = true
+                return
+            }
             guard let match else { return }
             if match.range.length == 0, match.range.location == previousEnd { return }
             kept.append(match)
             previousEnd = NSMaxRange(match.range)
         }
-        return kept
+        return stopped ? nil : kept
     }
 
     private static func isCharacterBoundary(_ offset: Int, in text: NSString) -> Bool {

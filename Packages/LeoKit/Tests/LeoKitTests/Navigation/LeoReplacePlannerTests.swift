@@ -51,12 +51,56 @@ struct LeoReplacePlannerTests {
         // A group that exists but didn't take part is empty; one that doesn't exist stays literal.
         #expect(try Self.replaced("x", Self.query("(y)?x", regex: true), "[$1]") == "[]")
         #expect(try Self.replaced("x", Self.query("(x)", regex: true), "$2$1") == "$2x")
-        // Backslash makes the next character literal; a lone `$` or a trailing backslash stays.
-        #expect(try Self.replaced("x", Self.query("(x)", regex: true), #"\$1 \\ $ a\"#) == #"$1 \ $ a\"#)
-        // A `$` before a non-digit is literal, and the character after it keeps its own meaning.
-        #expect(try Self.replaced("x", Self.query("(x)", regex: true), #"$\$1 $$1 $a"#) == "$$1 $x $a")
         // Every match in the text expands against its own groups.
         #expect(try Self.replaced("k1=v1, k2=v2", Self.query(#"(\w+)=(\w+)"#, regex: true), "$2:$1") == "v1:k1, v2:k2")
+    }
+
+    /// Escapes follow VS Code: `\\`, `\$`, `\n`, `\t` and `$$` are special; anything else is as typed.
+    @Test(arguments: [
+        (#"C:\temp\new"#, "C:\temp\new"), // `\t` is a tab and `\n` a newline: "C:⇥emp⏎ew"
+        (#"C:\Users\x"#, #"C:\Users\x"#), // any other `\x` keeps its backslash
+        (#"a\\b"#, #"a\b"#), // `\\` is one backslash
+        (#"\\n"#, #"\n"#), // …so `\\n` is a backslash then "n"
+        (#"\$1"#, "$1"), // `\$` is a literal dollar
+        ("$$1", "$1"), // so is `$$`
+        ("$$$1", "$x"),
+        ("a\\tb", "a\tb"),
+        (#"end\"#, #"end\"#), // a trailing backslash stays
+        ("$ $a $", "$ $a $"), // a `$` before anything but a digit or `$` stays
+        (#"$\$1"#, "$$1"),
+    ])
+    func regexReplacementEscapesFollowVSCode(template: String, expected: String) throws {
+        #expect(try Self.replaced("x", Self.query("(x)", regex: true), template) == expected)
+    }
+
+    @Test func literalReplacementIgnoresEscapes() throws {
+        #expect(try Self.replaced("x", Self.query("x"), #"C:\temp\new $$1 \$1"#) == #"C:\temp\new $$1 \$1"#)
+    }
+
+    // MARK: Cancelling
+
+    @Test func catastrophicPatternStopsWhenAsked() throws {
+        // `(a+)+$` backtracks exponentially on a run of "a"s that ends in "b"; without a way to stop,
+        // ICU would spend effectively forever inside this one match.
+        let text = String(repeating: "a", count: 40) + "b"
+        let calls = CallCounter(stopAfter: 50)
+        let result = LeoReplacePlanner.plan(
+            text: text, query: Self.query("(a+)+$", regex: true), replacement: "x", preserveCase: false,
+            shouldStop: calls.shouldStop)
+        #expect(result == .failure(.cancelled))
+        // Stopped promptly: ICU called back only a few times after being told to stop.
+        #expect(calls.count <= 50 + 2)
+    }
+
+    @Test func stopIsCheckedBetweenLines() throws {
+        let text = Array(repeating: "x", count: 100).joined(separator: "\n")
+        let calls = CallCounter(stopAfter: 3)
+        let result = LeoReplacePlanner.plan(
+            text: text, query: Self.query("x"), replacement: "y", preserveCase: false, shouldStop: calls.shouldStop)
+        #expect(result == .failure(.cancelled))
+        #expect(calls.count < 100)
+        // Never asked to stop, the same plan completes.
+        #expect(try Self.edits(text, Self.query("x"), "y").count == 100)
     }
 
     // MARK: Literal mode
@@ -240,5 +284,29 @@ struct LeoSearchGlobsTests {
         #expect(LeoSearchGlobs.parse("{a,{b,c}},d") == ["{a,{b,c}}", "d"])
         // A backslash-escaped comma is part of the glob.
         #expect(LeoSearchGlobs.parse(#"a\,b, c"#) == [#"a\,b"#, "c"])
+    }
+}
+
+/// A `shouldStop` that answers true from its `stopAfter`-th call on, counting every call.
+private final class CallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private let stopAfter: Int
+    private var calls = 0
+
+    init(stopAfter: Int) {
+        self.stopAfter = stopAfter
+    }
+
+    var count: Int {
+        lock.withLock { calls }
+    }
+
+    var shouldStop: @Sendable () -> Bool {
+        { [self] in
+            lock.withLock {
+                calls += 1
+                return calls >= stopAfter
+            }
+        }
     }
 }
