@@ -29,7 +29,7 @@ struct LeoOpenFileWatcherDependencies {
     /// At most one `checkDisk` per document in this window: the first event runs at once (leading),
     /// events inside the window run once when it ends (trailing).
     static let throttle: Duration = .milliseconds(500)
-    /// How often a remote document that is the user can see (window unoccluded and not minimized, key or not) is stat'ed.
+    /// How often a remote document the user can see (window unoccluded and not minimized, key or not) is stat'ed.
     static let visibleInterval: Duration = .seconds(2)
     /// How often any other remote document is.
     static let hiddenInterval: Duration = .seconds(10)

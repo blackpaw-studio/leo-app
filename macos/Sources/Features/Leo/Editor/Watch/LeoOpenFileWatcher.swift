@@ -226,7 +226,7 @@ import LeoKit
         if wasWorking, !working { pollRemote() }
     }
 
-    /// A window's key, main or visible state moved, or a tab was shown or hidden: a file whose
+    /// A window's occlusion or miniaturized state moved, or a tab was shown or hidden: a file whose
     /// poll speed changed starts again at its new speed, polling at once if it just became quick.
     private func visibilityChanged() {
         guard isReachable else { return }
