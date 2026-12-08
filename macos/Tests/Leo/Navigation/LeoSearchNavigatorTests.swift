@@ -95,6 +95,43 @@ struct LeoSearchNavigatorTests {
         #expect(LeoSearchResultText.replacements(for: match, input: input) == nil)
     }
 
+    /// A clock that moves `step` on every reading, so a deadline passes after a fixed number of looks.
+    private final class SteppingClock: @unchecked Sendable {
+        private let lock = NSLock()
+        private let step: Duration
+        private var instant = ContinuousClock.now
+        private(set) var readings = 0
+
+        init(step: Duration) { self.step = step }
+
+        func now() -> ContinuousClock.Instant {
+            lock.lock()
+            defer { lock.unlock() }
+            readings += 1
+            instant += step
+            return instant
+        }
+    }
+
+    @Test
+    func catastrophicRowStopsAtItsDeadlineAndShowsPlain() {
+        let text = String(repeating: "a", count: 40) + "!X"
+        let match = LeoSearchMatch(line: 1, ranges: [41..<42], lineText: text)
+        var input = LeoProjectSearchInput()
+        input.pattern = "(a+)+$|X"
+        input.isRegex = true
+        input.replacement = "y"
+        let clock = SteppingClock(step: .milliseconds(10))
+
+        let replacements = LeoSearchResultText.replacements(for: match, input: input, now: { clock.now() })
+
+        // The planner was asked to stop (the clock was read) and the row falls back to a plain match.
+        #expect(clock.readings > 0)
+        #expect(replacements == nil)
+        #expect(LeoSearchResultText.attributed(match, replacements: replacements).attribute(
+            .strikethroughStyle, at: 0, effectiveRange: nil) == nil)
+    }
+
     @Test
     func longLineShowsColumnNote() {
         let text = String(repeating: "x", count: 1_000) + Self.old

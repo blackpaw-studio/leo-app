@@ -57,13 +57,24 @@ enum LeoSearchResultText {
         return result
     }
 
+    /// How long a row may spend planning its preview. Rows plan on the main actor as they scroll
+    /// into view, so a catastrophic regex must not hold the UI.
+    static let planBudget: Duration = .milliseconds(20)
+
     /// What each of `match`'s ranges becomes: the planner's replacement where it plans one at the
     /// same range (captures expanded, case preserved), else the replacement as typed. Nil while
-    /// the Replace field is empty: the row shows matches, not a preview.
-    static func replacements(for match: LeoSearchMatch, input: LeoProjectSearchInput) -> [String]? {
+    /// the Replace field is empty (the row shows matches, not a preview) and when planning ran
+    /// past `planBudget` (the row shows a plain match).
+    static func replacements(
+        for match: LeoSearchMatch, input: LeoProjectSearchInput,
+        now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+    ) -> [String]? {
         guard !input.replacement.isEmpty else { return nil }
+        let deadline = now() + planBudget
         let plan = LeoReplacePlanner.plan(
-            text: match.lineText, query: input.query, replacement: input.replacement, preserveCase: input.preserveCase)
+            text: match.lineText, query: input.query, replacement: input.replacement, preserveCase: input.preserveCase,
+            shouldStop: { now() >= deadline })
+        if case .failure(.cancelled) = plan { return nil }
         let edits = (try? plan.get()) ?? []
         let planned = Dictionary(edits.map { ($0.range, $0.replacement) }) { first, _ in first }
         return match.ranges.map { planned[$0] ?? input.replacement }
