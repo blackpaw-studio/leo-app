@@ -7,7 +7,7 @@ import LeoKit
 ///
 /// - **Local files** are watched through a `LeoFileEventSource` (a `DispatchSource`). An atomic save
 ///   deletes or renames the path, which ends the watch, so a `.replaced` event arms it again.
-/// - **Remote files** are stat'ed: every 2 s while a key or main window shows them, every 10 s
+/// - **Remote files** are stat'ed: every 2 s while a window the user can see shows them, every 10 s
 ///   otherwise, at once when the agent's activity line changes or it stops Working, never while the
 ///   machine is unreachable, and never two stats of one file at a time.
 /// - **Throttle:** a document runs at most one check per 500 ms: leading, then trailing.
@@ -161,7 +161,7 @@ import LeoKit
         watch.pollInterval = nil
         guard isReachable else { return }
         let id = watch.document.fileID
-        let interval = dependencies.isVisibleInKeyOrMain(id) ? Dependencies.visibleInterval : Dependencies.hiddenInterval
+        let interval = dependencies.isShownToUser(id) ? Dependencies.visibleInterval : Dependencies.hiddenInterval
         watch.pollInterval = interval
         let sleep = dependencies.sleep
         watch.poll = Task { @MainActor [weak self, weak watch] in
@@ -231,7 +231,7 @@ import LeoKit
     private func visibilityChanged() {
         guard isReachable else { return }
         for watch in remoteWatches() {
-            let interval = dependencies.isVisibleInKeyOrMain(watch.document.fileID) ? Dependencies.visibleInterval : Dependencies.hiddenInterval
+            let interval = dependencies.isShownToUser(watch.document.fileID) ? Dependencies.visibleInterval : Dependencies.hiddenInterval
             guard interval != watch.pollInterval else { continue }
             startPolling(watch, pollingAtOnce: interval == Dependencies.visibleInterval)
         }

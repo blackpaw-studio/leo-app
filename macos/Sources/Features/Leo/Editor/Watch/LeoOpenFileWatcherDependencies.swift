@@ -29,7 +29,7 @@ struct LeoOpenFileWatcherDependencies {
     /// At most one `checkDisk` per document in this window: the first event runs at once (leading),
     /// events inside the window run once when it ends (trailing).
     static let throttle: Duration = .milliseconds(500)
-    /// How often a remote document that is visible in a key or main window is stat'ed.
+    /// How often a remote document that is the user can see (window unoccluded and not minimized, key or not) is stat'ed.
     static let visibleInterval: Duration = .seconds(2)
     /// How often any other remote document is.
     static let hiddenInterval: Duration = .seconds(10)
@@ -42,9 +42,9 @@ struct LeoOpenFileWatcherDependencies {
     var makeEventSource: @MainActor (LeoEditorFileID) -> (any LeoFileEventSource)?
     /// The file's version on its host; the document's own stat, unless a test swaps it.
     var stat: @MainActor (any LeoWatchedDocument) async -> LeoWatchStat = { await $0.statDisk() }
-    /// Whether a window that is key or main shows this file now, which makes its poll quick.
-    var isVisibleInKeyOrMain: @MainActor (LeoEditorFileID) -> Bool = { _ in true }
-    /// Fires whenever the answer to `isVisibleInKeyOrMain` may have changed for some file.
+    /// Whether the user can see this file now, which makes its poll quick.
+    var isShownToUser: @MainActor (LeoEditorFileID) -> Bool = { _ in true }
+    /// Fires whenever the answer to `isShownToUser` may have changed for some file.
     var visibilityChanges: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
     /// Whether the agent's machine is reachable, as it changes. Nothing to say: always reachable.
     var reachability: AnyPublisher<Bool, Never> = Just(true).eraseToAnyPublisher()

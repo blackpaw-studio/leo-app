@@ -44,7 +44,7 @@ Persisting unsaved offline edits across an app quit (the existing unsaved-change
 
 - `LeoOpenFileWatcher` (new, one per row, in `Editor/`): watches every document in the row's `LeoEditorDocumentStore` and calls `document.checkDisk()` when a file may have changed.
   - **Local:** a `DispatchSource` file-system object source per file (`.write`, `.delete`, `.rename`, `.extend`), re-armed after atomic-save renames.
-  - **Remote:** polls `stat` through the row's `LeoFileAccess`: every 2 s for documents visible in a key or main window, and every 10 s for the rest. It also polls at once when the agent's activity line changes, and when the agent leaves Working (attention feed). Polling runs only while the machine is connected, with at most 1 in-flight stat per document.
+  - **Remote:** polls `stat` through the row's `LeoFileAccess`: every 2 s for documents the user can see (unoccluded, unminiaturized window; key or main not required), and every 10 s for the rest. It also polls at once when the agent's activity line changes, and when the agent leaves Working (attention feed). Polling runs only while the machine is connected, with at most 1 in-flight stat per document.
   - The existing triggers (window becomes key, before save) stay.
 - `LeoEditorDocument` changes:
   - Exposes `baseText` (today's private `savedText`: the text of the disk version the buffer is based on).
