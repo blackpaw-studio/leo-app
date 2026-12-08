@@ -634,8 +634,7 @@ CA
                                     <action selector="newLeoAgent:" target="-1" id="Leo-New-Agent-Action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Open File in Editor…" keyEquivalent="O" id="Leo-Agents-OpenFile">
-                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                            <menuItem title="Open File in Editor…" id="Leo-Agents-OpenFile">
                                 <connections>
                                     <action selector="openFileInLeoEditor:" target="-1" id="Leo-Agents-OpenFile-Action"/>
                                 </connections>
@@ -644,6 +643,12 @@ CA
                                 <modifierMask key="keyEquivalentModifierMask" command="YES"/>
                                 <connections>
                                     <action selector="showLeoQuickOpen:" target="-1" id="Leo-Agents-QuickOpen-Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Go to Symbol…" keyEquivalent="O" id="Leo-Agents-GoToSymbol">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                                <connections>
+                                    <action selector="showLeoGoToSymbol:" target="-1" id="Leo-Agents-GoToSymbol-Action"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Search in Workspace…" keyEquivalent="F" id="Leo-Agents-ProjectSearch">

@@ -114,6 +114,56 @@ extension LeoTreeSitterDocumentTests {
         #expect(!sig.contains("\n"))
     }
 
+    @Test("a symbol knows the kind of its container: a def in a class, and a def in a def")
+    func symbolsCarryTheContainersKind() async throws {
+        let source = "class A:\n    def m(self):\n        def inner(): pass\n\ndef free(): pass\n"
+        let py = try await symbols(.python, "py", source)
+
+        #expect(try symbol(py, "A").containerKind == nil)
+        #expect(try symbol(py, "m").containerKind == "class")
+        #expect(try symbol(py, "inner").containerKind == "function")
+        #expect(try symbol(py, "inner").container == "m")
+        #expect(try symbol(py, "free").containerKind == nil)
+    }
+
+    /// The text of `symbol`'s signature the name's range covers.
+    private func named(_ symbol: LeoTreeSitterDocument.Symbol) throws -> String {
+        let range = try #require(symbol.nameInSignature, "no name range in \(symbol.signature)")
+        return (symbol.signature as NSString).substring(with: range)
+    }
+
+    @Test("the name's place in the signature is the declaration's own, not the first match of its text")
+    func nameInSignatureIsTheDeclarationsName() async throws {
+        let py = try await symbols(.python, "py", "def f():\n    pass\n")
+        let f = try symbol(py, "f")
+        #expect(f.nameInSignature == NSRange(location: 4, length: 1))
+        #expect(try named(f) == "f")
+
+        let go = try await symbols(.go, "go", "package main\nfunc (r *Reader) Read(p []byte) {}\nfunc (r *Read) Read() {}\n")
+        let reads = go.filter { $0.name == "Read" }
+        #expect(reads.count == 2)
+        #expect(try reads.map(named) == ["Read", "Read"])
+        #expect(reads.map { $0.nameInSignature?.location } == [17, 15], "after the receiver, not the type Read in it")
+
+        let swift = try await symbols(.swift, "swift", "func c() {}\nlet e = 1\n")
+        #expect(try named(symbol(swift, "c")) == "c")
+        #expect(try named(symbol(swift, "e")) == "e")
+    }
+
+    @Test("a signature that skips attribute lines locates the name on the line it kept")
+    func nameInSignatureAfterAttributeLines() async throws {
+        let swift = try await symbols(.swift, "swift", "@MainActor\n@discardableResult\nfunc go() {}\n")
+        #expect(try named(symbol(swift, "go")) == "go")
+    }
+
+    @Test("a name that is not on the signature's line has no range")
+    func nameBeyondTheSignatureHasNoRange() async throws {
+        let long = "def " + String(repeating: "a", count: 200) + "():\n    pass\n"
+        let py = try await symbols(.python, "py", long)
+        let found = try #require(py.first { $0.name.hasPrefix("aaa") })
+        #expect(found.nameInSignature == nil, "cut at 120 characters, the name no longer fits")
+    }
+
     private static let swiftSource = """
     struct Outer {
         var count = 1
