@@ -30,6 +30,8 @@ import OSLog
     static let cancelledMessage = "Replace All was cancelled. Nothing was changed."
     static let searchChangedMessage = "The search changed while Replace All was planning. Nothing was changed."
     static let tooMuchTextMessage = "Too much text to replace at once. Narrow the search."
+    static let notAResultMessage = "This file isn’t in the search results"
+    static let outsideWorkspaceMessage = "This file is outside the workspace"
     /// Bytes of original and rewritten text a plan may hold before confirming: about 256 MB.
     static let defaultPlanTextBudget = 256 << 20
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
@@ -204,6 +206,8 @@ import OSLog
         guard search.canReplaceInFile else { return .refused(LeoProjectSearchModel.emptyReplacementReason) }
         guard let document = tab.document else { return .refused("No file is open") }
         guard !document.isReadOnly else { return .refused("This file is read-only") }
+        if let refusal = await refusalForReplacingIn(document.fileID) { return .refused(refusal) }
+        guard tab.document === document else { return .refused("The file changed while its replacements were planned. Try again.") }
         let text = document.text
         switch await Self.plan(text: text, input: search.input, now: now) {
         case .failure(let refusal):
@@ -216,6 +220,33 @@ import OSLog
             }
             document.buffer.replaceUndoably(edits, actionName: Self.replaceInFileActionName, tag: UUID())
             return .done(LeoReplaceAllReport(replacements: edits.count, files: 1, skipped: [], canUndo: false))
+        }
+    }
+
+    /// Why Replace in This File may not touch `fileID`: it is not one of the search's results, or
+    /// it fails workspace containment (a symlink, say). Nil when it may.
+    private func refusalForReplacingIn(_ fileID: LeoEditorFileID) async -> String? {
+        let target = Array(fileID.path.utf8)
+        let result = search.files.first { result in
+            // As the results open it (the opener), or normalized: either names the same file.
+            let joined = (root as NSString).appendingPathComponent(result.path)
+            let resolved = LeoWorkspaceContainment.resolve(result.path, in: root)
+            return Array(joined.utf8) == target || resolved.map { Array($0.utf8) == target } == true
+        }
+        guard fileID.host == host, let result, !result.pathIsLossy, !search.isDeleted(result.path) else {
+            return Self.notAResultMessage
+        }
+        let access: any LeoFileAccess
+        do { access = try makeAccess(host) } catch { return Self.describe(error) }
+        defer { Task { await access.close() } }
+        do {
+            switch try await LeoWorkspaceContainment(root: root, access: access).check(result.path) {
+            case .contained: return nil
+            case .outside: return Self.outsideWorkspaceMessage
+            case .missing, .notAFile: return Self.notAResultMessage
+            }
+        } catch {
+            return Self.describe(error)
         }
     }
 

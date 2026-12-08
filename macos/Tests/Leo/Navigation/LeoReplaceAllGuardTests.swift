@@ -97,4 +97,36 @@ struct LeoReplaceAllGuardTests {
             await pane.release()
         }
     }
+
+    // MARK: Replace in This File
+
+    @Test
+    func replaceInFileRefusesAFileNotAmongTheResults() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            try sandbox.file("a.swift", Self.original)
+            try sandbox.file("b.swift", Self.original)
+            let rig = await Support.rig(root: sandbox.root, reported: [Support.reported("a.swift", [(1, Support.old)])])
+            let other = try await rig.document("b.swift")
+            let tab = try #require(rig.pane.tabs.tab(for: other.fileID))
+
+            #expect(await rig.replace.replaceInFile(tab) == .refused(LeoReplaceAllCoordinator.notAResultMessage))
+            #expect(other.text == Self.original)
+            await rig.pane.release()
+        }
+    }
+
+    @Test
+    func replaceInFileRefusesAResultReachedThroughASymlink() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            try sandbox.file("real.swift", Self.original)
+            try FileManager.default.createSymbolicLink(atPath: sandbox.path("link.swift"), withDestinationPath: sandbox.path("real.swift"))
+            let rig = await Support.rig(root: sandbox.root, reported: [Support.reported("link.swift", [(1, Support.old)])])
+            let linked = try await rig.document("link.swift")
+            let tab = try #require(rig.pane.tabs.tab(for: linked.fileID))
+
+            #expect(await rig.replace.replaceInFile(tab) == .refused(LeoReplaceAllCoordinator.outsideWorkspaceMessage))
+            #expect(linked.text == Self.original)
+            await rig.pane.release()
+        }
+    }
 }
