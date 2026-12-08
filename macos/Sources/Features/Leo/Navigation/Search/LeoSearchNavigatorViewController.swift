@@ -152,6 +152,7 @@ final class LeoSearchNavigatorViewController: NSViewController {
         replaceButton.toolTip = reason
         let stats = search.footerText
         statsLabel.stringValue = stats ?? ""
+        statsLabel.toolTip = stats
         statsLabel.isHidden = stats == nil
         reloadNotice()
         syncConfirmationSheet()
@@ -307,7 +308,7 @@ final class LeoSearchNavigatorViewController: NSViewController {
         statsLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         statsLabel.textColor = .tertiaryLabelColor
         statsLabel.alignment = .center
-        statsLabel.lineBreakMode = .byTruncatingMiddle
+        statsLabel.lineBreakMode = .byTruncatingTail
         statsLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let footer = NSStackView(views: [replaceButton, replaceNoteLabel, buildNotice(), statsLabel])
         footer.orientation = .vertical
