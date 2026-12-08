@@ -126,8 +126,14 @@ final class LeoMergeHeading: NSStackView {
         subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.lineBreakMode = .byTruncatingTail
         subtitleLabel.setContentCompressionResistancePriority(LeoMergeChrome.givesWayFirst, for: .horizontal)
-        for view in [icon, titleLabel, subtitleLabel] { addArrangedSubview(view) }
+        // Icon, name and detail sit together at the leading edge; the spacer takes the rest.
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        spacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        for view in [icon, titleLabel, subtitleLabel, spacer] { addArrangedSubview(view) }
         orientation = .horizontal
+        distribution = .fill
+        alignment = .centerY
         spacing = 6
         edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 8)
         setHuggingPriority(.defaultLow, for: .horizontal)
@@ -137,9 +143,6 @@ final class LeoMergeHeading: NSStackView {
 
     /// Views after the detail, at the trailing end (the Result's conflict navigation).
     func addTrailing(_ views: [NSView]) {
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        addArrangedSubview(spacer)
         views.forEach(addArrangedSubview)
     }
 }

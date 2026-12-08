@@ -100,7 +100,10 @@ extension LeoEditorPaneViewController {
             machine: LeoEditorStatus.machineText(
                 host: document.fileID.host, isOffline: isOffline, isPendingSave: document.isPendingSave),
             line: position.line, column: position.column, indentation: statusDetails.indentation,
-            lineEndings: statusDetails.lineEndings, language: document.language.displayName, cursorCount: 1))
+            lineEndings: statusDetails.lineEndings, language: document.language.displayName, cursorCount: 1,
+            warning: LeoEditorStatus.Warning(
+                isChangedOnDisk: document.diskState == .changed, isDeletedOnDisk: document.diskState == .deleted,
+                isDirty: document.isDirty)))
         jumpBar.update(
             LeoJumpBar.segments(
                 path: document.fileID.path, host: document.fileID.host, workspaceRoot: model.store.workspaceRoot(),

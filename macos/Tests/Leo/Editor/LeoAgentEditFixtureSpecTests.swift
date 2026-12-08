@@ -18,10 +18,11 @@ struct LeoAgentEditFixtureSpecTests {
     }
 
     @Test func parsesEveryStep() {
-        let steps = ["edit:3:hello: world", "save", "compare", "machine:off", "machine:on"]
+        let steps = ["edit:3:hello: world", "save", "compare", "choose:agents", "choose:mine", "machine:off", "machine:on"]
             .map { LeoAgentEditFixtureStep.parse($0) }
         #expect(steps == [
             .success(.edit(line: 3, text: "hello: world")), .success(.save), .success(.compare),
+            .success(.choose(.theirs)), .success(.choose(.mine)),
             .success(.machine(isEnabled: false)), .success(.machine(isEnabled: true)),
         ])
     }
@@ -56,6 +57,31 @@ struct LeoAgentEditFixtureSpecTests {
         for step in ["", "bogus", "edit:x:y", "edit:0:y", "edit:2", "machine:maybe", "save:now"] {
             #expect(throws: LeoAgentEditFixtureError.self) { try LeoAgentEditFixtureStep.parse(step).get() }
         }
+    }
+
+    @Test func waitingForARowFindsItOnALaterTry() async {
+        var tries = 0
+        var sleeps = 0
+        let found = await LeoAgentEditFixture.waitFor(attempts: 5, interval: .milliseconds(1), sleep: { _ in sleeps += 1 },
+            find: { () -> String? in
+                tries += 1
+                return tries == 3 ? "scratch" : nil
+            }
+        )
+        #expect(found == "scratch")
+        #expect(sleeps == 2)
+    }
+
+    @Test func waitingForARowThatNeverComesGivesUpAfterTheLastTry() async {
+        var tries = 0
+        let found = await LeoAgentEditFixture.waitFor(attempts: 3, interval: .milliseconds(1), sleep: { _ in },
+            find: { () -> String? in
+                tries += 1
+                return nil
+            }
+        )
+        #expect(found == nil)
+        #expect(tries == 3)
     }
 }
 #endif

@@ -30,6 +30,27 @@ struct LeoEditorStatusTests {
         ])
     }
 
+    @Test func aDiskWarningSitsRightAfterTheMachine() {
+        var conflicted = status()
+        conflicted.warning = .changedOnDisk
+        #expect(conflicted.segments.prefix(3) == ["main", "This Mac", "Changed on disk · not saved"])
+        var deleted = status(branch: nil)
+        deleted.warning = .deletedOnDisk
+        #expect(deleted.segments.prefix(2) == ["This Mac", "Deleted on disk · not saved"])
+    }
+
+    @Test func warningForTheDiskStateOnlyWhenTheBufferHoldsEdits() {
+        #expect(LeoEditorStatus.Warning(isChangedOnDisk: true, isDeletedOnDisk: false, isDirty: true) == .changedOnDisk)
+        #expect(LeoEditorStatus.Warning(isChangedOnDisk: false, isDeletedOnDisk: true, isDirty: true) == .deletedOnDisk)
+        // A clean buffer follows the disk (changed) or has nothing unsaved to lose (deleted).
+        #expect(LeoEditorStatus.Warning(isChangedOnDisk: false, isDeletedOnDisk: true, isDirty: false) == nil)
+        #expect(LeoEditorStatus.Warning(isChangedOnDisk: false, isDeletedOnDisk: false, isDirty: true) == nil)
+    }
+
+    @Test func noWarningLeavesTheSegmentsAlone() {
+        #expect(status().segments == ["main", "This Mac", "Ln 12, Col 5", "Spaces: 4", "UTF-8", "LF", "Swift"])
+    }
+
     @Test func oneCursorIsNotShown() {
         #expect(!status(cursors: 1).segments.contains { $0.contains("cursor") })
     }
