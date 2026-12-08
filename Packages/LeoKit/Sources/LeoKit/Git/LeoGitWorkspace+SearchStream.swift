@@ -12,13 +12,17 @@ extension LeoGitWorkspace {
     /// are `LeoGitError`: `.command(.toolMissing("rg"))` outside a repository without rg, and
     /// `.failed(status: 2, stderr:)` when rg refuses the pattern. Ending the stream early (its
     /// consumer is cancelled or lets go) stops the running command.
+    ///
+    /// `useRipgrep: false` skips rg without asking the host: a caller that already knows the host
+    /// lacks it goes straight to git grep (or to `.toolMissing("rg")` outside a repository).
     public nonisolated func searchStream(
-        _ query: LeoSearchQuery, now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+        _ query: LeoSearchQuery, useRipgrep: Bool = true,
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
     ) -> AsyncThrowingStream<LeoSearchUpdate, any Error> {
         .producing { continuation in
             let start = now()
             do throws(LeoGitError) {
-                let outcome = try await self.streamSearch(query) { continuation.yield(.file($0)) }
+                let outcome = try await self.streamSearch(query, useRipgrep: useRipgrep) { continuation.yield(.file($0)) }
                 let summary = LeoSearchSummary(
                     engine: outcome.engine, searchedFiles: outcome.searchedFiles, elapsed: now() - start,
                     isTruncated: outcome.isTruncated)
@@ -57,9 +61,10 @@ extension LeoGitWorkspace {
     }
 
     private func streamSearch(
-        _ query: LeoSearchQuery, publish: @Sendable (LeoSearchFileResult) -> Void
+        _ query: LeoSearchQuery, useRipgrep: Bool, publish: @Sendable (LeoSearchFileResult) -> Void
     ) async throws(LeoGitError) -> SearchOutcome {
         do throws(LeoGitError) {
+            guard useRipgrep else { throw LeoGitError.command(.toolMissing("rg")) }
             return try await ripgrep(query, publish: publish)
         } catch {
             guard error == .command(.toolMissing("rg")) else { throw error }

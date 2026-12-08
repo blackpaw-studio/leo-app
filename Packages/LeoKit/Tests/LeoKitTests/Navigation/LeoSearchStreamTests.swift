@@ -212,6 +212,25 @@ struct LeoSearchStreamTests {
         #expect(runner.wasCancelled { $0.argv.contains("-o") }, "the -o run is stopped once it has told us every line")
     }
 
+    @Test func skippingRipgrepGoesStraightToGitGrep() async throws {
+        let runner = Self.host(rg: [.hang]) { command in
+            command.argv.contains("-o")
+                ? [.text(Self.grepMatches(["a.txt"])), .exit(0)]
+                : [.text(Self.grepLines(["a.txt"])), .exit(0)]
+        }
+        let (results, summary) = try await Self.collect(
+            Self.workspace(runner).searchStream(LeoSearchQuery(pattern: "needle"), useRipgrep: false))
+        #expect(results.map(\.path) == ["a.txt"])
+        #expect(summary?.engine == .gitGrep)
+        #expect(!runner.commands.contains(where: Self.isRipgrep))
+
+        let outside = Self.host(inRepo: false, rg: [.hang])
+        await #expect(throws: LeoGitError.command(.toolMissing("rg"))) {
+            _ = try await Self.collect(Self.workspace(outside).searchStream(LeoSearchQuery(pattern: "x"), useRipgrep: false))
+        }
+        #expect(!outside.commands.contains(where: Self.isRipgrep))
+    }
+
     @Test func rgMissingOutsideRepoThrowsToolMissing() async throws {
         let runner = Self.host(inRepo: false, rg: [.fail(.toolMissing("rg"))])
         await #expect(throws: LeoGitError.command(.toolMissing("rg"))) {
