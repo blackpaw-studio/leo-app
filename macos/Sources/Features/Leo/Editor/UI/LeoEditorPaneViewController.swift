@@ -190,6 +190,10 @@ final class LeoEditorPaneViewController: NSViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.onCompare?() }
             .store(in: &modelSubscriptions)
+        model.mergeChoiceRequests
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] side in self?.merge?.chooseFirstUnresolved(side) }
+            .store(in: &modelSubscriptions)
         // A close waiting on the document says so (a pending quit offers to
         // quit anyway), and locks the text once it's decided.
         model.$leaveAnyway.map { _ in () }

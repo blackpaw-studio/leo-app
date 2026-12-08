@@ -63,6 +63,8 @@ enum LeoAgentEditFixtureStep: Equatable {
     case save
     /// Opens the resolve view (step 9) for the open file.
     case compare
+    /// Takes `side` for the resolve view's first unresolved conflict, as its arrow does.
+    case choose(LeoMergeSession.Side)
     /// Disables or enables the spec's machine through the registry.
     case machine(isEnabled: Bool)
 
@@ -71,6 +73,8 @@ enum LeoAgentEditFixtureStep: Equatable {
         switch (parts[0], parts.count) {
         case ("save", 1): return .success(.save)
         case ("compare", 1): return .success(.compare)
+        case ("choose", 2) where parts[1] == "agents": return .success(.choose(.theirs))
+        case ("choose", 2) where parts[1] == "mine": return .success(.choose(.mine))
         case ("machine", 2) where parts[1] == "off": return .success(.machine(isEnabled: false))
         case ("machine", 2) where parts[1] == "on": return .success(.machine(isEnabled: true))
         case ("edit", 3):
@@ -79,7 +83,7 @@ enum LeoAgentEditFixtureStep: Equatable {
             }
             return .success(.edit(line: line, text: parts[2]))
         default:
-            return .failure(.invalidStep("\"\(text)\" is not edit:<line>:<text>, save, compare or machine:off|on"))
+            return .failure(.invalidStep("\"\(text)\" is not edit:<line>:<text>, save, compare, choose:agents|mine or machine:off|on"))
         }
     }
 
@@ -246,6 +250,7 @@ extension LeoRuntime {
             pane.edit(edited, revision: document.contentRevision)
         case .save: controller.saveDocument(nil)
         case .compare: fixture.compare()
+        case .choose(let side): session.editor.selected?.requestMergeChoice(side)
         case .machine(let isEnabled):
             guard spec.host != .local else {
                 log.error("agent-edit fixture: machine step ignored, the fixture file is on This Mac")

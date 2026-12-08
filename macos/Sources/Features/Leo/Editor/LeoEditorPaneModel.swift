@@ -108,6 +108,14 @@ struct LeoEditorReveal: Equatable, Sendable {
         compareRequests.send()
     }
 
+    /// An arrow picked from outside the view (the capture fixture's `choose`
+    /// step): the open resolve view takes `side` for its first unresolved conflict.
+    let mergeChoiceRequests = PassthroughSubject<LeoMergeSession.Side, Never>()
+
+    func requestMergeChoice(_ side: LeoMergeSession.Side) {
+        mergeChoiceRequests.send(side)
+    }
+
     /// Whether another view holds this model's document too: closing this
     /// one then only lets go of it. A diff's hold doesn't count: nothing asks
     /// about its edits, so this view's close still does.

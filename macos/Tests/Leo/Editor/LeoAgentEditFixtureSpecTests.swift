@@ -18,10 +18,11 @@ struct LeoAgentEditFixtureSpecTests {
     }
 
     @Test func parsesEveryStep() {
-        let steps = ["edit:3:hello: world", "save", "compare", "machine:off", "machine:on"]
+        let steps = ["edit:3:hello: world", "save", "compare", "choose:agents", "choose:mine", "machine:off", "machine:on"]
             .map { LeoAgentEditFixtureStep.parse($0) }
         #expect(steps == [
             .success(.edit(line: 3, text: "hello: world")), .success(.save), .success(.compare),
+            .success(.choose(.theirs)), .success(.choose(.mine)),
             .success(.machine(isEnabled: false)), .success(.machine(isEnabled: true)),
         ])
     }
