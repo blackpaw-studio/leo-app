@@ -121,6 +121,13 @@ Workspace-wide symbol search (needs LSP), go to definition, references, search h
   - It is refused while offline and stays on offer.
   - Dismissing the notice drops it.
 - **Replace All planning:** it shows "Planning N of M files…", can be cancelled, and reads a few files in parallel.
+- **Replace All guards:**
+  - It writes only the search and replacement on screen. If either changes while it plans, planning is cancelled and nothing is written.
+  - Plans stop past a 256 MB text budget, with "Too much text to replace at once. Narrow the search."
+  - Replace in This File touches only a current result inside the workspace.
+- **⇧⌘F is a fixed shortcut:** it beats Ghostty's `end_search` binding in a focused terminal, following the ⌘, design from B-397. Hide Find Bar has no shortcut; Esc closes both find bars.
+- **Cap messages** name the cap that stopped the search: 10,000 matching lines or 2,000 files.
+- **Byte-exact names:** containment and the open-document match compare path bytes, so names that differ only by NFC/NFD on a remote host stay distinct.
 
 ## Accepted risks
 
@@ -137,6 +144,14 @@ Workspace-wide symbol search (needs LSP), go to definition, references, search h
 - **Fixture notifications** reach every debug Leo started with `LEO_NAV_FIXTURE`. A follow-up will add a per-run token.
 - **Quick Open listing:** files deleted only in the working tree still appear. A follow-up will hide entries with a `.deleted` badge.
 - **rg is never rechecked inside a repo**, because git grep answers quietly.
+- **git grep regex dialect:** `-E` is POSIX ERE, so on git builds without GNU extensions `\s` and `\w` match nothing. A follow-up will prefer `-P` where git supports it.
+- **git grep searches tracked dotfiles** that rg skips by default.
+- **Local folder listings** read the whole folder before the walk budget trims it. The remote walk stops reading at the budget.
+- **Deadlines are cooperative:** the 20 ms row-preview deadline and planning cancellation can't interrupt a regex compile or a single JSON record decode.
+- **Replace All budget** can run over by up to the four files planned in parallel, and doesn't count text copied from open buffers.
+- **Fixed shortcuts** (⌘, ⇧⌘F, ⌃Tab) win over a user's terminal binding on the same key, and match the physical key on non-QWERTY layouts.
+- **Quick Open double-click** in the one main-queue turn between a model change and the table sync can open the neighbouring row.
+- **Hide Find Bar** doesn't show a rebound `end_search` key.
 
 ## Acceptance criteria
 
@@ -148,7 +163,11 @@ Workspace-wide symbol search (needs LSP), go to definition, references, search h
 
 ### Acceptance mapping
 
-Filled in at the integration gate.
+1. Step 7 (Quick Open panel and keys), checked by capture 03a on a 100k-file tree and by the Quick Open key and matcher suites. The gate fixed a row-index crash when the query changes.
+2. Step 8 (Go to Symbol), checked by capture 03b and the symbol and outline suites.
+3. Steps 4 and 9a, plus the gate's parity run: regex, case-sensitive and include/exclude glob searches matched a hand-run `rg` exactly on a 44-file repo.
+4. Step 10, plus the gate's round trip: Replace All wrote 23 files, skipped one changed after the search, and Undo restored the 23 exactly.
+5. Steps 4 and 9a. The git grep fallback argv was checked by hand; the message outside a repo is covered by `fallbackMessageOutsideRepo`.
 
 ## Open questions
 
