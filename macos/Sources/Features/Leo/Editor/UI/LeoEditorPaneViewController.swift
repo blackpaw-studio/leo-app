@@ -200,6 +200,12 @@ final class LeoEditorPaneViewController: NSViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] request in self?.applyPreview(request) }
             .store(in: &modelSubscriptions)
+        model.$replacePreview.dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshChrome() }
+            .store(in: &modelSubscriptions)
+        // An edit clears the struck matches (`LeoEditorDecorations`), and the banner counting them goes too.
+        _ = textView.editObserver.observe { [weak model] _ in model?.showReplacePreview(nil) }
         // A close waiting on the document says so (a pending quit offers to
         // quit anyway), and locks the text once it's decided.
         model.$leaveAnyway.map { _ in () }
@@ -306,7 +312,8 @@ final class LeoEditorPaneViewController: NSViewController {
         guard merge == nil else { return nil }
         return LeoEditorBanner.current(
             for: model.document, isQuitWaiting: model.leaveAnyway != nil && model.isWaitingToClose, canLeave: !model.isOfferShowing,
-            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil && agentName() != nil && canCompare, note: bannerNote
+            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil && agentName() != nil && canCompare, note: bannerNote,
+            replacePreview: model.replacePreview
         )
     }
 
@@ -378,6 +385,7 @@ final class LeoEditorPaneViewController: NSViewController {
         case .restore, .saveToRecreate: Task { await restore() }
         case .close: closePane()
         case .dismissError: document.dismissError()
+        case .replaceInFile: model.requestReplaceInFile()
         }
     }
 

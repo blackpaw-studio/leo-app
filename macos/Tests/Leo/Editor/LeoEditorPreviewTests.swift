@@ -28,20 +28,11 @@ struct LeoEditorPreviewTests {
         return fragment.layoutFragmentFrame.offsetBy(dx: 0, dy: rig.textView.textContainerOrigin.y)
     }
 
-    /// The ranges this view's layout manager renders struck through.
+    /// The ranges the strike overlay paints over this view's text.
     private func renderedStrikes(_ rig: Rig) -> [NSRange] {
-        guard let layoutManager = rig.textView.textLayoutManager else { return [] }
-        let content = rig.stack.contentStorage
-        let document = content.documentRange.location
-        var ranges: [NSRange] = []
-        layoutManager.enumerateRenderingAttributes(from: layoutManager.documentRange.location, reverse: false) { _, attributes, range in
-            if attributes[.strikethroughStyle] != nil {
-                let start = content.offset(from: document, to: range.location)
-                ranges.append(NSRange(location: start, length: content.offset(from: range.location, to: range.endLocation)))
-            }
-            return true
+        rig.textView.decorations.strikeBoxes().map(\.range).reduce(into: []) { ranges, range in
+            if ranges.last != range { ranges.append(range) }
         }
-        return ranges
     }
 
     // MARK: - Preview
@@ -160,7 +151,7 @@ struct LeoEditorPreviewTests {
         rig.buffer.textStorage.enumerateAttribute(.strikethroughStyle, in: NSRange(location: 0, length: rig.buffer.textStorage.length)) { value, _, _ in
             if value != nil { storedStrike = true }
         }
-        #expect(!storedStrike, "the strike lives in rendering attributes, not the text")
+        #expect(!storedStrike, "the strike lives in an overlay, not the text")
         #expect(rig.fragment(ofLine: 2) === fragment, "the line's layout is kept, only redrawn")
         #expect(!rig.buffer.undoManager.canUndo)
 
@@ -190,6 +181,42 @@ struct LeoEditorPreviewTests {
         try #require(!rig.textView.syntaxDecorator.spans.all.isEmpty, "the recolour ran")
         #expect(rig.textView.decorations.struckRanges == ranges)
         #expect(renderedStrikes(rig) == ranges)
+    }
+
+    /// Like the find bar's matches, the strikes are boxes over the text from its segments: a
+    /// tint over each struck part with a line through it, on the part's own line.
+    @Test func strikesAreBoxesWithALineThroughTheirText() throws {
+        let rig = makeRig(lines: 20)
+        defer { rig.close() }
+        let range = NSRange(location: rig.start(ofLine: 5) + 1, length: 3)
+
+        rig.textView.decorations.strike([range])
+        rig.layOut()
+
+        let boxes = rig.textView.decorations.strikeBoxes()
+        try #require(boxes.count == 1)
+        let box = boxes[0]
+        let line = try frame(ofLine: 5, in: rig)
+        #expect(box.range == range)
+        #expect(box.rect.minY >= line.minY - Self.tolerance && box.rect.maxY <= line.maxY + Self.tolerance, "on its own line")
+        #expect(box.rect.width > 0 && box.rect.minX > line.minX, "the struck characters, not the line's start")
+        #expect(box.line.minX == box.rect.minX && box.line.maxX == box.rect.maxX, "the line runs the box's width")
+        #expect(box.line.minY > box.rect.minY && box.line.maxY < box.rect.maxY, "through the text, inside the box")
+
+        rig.textView.decorations.clear()
+        #expect(rig.textView.decorations.strikeBoxes().isEmpty)
+    }
+
+    @Test func onlyStrikesInViewAreBoxed() {
+        let rig = makeRig()
+        defer { rig.close() }
+        let near = NSRange(location: rig.start(ofLine: 2), length: 4)
+        let far = NSRange(location: rig.start(ofLine: 290), length: 4)
+
+        rig.textView.decorations.strike([near, far])
+        rig.layOut()
+
+        #expect(renderedStrikes(rig) == [near])
     }
 
     @Test func decorationsClearOnUserEdit() async throws {

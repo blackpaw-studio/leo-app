@@ -57,6 +57,8 @@ import LeoKit
     let machines: LeoMachineRegistry
     /// The managed daemon's state and actions, for Settings ▸ This Mac.
     let managedFeed = LeoManagedDaemonFeed()
+    /// Which machines have `rg`, learned once per machine for every window's searches.
+    let ripgrepAvailability = LeoRipgrepAvailability()
     /// Agents ▸ Machines…: the Leo Settings window. ⌘, stays the Ghostty config.
     private(set) lazy var settingsWindow = LeoSettingsWindowController(
         managedFeed: managedFeed, registry: machines, clients: clients, defaults: defaults,
@@ -789,6 +791,7 @@ import LeoKit
             guard case .failed = machines?.connectionState(for: host) else { return false }
             return true
         }
+        session.ripgrepAvailability = ripgrepAvailability
         session.gitWorkspace = { [weak machines] host, directory in
             guard let machines, let runner = try? machines.makeCommandRunner(for: host) else { return nil }
             return LeoGitWorkspace(

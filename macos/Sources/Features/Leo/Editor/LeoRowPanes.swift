@@ -67,6 +67,10 @@ enum LeoRowKey: Hashable, Sendable {
     /// Quick Open's file list for the workspace the browser shows (`LeoWindowSession.makeQuickOpenController`).
     var quickOpenCache: LeoQuickOpenFileCache?
     var quickOpenScope: LeoQuickOpenScope?
+    /// Builds the row's project search for the workspace its browser shows (wired by `LeoRowPanes`).
+    var makeSearch: (@MainActor (LeoRowPane) -> LeoRowSearch?)?
+    /// The row's project search, for `search.scope` (`projectSearch()` makes and replaces it).
+    var search: LeoRowSearch?
     /// The row's agent as its sidebar row names it (the reload notice and
     /// annotation, plan decision 12); nil for a row that isn't an agent's.
     var agentName: @MainActor () -> String? = { nil }
@@ -420,6 +424,8 @@ enum LeoRowKey: Hashable, Sendable {
         changes?.stop()
         fileWatcher?.stop()
         fileWatcher = nil
+        search?.close()
+        search = nil
         // The diff's hold on its document goes before the tabs let theirs go.
         await (changesContent as? LeoChangesTabContent)?.close()
         // The tabs first: from here no open in flight adds one.
@@ -504,6 +510,12 @@ enum LeoEditorGroup: Equatable, Sendable {
         didSet {
             for (key, pane) in panes where pane.changes == nil { pane.changes = makeChangesModel?(key, pane) }
         }
+    }
+
+    /// Builds a row's project search (wired by the session once it has git); applied to the panes
+    /// made before and after. Each pane makes its search when Search is first shown.
+    var makeSearch: (@MainActor (LeoRowPane) -> LeoRowSearch?)? {
+        didSet { panes.values.forEach { $0.makeSearch = makeSearch } }
     }
 
     /// Builds a row's file watcher (wired by the session once it has machines); applied to the panes
@@ -677,6 +689,7 @@ enum LeoEditorGroup: Equatable, Sendable {
         pendingSaves?.register(pane.tabs.store)
         pane.browser.setHostOutages(hostOutages)
         pane.changes = makeChangesModel?(key, pane)
+        pane.makeSearch = makeSearch
         if pane.fileWatcher == nil { pane.fileWatcher = makeFileWatcher?(key, pane) }
         pane.makeChangesContent = { [weak pane, makeAccess] model in
             guard let pane else { return LeoChangesPlaceholderViewController(model: model) }

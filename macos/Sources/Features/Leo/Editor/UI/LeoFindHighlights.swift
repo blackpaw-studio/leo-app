@@ -17,6 +17,12 @@ struct LeoFindHighlights: Equatable {
 
     /// The index range of the matches overlapping `viewport` (ranges sorted).
     func indices(overlapping viewport: NSRange) -> Range<Int> {
+        Self.indices(of: ranges, overlapping: viewport)
+    }
+
+    /// The index range of sorted `ranges` overlapping `viewport`, at most `maxPainted` of them
+    /// (the replace preview's strikes are found the same way).
+    static func indices(of ranges: [NSRange], overlapping viewport: NSRange) -> Range<Int> {
         var low = 0
         var high = ranges.count
         while low < high {

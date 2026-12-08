@@ -646,6 +646,12 @@ CA
                                     <action selector="showLeoQuickOpen:" target="-1" id="Leo-Agents-QuickOpen-Action"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Search in Workspace…" keyEquivalent="F" id="Leo-Agents-ProjectSearch">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                                <connections>
+                                    <action selector="showLeoProjectSearch:" target="-1" id="Leo-Agents-ProjectSearch-Action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Focus Editor" keyEquivalent="e" id="Leo-Agents-FocusEditor">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>

@@ -131,8 +131,17 @@ struct LeoWindowVisibilityState: Equatable {
     /// Git for a row's change bars: a workspace on a host's folder (nil while that host has no
     /// runner), and whether the host is offline (bars freeze). Unset in tests and previews.
     var gitWorkspace: (@MainActor (LeoHostID, String) -> LeoGitWorkspace?)? {
-        didSet { installChangeBars() }
+        didSet {
+            installChangeBars()
+            if gitWorkspace == nil {
+                panes.makeSearch = nil
+            } else {
+                panes.makeSearch = { [weak self] pane in self?.makeRowSearch(for: pane) }
+            }
+        }
     }
+    /// Which machines have `rg`: one for the app, shared by every row's search (wired by the runtime).
+    var ripgrepAvailability = LeoRipgrepAvailability()
     var isHostOffline: @MainActor (LeoHostID) -> Bool = { _ in false }
     /// Builds an agent row's Changes review (wired by the runtime). Unset in tests and previews.
     var makeChangesModel: (@MainActor (LeoRowKey, LeoRowPane) -> LeoChangesModel?)? {

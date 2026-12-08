@@ -183,12 +183,16 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
         return "Replace All · \(number(matches)) in \(count(replaceable.count, "File"))"
     }
 
+    /// Why Replace is off while the Replace field is empty.
+    public static let emptyReplacementReason = "Type a replacement to replace matches"
+
     public var replaceDisabledReason: String? {
         if let offlineReason { return offlineReason }
         if case .offline(let reason) = problem { return reason }
         if patternFailsInICU { return Self.icuReplaceMessage }
         if let capDescription { return "Results are limited to the first \(capDescription). Narrow the search to replace all." }
         if isInterrupted { return "The search was stopped before it finished. Search again to replace all." }
+        if !canReplaceInFile { return Self.emptyReplacementReason }
         return nil
     }
 
@@ -198,6 +202,10 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
     public var canReplaceAll: Bool {
         phase == .finished && problem == nil && replaceDisabledReason == nil && !replaceableFiles.isEmpty
     }
+
+    /// Whether the Replace field says what to write: an empty one replaces nothing, all or in a
+    /// file (no preview is shown for it, and deleting every match blind is unsafe).
+    public var canReplaceInFile: Bool { !input.replacement.isEmpty }
 
     /// The list is not every match of the query: it stopped at a cap or was cancelled.
     public var replaceIsPartial: Bool { summary?.isTruncated == true || isInterrupted }
