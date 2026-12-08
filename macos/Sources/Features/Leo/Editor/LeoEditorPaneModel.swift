@@ -36,6 +36,13 @@ enum LeoEditorPreviewRequest: Equatable, Sendable {
     case strike([NSRange])
 }
 
+/// What the replace preview banner says: the planner's count on the buffer
+/// (plan decision 5), and whether Replace in This File can run.
+struct LeoReplacePreview: Equatable, Sendable {
+    let count: Int
+    var canReplace: Bool
+}
+
 /// One editor tab (B-273): at most one open document, taken from the row's
 /// `LeoEditorDocumentStore` and shared with any other view of the same file.
 /// Closing a document another view still shows only lets go of it: the
@@ -49,7 +56,10 @@ enum LeoEditorPreviewRequest: Equatable, Sendable {
 @MainActor final class LeoEditorPaneModel: ObservableObject {
     static let recentsLimit = 10
 
-    @Published private(set) var document: LeoEditorDocument?
+    @Published private(set) var document: LeoEditorDocument? {
+        // A replace preview belongs to the text it was planned on.
+        didSet { if document !== oldValue { replacePreview = nil } }
+    }
     /// Most recent first, the open document included.
     @Published private(set) var recents: [LeoEditorFileID] = []
     @Published private(set) var reveal: LeoEditorReveal?
@@ -148,6 +158,23 @@ enum LeoEditorPreviewRequest: Equatable, Sendable {
     /// preview; an empty list clears them. Any edit of the text clears them too.
     func strikePreview(_ ranges: [NSRange]) {
         previewRequests.send(.strike(ranges))
+    }
+
+    /// The search navigator's replace preview on this tab (mockup 04): its
+    /// banner, "Previewing N replacements in this file". Set with the
+    /// strikes and cleared with them; the text is never touched.
+    @Published private(set) var replacePreview: LeoReplacePreview?
+
+    /// The banner's Replace in This File, for whoever previewed it (step 10 writes).
+    let replaceInFileRequests = PassthroughSubject<Void, Never>()
+
+    func showReplacePreview(_ preview: LeoReplacePreview?) {
+        if replacePreview != preview { replacePreview = preview }
+    }
+
+    func requestReplaceInFile() {
+        guard replacePreview?.canReplace == true else { return }
+        replaceInFileRequests.send()
     }
 
     /// Whether another view holds this model's document too: closing this

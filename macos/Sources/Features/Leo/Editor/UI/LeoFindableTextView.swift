@@ -52,6 +52,12 @@ class LeoFindableTextView: NSTextView {
         guard let action = Self.finderAction(for: event), Self.owner(of: window?.firstResponder) === self else {
             return super.performKeyEquivalent(with: event)
         }
+        // ⌘G/⇧⌘G step the Search navigator's results when it decides they are its (plan decision 10).
+        if action == .nextMatch || action == .previousMatch,
+           let stepper = window?.windowController as? any LeoSearchResultStepper,
+           stepper.stepSearchResults(forward: action == .nextMatch, findBarShown: isFindBarShown) {
+            return true
+        }
         perform(action)
         return true
     }
