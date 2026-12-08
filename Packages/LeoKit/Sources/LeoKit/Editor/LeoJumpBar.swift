@@ -55,22 +55,15 @@ public enum LeoJumpBar {
         return path.split(separator: "/").map(String.init)
     }
 
-    private static let outlineOrder: [(kind: String, title: String)] = [
-        ("class", "Types"), ("interface", "Interfaces"), ("function", "Functions"),
-        ("method", "Methods"), ("property", "Properties"),
-    ]
-
-    /// The outline popover's sections: known kinds in a fixed order, then any other kind by name,
-    /// each keeping source order.
+    /// The outline popover's sections: `LeoSymbolKind`'s groups in its fixed order, then any other
+    /// kind by name, each keeping source order.
     public static func outline(_ entries: [OutlineEntry]) -> [OutlineSection] {
-        let known = Set(outlineOrder.map(\.kind))
-        var sections = outlineOrder.compactMap { kind, title -> OutlineSection? in
-            let matching = entries.filter { $0.kind == kind }
+        let titled = entries.map { (title: LeoSymbolKind.from(captureKind: $0.kind).groupTitle, entry: $0) }
+        let known = LeoSymbolKind.groupOrder
+        let others = Set(titled.map(\.title)).subtracting(known).sorted()
+        return (known + others).compactMap { title -> OutlineSection? in
+            let matching = titled.filter { $0.title == title }.map(\.entry)
             return matching.isEmpty ? nil : OutlineSection(title: title, entries: matching)
         }
-        for kind in Set(entries.map(\.kind)).subtracting(known).sorted() {
-            sections.append(OutlineSection(title: kind.capitalized, entries: entries.filter { $0.kind == kind }))
-        }
-        return sections
     }
 }

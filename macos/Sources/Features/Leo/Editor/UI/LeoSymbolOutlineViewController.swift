@@ -82,15 +82,11 @@ final class LeoSymbolOutlineViewController: NSViewController, NSTableViewDataSou
         return stack
     }
 
+    /// The kind's badge letter as an SF Symbol (`c.square`, `m.square`, ...), so the popover matches
+    /// Go to Symbol's C/S/E/P/M/F badges.
     private static func symbol(for kind: String) -> String {
-        switch kind {
-        case "class": "cube"
-        case "interface": "square.on.square"
-        case "function": "function"
-        case "method": "m.square"
-        case "property": "p.square"
-        default: "number.square"
-        }
+        let badge = LeoSymbolKind.from(captureKind: kind).badge
+        return badge == "?" ? "number.square" : "\(badge.lowercased()).square"
     }
 
     @objc private func choose(_ sender: Any?) {
