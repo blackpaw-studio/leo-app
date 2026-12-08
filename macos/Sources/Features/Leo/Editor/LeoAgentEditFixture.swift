@@ -197,7 +197,7 @@ extension LeoRuntime {
         _ spec: LeoAgentEditFixtureSpec, fixture: LeoAgentEditFixture,
         in session: LeoWindowSession, controller: TerminalController
     ) async {
-        if let name = spec.row { await activateRow(named: name, in: session) }
+        if let name = spec.row { await activateRow(named: name, on: spec.host, in: session) }
         let local: (@MainActor (LeoHostID) throws -> any LeoFileAccess)? = spec.host == .local ? { _ in LeoFileAccessor.local() } : nil
         do {
             try await session.editor.open(LeoEditorFileID(host: spec.host, path: spec.path), access: local)
@@ -213,14 +213,14 @@ extension LeoRuntime {
     }
 
     /// Waits for the daemon's agent list (the window is up before the first
-    /// snapshot lands), then shows `name`'s row the way the Changes fixture
+    /// snapshot lands), then shows `name`'s row on the file's machine the way the Changes fixture
     /// does, without selecting it: a selection would attach, and the attach
     /// resolves the production daemon.
-    private func activateRow(named name: String, in session: LeoWindowSession) async {
+    private func activateRow(named name: String, on host: LeoHostID, in session: LeoWindowSession) async {
         let row = await LeoAgentEditFixture.waitFor(
             attempts: LeoAgentEditFixture.rowWaitAttempts, interval: LeoAgentEditFixture.rowWaitInterval,
             sleep: { try await Task.sleep(for: $0) },
-            find: { [weak self] in self?.model.rows.first { $0.name == name } }
+            find: { [weak self] in self?.model.rows.first { $0.name == name && $0.host == host } }
         )
         guard let row else {
             LeoAgentEditFixture.logger.error("agent-edit fixture: no row named \(name, privacy: .public); using the active one")
