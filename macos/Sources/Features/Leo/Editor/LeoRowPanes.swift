@@ -64,6 +64,9 @@ enum LeoRowKey: Hashable, Sendable {
     var fileWatcher: LeoOpenFileWatcher?
     /// Fires when `isOnScreen` flips, so the file watcher can re-read which documents are shown.
     let onScreenChanges = PassthroughSubject<Void, Never>()
+    /// Quick Open's file list for the workspace the browser shows (`LeoWindowSession.makeQuickOpenController`).
+    var quickOpenCache: LeoQuickOpenFileCache?
+    var quickOpenScope: LeoQuickOpenScope?
     /// The row's agent as its sidebar row names it (the reload notice and
     /// annotation, plan decision 12); nil for a row that isn't an agent's.
     var agentName: @MainActor () -> String? = { nil }

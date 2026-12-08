@@ -174,6 +174,7 @@ import LeoKit
     #if DEBUG
     private let openFileFixture = LeoOpenFileFixture()
     private let agentEditFixture = LeoAgentEditFixture()
+    private let navigationFixture = LeoNavigationFixture()
     private let changesFixture = LeoChangesFixture()
     private var machinesFixture: AnyObject?
     private var agentPaneFixture: AnyObject?
@@ -858,6 +859,12 @@ import LeoKit
             Task { @MainActor in
                 guard let self, let session, let controller else { return }
                 await self.startAgentEditFixture(spec, fixture: self.agentEditFixture, in: session, controller: controller)
+            }
+        }
+        navigationFixture.windowCameUp { [weak self, weak session, weak controller] spec in
+            Task { @MainActor in
+                guard let self, let session, let controller else { return }
+                await self.startNavigationFixture(spec, fixture: self.navigationFixture, in: session, controller: controller)
             }
         }
         #endif
