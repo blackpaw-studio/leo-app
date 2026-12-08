@@ -262,6 +262,67 @@ struct LeoSearchNavigatorTests {
         }
     }
 
+    /// A result in a file already open in a shown tab: its view ends with the planner's matches
+    /// struck (a reveal on an open tab came after the strike and wiped it, in the capture).
+    @Test
+    func aResultInAnOpenTabIsDrawnStruck() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let text = "import AppKit\n\nlet a: \(Self.old)\nlet b = \(Self.old)(limit: 20)\n"
+            let reported = [LeoRgFile(path: "a.swift", lines: [Self.line(3, "let a: \(Self.old)")])]
+            let opened = try await open(sandbox, contents: text, reported: reported)
+            let fileID = LeoEditorFileID(host: .local, path: (sandbox.root as NSString).appendingPathComponent("a.swift"))
+            try await opened.pane.tabs.open(fileID)
+            let tab = try #require(opened.pane.tabs.tab(for: fileID))
+            let view = LeoEditorPaneViewController(model: tab)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view.view
+            defer { window.contentView = nil }
+            await leoWaitUntil { view.textView.string == text }
+            await view.textView.highlighting.settled()
+            window.layoutIfNeeded()
+            let first = (text as NSString).range(of: Self.old)
+            let frame = try #require(view.textView.layoutFrame(of: first))
+            let unstruck = try #require(Self.redTint(of: view.textView, in: frame))
+
+            await opened.opener.open(path: "a.swift", match: try #require(opened.model.files.first?.matches.first))
+            let second = (text as NSString).range(of: Self.old, range: NSRange(location: NSMaxRange(first), length: text.utf16.count - NSMaxRange(first)))
+            await leoWaitUntil { view.textView.decorations.struckRanges == [first, second] }
+            // Whatever the reveal does on its later run-loop turns, the strikes stay.
+            for _ in 0..<5 { await Task.yield(); RunLoop.main.run(until: Date()) }
+            window.layoutIfNeeded()
+
+            #expect(view.textView.decorations.struckRanges == [first, second])
+            // The text was laid out before the strike: it must still draw tinted.
+            let struck = try #require(Self.redTint(of: view.textView, in: frame))
+            #expect(struck > unstruck + Self.visibleTint)
+            #expect(tab.replacePreview?.count == 2)
+            await opened.pane.release()
+        }
+    }
+
+    /// How much redder than before a struck match must draw: its tint is a
+    /// quarter-alpha red, far above this, while the same unstruck text
+    /// draws the same both times.
+    private static let visibleTint: CGFloat = 0.05
+
+    /// How much redder than green `rect` of `view` draws, on average.
+    @MainActor
+    private static func redTint(of view: NSView, in rect: NSRect) -> CGFloat? {
+        guard !rect.isEmpty, let rep = view.bitmapImageRepForCachingDisplay(in: rect) else { return nil }
+        view.cacheDisplay(in: rect, to: rep)
+        var total: CGFloat = 0
+        var count: CGFloat = 0
+        for y in 0..<rep.pixelsHigh {
+            for x in 0..<rep.pixelsWide {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                total += color.redComponent - color.greenComponent
+                count += 1
+            }
+        }
+        return count > 0 ? total / count : nil
+    }
+
     @Test
     func emptyReplacementPreviewsNothing() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in

@@ -6,6 +6,10 @@ import AppKit
 /// edited (no paragraph pass, no undo, nothing to save) and nothing is laid
 /// out again. The ranges are planned on the text as it was, so any edit of
 /// it clears them.
+///
+/// Changing rendering attributes does not redraw text already on screen (a
+/// tab shown again keeps drawing it unstruck), so every change marks the
+/// view's fragment views for display.
 @MainActor
 final class LeoEditorDecorations {
     /// The rendering attributes a struck match gets.
@@ -37,7 +41,9 @@ final class LeoEditorDecorations {
     /// was struck before. Empty and out-of-text parts are dropped.
     func strike(_ ranges: [NSRange]) {
         generation += 1
+        let wasStruck = isRendered
         removeRendered()
+        defer { if wasStruck || isRendered { redisplay() } }
         let length = textView?.textLength ?? 0
         struckRanges = ranges.compactMap { range -> NSRange? in
             guard range.location >= 0, range.location < length else { return nil }
@@ -62,7 +68,20 @@ final class LeoEditorDecorations {
     func clear() {
         generation += 1
         struckRanges = []
+        guard isRendered else { return }
         removeRendered()
+        redisplay()
+    }
+
+    /// Draws the visible text again, rendering attributes as they are now.
+    private func redisplay() {
+        guard let textView else { return }
+        Self.markNeedsDisplay(textView)
+    }
+
+    private static func markNeedsDisplay(_ view: NSView) {
+        view.needsDisplay = true
+        for subview in view.subviews { markNeedsDisplay(subview) }
     }
 
     /// The planned ranges no longer fit the text. Rendering attributes are
