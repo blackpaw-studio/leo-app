@@ -16,7 +16,7 @@ readonly CHANGES_REVIEW_GROUP_PATTERN='^(LeoChanges|LeoDiff|LeoInlineDiff|LeoCom
 readonly AGENT_EDIT_GROUP_PATTERN='^(LeoEditorDocument|LeoEditorBuffer|LeoOpenFileWatcher|LeoReload|LeoMerge|LeoPendingSave|LeoEditorBanner|LeoEditorTabBar|LeoEditorMenuActions|LeoKeepMineNotice|LeoUnsavedEditorsGate|LeoTextPairDiff|LeoAgentEdit|LeoAgentAnnotation|LeoOffline)'
 
 # The `navigation` group (docs/plans/2026-12-07-ide-navigation.md): Quick Open, symbols, project search.
-readonly NAVIGATION_GROUP_PATTERN='^(LeoQuickOpen|LeoSymbolNavigator|LeoSymbolOutline|LeoJumpBar|LeoProjectSearch|LeoSearchNavigator|LeoReplace|LeoEditorPreview|LeoWorkspaceBrowserReveal|LeoNavigationMenu|LeoNavigationFixture)'
+readonly NAVIGATION_GROUP_PATTERN='^(LeoQuickOpen|LeoSymbolNavigator|LeoSymbolOutline|LeoJumpBar|LeoProjectSearch|LeoSearchNavigator|LeoReplace(All|Integration)|LeoEditorPreview|LeoWorkspaceBrowserReveal|LeoNavigationMenu|LeoNavigationFixture)'
 
 # Every Tests/Leo suite whose name matches `pattern`, comma-separated.
 suites_matching() {
