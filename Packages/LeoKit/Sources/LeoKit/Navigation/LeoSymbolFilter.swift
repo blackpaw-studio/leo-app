@@ -58,15 +58,20 @@ public enum LeoSymbolFilter {
         return title.isEmpty ? entry.name : title
     }
 
-    /// `text` up to the `{` that opens its body: the first brace outside parentheses and brackets,
-    /// so `init() {}` and `open(a) { return a }` end at the parameter list.
+    /// `text` without a trailing body: a final unmatched `{` (the body opens on this line), or a
+    /// final balanced `{…}` group matched backwards (`init() {}`, `struct S { var x = 0 }`).
+    /// Braces anywhere else (generic constraints, `interface{}`, string literals) stay.
     private static func droppingBody(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasSuffix("{") { return String(trimmed.dropLast()) }
+        guard trimmed.hasSuffix("}") else { return text }
         var depth = 0
-        for index in text.indices {
-            switch text[index] {
-            case "(", "[": depth += 1
-            case ")", "]": depth = max(0, depth - 1)
-            case "{" where depth == 0: return String(text[..<index])
+        for index in trimmed.indices.reversed() {
+            switch trimmed[index] {
+            case "}": depth += 1
+            case "{":
+                depth -= 1
+                if depth == 0 { return String(trimmed[..<index]) }
             default: break
             }
         }
