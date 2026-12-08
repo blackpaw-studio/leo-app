@@ -5,34 +5,49 @@ import Foundation
 /// holds nothing but delimiters (`}`, `)`, `]`, then an optional `,` or `;`),
 /// so `init(…) {` folds to `init(…) { ··· 1 line }` on one row. A closing
 /// line with more on it (`} else {`) stays visible.
+///
+/// An indentation block (Python) has no closing line: its `endLine` is the
+/// last body line, and folding hides through it, counting it as body.
 public struct LeoFoldRange: Equatable, Sendable {
     public let startLine: Int
     public let endLine: Int
-    /// The closing line folds away with the body.
+    /// Folding hides `endLine` along with the body.
     public let hidesClosingLine: Bool
+    /// `endLine` is a closing delimiter line, not a body line.
+    public let closesWithDelimiters: Bool
 
-    public init(startLine: Int, endLine: Int, hidesClosingLine: Bool) {
+    /// `closesWithDelimiters` defaults to `hidesClosingLine`: a hidden closing line is a delimiter line.
+    public init(startLine: Int, endLine: Int, hidesClosingLine: Bool, closesWithDelimiters: Bool? = nil) {
         self.startLine = startLine
         self.endLine = endLine
         self.hidesClosingLine = hidesClosingLine
+        self.closesWithDelimiters = closesWithDelimiters ?? hidesClosingLine
     }
 
     /// The range of a block from `startLine` to `endLine`, or nil when it
-    /// has no body line to hide. `closingLineText` is the text of `endLine`.
+    /// has no body line to hide. `closingLineText` is the text of `endLine`:
+    /// delimiters only (`}`) or empty (an indentation block) hide it with
+    /// the body; anything else (`} else {`) keeps it visible.
     public static func make(startLine: Int, endLine: Int, closingLineText: String) -> LeoFoldRange? {
+        let trimmed = closingLineText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isIndentation = trimmed.isEmpty
         let range = LeoFoldRange(
-            startLine: startLine, endLine: endLine, hidesClosingLine: isClosingDelimiters(closingLineText)
+            startLine: startLine, endLine: endLine,
+            hidesClosingLine: isIndentation || isClosingDelimiters(trimmed),
+            closesWithDelimiters: !isIndentation && isClosingDelimiters(trimmed)
         )
         return range.isFoldable ? range : nil
     }
 
-    /// Lines between the header and the closing line.
-    public var bodyLineCount: Int { max(endLine - startLine - 1, 0) }
-
     /// The lines folding hides.
     public var hiddenLines: Range<Int> {
-        (startLine + 1)..<(hidesClosingLine ? endLine + 1 : endLine)
+        let lower = startLine + 1
+        return lower..<max(hidesClosingLine ? endLine + 1 : endLine, lower)
     }
+
+    /// The body lines folding hides: what the placeholder counts. A hidden
+    /// delimiter line is not one.
+    public var bodyLineCount: Int { hiddenLines.count - (hidesClosingLine && closesWithDelimiters ? 1 : 0) }
 
     fileprivate var isFoldable: Bool { startLine >= 0 && bodyLineCount >= 1 }
 
@@ -40,8 +55,9 @@ public struct LeoFoldRange: Equatable, Sendable {
 
     private static let closers: Set<Character> = ["}", ")", "]"]
 
+    /// Whether already-trimmed `text` is delimiters with an optional `,` or `;`.
     private static func isClosingDelimiters(_ text: String) -> Bool {
-        var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        var rest = Substring(text)
         if let last = rest.last, last == "," || last == ";" { rest = rest.dropLast() }
         return !rest.isEmpty && rest.allSatisfy(closers.contains)
     }
@@ -138,13 +154,16 @@ public struct LeoFoldModel: Equatable, Sendable {
                 movedFolds.insert(start)
                 return LeoFoldRange(
                     startLine: start, endLine: range.hidesClosingLine ? hidden.upperBound - 1 : hidden.upperBound,
-                    hidesClosingLine: range.hidesClosingLine
+                    hidesClosingLine: range.hidesClosingLine, closesWithDelimiters: range.closesWithDelimiters
                 )
             }
             guard let start = shift.range(range.startLine..<(range.startLine + 1))?.lowerBound,
                   let end = shift.range(range.endLine..<(range.endLine + 1))?.lowerBound
             else { return nil }
-            return LeoFoldRange(startLine: start, endLine: end, hidesClosingLine: range.hidesClosingLine)
+            return LeoFoldRange(
+                startLine: start, endLine: end, hidesClosingLine: range.hidesClosingLine,
+                closesWithDelimiters: range.closesWithDelimiters
+            )
         }
         return LeoFoldModel(ranges: moved, folded: movedFolds)
     }

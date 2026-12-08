@@ -33,7 +33,7 @@ struct LeoFoldModelTests {
             #expect(range.hidesClosingLine, "\(closing.debugDescription) hides")
             #expect(range.hiddenLines == 13..<15)
         }
-        for closing in ["} else {", "end", "", "  ", "}) { x }", "},,"] {
+        for closing in ["} else {", "end", "}) { x }", "},,"] {
             let range = try #require(LeoFoldRange.make(startLine: 12, endLine: 14, closingLineText: closing))
             #expect(!range.hidesClosingLine, "\(closing.debugDescription) stays")
             #expect(range.hiddenLines == 13..<14)
@@ -47,6 +47,42 @@ struct LeoFoldModelTests {
         #expect(LeoFoldRange.make(startLine: 12, endLine: 14, closingLineText: "} else {")?.bodyLineCount == 1)
         #expect(LeoFoldRange.make(startLine: 12, endLine: 14, closingLineText: "}")?.bodyLineCount == 1)
         #expect(LeoFoldRange.make(startLine: 12, endLine: 20, closingLineText: "}")?.bodyLineCount == 7)
+    }
+
+    @Test("an indentation block (empty closing text) hides its last line too and counts it")
+    func indentationBlockHidesEveryBodyLine() throws {
+        for closing in ["", "  ", "\t"] {
+            let two = try #require(LeoFoldRange.make(startLine: 12, endLine: 14, closingLineText: closing))
+            #expect(two.hidesClosingLine)
+            #expect(two.hiddenLines == 13..<15)
+            #expect(two.bodyLineCount == 2)
+        }
+    }
+
+    @Test("a one-line indentation body folds, and its placeholder reads 1 line")
+    func oneLineIndentationBodyFolds() throws {
+        let one = try #require(LeoFoldRange.make(startLine: 12, endLine: 13, closingLineText: ""))
+        #expect(one.hiddenLines == 13..<14)
+        #expect(one.bodyLineCount == 1)
+        #expect(LeoFoldRange.make(startLine: 12, endLine: 12, closingLineText: "") == nil)
+        let model = LeoFoldModel(ranges: [one, try #require(LeoFoldRange.make(startLine: 20, endLine: 22, closingLineText: ""))])
+            .foldingAll()
+        let hidden = model.projection().hiddenRanges
+        #expect(hidden.map(\.lines) == [13..<14, 21..<23])
+        #expect(hidden.map(\.placeholder) == ["··· 1 line", "··· 2 lines"])
+    }
+
+    @Test("braces are unchanged: } hides, the count is body lines only, a two-line block cannot fold")
+    func braceBlocksUnchanged() throws {
+        let block = try #require(LeoFoldRange.make(startLine: 12, endLine: 14, closingLineText: "}"))
+        #expect(block.hiddenLines == 13..<15)
+        #expect(block.bodyLineCount == 1)
+        let big = try #require(LeoFoldRange.make(startLine: 12, endLine: 20, closingLineText: "})"))
+        #expect(big.hiddenLines == 13..<21)
+        #expect(big.bodyLineCount == 7)
+        #expect(LeoFoldRange.make(startLine: 12, endLine: 13, closingLineText: "}") == nil)
+        let model = LeoFoldModel(ranges: [block]).foldingAll()
+        #expect(model.projection().hiddenRanges.map(\.placeholder) == ["··· 1 line"])
     }
 
     // MARK: - Fold and unfold
