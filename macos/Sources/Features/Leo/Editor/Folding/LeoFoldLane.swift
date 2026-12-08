@@ -23,7 +23,9 @@ struct LeoFoldChevron: Equatable {
 @MainActor
 final class LeoFoldLane: LeoGutterLane {
     static let laneWidth: CGFloat = 16
-    static let glyphSize: CGFloat = 9
+    static let glyphSize: CGFloat = 10
+    /// An open block's chevron: there, but quieter than the accent of a folded one.
+    static let dimmed = NSColor.secondaryLabelColor.withAlphaComponent(0.6)
 
     /// The view's fold controller, which may be installed after the gutter.
     private let controller: @MainActor () -> LeoFoldController?
@@ -55,7 +57,7 @@ final class LeoFoldLane: LeoGutterLane {
 
     func draw(_ rows: [LeoGutterRow], originX: CGFloat) {
         for chevron in chevrons(for: rows, originX: originX) {
-            let color: NSColor = chevron.isFolded ? .controlAccentColor : .tertiaryLabelColor
+            let color: NSColor = chevron.isFolded ? .controlAccentColor : Self.dimmed
             guard let image = Self.symbol(chevron.isFolded ? "chevron.right" : "chevron.down", color: color) else { continue }
             let size = Self.glyphSize
             let target = NSRect(x: chevron.rect.midX - size / 2, y: chevron.rect.midY - size / 2, width: size, height: size)
