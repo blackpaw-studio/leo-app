@@ -74,7 +74,10 @@ final class LeoQuickOpenOverlayView: NSView {
     /// Opens the panel, or refocuses it. Returns once the file list has loaded (at once when cached).
     func show() async {
         if let panel {
-            panel.window?.makeFirstResponder(panel.field)
+            // Re-making a field that is already being edited ends that edit and would dismiss the panel.
+            if panel.window?.firstResponder !== panel.field.currentEditor() {
+                panel.window?.makeFirstResponder(panel.field)
+            }
             return
         }
         guard let host = hostView(), let controller = makeController() else {

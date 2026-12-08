@@ -107,6 +107,11 @@ struct LeoQuickOpenKeyTests {
         }
     }
 
+    /// The main queue's next turn: where a deferred check of the focus has run.
+    private func redraw() async {
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+    }
+
     // MARK: - Leaving the panel
 
     @Test
@@ -117,10 +122,42 @@ struct LeoQuickOpenKeyTests {
         #expect(rig.presenter.isPresented)
 
         rig.window.makeFirstResponder(rig.sidebar)
+        await redraw()
 
         #expect(!rig.presenter.isPresented)
         #expect(rig.window.firstResponder === rig.sidebar.currentEditor() || rig.window.firstResponder === rig.sidebar,
                 "the view the user moved to keeps the focus")
+    }
+
+    @Test
+    func showingTwiceKeepsThePanelItsQueryAndTheFocus() async throws {
+        let rig = makeRig(root: "/w")
+        rig.window.makeFirstResponder(rig.editor)
+        await rig.presenter.show()
+        let panel = try #require(rig.presenter.panel)
+        panel.controller.setQuery("a.t")
+        await panel.controller.settled()
+
+        await rig.presenter.show()
+        await redraw()
+
+        #expect(rig.presenter.isPresented, "⌘P with the panel up leaves it up")
+        #expect(rig.presenter.panel === panel)
+        #expect(panel.controller.query == "a.t")
+        #expect(rig.window.firstResponder === panel.field.currentEditor())
+    }
+
+    @Test
+    func refocusingTheFieldItselfKeepsThePanel() async throws {
+        let rig = makeRig(root: "/w")
+        await rig.presenter.show()
+        let panel = try #require(rig.presenter.panel)
+
+        rig.window.makeFirstResponder(panel.field)
+        await redraw()
+
+        #expect(rig.presenter.isPresented, "ending one edit of the field to start the next isn't leaving it")
+        #expect(rig.window.firstResponder === panel.field.currentEditor())
     }
 
     @Test

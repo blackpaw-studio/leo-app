@@ -285,8 +285,17 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
     }
 
     /// The field's text editor lost the focus to another view (or went away): ends the panel's say.
+    /// Re-focusing the field itself ends one edit to start the next, so the verdict waits one turn
+    /// for the new first responder.
     func controlTextDidEndEditing(_ notification: Notification) {
-        onFocusLost()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            guard let window else { return onFocusLost() }
+            let responder = window.firstResponder
+            let editor = field.currentEditor()
+            let stillFocused = responder === field || (editor != nil && responder === editor)
+            if !stillFocused { onFocusLost() }
+        }
     }
 
     /// ⌘↩ never reaches the field's commands, so the panel takes it from the window's key
