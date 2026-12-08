@@ -12,13 +12,16 @@ import Foundation
 ///   paths win ties;
 /// - a nudge for matching an uppercase query letter exactly.
 ///
-/// The file name is tried first. When the whole query is a subsequence of the name,
-/// only the name is scored, plus a name bonus and extra credit for an exact stem or
-/// a name prefix. Otherwise the whole path is scored (so `docs/plans` works). A
-/// perfect folder match can therefore lose to a scattered name match; Quick Open
-/// is "by name, then path".
+/// Quick Open is "by name, then path". When the whole query is a subsequence of the
+/// file name, only the name is scored (plus extra credit for an exact stem or a name
+/// prefix), and every such match outranks every path-only match: the ranking key is
+/// (name matched, score), packed into one `Int`. Otherwise the whole path is scored,
+/// so `docs/plans` works. A perfect folder match therefore loses to even a scattered
+/// name match, as in VS Code.
 ///
-/// Pure and deterministic: equal scores order by recency, then by path.
+/// Pure and deterministic: equal scores order by path. The recents (newest first) get
+/// a boost only for the 10 most recent entries; it breaks near-ties within a tier and
+/// never lifts a path-only match above a name match.
 public enum LeoPathFuzzyMatcher {
     /// A scored match. Indices are UTF-16 offsets into the file name and into the
     /// folder (the path before its last `/`, without that slash).

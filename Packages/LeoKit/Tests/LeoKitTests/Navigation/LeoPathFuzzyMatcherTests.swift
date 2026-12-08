@@ -70,6 +70,19 @@ struct LeoPathFuzzyMatcherTests {
         #expect(folder.nameIndices.isEmpty)
     }
 
+    /// "By name, then path": any name match ranks above any path-only match, however
+    /// good the folder run and however scattered the name match.
+    @Test func nameMatchOutranksAFolderRunEvenWhenScattered() async {
+        let folderRun = "macos/Settings/General.swift"
+        let scatteredName = "macos/Sources/SessionTracingStrings.swift"
+        #expect(await Self.ranked("settings", [folderRun, scatteredName]) == [scatteredName, folderRun])
+        // Order of input and recency don't lift a path-only match over a name match.
+        #expect(await Self.ranked("settings", [scatteredName, folderRun], recents: [folderRun]) == [scatteredName, folderRun])
+        let folder = Self.score("settings", folderRun)
+        let name = Self.score("settings", scatteredName)
+        #expect(folder != nil && name != nil && name! > folder!)
+    }
+
     @Test func pathQueryAcrossSegmentsMatches() throws {
         let match = try #require(LeoPathFuzzyMatcher.score(query: "docs/plans", path: "docs/plans/2026-notes.md"))
         #expect(match.folderIndices.starts(with: [0, 1, 2, 3]))
@@ -190,18 +203,31 @@ struct LeoPathFuzzyMatcherPerformanceTests {
         }
     }
 
+    /// Median of `runs` timed calls, after one warm-up call.
+    static func median(of query: String, paths: [String], recents: [String], runs: Int = 5) async -> Duration {
+        let clock = ContinuousClock()
+        _ = await LeoPathFuzzyMatcher.rank(query: query, paths: paths, recents: recents, limit: 100)
+        var samples: [Duration] = []
+        for _ in 0..<runs {
+            samples.append(
+                await clock.measure {
+                    _ = await LeoPathFuzzyMatcher.rank(query: query, paths: paths, recents: recents, limit: 100)
+                })
+        }
+        return samples.sorted()[runs / 2]
+    }
+
     @Test(.enabled(if: enabled))
     func scores200kPathsPerQueryWithinBudget() async {
         let paths = Self.syntheticPaths(200_000)
-        let clock = ContinuousClock()
+        // A realistic recents list: the editor keeps 10, so the per-match lookup is timed too.
+        let recents = (0..<10).map { paths[$0 * 19_997] }
         var worst: Duration = .zero
         for query in ["a", "tabs", "letabs", "leowrk", "macos sidebar cfg", "zzzzz"] {
-            let elapsed = await clock.measure {
-                _ = await LeoPathFuzzyMatcher.rank(query: query, paths: paths, recents: [], limit: 100)
-            }
-            print("LEO_PERF rank(\"\(query)\") over 200k paths: \(elapsed)")
-            worst = max(worst, elapsed)
+            let median = await Self.median(of: query, paths: paths, recents: recents)
+            print("LEO_PERF median of 5 rank(\"\(query)\") over 200k paths: \(median)")
+            worst = max(worst, median)
         }
-        #expect(worst < Self.budget, "worst query \(worst) exceeds \(Self.budget)")
+        #expect(worst < Self.budget, "worst median \(worst) exceeds \(Self.budget)")
     }
 }

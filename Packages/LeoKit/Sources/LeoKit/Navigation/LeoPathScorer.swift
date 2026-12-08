@@ -13,7 +13,11 @@ struct LeoPathScorer {
         static let gapInner = -10
         static let gapTrailing = -5
         static let exactCase = 20
-        static let nameMatch = 2_000
+        /// Orders (nameMatches, score) lexicographically in one Int: every name match
+        /// outranks every path-only match. Path-only scores stay far below this (about
+        /// 1,000 per query character), and the recency boost (at most 600) is too small
+        /// to cross it.
+        static let nameTier = 1_000_000_000
         static let exactStem = 2_000
         static let namePrefix = 600
         static let negativeInfinity = Int.min / 4
@@ -83,7 +87,7 @@ struct LeoPathScorer {
         guard let aligned = align(window, wantsPositions: wantsPositions) else { return nil }
 
         var total = aligned.score - count
-        if nameMatches { total += Weight.nameMatch + nameCredit(nameStart: nameStart) }
+        if nameMatches { total += Weight.nameTier + nameCredit(nameStart: nameStart) }
         return Evaluation(score: total, positions: aligned.positions, nameStart: nameStart)
     }
 
