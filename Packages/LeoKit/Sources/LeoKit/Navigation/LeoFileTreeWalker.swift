@@ -26,7 +26,15 @@ public struct LeoFileTreeWalker: Sendable {
             let relative = queue[next]
             next += 1
             let absolute = relative.isEmpty ? root : Self.join(root, relative)
-            for entry in try await files.list(absolute) {
+            let entries: [LeoFileEntry]
+            do {
+                entries = try await files.list(absolute)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch where !relative.isEmpty {
+                continue  // unreadable or vanished mid-walk: only the root's failure is the caller's
+            }
+            for entry in entries {
                 try Task.checkCancellation()
                 if seen >= limit { return LeoFileList(paths: paths, isTruncated: true) }
                 seen += 1

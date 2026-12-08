@@ -7,16 +7,20 @@ import Testing
 private actor TreeFiles: LeoFileAccess {
     var dirs: [String: [LeoFileEntry]] = [:]
     var links: [String: LeoFileKind] = [:]
+    var unreadable: Set<String> = []
     private(set) var listed: [String] = []
 
     func add(_ dir: String, _ name: String, _ kind: LeoFileKind = .file) {
         dirs[dir, default: []].append(LeoFileEntry(name: name, kind: kind, size: 1, modified: .distantPast))
     }
 
+    func makeUnreadable(_ path: String) { unreadable.insert(path) }
+
     func link(_ path: String, to kind: LeoFileKind) { links[path] = kind }
 
     func list(_ path: String) async throws -> [LeoFileEntry] {
         listed.append(path)
+        if unreadable.contains(path) { throw LeoFileAccessError.unavailable(reason: "permission denied") }
         return dirs[path] ?? []
     }
 
@@ -107,6 +111,21 @@ private actor TreeFiles: LeoFileAccess {
         let walked = try await LeoFileTreeWalker(files: files).walk(root: "/w")
         #expect(walked.paths == ["alias.txt"])
         #expect(!(await files.listed).contains("/w/loop"))
+    }
+
+    @Test func walkSkipsAnUnreadableSubdirectoryButNotTheRoot() async throws {
+        let files = TreeFiles()
+        await files.add("/w", "a.txt")
+        await files.add("/w", "locked", .directory)
+        await files.add("/w", "open", .directory)
+        await files.add("/w/locked", "secret.txt")
+        await files.add("/w/open", "b.txt")
+        await files.makeUnreadable("/w/locked")
+        let walked = try await LeoFileTreeWalker(files: files).walk(root: "/w")
+        #expect(Set(walked.paths) == ["a.txt", "open/b.txt"])
+
+        await files.makeUnreadable("/w")
+        await #expect(throws: (any Error).self) { try await LeoFileTreeWalker(files: files).walk(root: "/w") }
     }
 
     @Test func capAt200000SetsTruncated() async throws {
