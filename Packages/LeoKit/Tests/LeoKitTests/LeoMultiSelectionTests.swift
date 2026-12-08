@@ -250,6 +250,26 @@ private func ranges(_ selection: LeoMultiSelection) -> [NSRange] { selection.car
         #expect(reselected.addingNextOccurrence(in: text).carets.map(\.lower) == [0, 2], "a fresh selection matches substrings")
     }
 
+    @Test func nextOccurrenceSkipsMatchesInsideAnExistingSelection() {
+        // "foo foo foo foo": ⌥-dragged selection over the middle two, foo selected first.
+        let text = "foo foo foo foo" as NSString
+        let selection = LeoMultiSelection(
+            [LeoCaret(anchor: 4, head: 11), LeoCaret(anchor: 0, head: 3)], primary: LeoCaret(anchor: 0, head: 3)
+        ).addingNextOccurrence(in: text)
+        #expect(ranges(selection) == [NSRange(location: 0, length: 3), NSRange(location: 4, length: 7), NSRange(location: 12, length: 3)])
+        #expect(selection.primary.lower == 12)
+        #expect(selection.addingNextOccurrence(in: text) == selection, "everything is covered, so it stops")
+    }
+
+    @Test func nextOccurrenceKeepsProgressingAfterOptionClicks() {
+        let text = "ab ab ab ab" as NSString
+        var selection = LeoMultiSelection([LeoCaret(anchor: 0, head: 2)])
+        selection = selection.togglingCaret(at: 6) // inside the second ab
+        selection = selection.addingNextOccurrence(in: text)
+        for _ in 0..<5 { selection = selection.addingNextOccurrence(in: text) }
+        #expect(selection.carets.filter { !$0.isEmpty }.map(\.lower) == [0, 3, 6, 9])
+    }
+
     @Test func nextOccurrenceOnNoWordChangesNothing() {
         let selection = LeoMultiSelection(caretAt: 2)
         #expect(selection.addingNextOccurrence(in: "a  b" as NSString) == selection)

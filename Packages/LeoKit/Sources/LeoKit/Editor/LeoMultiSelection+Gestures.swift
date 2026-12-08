@@ -41,7 +41,7 @@ extension LeoMultiSelection {
                     range: NSRange(location: cursor, length: NSMaxRange(scope) - cursor)
                 )
                 guard found.location != NSNotFound else { break }
-                if !matchesWholeWords || Self.isWholeWord(found, in: text), !carets.contains(where: { $0.range == found }) {
+                if !matchesWholeWords || Self.isWholeWord(found, in: text), !isCovered(found) {
                     let added = LeoCaret(anchor: found.location, head: NSMaxRange(found))
                     return LeoMultiSelection(carets + [added], primary: added, matchesWholeWords: matchesWholeWords)
                 }
@@ -49,6 +49,13 @@ extension LeoMultiSelection {
             }
         }
         return self
+    }
+
+    /// Whether a selection already holds any of `range`. Adding it would only
+    /// merge into that selection and the sequence would stop making progress.
+    /// An empty caret doesn't cover: the new selection simply absorbs it.
+    private func isCovered(_ range: NSRange) -> Bool {
+        carets.contains { !$0.isEmpty && $0.lower < NSMaxRange(range) && range.location < $0.upper }
     }
 
     private static func isWholeWord(_ range: NSRange, in text: NSString) -> Bool {
