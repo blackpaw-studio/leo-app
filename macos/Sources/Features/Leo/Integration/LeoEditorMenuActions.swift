@@ -102,6 +102,30 @@ extension TerminalController {
         leoEditorShownPane?.revealOrDownload()
     }
 
+    /// Edit ▸ Code Folding ▸ Fold (⌥⌘[): the block at the caret.
+    @IBAction func foldLeoEditorBlock(_ sender: Any?) {
+        guard let pane = leoEditorShownPane, pane.canFold else { return }
+        Task { await pane.foldAtCaret() }
+    }
+
+    /// Edit ▸ Code Folding ▸ Unfold (⌥⌘]): the fold at the caret.
+    @IBAction func unfoldLeoEditorBlock(_ sender: Any?) {
+        guard let pane = leoEditorShownPane, pane.canFold else { return }
+        pane.unfoldAtCaret()
+    }
+
+    /// Edit ▸ Code Folding ▸ Fold All (menu only).
+    @IBAction func foldAllLeoEditorBlocks(_ sender: Any?) {
+        guard let pane = leoEditorShownPane, pane.canFold else { return }
+        Task { await pane.foldAll() }
+    }
+
+    /// Edit ▸ Code Folding ▸ Unfold All (menu only).
+    @IBAction func unfoldAllLeoEditorBlocks(_ sender: Any?) {
+        guard let pane = leoEditorShownPane, pane.canFold else { return }
+        pane.unfoldAll()
+    }
+
     /// Returns nil for items that aren't the editor's.
     func validateLeoEditorMenuItem(_ item: NSMenuItem) -> Bool? {
         let document = leoEditor?.document
@@ -131,6 +155,9 @@ extension TerminalController {
             let pane = leoEditorShownPane
             item.title = pane?.canZoom == true && pane?.isFitted == false ? "Zoom to Fit" : "Actual Size"
             return pane?.canZoom ?? false
+        case #selector(foldLeoEditorBlock(_:)), #selector(unfoldLeoEditorBlock(_:)),
+             #selector(foldAllLeoEditorBlocks(_:)), #selector(unfoldAllLeoEditorBlocks(_:)):
+            return leoEditorShownPane?.canFold ?? false
         case #selector(revealLeoEditorFile(_:)):
             item.title = LeoEditorPresentation.revealTitle(for: document?.fileID.host ?? .local)
             return document != nil

@@ -369,6 +369,38 @@
                                     </items>
                                 </menu>
                             </menuItem>
+                            <menuItem title="Code Folding" id="Leo-CodeFolding">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <menu key="submenu" title="Code Folding" id="Leo-CodeFolding-Menu">
+                                    <items>
+                                        <menuItem title="Fold" keyEquivalent="[" id="Leo-CodeFolding-Fold">
+                                            <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                            <connections>
+                                                <action selector="foldLeoEditorBlock:" target="-1" id="Leo-CodeFolding-Fold-Action"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Unfold" keyEquivalent="]" id="Leo-CodeFolding-Unfold">
+                                            <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
+                                            <connections>
+                                                <action selector="unfoldLeoEditorBlock:" target="-1" id="Leo-CodeFolding-Unfold-Action"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="Leo-CodeFolding-Separator"/>
+                                        <menuItem title="Fold All" id="Leo-CodeFolding-FoldAll">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="foldAllLeoEditorBlocks:" target="-1" id="Leo-CodeFolding-FoldAll-Action"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Unfold All" id="Leo-CodeFolding-UnfoldAll">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="unfoldAllLeoEditorBlocks:" target="-1" id="Leo-CodeFolding-UnfoldAll-Action"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="Xbz-ms-irt"/>
                         </items>
                     </menu>

@@ -18,7 +18,13 @@ final class LeoFoldController {
     /// How long typing pauses before the ranges are asked for again.
     nonisolated static let pause: Duration = .milliseconds(300)
 
-    private(set) var model = LeoFoldModel()
+    /// Posted (object: the text view) whenever the folds change, so the
+    /// gutter redraws its chevrons.
+    nonisolated static let didChange = Notification.Name("studio.blackpaw.leo.foldsDidChange")
+
+    private(set) var model = LeoFoldModel() {
+        didSet { NotificationCenter.default.post(name: Self.didChange, object: stack?.textView) }
+    }
     private weak var stack: LeoEditorViewStack?
     private let source: LeoFoldRangeSource
     private let labels: LeoFoldLabels
@@ -97,6 +103,24 @@ final class LeoFoldController {
 
     func unfoldAll() {
         set(model.unfoldingAll())
+    }
+
+    /// Folds the innermost block holding the caret (Code Folding ▸ Fold).
+    func foldAtCaret() async {
+        guard let line = caretLine else { return }
+        await fold(at: line)
+    }
+
+    /// Opens the innermost fold holding the caret (Code Folding ▸ Unfold).
+    func unfoldAtCaret() {
+        guard let line = caretLine else { return }
+        unfold(at: line)
+    }
+
+    /// The line the primary caret is on.
+    private var caretLine: Int? {
+        guard let textView = stack?.textView, let buffer = stack?.buffer else { return nil }
+        return buffer.lineIndex.line(at: textView.selectedRange().location)
     }
 
     // MARK: - Ranges
