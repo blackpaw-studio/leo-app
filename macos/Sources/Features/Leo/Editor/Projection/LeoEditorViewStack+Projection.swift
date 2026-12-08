@@ -61,6 +61,7 @@ extension LeoEditorViewStack {
     /// the buffer before any view gets the edit), and so does one waiting
     /// for a composition.
     func textWillChange(_ edit: LeoLineEdit, in lines: LeoLineIndex) {
+        textView?.multiCursor?.textWillChange(edit)
         let leadingGap = projection.gapHeight(beforeLine: 0)
         projectionDelegate.textWillChange(edit, in: lines)
         heldProjection = heldProjection.map { ($0.projection.applying(edit, in: lines), $0.lineStyles.applying(edit, in: lines)) }

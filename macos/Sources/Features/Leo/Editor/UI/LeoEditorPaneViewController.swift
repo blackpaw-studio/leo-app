@@ -94,6 +94,9 @@ final class LeoEditorPaneViewController: NSViewController {
         recents = { [weak model] in model?.recents ?? [] }
         super.init(nibName: nil, bundle: nil)
         textView.delegate = self
+        // Several carets in editor tabs only (M2 plan decision 6).
+        textView.isMultiCursorEnabled = true
+        textView.multiCursor?.onCursorCountChange = { [weak self] in self?.updateStatus() }
         header.onSelectRecent = { [weak self] fileID in self?.openRecent(fileID) }
         header.onClose = { [weak self] in self?.closePane() }
         header.onToggleRaw = { [weak self] in self?.toggleRawPresentation() }
