@@ -121,7 +121,7 @@ struct LeoEditorDocumentPreviewTests {
             let first = try await readyURL(document)
 
             try workspace.file("doc.pdf", "second")
-            #expect(await document.checkDisk() == .reloaded)
+            #expect(await document.checkDisk().isReloaded)
             let second = try await readyURL(document)
 
             #expect(try String(contentsOf: second, encoding: .utf8) == "second")
@@ -141,7 +141,7 @@ struct LeoEditorDocumentPreviewTests {
             let first = try await readyURL(document)
             try FileManager.default.removeItem(at: first.deletingLastPathComponent())
 
-            #expect(await document.checkDisk() == .reloaded)
+            #expect(await document.checkDisk().isReloaded)
             let second = try await readyURL(document)
 
             #expect(try String(contentsOf: second, encoding: .utf8) == "png")
@@ -196,7 +196,7 @@ struct LeoEditorDocumentPreviewTests {
             try FileManager.default.removeItem(atPath: path)
 
             #expect(await document.checkDisk() == .deleted)
-            document.keepMine()
+            #expect(await document.keepMine() == .readOnly)
             #expect(document.diskState == .deleted)
             #expect(!document.isDirty)
             await document.close()

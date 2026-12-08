@@ -20,6 +20,7 @@ final class LeoDiffSide {
     let lineHeight: CGFloat
     private let decorator: LeoDiffSideDecorator
     private let markers: LeoDiffMarkerLane
+    private let palette: LeoDiffPalette
     private var padOverlayIDs: Set<String> = []
     private var scrollerStyleObservation: NSKeyValueObservation?
     /// A line's own intra-line fill, where the side doesn't decide it.
@@ -38,28 +39,33 @@ final class LeoDiffSide {
     /// - Parameter numberLanes: the number columns, when the view's lines aren't
     ///   the text's own (the inline diff numbers its lines per version).
     /// - Parameter syntaxDecorator: colours the view draws instead of the buffer's own.
+    /// - Parameter palette: the line bands' colours and what VoiceOver calls
+    ///   them (the merge view's are the agent's and yours, not removed and added).
     init(side: LeoSideBySideLayout.Side, buffer: LeoEditorBuffer, isEditable: Bool, numberLanes: [any LeoGutterLane]? = nil,
-         syntaxDecorator: (any LeoParagraphDecorator)? = nil) {
+         syntaxDecorator: (any LeoParagraphDecorator)? = nil, palette: LeoDiffPalette = .diff) {
         self.side = side
         self.buffer = buffer
+        self.palette = palette
         let font = buffer.theme.font
         lineHeight = ceil(font.ascender - font.descender + font.leading)
         (scrollView, textView) = buffer.makeViewStack()
         decorator = LeoDiffSideDecorator(lineHeight: lineHeight, tokenFill: LeoDiffColors.tokenFill(side))
         let markers = LeoDiffMarkerLane(side: side)
         self.markers = markers
-        let band = LeoDiffBandLane()
+        let band = LeoDiffBandLane(palette: palette)
         // The empty line after a final newline is no line of either version.
         let gutter = LeoEditorGutterView(
             scrollView: scrollView, textView: textView,
             rowSource: LeoTextKit2GutterRowSource(textView: textView, numbersTrailingEmptyLine: false),
-            lanes: { numbers, _ in [band] + (numberLanes ?? [numbers]) + [markers] })
+            lanes: { numbers, _ in [band] + (numberLanes ?? [numbers]) + (palette.showsMarkers ? [markers] : []) })
         self.gutter = gutter
         band.gutterWidth = { [weak gutter] in gutter?.bounds.width ?? 0 }
         let stack = stack
         decorator.lineIndex = { [weak buffer] in buffer?.lineIndex ?? LeoLineIndex("") }
         // The pin first: the projection keeps the style it finds and adds its gaps.
         stack.decorations.setViewDecorators([decorator] + (syntaxDecorator.map { [$0] } ?? []) + [stack.projectionDelegate])
+        stack.projectionDelegate.style.addedFill = palette.fill(.added)
+        stack.projectionDelegate.style.removedFill = palette.fill(.removed)
         markers.styles = { [weak stack] in stack?.lineStyles ?? .none }
         band.styles = markers.styles
         configure(isEditable: isEditable)
@@ -233,7 +239,7 @@ final class LeoDiffSide {
             let content = text.substring(with: NSRange(location: range.lowerBound, length: range.count))
                 .trimmingCharacters(in: .newlines)
             let label = "Line \(displayNumber(line)), \(content)"
-            let value = style == .removed ? "Removed" : "Added"
+            let value = palette.spokenName(style)
             // An edit the diff hasn't caught up with yet can change a kept line.
             let element = lineElements[line].flatMap { kept in
                 kept.accessibilityLabel() == label && kept.accessibilityValue() as? String == value ? kept : nil
@@ -345,8 +351,27 @@ enum LeoDiffColors {
     }
 
     static func band(_ style: LeoLineStyle) -> NSColor {
-        style == .removed ? .systemRed.withAlphaComponent(0.14) : .systemGreen.withAlphaComponent(0.14)
+        LeoDiffPalette.diff.fill(style)
     }
+}
+
+/// A diff side's line bands: their colours, what VoiceOver calls them, and
+/// whether − and + mark them in the gutter.
+struct LeoDiffPalette {
+    var removed: NSColor
+    var added: NSColor
+    var removedName: String
+    var addedName: String
+    var showsMarkers: Bool
+
+    /// Removed lines red, added green.
+    static let diff = LeoDiffPalette(
+        removed: .systemRed.withAlphaComponent(0.14), added: .systemGreen.withAlphaComponent(0.14),
+        removedName: "Removed", addedName: "Added", showsMarkers: true)
+
+    func fill(_ style: LeoLineStyle) -> NSColor { style == .removed ? removed : added }
+
+    func spokenName(_ style: LeoLineStyle) -> String { style == .removed ? removedName : addedName }
 }
 
 /// − and + beside removed and added lines.
@@ -387,6 +412,11 @@ final class LeoDiffMarkerLane: LeoGutterLane {
 final class LeoDiffBandLane: LeoGutterLane {
     var styles: () -> LeoLineStyles = { .none }
     var gutterWidth: () -> CGFloat = { 0 }
+    private let palette: LeoDiffPalette
+
+    init(palette: LeoDiffPalette = .diff) {
+        self.palette = palette
+    }
 
     var width: CGFloat { 0 }
 
@@ -396,7 +426,7 @@ final class LeoDiffBandLane: LeoGutterLane {
         let width = gutterWidth()
         for row in rows {
             guard let style = styles.style(ofLine: row.line) else { continue }
-            LeoDiffColors.band(style).setFill()
+            palette.fill(style).setFill()
             NSRect(x: 0, y: row.minY, width: width, height: row.height).fill()
         }
     }

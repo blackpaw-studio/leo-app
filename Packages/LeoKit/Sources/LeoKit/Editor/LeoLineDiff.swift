@@ -45,7 +45,12 @@ public enum LeoLineDiff {
         ignoringWhitespace: Bool = false
     ) throws -> [LeoDiffHunk]? {
         let key: (String) -> String = ignoringWhitespace ? { $0.filter { !$0.isWhitespace } } : { $0 }
-        let (oldIDs, newIDs) = identifiers(lines(of: old).map(key), lines(of: new).map(key))
+        return try hunkRanges(fromLines: lines(of: old).map(key), toLines: lines(of: new).map(key), maxEditDistance: maxEditDistance)
+    }
+
+    /// `hunkRanges` over already-split lines, compared exactly; nil past the cap.
+    static func hunkRanges(fromLines old: [String], toLines new: [String], maxEditDistance: Int) throws -> [LeoDiffHunk]? {
+        let (oldIDs, newIDs) = identifiers(old, new)
         return try LeoMyersDiff.hunks(old: oldIDs, new: newIDs, maxEditDistance: maxEditDistance)
     }
 
@@ -99,7 +104,7 @@ public enum LeoLineDiff {
         return (old.map(id), new.map(id))
     }
 
-    private static func change(for hunk: LeoDiffHunk) -> [LeoLineChange] {
+    static func change(for hunk: LeoDiffHunk) -> [LeoLineChange] {
         let removed = hunk.oldRange.count
         let inserted = hunk.newRange.count
         let start = hunk.newRange.lowerBound

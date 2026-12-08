@@ -52,10 +52,10 @@ final class LeoEditorStatusBar: NSView {
         segmentTexts = texts
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         // Where the file is on the left; what the caret is in on the right.
-        let leftCount = (status.branch == nil ? 0 : 1) + 1
+        let leftCount = (status.branch == nil ? 0 : 1) + 1 + (status.warning == nil ? 0 : 1)
         for (index, text) in texts.enumerated() {
             if index == leftCount { stack.addArrangedSubview(Self.spacer()) }
-            stack.addArrangedSubview(Self.label(text, isPosition: text.hasPrefix("Ln ")))
+            stack.addArrangedSubview(text == status.warning?.text ? Self.warningItem(text) : Self.label(text, isPosition: text.hasPrefix("Ln ")))
         }
         setAccessibilityValue(texts.joined(separator: ", "))
     }
@@ -69,6 +69,20 @@ final class LeoEditorStatusBar: NSView {
         label.lineBreakMode = .byTruncatingTail
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
+    }
+
+    /// A warning: its icon and text in amber, as in the mockup.
+    private static func warningItem(_ text: String) -> NSView {
+        let icon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) ?? NSImage())
+        icon.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
+        icon.contentTintColor = .systemOrange
+        let label = label(text, isPosition: false)
+        label.textColor = .systemOrange
+        let item = NSStackView(views: [icon, label])
+        item.orientation = .horizontal
+        item.spacing = 4
+        item.setAccessibilityLabel(text)
+        return item
     }
 
     private static func spacer() -> NSView {

@@ -8,6 +8,11 @@ enum LeoEditorReadOnlyReason: Equatable, Sendable {
     /// Shown with invalid bytes replaced, so saving it would corrupt it.
     case notUTF8
 
+    var isTooLarge: Bool {
+        if case .tooLarge = self { return true }
+        return false
+    }
+
     var notice: String {
         switch self {
         case let .tooLarge(_, limit):

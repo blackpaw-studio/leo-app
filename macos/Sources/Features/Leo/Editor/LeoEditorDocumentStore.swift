@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import LeoKit
 
 /// A row's open documents (engine spec, "one buffer per file"): one
 /// `LeoEditorDocument` per file, shared by every view of it -- editor tabs,
@@ -31,11 +32,21 @@ import Foundation
     /// Changes model refreshes on it.
     let didSave = PassthroughSubject<LeoEditorFileID, Never>()
 
+    /// The open documents, sent whenever one opens or the last view of one lets go (the file watcher follows it).
+    var documentsDidChange: AnyPublisher<[LeoEditorDocument], Never> { membership.eraseToAnyPublisher() }
+    private let membership = CurrentValueSubject<[LeoEditorDocument], Never>([])
+
     /// The row's change bars (nil for a store with no git workspace to ask).
     var changeBars: LeoChangeBarsModel?
 
     /// The row's agent workspace folder, for the jump bar's relative path (nil: none).
     var workspaceRoot: @MainActor () -> String? = { nil }
+
+    /// Whether a host is connected, handed to every document here, open now and later
+    /// (`LeoEditorDocument.isHostConnected`); set by `LeoPendingSaveCoordinator.register`.
+    var isHostConnected: (@MainActor (LeoHostID) -> Bool)? {
+        didSet { for document in documents { document.isHostConnected = isHostConnected } }
+    }
 
     init() {}
 
@@ -90,10 +101,12 @@ import Foundation
         let task = Task { @MainActor [weak self] () throws -> LeoEditorDocument in
             do {
                 let document = try await open()
+                document.isHostConnected = self?.isHostConnected
                 let landed = self?.pending.removeValue(forKey: fileID)
                 self?.entries[fileID] = Entry(
                     document: document, references: landed?.waiters ?? 1, ungated: landed?.ungatedWaiters ?? (isGated ? 0 : 1))
                 self?.saveSubscriptions[fileID] = document.didSave.sink { [weak self] in self?.didSave.send(fileID) }
+                self?.announceMembership()
                 return document
             } catch {
                 self?.pending[fileID] = nil
@@ -130,8 +143,13 @@ import Foundation
         }
         entries[document.fileID] = nil
         saveSubscriptions[document.fileID] = nil
+        announceMembership()
         // Nothing shows it any more: its `HEAD` text goes too.
         changeBars?.close(document.fileID)
         return true
+    }
+
+    private func announceMembership() {
+        membership.send(documents)
     }
 }

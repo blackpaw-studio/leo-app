@@ -158,6 +158,7 @@ extension TerminalController {
         window.leoToolbar.bind(sidebarVisible: leoSession.$isSidebarVisible)
         window.leoToolbar.bind(sideBySideChatWidth: leoSession.$sideBySideChatWidth)
         window.leoToolbar.bind(surfaceZoomed: window.surfaceZoomedPublisher)
+        window.leoToolbar.bind(offline: leoOfflineTexts())
         if let updateModel {
             window.leoToolbar.bind(updateVisible: updateModel.$state.map { !$0.isHidden })
         }
@@ -200,6 +201,19 @@ extension TerminalController {
         guard let leoRuntime, let leoSession, let row = selectedLeoRow else { return }
         let chat = leoRuntime.chat
         leoSession.showMessages(of: row.id) { Task { await chat.setTaskFilter(task) } }
+    }
+
+    /// The toolbar's "Disconnected · hera unreachable · last seen 4 min ago" while the shown row's
+    /// machine is down; nil otherwise.
+    func leoOfflineTexts(now: @escaping () -> Date = { Date() }) -> AnyPublisher<String?, Never> {
+        guard let leoRuntime else { return Empty().eraseToAnyPublisher() }
+        return Publishers.CombineLatest(leoRuntime.hostOutagesRefreshing, leoSelectionChanges.prepend(()))
+            .receive(on: DispatchQueue.main)
+            .map { [weak self] outages, _ in
+                guard let host = self?.selectedLeoRow?.host, let outage = outages[host] else { return nil }
+                return LeoOfflineText.toolbar(outage, now: now())
+            }
+            .eraseToAnyPublisher()
     }
 
     /// Fires (next turn, after the change landed) whenever the shown row or

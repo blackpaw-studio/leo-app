@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build + run the Leo Swift test suite headlessly (works with a locked console).
 # Usage: macos/scripts/leo-runtests.sh [label]   (from any checkout or lane root)
-#        macos/scripts/leo-runtests.sh --group changes-review   (only that group's suites, host tier on)
+#        macos/scripts/leo-runtests.sh --group changes-review|agent-edit   (only that group's suites, host tier on)
 # Logs: /tmp/leo-build-<label>.log, /tmp/leo-tests-<label>.log.
 # Sourcing this file only defines its functions (see test_leo-runtests.sh).
 set -uo pipefail
@@ -12,13 +12,21 @@ readonly FAILURE_LIST_LIMIT=30
 # Changes review. Run it with `macos/scripts/leo-runtests.sh --group changes-review` (host tier on).
 readonly CHANGES_REVIEW_GROUP_PATTERN='^(LeoChanges|LeoDiff|LeoInlineDiff|LeoComment|LeoReviewBar|LeoReview|LeoHunk|LeoGit|LeoEdge|LeoUncommitted)'
 
+# The `agent-edit` group (docs/plans/2026-12-07-ide-agent-edit-merge.md): the agent-edit merge's suites.
+readonly AGENT_EDIT_GROUP_PATTERN='^(LeoEditorDocument|LeoEditorBuffer|LeoOpenFileWatcher|LeoReload|LeoMerge|LeoPendingSave|LeoEditorBanner|LeoEditorTabBar|LeoEditorMenuActions|LeoKeepMineNotice|LeoUnsavedEditorsGate|LeoTextPairDiff|LeoAgentEdit|LeoAgentAnnotation|LeoOffline)'
+
+# Every Tests/Leo suite whose name matches `pattern`, comma-separated.
+suites_matching() {
+  grep -rhE '^(@MainActor )?(final )?(struct|class) [A-Za-z0-9]+Tests?\b' Tests/Leo \
+    | sed -E 's/^(@MainActor )?(final )?(struct|class) ([A-Za-z0-9]+).*/\4/' \
+    | grep -E "$1" | sort -u | paste -sd, -
+}
+
 # The test suites of `group`, comma-separated for LEO_TEST_FILTER; empty for an unknown group.
 group_filter() {
   case "$1" in
-    changes-review)
-      grep -rhE '^(@MainActor )?(final )?(struct|class) [A-Za-z0-9]+Tests?\b' Tests/Leo \
-        | sed -E 's/^(@MainActor )?(final )?(struct|class) ([A-Za-z0-9]+).*/\4/' \
-        | grep -E "$CHANGES_REVIEW_GROUP_PATTERN" | sort -u | paste -sd, - ;;
+    changes-review) suites_matching "$CHANGES_REVIEW_GROUP_PATTERN" ;;
+    agent-edit) suites_matching "$AGENT_EDIT_GROUP_PATTERN" ;;
   esac
 }
 
@@ -58,7 +66,7 @@ run_group() {
 }
 
 main() {
-  export DEVELOPER_DIR=/Applications/Xcode-26.3.0.app/Contents/Developer
+  export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode-26.3.0.app/Contents/Developer}"
   cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
   if [ "${1:-}" = "--group" ]; then run_group "${2:?usage: --group NAME}"; exit $?; fi
   local label="${1:-run}"

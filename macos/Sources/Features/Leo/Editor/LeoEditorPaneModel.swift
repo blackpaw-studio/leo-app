@@ -45,6 +45,11 @@ struct LeoEditorReveal: Equatable, Sendable {
     /// Presents the unsaved-changes prompt; the pane's view installs a
     /// sheet. Until then, never discards.
     var confirmUnsaved: @MainActor (LeoEditorDocument) async -> LeoUnsavedChangesChoice = { _ in .cancel }
+    /// The sheet's Save was refused because a banner blocks saving (the
+    /// file is in conflict or deleted): the pane flashes it, so the close
+    /// that didn't happen isn't silent. Reached by every close, the quit
+    /// gate's included.
+    var onSaveBlocked: @MainActor () -> Void = {}
     /// While the unsaved-changes prompt is up (as opposed to waiting on the
     /// disk or network before or after it).
     private(set) var isConfirming = false
@@ -94,6 +99,22 @@ struct LeoEditorReveal: Equatable, Sendable {
     }
 
     var isOpen: Bool { document != nil }
+
+    /// Compare… asked for from outside the tab's view (the capture
+    /// fixture's `compare` step): the view opens the resolve view.
+    let compareRequests = PassthroughSubject<Void, Never>()
+
+    func requestCompare() {
+        compareRequests.send()
+    }
+
+    /// An arrow picked from outside the view (the capture fixture's `choose`
+    /// step): the open resolve view takes `side` for its first unresolved conflict.
+    let mergeChoiceRequests = PassthroughSubject<LeoMergeSession.Side, Never>()
+
+    func requestMergeChoice(_ side: LeoMergeSession.Side) {
+        mergeChoiceRequests.send(side)
+    }
 
     /// Whether another view holds this model's document too: closing this
     /// one then only lets go of it. A diff's hold doesn't count: nothing asks
@@ -267,7 +288,9 @@ struct LeoEditorReveal: Equatable, Sendable {
                 setWaiting(close, true)
             }
             defer { if let close { setWaiting(close, false) } }
-            return await document.save() == .saved
+            let outcome = await document.save()
+            if outcome == .needsResolution { onSaveBlocked() }
+            return outcome == .saved
         }
     }
 

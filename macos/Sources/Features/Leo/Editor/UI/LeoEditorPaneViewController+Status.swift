@@ -91,15 +91,19 @@ extension LeoEditorPaneViewController {
         }
     }
 
-    private func updateStatus() {
+    func updateStatus() {
         guard let document = model.document, !document.isPreview else { return }
         let position = LeoEditorStatus.position(of: textView.selectedRange().location, in: textView.lineIndex)
         let isOffline = model.store.changeBars?.isOffline(document.fileID) ?? false
         statusBar.update(LeoEditorStatus(
             branch: statusDetails.branch,
-            machine: LeoEditorStatus.machineText(host: document.fileID.host, isOffline: isOffline),
+            machine: LeoEditorStatus.machineText(
+                host: document.fileID.host, isOffline: isOffline, isPendingSave: document.isPendingSave),
             line: position.line, column: position.column, indentation: statusDetails.indentation,
-            lineEndings: statusDetails.lineEndings, language: document.language.displayName, cursorCount: 1))
+            lineEndings: statusDetails.lineEndings, language: document.language.displayName, cursorCount: 1,
+            warning: LeoEditorStatus.Warning(
+                isChangedOnDisk: document.diskState == .changed, isDeletedOnDisk: document.diskState == .deleted,
+                isDirty: document.isDirty)))
         jumpBar.update(
             LeoJumpBar.segments(
                 path: document.fileID.path, host: document.fileID.host, workspaceRoot: model.store.workspaceRoot(),

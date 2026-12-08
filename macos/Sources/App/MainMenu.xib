@@ -252,6 +252,12 @@
                                     <action selector="keepLeoEditorVersion:" target="-1" id="Leo-Editor-KeepMine-Action"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Show Agent’s Version" id="Leo-Editor-ShowAgents">
+                                <modifierMask key="keyEquivalentModifierMask"/>
+                                <connections>
+                                    <action selector="showLeoEditorAgentsVersion:" target="-1" id="Leo-Editor-ShowAgents-Action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Show in Finder" keyEquivalent="R" id="Leo-Editor-Reveal">
                                 <modifierMask key="keyEquivalentModifierMask" shift="YES" option="YES" command="YES"/>
                                 <connections>

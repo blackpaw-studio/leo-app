@@ -44,6 +44,12 @@ private final class LeoDeadlineFileAccess: LeoFileAccess, @unchecked Sendable {
     func remove(_ path: String) async throws { try await base.remove(path) }
     func close() async { await base.close() }
 
+    /// Restore and Keep Mine on a deleted file recreate it exclusively.
+    @discardableResult
+    func create(at path: String, from source: any LeoFileByteSource) async throws -> LeoFileStat {
+        try await base.create(at: path, from: source)
+    }
+
     @discardableResult
     func write(_ data: Data, to path: String, expecting expected: LeoFileVersion?) async throws -> LeoFileStat {
         try await base.write(data, to: path, expecting: expected)

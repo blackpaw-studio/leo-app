@@ -115,6 +115,34 @@ import LeoKit
     /// The machines whose daemon is connected with its clients bound: what a review's send needs
     /// (set when a connection binds, cleared when it drops).
     let daemonReadiness = CurrentValueSubject<Set<LeoHostID>, Never>([])
+    /// Saves editor documents whose save waited for a machine once it reconnects, for every window.
+    private(set) lazy var pendingSaves = LeoPendingSaveCoordinator(
+        connectedHosts: LeoPendingSaveCoordinator.connectedHostsFeed(machines.connectionStates))
+    /// The remote machines that can't be reached now, with when each was last seen: failed ones, and
+    /// ones that were connected and are not any more (dropped, reconnecting or turned off). A machine
+    /// still on its first connection is not an outage. This Mac never is.
+    var hostOutages: AnyPublisher<[LeoHostID: LeoOfflineHost], Never> {
+        machines.connectionStates.map { [weak machines] states in
+            guard let machines else { return [:] }
+            return Dictionary(uniqueKeysWithValues: machines.machines.compactMap { host -> (LeoHostID, LeoOfflineHost)? in
+                guard host != .local else { return nil }
+                let lastSeen = machines.lastConnectedAt(for: host)
+                switch states[host] {
+                case .connected: return nil
+                case .failed: break
+                case .connecting, nil: guard lastSeen != nil else { return nil }
+                }
+                return (host, LeoOfflineHost(machine: host.displayName, lastSeen: lastSeen))
+            })
+        }.eraseToAnyPublisher()
+    }
+
+    /// `hostOutages`, re-emitted every minute so the ages ("4 min ago") move on.
+    var hostOutagesRefreshing: AnyPublisher<[LeoHostID: LeoOfflineHost], Never> {
+        Publishers.CombineLatest(hostOutages, Timer.publish(every: 60, on: .main, in: .common).autoconnect().prepend(Date()))
+            .map(\.0).eraseToAnyPublisher()
+    }
+
     /// Keeps every queued review alive until its machine connects, with no window needed. Made on
     /// first use, after a test has pointed `reviewDrafts` somewhere.
     private(set) lazy var queuedReviews = LeoQueuedReviewKeeper(drafts: reviewDrafts, sessions: reviewSessions) { [weak self] hostKey, agent in
@@ -145,6 +173,7 @@ import LeoKit
     var managedStartup: (@MainActor () async -> Void)?
     #if DEBUG
     private let openFileFixture = LeoOpenFileFixture()
+    private let agentEditFixture = LeoAgentEditFixture()
     private let changesFixture = LeoChangesFixture()
     private var machinesFixture: AnyObject?
     private var agentPaneFixture: AnyObject?
@@ -753,6 +782,7 @@ import LeoKit
         session.paneDock = paneDock
         session.ideLayout = ideLayout
         session.agentActivity = { [weak model] in model?.activityLines(for: $0) ?? Just(nil).eraseToAnyPublisher() }
+        session.panes.agentDisplayName = { [weak model] key in model?.rows.first { LeoRowKey.agent($0.identity) == key }?.displayName }
         session.pluginSurfaces = pluginSurfaces
         session.isHostOffline = { [weak machines] host in
             guard case .failed = machines?.connectionState(for: host) else { return false }
@@ -765,6 +795,11 @@ import LeoKit
                 sleep: { try? await Task.sleep(for: $0) })
         }
         session.makeChangesModel = { [weak self] key, pane in self?.makeChangesModel(for: key, pane: pane) }
+        session.makeFileWatcher = { [weak self, weak session] key, pane in
+            self?.makeFileWatcher(for: key, pane: pane, window: { session?.window })
+        }
+        session.pendingSaves = pendingSaves
+        session.bind(hostOutages: hostOutagesRefreshing)
         session.drawerEnvironment = LeoDrawerEnvironment(
             shells: LeoDrawerShells(app: { [weak controller] in controller?.ghostty.app }),
             launch: { [weak self] identity in
@@ -817,6 +852,12 @@ import LeoKit
             Task { @MainActor in
                 guard let self, let session, let controller else { return }
                 await self.openFixtureFile(path, in: session) { LeoEditorAlerts.presentError($0, on: controller.window) }
+            }
+        }
+        agentEditFixture.windowCameUp { [weak self, weak session, weak controller] spec in
+            Task { @MainActor in
+                guard let self, let session, let controller else { return }
+                await self.startAgentEditFixture(spec, fixture: self.agentEditFixture, in: session, controller: controller)
             }
         }
         #endif

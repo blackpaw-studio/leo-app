@@ -162,7 +162,9 @@ final class LeoEditorTabsViewController: NSViewController {
         if let view = tabViews[id] { return view }
         let view = LeoEditorPaneViewController(model: tab, headerTopInset: headerTopInset)
         view.recents = { [weak tabs] in tabs?.recents ?? [] }
+        view.agentName = { [weak rowPane] in rowPane?.agentName() }
         view.onFocus = { [weak self] in self?.reportFocus() }
+        view.onCompare = { [weak view] in view?.showMerge() }
         view.onSelectRecent = { [weak self] fileID in self?.openRecent(fileID) }
         view.onCloseRequest = { [weak self, weak tab] in
             guard let self, let tab else { return }
@@ -366,7 +368,8 @@ final class LeoEditorTabsViewController: NSViewController {
             guard let fileID = tab.document?.fileID else { return nil }
             return LeoEditorTabBar.Item(
                 title: LeoEditorHeaderView.title(for: fileID), toolTip: LeoEditorHeaderView.location(of: fileID),
-                isDirty: tab.document?.isDirty == true, isSelected: tab === selected
+                isDirty: tab.document?.isDirty == true, isSelected: tab === selected,
+                hasWarning: tab.document.map { $0.diskState != .inSync } ?? false
             )
         }
         let changes = hasChangesItem
@@ -411,6 +414,8 @@ final class LeoEditorTabsViewController: NSViewController {
             if shownChanges.isViewLoaded { shownChanges.view.removeFromSuperview() }
             shownChanges.removeFromParent()
         }
+        // Another file is current now: its reload notice goes (decision 4).
+        if let shown, shown !== next { shown.reloadPresenter.endBurst() }
         shown = next
         shownBrowser = nextBrowser
         shownPlugin = nextPlugin

@@ -125,6 +125,19 @@ enum LeoWorkspaceItem: Hashable, Sendable {
 
     var isOpen: Bool { root != nil }
 
+    /// The machines that can't be reached right now, with when each was last seen (set by the
+    /// window as the registry changes, and again as time passes). Always republishes, so the
+    /// navigator's "Cached N min ago" stays current.
+    @Published private(set) var hostOutages: [LeoHostID: LeoOfflineHost] = [:]
+
+    func setHostOutages(_ outages: [LeoHostID: LeoOfflineHost]) { hostOutages = outages }
+
+    /// "Cached 4 min ago" while the root's machine is down (what the tree shows was listed
+    /// before it dropped); nil while it is reachable.
+    func cachedText(now: Date) -> String? {
+        root.flatMap { hostOutages[$0.host] }.map { LeoOfflineText.cached($0, now: now) }
+    }
+
     /// Where the top level's listing (or its failure) is kept.
     private var rootKey: String { root?.path ?? "" }
 
