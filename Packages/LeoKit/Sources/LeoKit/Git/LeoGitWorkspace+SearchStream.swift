@@ -107,7 +107,7 @@ extension LeoGitWorkspace {
         if let matchRun = matchRun(query, parser: parser, stoppedAtCap: stoppedAtCap, linesStatus: lines?.status) {
             let matches = try await drain(matchRun) { (chunk: Data) throws(LeoGitError) -> Bool in
                 try parsing { try parser.consumeMatches(chunk) }
-                return true
+                return !parser.hasEveryFirstMatch
             }
             if let matches, matches.status != 0, matches.status != 1 {
                 throw .failed(status: matches.status, stderr: matches.stderr)
@@ -143,8 +143,9 @@ extension LeoGitWorkspace {
     // MARK: Streaming
 
     /// Feeds `command`'s stdout to `consume` until it returns false or the command exits.
-    /// Returns the exit, or nil when `consume` asked to stop: returning lets go of the stream,
-    /// which stops the command.
+    /// Returns the exit, or nil when the run stopped early: `consume` asked to stop, or the
+    /// output passed the stream ceiling (`.outputTooLarge`), which ends a search as truncated
+    /// rather than failed. Returning lets go of the stream, which stops the command.
     private func drain(
         _ command: LeoCommand, _ consume: (Data) throws(LeoGitError) -> Bool
     ) async throws(LeoGitError) -> (status: Int32, stderr: String)? {
@@ -159,6 +160,8 @@ extension LeoGitWorkspace {
             }
         } catch let error as LeoGitError {
             throw error
+        } catch LeoCommandError.outputTooLarge {
+            return nil
         } catch let error as LeoCommandError {
             throw .command(error)
         } catch {

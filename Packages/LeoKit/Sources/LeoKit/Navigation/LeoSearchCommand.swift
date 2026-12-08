@@ -5,9 +5,12 @@ import Foundation
 /// The pattern is always the argument right after `-e`, and each glob is welded to its flag
 /// (`--glob=<g>`), so neither can be read as an option. Nothing here goes through a shell.
 public enum LeoSearchCommand {
+    /// rg's `--max-columns`, and the most bytes of a line the git grep fallback keeps.
+    public static let maxColumns = 400
+
     /// `rg --json …` over `directory`.
     public static func ripgrep(_ query: LeoSearchQuery, directory: String) -> LeoCommand {
-        var argv = ["rg", "--json", "--line-number", "--column", "--max-columns", "400", "--max-filesize", "5M"]
+        var argv = ["rg", "--json", "--line-number", "--column", "--max-columns", String(maxColumns), "--max-filesize", "5M"]
         argv += matchFlags(query, regexFlag: nil)
         argv += query.includeGlobs.map { "--glob=\($0)" }
         argv += query.excludeGlobs.map { "--glob=!\($0)" }

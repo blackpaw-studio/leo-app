@@ -183,6 +183,35 @@ struct LeoSearchStreamTests {
         #expect(pathspecs == kept.map { ":(literal)\($0)" })
     }
 
+    @Test func outputCeilingEndsTheSearchAsTruncated() async throws {
+        let rgRunner = Self.host(rg: [.text(Self.rgFile("a.txt", matches: 1)), .fail(.outputTooLarge)])
+        let (rgFiles, rgSummary) = try await Self.collect(Self.workspace(rgRunner).searchStream(LeoSearchQuery(pattern: "x")))
+        #expect(rgFiles.map(\.path) == ["a.txt"])
+        #expect(rgSummary?.isTruncated == true)
+
+        let grepRunner = Self.host(rg: [.fail(.toolMissing("rg"))]) { command in
+            command.argv.contains("-o")
+                ? [.text(Self.grepMatches(["a.txt"])), .exit(0)]
+                : [.text(Self.grepLines(["a.txt"])), .fail(.outputTooLarge)]
+        }
+        let (grepFiles, grepSummary) = try await Self.collect(Self.workspace(grepRunner).searchStream(LeoSearchQuery(pattern: "needle")))
+        #expect(grepFiles.map(\.path) == ["a.txt"])
+        #expect(grepFiles.first?.matches.first?.ranges == [0..<6])
+        #expect(grepSummary?.isTruncated == true)
+    }
+
+    @Test func matchRunStopsOnceEveryLineHasItsMatch() async throws {
+        let runner = Self.host(rg: [.fail(.toolMissing("rg"))]) { command in
+            command.argv.contains("-o")
+                ? [.text(Self.grepMatches(["a.txt", "b.txt"])), .hang]
+                : [.text(Self.grepLines(["a.txt", "b.txt"])), .exit(0)]
+        }
+        let (results, summary) = try await Self.collect(Self.workspace(runner).searchStream(LeoSearchQuery(pattern: "needle")))
+        #expect(results.map { $0.matches.first?.ranges } == [[0..<6], [0..<6]])
+        #expect(summary?.isTruncated == false)
+        #expect(runner.wasCancelled { $0.argv.contains("-o") }, "the -o run is stopped once it has told us every line")
+    }
+
     @Test func rgMissingOutsideRepoThrowsToolMissing() async throws {
         let runner = Self.host(inRepo: false, rg: [.fail(.toolMissing("rg"))])
         await #expect(throws: LeoGitError.command(.toolMissing("rg"))) {

@@ -66,6 +66,10 @@ struct LeoSearchIntegrationTests {
         #expect(gitGrep.engine == .gitGrep)
         #expect(!ripgrep.hits.isEmpty)
         #expect(ripgrep.hits == gitGrep.hits)
+        for excluded in query.excludeGlobs.map({ String($0.prefix { $0 != "*" }) }) {
+            #expect(!ripgrep.hits.contains { $0.path.hasPrefix(excluded) }, "rg searched excluded \(excluded)")
+            #expect(!gitGrep.hits.contains { $0.path.hasPrefix(excluded) }, "git grep searched excluded \(excluded)")
+        }
     }
 }
 #endif
