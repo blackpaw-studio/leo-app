@@ -366,6 +366,12 @@
                                                 <action selector="scrollToSelection:" target="-1" id="5gS-8h-Xm2"/>
                                             </connections>
                                         </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="Leo-Find-NextOccurrence-Sep"/>
+                                        <menuItem title="Select Next Occurrence" keyEquivalent="d" id="Leo-Find-SelectNextOccurrence">
+                                            <connections>
+                                                <action selector="selectNextOccurrence:" target="-1" id="Leo-Find-SelectNextOccurrence-Action"/>
+                                            </connections>
+                                        </menuItem>
                                     </items>
                                 </menu>
                             </menuItem>

@@ -5,7 +5,7 @@ import AppKit
 /// fold; multi-cursor adds its Option-click hooks here.
 extension LeoEditorTextView {
     override func mouseDown(with event: NSEvent) {
-        let hooks: [(NSEvent) -> Bool] = [unfoldIfPillClicked]
+        let hooks: [(NSEvent) -> Bool] = [unfoldIfPillClicked, trackMultiCursorGesture]
         if hooks.contains(where: { $0(event) }) { return }
         super.mouseDown(with: event)
     }
@@ -18,6 +18,15 @@ extension LeoEditorTextView {
         if window?.firstResponder !== self { window?.makeFirstResponder(self) }
         stack.revealHidden(touching: hidden.closedLines, reason: .pointer)
         assertTextKit2()
+        return true
+    }
+
+    /// ⌥-click adds or removes a caret, ⌥-drag selects a column (only with
+    /// multi-cursor on; elsewhere AppKit's own ⌥-drag runs).
+    private func trackMultiCursorGesture(_ event: NSEvent) -> Bool {
+        guard let multiCursor, event.modifierFlags.intersection([.shift, .control, .option, .command]) == [.option] else { return false }
+        if window?.firstResponder !== self { window?.makeFirstResponder(self) }
+        multiCursor.trackOptionGesture(from: event)
         return true
     }
 }

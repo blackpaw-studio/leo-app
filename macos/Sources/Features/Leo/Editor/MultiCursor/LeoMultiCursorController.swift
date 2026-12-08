@@ -28,8 +28,10 @@ final class LeoMultiCursorController {
         #selector(NSResponder.complete(_:)),
     ]
     static let typingActionName = "Typing"
+    /// Visual columns per tab for ⌥-drag (as the logical navigator counts them).
+    static let tabWidth = 4
 
-    private weak var textView: LeoEditorTextView?
+    private(set) weak var textView: LeoEditorTextView?
     /// The carets as last set, and the buffer they belong to (a caret in
     /// another document's text means nothing here).
     private var stored: LeoMultiSelection?
@@ -47,13 +49,22 @@ final class LeoMultiCursorController {
     var announce: (String) -> Void
     /// Called when the number of carets changes (the status bar shows it).
     var onCursorCountChange: (() -> Void)?
-    /// Moves carets; the logical navigator by default (layout-free).
-    var makeNavigator: (LeoEditorTextView) -> any LeoCaretNavigator = { textView in
-        LeoLogicalCaretNavigator(text: textView.buffer.textStorage.mutableString, lines: textView.buffer.lineIndex)
+    /// The next drag or release of an ⌥-gesture: the window's event queue
+    /// (nil ends the gesture).
+    var nextGestureEvent: (NSWindow) -> NSEvent? = { window in
+        window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp])
     }
+    /// Moves carets: by TextKit's layout, as the text view moves its own.
+    var makeNavigator: (LeoEditorTextView) -> any LeoCaretNavigator = { textView in
+        LeoTextKitCaretNavigator(textView: textView)
+    }
+
+    /// Draws the carets AppKit doesn't.
+    let caretOverlay: LeoCaretOverlay
 
     init(textView: LeoEditorTextView) {
         self.textView = textView
+        caretOverlay = LeoCaretOverlay(textView: textView)
         announce = { [weak textView] message in
             guard let textView else { return }
             NSAccessibility.post(element: textView, notification: .announcementRequested, userInfo: [
@@ -229,13 +240,10 @@ final class LeoMultiCursorController {
         let ascending = batch.edits.reversed()
         let ranges = ascending.map { NSValue(range: $0.range) }
         guard textView.shouldChangeText(inRanges: ranges, replacementStrings: ascending.map(\.replacement)) else { return false }
-        let buffer = textView.buffer
-        let attributes = buffer.baseAttributes
-        buffer.performEditing {
-            for edit in batch.edits {
-                buffer.textStorage.replaceCharacters(in: edit.range, with: NSAttributedString(string: edit.replacement, attributes: attributes))
-            }
-        }
+        // One storage edit, but each caret's edit reaches the folds on its own.
+        textView.buffer.performBatch(batch.edits.map {
+            LeoLineEdit(range: $0.range.location..<NSMaxRange($0.range), replacement: $0.replacement)
+        })
         textView.didChangeText()
         return true
     }
@@ -266,6 +274,7 @@ final class LeoMultiCursorController {
     }
 
     private func selectionDidChange() {
+        caretOverlay.refresh()
         let count = cursorCount
         guard count != announcedCount else { return }
         announcedCount = count
@@ -282,7 +291,7 @@ final class LeoMultiCursorController {
         stack.revealHidden(touching: lines, reason: .selection(isUserMove: false))
     }
 
-    private func scrollToPrimary() {
+    func scrollToPrimary() {
         guard let textView else { return }
         textView.scrollRangeToVisible(selection.primary.range)
     }
