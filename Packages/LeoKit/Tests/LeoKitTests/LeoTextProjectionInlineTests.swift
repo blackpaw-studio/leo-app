@@ -105,4 +105,12 @@ struct LeoTextProjectionInlineTests {
         let kept = Self.edit(Self.fold, in: Self.text, replacing: middle..<middle, with: "\n")
         #expect(kept.hiddenRanges.map(\.lines) == [14..<17])
     }
+
+    @Test("folding or unfolding an inline range redisplays its host line too: the host's row draws the marker")
+    func inlineChangeIncludesHostLine() {
+        #expect(Self.fold.changedLines(from: .identity) == [12..<16])
+        #expect(LeoTextProjection.identity.changedLines(from: Self.fold) == [12..<16])
+        let row = LeoTextProjection([.hidden(lines: 13..<16, placeholder: "")])
+        #expect(Self.fold.changedLines(from: row) == [12..<16])
+    }
 }

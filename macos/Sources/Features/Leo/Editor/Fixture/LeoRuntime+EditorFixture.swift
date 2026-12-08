@@ -20,6 +20,7 @@ extension LeoRuntime {
             }
         }
         fixture.registerBaseVerbs(open: openFile)
+        fixture.registerFoldVerbs()
         _ = await openFile()
         fixture.observeSteps()
     }

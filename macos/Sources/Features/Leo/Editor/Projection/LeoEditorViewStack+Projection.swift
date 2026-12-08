@@ -15,6 +15,9 @@ extension LeoEditorViewStack {
 
     var projection: LeoTextProjection { projectionDelegate.projection }
     var lineStyles: LeoLineStyles { projectionDelegate.lineStyles }
+    /// The projection this view means to show: one waiting for a
+    /// composition to end, else the one on screen.
+    var intendedProjection: LeoTextProjection { heldProjection?.projection ?? projection }
 
     /// Shows `projection` (and `lineStyles`, when given) in this view only.
     /// Only the lines that display differently are regenerated
@@ -52,6 +55,7 @@ extension LeoEditorViewStack {
         if let buffer, !changed.isEmpty {
             let lines = changed.count > Self.maxSeparateRefreshes ? [changed[0].lowerBound..<changed[changed.count - 1].upperBound] : changed
             for range in lines { refresh(buffer.lineIndex.characterRange(ofLines: range)) }
+            if lines.first?.lowerBound == 0 { layOutFirstLine() }
             reanchor(anchor)
         }
         layoutOverlays()
@@ -63,8 +67,10 @@ extension LeoEditorViewStack {
     func textWillChange(_ edit: LeoLineEdit, in lines: LeoLineIndex) {
         textView?.multiCursor?.textWillChange(edit)
         let leadingGap = projection.gapHeight(beforeLine: 0)
+        let shownBefore = intendedProjection
         projectionDelegate.textWillChange(edit, in: lines)
         heldProjection = heldProjection.map { ($0.projection.applying(edit, in: lines), $0.lineStyles.applying(edit, in: lines)) }
+        foldController?.textWillChange(edit, in: lines, shownBefore: shownBefore)
         guard projection.gapHeight(beforeLine: 0) != leadingGap else { return }
         // A gap moved on or off line 0 (the top inset): set once the edit has
         // finished, not while the storage is mid-edit.
@@ -76,17 +82,18 @@ extension LeoEditorViewStack {
 
     // MARK: - Reveal
 
-    /// The user reached the hidden ranges touching `lines`. The owner is told;
-    /// with no owner, they expand here. An edit (`forEditing`) never lands in
-    /// hidden text: whatever the owner did, they are expanded before it.
+    /// The user reached the hidden ranges touching `lines`, for `reason`. The
+    /// owner is told; with no owner, they expand here. An edit never lands
+    /// in hidden text: whatever the owner did, they are expanded before it.
     /// An edit's reveal lands at once, composition or not (an edit never
     /// goes into hidden text), and a projection waiting for a composition
     /// loses the range too.
-    func revealHidden(touching lines: ClosedRange<Int>, forEditing: Bool) {
+    func revealHidden(touching lines: ClosedRange<Int>, reason: LeoRevealReason) {
         let hidden = projection.hiddenRanges(intersecting: lines)
         guard !hidden.isEmpty else { return }
+        let forEditing = reason == .edit
         if let onRevealHidden {
-            hidden.forEach(onRevealHidden)
+            hidden.forEach { onRevealHidden(LeoRevealRequest(hidden: $0, lines: lines, reason: reason)) }
             guard forEditing else { return }
         }
         let revealed = projection.removingHidden(intersecting: lines)
@@ -104,15 +111,21 @@ extension LeoEditorViewStack {
     /// `range` kept out of the text this view hides. An end strictly inside
     /// a hidden range moves to its edge on the side of the other end, so a
     /// selection holds all of a hidden range or none of it. A caret, or a
-    /// selection wholly inside one, goes to the start of its placeholder row.
-    func snappedOutOfHiddenText(_ range: NSRange) -> NSRange {
+    /// selection wholly inside one, goes to the start of its placeholder row;
+    /// inside an inline range (a fold, which has no row) it steps past the
+    /// fold in the direction it came from `previous`: on to the line after
+    /// it, or back to the end of its header.
+    func snappedOutOfHiddenText(_ range: NSRange, from previous: NSRange? = nil) -> NSRange {
         guard range.location != NSNotFound, let buffer, !projection.hiddenRanges.isEmpty else { return range }
         let index = buffer.lineIndex
-        let lower = hiddenCharacters(strictlyContaining: range.location, in: index)
-        let upper = range.length > 0 ? hiddenCharacters(strictlyContaining: NSMaxRange(range), in: index) : lower
-        if let lower, range.length == 0 || lower == upper { return NSRange(location: lower.location, length: 0) }
-        let start = lower.map(NSMaxRange) ?? range.location
-        let end = upper?.location ?? NSMaxRange(range)
+        let lower = hiddenText(holding: range.location, isEnd: false, in: index)
+        let upper = range.length > 0 ? hiddenText(holding: NSMaxRange(range), isEnd: true, in: index) : lower
+        if let lower, range.length == 0 || lower.characters == upper?.characters {
+            guard lower.range.presentation == .inline else { return NSRange(location: lower.characters.location, length: 0) }
+            return NSRange(location: caret(past: lower, from: previous?.location, in: index), length: 0)
+        }
+        let start = lower.map { NSMaxRange($0.characters) } ?? range.location
+        let end = upper?.characters.location ?? NSMaxRange(range)
         return NSRange(location: start, length: max(end - start, 0))
     }
 
@@ -134,15 +147,39 @@ extension LeoEditorViewStack {
         return parts
     }
 
-    /// The characters of the hidden range `offset` lies strictly inside.
-    private func hiddenCharacters(strictlyContaining offset: Int, in index: LeoLineIndex) -> NSRange? {
+    /// A hidden range and its characters, line breaks included.
+    private typealias HiddenText = (range: LeoTextProjection.HiddenRange, characters: NSRange)
+
+    /// The hidden range a selection end at `offset` would cut into: one it
+    /// lies strictly inside. An inline range has no row, so a start (or a
+    /// caret) anywhere on its lines is inside it, its first line's start too.
+    private func hiddenText(holding offset: Int, isEnd: Bool, in index: LeoLineIndex) -> HiddenText? {
         let hidden: LeoTextProjection.HiddenRange
         switch projection.role(ofLine: index.line(at: offset)) {
         case .visible: return nil
         case .placeholder(let range), .hidden(let range): hidden = range
         }
         let characters = index.characterRange(ofLines: hidden.lines)
-        return offset > characters.location && offset < NSMaxRange(characters) ? characters : nil
+        if hidden.presentation == .inline, !isEnd { return (hidden, characters) }
+        return offset > characters.location && offset < NSMaxRange(characters) ? (hidden, characters) : nil
+    }
+
+    /// Where a caret inside inline range `fold` goes: the start of the line
+    /// after it, unless it came from there or past it (or the fold runs to
+    /// the end of the text), then the end of the fold's header.
+    private func caret(past fold: HiddenText, from previous: Int?, in index: LeoLineIndex) -> Int {
+        let after = NSMaxRange(fold.characters)
+        let cameFromBelow = previous.map { $0 >= after } ?? false
+        guard cameFromBelow || fold.range.lines.upperBound >= index.lineCount else { return after }
+        return headerEnd(of: fold.range, in: index)
+    }
+
+    /// The end of the text of `fold`'s header line, before its line break.
+    func headerEnd(of fold: LeoTextProjection.HiddenRange, in index: LeoLineIndex) -> Int {
+        guard let host = index.range(ofLine: fold.rowLine), let text = buffer?.textStorage.mutableString else { return 0 }
+        var end = host.upperBound
+        for unit: unichar in [0x0A, 0x0D] where end > host.lowerBound && text.character(at: end - 1) == unit { end -= 1 }
+        return end
     }
 
     // MARK: - Anchoring
@@ -175,16 +212,46 @@ extension LeoEditorViewStack {
     func reanchor(_ anchor: ViewportAnchor?) {
         guard let anchor, let textView, let buffer else { return }
         var line = anchor.line
-        if case .hidden(let range) = projection.role(ofLine: line) { line = range.lines.lowerBound }
+        if case .hidden(let range) = projection.role(ofLine: line) { line = range.rowLine }
         guard let start = buffer.lineIndex.range(ofLine: line)?.lowerBound else { return }
         textView.scrollRangeToVisible(NSRange(location: start, length: 0))
         guard let offset = anchor.offset else { return }
+        layOutScreen(from: start)
         for _ in 0..<Self.maxAnchorRounds {
             layoutManager.textViewportLayoutController.layoutViewport()
             guard let top = textTop(at: start) else { return }
             let target = max(top - offset, 0)
             if abs(textView.visibleRect.minY - target) <= Self.anchorTolerance { return }
             textView.scroll(NSPoint(x: textView.visibleRect.minX, y: target))
+        }
+    }
+
+    /// Lays out the first line again (one fragment). When a refresh drops its
+    /// layout, the view's next layout pass re-estimates everything above the
+    /// viewport and the re-anchored text slides (by dozens of lines after a
+    /// fold-all); with it laid out, it stays.
+    private func layOutFirstLine() {
+        let document = contentStorage.documentRange
+        guard let end = buffer?.lineIndex.range(ofLine: 0)?.upperBound,
+              let location = contentStorage.location(document.location, offsetBy: end),
+              let firstLine = NSTextRange(location: document.location, end: location) else { return }
+        layoutManager.ensureLayout(for: firstLine)
+    }
+
+    /// Lays out one screen of text from `offset` down, and no more. After a
+    /// projection hides much of the text, TextKit's estimate of the height
+    /// below the viewport can fall short of a screen, which stops the view
+    /// scrolling the line at `offset` to the top; laid-out text counts at its
+    /// real height.
+    private func layOutScreen(from offset: Int) {
+        guard let textView, let location = contentStorage.location(contentStorage.documentRange.location, offsetBy: offset) else { return }
+        let height = textView.visibleRect.height
+        var top: CGFloat?
+        layoutManager.enumerateTextLayoutFragments(from: location, options: [.ensuresLayout]) { fragment in
+            let frame = fragment.layoutFragmentFrame
+            let first = top ?? frame.minY
+            top = first
+            return frame.maxY - first < height
         }
     }
 
@@ -199,8 +266,9 @@ extension LeoEditorViewStack {
 
     // MARK: - Accessibility
 
-    /// The placeholder rows laid out in the viewport, as buttons VoiceOver
-    /// can press (the same element for a range while it stays).
+    /// The placeholder rows and fold pills laid out in the viewport, as
+    /// buttons VoiceOver can press (the same element for a range while it
+    /// stays).
     func accessibilityPills() -> [LeoPillAccessibilityElement] {
         guard exposesPills else { return [] }
         let shown = hiddenRangesInViewport()
@@ -210,24 +278,51 @@ extension LeoEditorViewStack {
         return pillElements
     }
 
-    /// The hidden ranges whose placeholder row is in the viewport.
+    /// The hidden ranges whose row (a placeholder, or a fold's header) is in
+    /// the viewport.
     private func hiddenRangesInViewport() -> [LeoTextProjection.HiddenRange] {
         guard let buffer, !projection.hiddenRanges.isEmpty, let viewport = viewportCharacterRange else { return [] }
         let index = buffer.lineIndex
         let rows = index.line(at: viewport.location)...index.line(at: NSMaxRange(viewport))
-        return projection.hiddenRanges(intersecting: rows).filter { rows.contains($0.lines.lowerBound) }
+        let candidates = projection.hiddenRanges(intersecting: rows.lowerBound...(rows.upperBound + 1))
+        return candidates.filter { rows.contains($0.rowLine) }
     }
 
-    /// The placeholder row standing for `hidden`, across the view, in screen
-    /// coordinates; nil when it isn't laid out.
+    /// The button standing for `hidden`, in screen coordinates: a placeholder
+    /// row across the view, or a fold's pill; nil when it isn't laid out.
     func screenFrame(ofPlaceholderFor hidden: LeoTextProjection.HiddenRange) -> NSRect? {
-        guard let textView, let window = textView.window, let buffer,
-              let start = buffer.lineIndex.range(ofLine: hidden.lines.lowerBound)?.lowerBound,
-              let location = contentStorage.location(contentStorage.documentRange.location, offsetBy: start),
-              let fragment = layoutManager.textLayoutFragment(for: location) else { return nil }
+        guard let textView, let window = textView.window, let fragment = rowFragment(of: hidden) else { return nil }
         let frame = fragment.layoutFragmentFrame
-        let row = NSRect(x: 0, y: frame.minY + textView.textContainerOrigin.y, width: textView.bounds.width, height: frame.height)
-        return window.convertToScreen(textView.convert(row, to: nil))
+        let origin = textView.textContainerOrigin
+        let rect = if let pill = fragment as? LeoFoldPillFragment {
+            pill.pillRect.offsetBy(dx: frame.minX + origin.x, dy: frame.minY + origin.y)
+        } else {
+            NSRect(x: 0, y: frame.minY + origin.y, width: textView.bounds.width, height: frame.height)
+        }
+        return window.convertToScreen(textView.convert(rect, to: nil))
+    }
+
+    /// The laid-out fragment of the row standing for `hidden`.
+    private func rowFragment(of hidden: LeoTextProjection.HiddenRange) -> NSTextLayoutFragment? {
+        guard let buffer, let start = buffer.lineIndex.range(ofLine: hidden.rowLine)?.lowerBound,
+              let location = contentStorage.location(contentStorage.documentRange.location, offsetBy: start) else { return nil }
+        return layoutManager.textLayoutFragment(for: location)
+    }
+
+    /// How the fold behind an inline range reads (its pill, its line count).
+    func inlinePresentation(of hidden: LeoTextProjection.HiddenRange) -> LeoFoldPresentation {
+        foldController?.presentation(of: hidden) ?? .plain(hidden)
+    }
+
+    /// The fold whose pill is under `point` (the text view's coordinates).
+    func foldPill(at point: NSPoint) -> LeoTextProjection.HiddenRange? {
+        guard let textView, !projection.hiddenRanges.isEmpty else { return nil }
+        let origin = textView.textContainerOrigin
+        let inContainer = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+        guard let fragment = layoutManager.textLayoutFragment(for: inContainer) as? LeoFoldPillFragment,
+              projection.hiddenRanges.contains(fragment.hidden) else { return nil }
+        let frame = fragment.layoutFragmentFrame
+        return fragment.pillRect.offsetBy(dx: frame.minX, dy: frame.minY).contains(inContainer) ? fragment.hidden : nil
     }
 
     // MARK: - Overlays

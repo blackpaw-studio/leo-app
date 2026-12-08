@@ -97,6 +97,7 @@ final class LeoEditorPaneViewController: NSViewController {
         // Several carets in editor tabs only (M2 plan decision 6).
         textView.isMultiCursorEnabled = true
         textView.multiCursor?.onCursorCountChange = { [weak self] in self?.updateStatus() }
+        LeoFoldController.install(on: textView)
         header.onSelectRecent = { [weak self] fileID in self?.openRecent(fileID) }
         header.onClose = { [weak self] in self?.closePane() }
         header.onToggleRaw = { [weak self] in self?.toggleRawPresentation() }

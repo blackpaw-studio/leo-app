@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Posts one step to a debug Leo running with LEO_EDITOR_FIXTURE:
 #   editor-step.sh open | scrollTo:<line> | type:<text> | undo | redo | select:<line>:<col>[:<len>]
+#                  fold:<line> | unfold:<line> | foldAll | unfoldAll
 # Run it on the machine the app runs on (distributed notifications are local).
 set -euo pipefail
 [[ $# -eq 1 ]] || { echo "usage: $0 <step>" >&2; exit 2; }

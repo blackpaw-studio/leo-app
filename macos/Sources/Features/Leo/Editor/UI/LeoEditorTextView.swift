@@ -123,7 +123,8 @@ final class LeoEditorTextView: LeoFindableTextView {
         let container = NSTextContainer(size: NSSize(width: scrollView.contentSize.width, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         layoutManager.textContainer = container
-        let stack = LeoEditorViewStack(contentStorage: storage, layoutManager: layoutManager, style: LeoProjectionStyle(font: buffer.theme.font))
+        let style = LeoProjectionStyle(font: buffer.theme.font, foldClosingText: buffer.theme.plainColor)
+        let stack = LeoEditorViewStack(contentStorage: storage, layoutManager: layoutManager, style: style)
 
         let textView = LeoEditorTextView(frame: NSRect(origin: .zero, size: scrollView.contentSize), textContainer: container)
         textView.minSize = NSSize(width: 0, height: 0)
@@ -331,6 +332,8 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// Puts the caret on `line` (and `column`), 1-based, and scrolls to it.
     func reveal(line: Int, column: Int?) {
         let caret = Self.caret(line: line, column: column, in: string as NSString)
+        // A jump into folded text opens it (a caret moved there steps past).
+        revealHiddenText(holding: caret.location)
         setSelectedRange(NSRange(location: caret.location, length: 0))
         scrollToVisibleAfterLayout(caret.line)
         showFindIndicator(for: caret.line.length > 0 ? caret.line : NSRange(location: caret.location, length: 0))

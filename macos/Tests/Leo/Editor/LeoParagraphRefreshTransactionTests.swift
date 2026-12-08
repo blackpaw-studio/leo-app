@@ -51,7 +51,7 @@ struct LeoParagraphRefreshTransactionTests {
         let rig = Rig(LeoEditorBuffer(text: Rig.numbered(100)))
         defer { rig.close() }
         var asked: [Range<Int>] = []
-        rig.stack.onRevealHidden = { asked.append($0.lines) }
+        rig.stack.onRevealHidden = { asked.append($0.hidden.lines) }
         rig.stack.apply(Self.fold)
         rig.layOut()
         rig.textView.setSelectedRange(NSRange(location: rig.start(ofLine: 4) + 3, length: 0))

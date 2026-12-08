@@ -50,6 +50,10 @@ public struct LeoTextProjection: Equatable, Sendable {
         fileprivate func firstRow(removedBefore: Int) -> Int { lines.lowerBound - removedBefore }
 
         fileprivate var anchorLine: Int { presentation == .inline ? lines.lowerBound - 1 : lines.lowerBound }
+
+        /// The lines whose display the range changes: an inline range's host
+        /// too, whose row draws the range's marker.
+        fileprivate var displayedLines: Range<Int> { anchorLine..<lines.upperBound }
     }
 
     public struct Gap: Equatable, Sendable {
@@ -252,8 +256,8 @@ public struct LeoTextProjection: Equatable, Sendable {
         return leoCoalesced(Self.differing(hiddenRanges, old.hiddenRanges) + gapLines.map { $0..<($0 + 1) })
     }
 
-    /// The lines of the ranges in one sorted list but not the other (a merge,
-    /// not a search: fold-all has thousands of ranges).
+    /// The displayed lines of the ranges in one sorted list but not the other
+    /// (a merge, not a search: fold-all has thousands of ranges).
     private static func differing(_ new: [HiddenRange], _ old: [HiddenRange]) -> [Range<Int>] {
         var result: [Range<Int>] = []
         var (i, j) = (0, 0)
@@ -263,17 +267,17 @@ public struct LeoTextProjection: Equatable, Sendable {
                 i += 1
                 j += 1
             } else if a.lines == b.lines {
-                result.append(a.lines)
+                result.append(min(a.displayedLines.lowerBound, b.displayedLines.lowerBound)..<a.lines.upperBound)
                 i += 1
                 j += 1
             } else if (a.lines.lowerBound, a.lines.upperBound) < (b.lines.lowerBound, b.lines.upperBound) {
-                result.append(a.lines)
+                result.append(a.displayedLines)
                 i += 1
             } else {
-                result.append(b.lines)
+                result.append(b.displayedLines)
                 j += 1
             }
         }
-        return result + new[i...].map(\.lines) + old[j...].map(\.lines)
+        return result + new[i...].map(\.displayedLines) + old[j...].map(\.displayedLines)
     }
 }

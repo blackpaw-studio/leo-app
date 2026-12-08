@@ -1,9 +1,9 @@
 import AppKit
 import LeoKit
 
-/// A pill (the row standing for a hidden range) to VoiceOver: a button
-/// child of the text view, over the row, whose press reveals the range (or
-/// asks the view's owner to), as the caret coming to rest on it does.
+/// A pill (the row standing for a hidden range, or a fold's pill on its
+/// header row) to VoiceOver: a button child of the text view, over it,
+/// whose press reveals the range (or asks the view's owner to).
 @MainActor
 final class LeoPillAccessibilityElement: NSAccessibilityElement {
     let hidden: LeoTextProjection.HiddenRange
@@ -14,7 +14,9 @@ final class LeoPillAccessibilityElement: NSAccessibilityElement {
         self.stack = stack
         super.init()
         setAccessibilityRole(.button)
-        setAccessibilityLabel(Self.label(lineCount: hidden.lines.count))
+        let label = hidden.presentation == .inline
+            ? stack.inlinePresentation(of: hidden).buttonLabel : Self.label(lineCount: hidden.lines.count)
+        setAccessibilityLabel(label)
         setAccessibilityHelp(hidden.placeholder)
         setAccessibilityParent(stack.textView)
     }
@@ -30,7 +32,7 @@ final class LeoPillAccessibilityElement: NSAccessibilityElement {
 
     override func accessibilityPerformPress() -> Bool {
         guard let stack, stack.projection.hiddenRanges.contains(hidden) else { return false }
-        stack.revealHidden(touching: hidden.lines.lowerBound...(hidden.lines.upperBound - 1), forEditing: false)
+        stack.revealHidden(touching: hidden.closedLines, reason: .pointer)
         return true
     }
 }
