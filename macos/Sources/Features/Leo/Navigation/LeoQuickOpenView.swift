@@ -10,10 +10,14 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
 
     let controller: LeoQuickOpenController
     let field = NSTextField()
+    /// The latest key- or click-started action, for tests to wait on.
+    private(set) var pendingAction: Task<Void, Never>?
+    /// The field lost focus to another view: the panel has nothing left to take keys.
+    var onFocusLost: () -> Void = {}
     private let titleTag = NSTextField(labelWithString: "")
     private let cachedTag = NSTextField(labelWithString: "cached")
     private let sectionLabel = NSTextField(labelWithString: "Files")
-    private let table = NSTableView()
+    private let table = LeoQuickOpenTableView()
     private let scrollView = NSScrollView()
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
     private let statusLabel = NSTextField(labelWithString: "")
@@ -203,7 +207,7 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         sectionLabel.isHidden = controller.rows.isEmpty
         messageLabel.stringValue = emptyMessage
         messageLabel.isHidden = !controller.rows.isEmpty
-        statusLabel.stringValue = controller.notice ?? (controller.isTruncated ? "Showing the first \(LeoGitWorkspace.fileLimit.formatted()) files" : "")
+        statusLabel.stringValue = controller.notice ?? controller.truncationNote ?? ""
         statusLabel.textColor = controller.notice == nil ? .secondaryLabelColor : .systemOrange
         statusLabel.isHidden = statusLabel.stringValue.isEmpty
     }
@@ -252,8 +256,7 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
     @objc private func rowClicked() {
         guard table.clickedRow >= 0 else { return }
         controller.selectedIndex = table.clickedRow
-        let target = Self.target(for: NSApp.currentEvent?.modifierFlags ?? [])
-        Task { await controller.accept(target) }
+        run(Self.target(for: NSApp.currentEvent?.modifierFlags ?? []))
     }
 
     // MARK: - Keys
@@ -272,27 +275,34 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         switch selector {
         case #selector(NSResponder.moveDown(_:)): controller.moveSelection(by: 1)
         case #selector(NSResponder.moveUp(_:)): controller.moveSelection(by: -1)
-        case #selector(NSResponder.insertNewline(_:)):
-            let target = Self.target(for: NSApp.currentEvent?.modifierFlags ?? [])
-            Task { await controller.accept(target) }
-        case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
-            Task { await controller.accept(.side) }
+        case #selector(NSResponder.insertNewline(_:)): run(.editor)
+        // ⌥↩ is this command in a field editor.
+        case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): run(.side)
         case #selector(NSResponder.cancelOperation(_:)): controller.onCancel()
         default: return false
         }
         return true
     }
 
-    /// ⌘↩ and ⌥↩ never reach the field's commands as plain Return.
+    /// The field's text editor lost the focus to another view (or went away): ends the panel's say.
+    func controlTextDidEndEditing(_ notification: Notification) {
+        onFocusLost()
+    }
+
+    /// ⌘↩ never reaches the field's commands, so the panel takes it from the window's key
+    /// equivalents. Only while the field has the focus: ⌘↩ is Ghostty's full screen otherwise.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let returnKeys: Set<UInt16> = [36, 76]
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard returnKeys.contains(event.keyCode), flags.contains(.command) || flags.contains(.option) else {
-            return super.performKeyEquivalent(with: event)
-        }
-        let target = Self.target(for: flags)
-        Task { await controller.accept(target) }
+        guard returnKeys.contains(event.keyCode), flags.contains(.command) || flags.contains(.option),
+              let editor = field.currentEditor(), window?.firstResponder === editor
+        else { return super.performKeyEquivalent(with: event) }
+        run(Self.target(for: flags))
         return true
+    }
+
+    private func run(_ target: LeoQuickOpenController.Target) {
+        pendingAction = Task { [controller] in await controller.accept(target) }
     }
 }
 
@@ -312,4 +322,9 @@ private final class LeoQuickOpenBackingView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         needsDisplay = true
     }
+}
+
+/// The list never takes the focus: a click on a row acts, and the field keeps the keys.
+private final class LeoQuickOpenTableView: NSTableView {
+    override var acceptsFirstResponder: Bool { false }
 }

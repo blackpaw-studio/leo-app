@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 
@@ -57,5 +58,23 @@ struct LeoQuickOpenFileCacheTests {
         await cache.noteBadges(["/w/new.swift": .untracked])
 
         #expect(source.loads == 0)
+    }
+
+    @Test
+    func anUnchangedListIsNotPublishedAgain() async {
+        let source = Source()
+        let cache = LeoQuickOpenFileCache(load: { try source.load() })
+        var published = 0
+        let subscription = cache.$loaded.sink { _ in published += 1 }
+        await cache.refresh()
+        let afterFirst = published
+
+        await cache.refresh()
+        #expect(published == afterFirst, "a refresh that found the same files changes nothing")
+
+        source.paths.append("c.swift")
+        await cache.refresh()
+        #expect(published == afterFirst + 1)
+        subscription.cancel()
     }
 }

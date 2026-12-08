@@ -60,8 +60,9 @@ final class LeoQuickOpenOverlayView: NSView {
     private let hostView: @MainActor () -> NSView?
     private(set) var controller: LeoQuickOpenController?
     private var overlay: LeoQuickOpenOverlayView?
-    private var panel: LeoQuickOpenView?
+    private(set) var panel: LeoQuickOpenView?
     private weak var previousResponder: NSResponder?
+    private var mouseMonitor: Any?
 
     init(makeController: @escaping @MainActor () -> LeoQuickOpenController?, hostView: @escaping @MainActor () -> NSView?) {
         self.makeController = makeController
@@ -85,6 +86,11 @@ final class LeoQuickOpenOverlayView: NSView {
         overlay.onClickOutside = { [weak self] in self?.dismiss(restoringFocus: true) }
         controller.onFinish = { [weak self] in self?.dismiss(restoringFocus: false) }
         controller.onCancel = { [weak self] in self?.dismiss(restoringFocus: true) }
+        // The focus went to another view (a keyboard move): that view keeps it.
+        panel.onFocusLost = { [weak self] in self?.dismiss(restoringFocus: false) }
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated { self?.handleMouseDown(event) ?? event }
+        }
         overlay.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(overlay, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
@@ -101,6 +107,16 @@ final class LeoQuickOpenOverlayView: NSView {
         await controller.present()
     }
 
+    /// A mouse-down in the window. One outside the host (the terminal, the sidebar) dismisses
+    /// the panel and gives the focus back as Esc does, then goes on to what was clicked. One
+    /// inside the host is the panel's or its sheet's, which dismiss for themselves.
+    func handleMouseDown(_ event: NSEvent) -> NSEvent? {
+        guard let overlay, event.windowNumber == overlay.window?.windowNumber else { return event }
+        if overlay.bounds.contains(overlay.convert(event.locationInWindow, from: nil)) { return event }
+        dismiss(restoringFocus: true)
+        return event
+    }
+
     /// Takes the panel away. `restoringFocus` hands focus back to what had it (Esc, a click
     /// outside); after an open or a reveal it stays with whatever took it.
     func dismiss(restoringFocus: Bool) {
@@ -109,8 +125,11 @@ final class LeoQuickOpenOverlayView: NSView {
         let responder = previousResponder
         controller?.onFinish = {}
         controller?.onCancel = {}
-        overlay.removeFromSuperview()
+        panel?.onFocusLost = {}
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        mouseMonitor = nil
         self.overlay = nil
+        overlay.removeFromSuperview()
         panel = nil
         controller = nil
         previousResponder = nil

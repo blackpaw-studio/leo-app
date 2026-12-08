@@ -36,11 +36,12 @@ struct LeoQuickOpenControllerTests {
         var revealed: [String] = []
         var loads = 0
         var finished = 0
+        var isTruncated = false
 
         init(paths: [String]) { self.paths = paths }
 
         func list() -> LeoLoadedFileList {
-            LeoLoadedFileList(list: LeoFileList(paths: paths, isTruncated: false), origin: .git)
+            LeoLoadedFileList(list: LeoFileList(paths: paths, isTruncated: isTruncated), origin: .git)
         }
     }
 
@@ -283,6 +284,106 @@ struct LeoQuickOpenControllerTests {
         await controller.settled()
         #expect(controller.rows.map(\.path) == ["README.md"], "the older ranking never lands")
         #expect(controller.query == "readme")
+    }
+
+    // MARK: - Acting on what the list shows
+
+    @Test
+    func acceptRightAfterTypingWaitsForTheRankingItActsOn() async {
+        let world = World(paths: Self.paths)
+        let gate = Gate()
+        let (controller, _) = make(world, rank: { query, paths, _, _ in
+            if query == "lettabs" {
+                await gate.wait()
+                return [LeoPathFuzzyMatcher.Ranked(path: Self.tabs, score: 1, match: nil, isRecent: false)]
+            }
+            return paths.map { LeoPathFuzzyMatcher.Ranked(path: $0, score: 0, match: nil, isRecent: false) }
+        })
+        await controller.present()
+
+        controller.setQuery("lettabs:44")
+        let accepted = Task { await controller.accept(.editor) }
+        for _ in 0..<10 { await Task.yield() }
+        #expect(world.opened.isEmpty, "↩ doesn't act on the rows of the query before")
+
+        await gate.open()
+        await accepted.value
+
+        #expect(world.opened == [Opened(file: file(Self.tabs), line: 44, toSide: false)])
+    }
+
+    @Test
+    func anIdenticalRefreshKeepsTheSelection() async {
+        let world = World(paths: Self.paths)
+        let (controller, cache) = make(world)
+        await controller.present()
+        controller.moveSelection(by: 2)
+        let chosen = controller.rows[2].path
+
+        await cache.refresh()
+        await controller.settled()
+
+        #expect(controller.selectedIndex == 2)
+        #expect(controller.rows[controller.selectedIndex].path == chosen)
+    }
+
+    @Test
+    func aChangedRefreshThatStillHasTheSelectedPathKeepsIt() async {
+        let world = World(paths: Self.paths)
+        let (controller, cache) = make(world)
+        await controller.present()
+        controller.moveSelection(by: 2)
+        let chosen = controller.rows[2].path
+
+        world.paths.insert("00-new.md", at: 0)
+        await cache.refresh()
+        await controller.settled()
+
+        #expect(controller.rows[controller.selectedIndex].path == chosen)
+        #expect(controller.selectedIndex == 3, "the new file went in above it")
+    }
+
+    @Test
+    func aRefreshWithoutTheSelectedPathFallsBackToTheFirstRow() async {
+        let world = World(paths: Self.paths)
+        let (controller, cache) = make(world)
+        await controller.present()
+        controller.moveSelection(by: 2)
+        let chosen = controller.rows[2].path
+
+        world.paths.removeAll { $0 == chosen }
+        await cache.refresh()
+        await controller.settled()
+
+        #expect(controller.selectedIndex == 0)
+    }
+
+    @Test
+    func aNewQueryStartsAtTheTopAgain() async {
+        let world = World(paths: Self.paths)
+        let (controller, _) = make(world)
+        await controller.present()
+        controller.moveSelection(by: 2)
+
+        controller.setQuery("swift")
+        await controller.settled()
+
+        #expect(controller.selectedIndex == 0)
+    }
+
+    @Test
+    func theTruncationNoteNamesTheRealCount() async {
+        let world = World(paths: Self.paths)
+        world.isTruncated = true
+        let (controller, _) = make(world)
+
+        await controller.present()
+
+        #expect(controller.truncationNote == "Showing the first 5 files")
+        world.isTruncated = false
+        let (whole, _) = make(world)
+        await whole.present()
+        #expect(whole.truncationNote == nil)
     }
 
     @Test

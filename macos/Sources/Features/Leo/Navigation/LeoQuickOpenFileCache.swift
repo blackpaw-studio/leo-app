@@ -52,10 +52,14 @@ struct LeoQuickOpenListing: Equatable, Sendable {
         repeat {
             refreshAgain = false
             do {
-                loaded = try await LeoQuickOpenListing(load())
-                lastError = nil
+                let fresh = try await LeoQuickOpenListing(load())
+                // A refresh that found the same files changes nothing: no redraw, no reset of
+                // what the user has selected.
+                if fresh != loaded { loaded = fresh }
+                if lastError != nil { lastError = nil }
             } catch {
-                lastError = LeoWorkspaceBrowserModel.message(for: error)
+                let message = LeoWorkspaceBrowserModel.message(for: error)
+                if lastError != message { lastError = message }
             }
         } while refreshAgain
     }

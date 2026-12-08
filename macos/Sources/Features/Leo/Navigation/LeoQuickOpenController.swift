@@ -46,6 +46,11 @@ struct LeoQuickOpenEnvironment {
     static let rowLimit = 100
     static let deletedNotice = "This file no longer exists"
 
+    /// "Showing the first N files" when the list stopped at a cap, with the real count.
+    var truncationNote: String? {
+        isTruncated ? "Showing the first \((list?.paths.count ?? 0).formatted()) files" : nil
+    }
+
     @Published private(set) var rows: [Row] = []
     @Published var selectedIndex = 0
     @Published private(set) var query = ""
@@ -71,6 +76,9 @@ struct LeoQuickOpenEnvironment {
     private var refreshTask: Task<Void, Never>?
     /// Which ranking is the latest: an older one that finishes late is dropped.
     private var generation = 0
+    /// The next ranking to land starts at the top: the query is new. One for a changed list
+    /// keeps the selected file selected.
+    private var resetsSelection = true
 
     init(
         environment: LeoQuickOpenEnvironment, cache: LeoQuickOpenFileCache,
@@ -80,7 +88,11 @@ struct LeoQuickOpenEnvironment {
         self.cache = cache
         self.rank = rank
         cache.$loaded.sink { [weak self] in self?.listChanged($0) }.store(in: &subscriptions)
-        cache.$isRefreshing.sink { [weak self] in self?.isLoading = $0 && self?.list == nil }.store(in: &subscriptions)
+        cache.$isRefreshing.sink { [weak self] in
+            guard let self else { return }
+            let loading = $0 && list == nil
+            if loading != isLoading { isLoading = loading }
+        }.store(in: &subscriptions)
         cache.$lastError.sink { [weak self] in self?.noteListError($0) }.store(in: &subscriptions)
     }
 
@@ -102,6 +114,7 @@ struct LeoQuickOpenEnvironment {
     func setQuery(_ text: String) {
         query = text
         notice = nil
+        resetsSelection = true
         startRanking()
     }
 
@@ -118,6 +131,8 @@ struct LeoQuickOpenEnvironment {
 
     func accept(_ target: Target) async {
         notice = nil
+        // ↩ right after typing acts on what that query lists, not on the rows before it.
+        await settleRanking()
         switch LeoQuickOpenQuery.parse(query) {
         case .line(let line):
             guard target != .reveal else { return }
@@ -178,6 +193,15 @@ struct LeoQuickOpenEnvironment {
         return "\(base) · \(count.formatted()) \(count == 1 ? "file" : "files")"
     }
 
+    /// Waits until the ranking of the latest query has landed, however many newer ones start meanwhile.
+    private func settleRanking() async {
+        var seen = -1
+        while seen != generation {
+            seen = generation
+            await rankTask?.value
+        }
+    }
+
     private func startRanking() {
         rankTask?.cancel()
         generation += 1
@@ -200,8 +224,10 @@ struct LeoQuickOpenEnvironment {
 
     private func apply(_ ranked: [LeoPathFuzzyMatcher.Ranked]) {
         let modified = modifiedPaths()
+        let kept = resetsSelection || !rows.indices.contains(selectedIndex) ? nil : rows[selectedIndex].path
+        resetsSelection = false
         rows = ranked.map { Self.row(for: $0, isModified: modified.contains($0.path)) }
-        selectedIndex = 0
+        selectedIndex = kept.flatMap { path in rows.firstIndex { $0.path == path } } ?? 0
     }
 
     private static func row(for ranked: LeoPathFuzzyMatcher.Ranked, isModified: Bool) -> Row {
