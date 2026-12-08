@@ -275,6 +275,26 @@ enum LeoWorkspaceItem: Hashable, Sendable {
         }
     }
 
+    /// Expands every folder above `path` (and shows hidden files if one of them is hidden) so
+    /// its row exists. False when `path` isn't under the root, or the browser changed root while
+    /// it listed.
+    @discardableResult
+    func reveal(_ path: String) async -> Bool {
+        guard let current = root, let workspace = current.path else { return false }
+        let prefix = workspace.hasSuffix("/") ? workspace : workspace + "/"
+        guard path.hasPrefix(prefix) else { return false }
+        let components = path.dropFirst(prefix.count).split(separator: "/").map(String.init)
+        guard !components.isEmpty else { return false }
+        if !showsHiddenFiles, components.contains(where: { $0.hasPrefix(".") }) { showsHiddenFiles = true }
+        var folder = workspace
+        for component in components.dropLast() {
+            folder = (folder.hasSuffix("/") ? folder : folder + "/") + component
+            await expand(folder)
+            guard root == current else { return false }
+        }
+        return true
+    }
+
     func dismissOpenError() {
         openError = nil
     }

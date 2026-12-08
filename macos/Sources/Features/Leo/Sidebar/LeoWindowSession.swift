@@ -109,6 +109,10 @@ struct LeoWindowVisibilityState: Equatable {
     var editorPane: LeoEditorTabsViewController? {
         (editorContainer?.activeChild as? LeoEditorTabsViewController)?.focusedGroupController
     }
+    /// ⌘P: Quick Open over the editor column (spec 03a).
+    private(set) lazy var quickOpen = LeoQuickOpenPresenter(
+        makeController: { [weak self] in self?.makeQuickOpenController() },
+        hostView: { [weak self] in self?.quickOpenHostView })
     /// The workspace browser on screen (B-005), on the editor's leading
     /// edge; it opens files in its own row's editor.
     var browser: LeoWorkspaceBrowserModel { panes.active.browser }

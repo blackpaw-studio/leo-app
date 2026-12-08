@@ -640,6 +640,12 @@ CA
                                     <action selector="openFileInLeoEditor:" target="-1" id="Leo-Agents-OpenFile-Action"/>
                                 </connections>
                             </menuItem>
+                            <menuItem title="Quick Open…" keyEquivalent="p" id="Leo-Agents-QuickOpen">
+                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
+                                <connections>
+                                    <action selector="showLeoQuickOpen:" target="-1" id="Leo-Agents-QuickOpen-Action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Focus Editor" keyEquivalent="e" id="Leo-Agents-FocusEditor">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                 <connections>

@@ -170,6 +170,19 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
         }
     }
 
+    /// Expands the folders above `path`, selects its row and scrolls to it.
+    @discardableResult
+    func reveal(path: String) async -> Bool {
+        rowPane?.setNavigatorMode(.files)
+        guard await model.reveal(path) else { return false }
+        sync()
+        restoreSelection([path], focused: path)
+        guard outlineView.selectedRow >= 0, entry(atRow: outlineView.selectedRow)?.path == path else { return false }
+        outlineView.scrollRowToVisible(outlineView.selectedRow)
+        focusList()
+        return true
+    }
+
     /// ⌘W with focus in the browser closes it, not the terminal.
     @objc func close(_ sender: Any?) {
         closeBrowser()
