@@ -60,15 +60,11 @@ public final class LeoTreeSitterDocument {
     private let client: TreeSitterClient
     private let tagsLanguage: Language
     private let tagsQuery: Query?
-    let content: @MainActor () -> String
-    /// What `foldRanges` parses with (the grammar, its `folds.scm` if any, and which language it is).
-    let foldSource: FoldSource
-    /// Bumped by every edit: an outline or a fold set belongs to the revision it was parsed from.
-    var revision = 0
-    var cachedFolds: (revision: Int, ranges: [FoldRange])?
-    var foldsInFlight: (revision: Int, task: Task<[FoldRange], Never>)?
-    /// How many fold parses started (a test counts them).
-    internal(set) var foldParseCount = 0
+    private let content: @MainActor () -> String
+    /// Bumped by every edit: an outline belongs to the revision it was parsed from.
+    private var revision = 0
+    /// Fold ranges (LeoFoldEngine): one computation at a time, cached per revision.
+    let folds: LeoFoldEngine
     private var cachedOutline: (revision: Int, outline: Outline)?
     private var inFlight: (revision: Int, task: Task<Outline, Never>)?
     /// How many outline parses started (a test counts them).
@@ -82,7 +78,7 @@ public final class LeoTreeSitterDocument {
     /// it without building the string (nil: asks `content`, which copies it).
     /// `onInvalidate` is called with the (current) ranges whose highlights
     /// may have changed.
-    public init?(
+    public convenience init?(
         language: LeoSyntaxLanguage,
         fileExtension: String?,
         content: @escaping @MainActor () -> String,
@@ -90,10 +86,21 @@ public final class LeoTreeSitterDocument {
         onInvalidate: @escaping @MainActor (IndexSet) -> Void
     ) {
         guard let configuration = LeoTreeSitterLanguages.configuration(for: language, fileExtension: fileExtension) else { return nil }
+        self.init(configuration: configuration, language: language, content: content, length: length, onInvalidate: onInvalidate)
+    }
+
+    /// The designated init, for a host that built the `configuration` itself (a test strips its folds query).
+    init?(
+        configuration: LanguageConfiguration,
+        language: LeoSyntaxLanguage,
+        content: @escaping @MainActor () -> String,
+        length: (@MainActor () -> Int)? = nil,
+        onInvalidate: @escaping @MainActor (IndexSet) -> Void
+    ) {
         self.content = content
         tagsLanguage = configuration.language
         tagsQuery = configuration.queries[.custom("tags")]
-        foldSource = FoldSource(language: language, configuration: configuration)
+        folds = LeoFoldEngine(configuration: configuration, content: content, length: length)
         let inline = language == .markdown ? LeoTreeSitterLanguages.markdownInlineConfiguration() : nil
         let languageProvider: LanguageLayer.LanguageProvider = { name in
             name == "markdown_inline" ? inline : nil
@@ -123,6 +130,7 @@ public final class LeoTreeSitterDocument {
 
     /// Call before the edit lands, with the range it replaces.
     public func willChange(in range: NSRange) {
+        folds.willChange(in: range)
         client.willChangeContent(in: range)
     }
 
@@ -130,6 +138,7 @@ public final class LeoTreeSitterDocument {
     /// text before it), `delta` the change in length.
     public func didChange(in range: NSRange, delta: Int) {
         revision += 1
+        folds.didChange(in: range, delta: delta)
         client.didChangeContent(in: range, delta: delta)
     }
 
