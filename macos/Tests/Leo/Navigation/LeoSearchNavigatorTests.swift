@@ -273,6 +273,35 @@ struct LeoSearchNavigatorTests {
         }
     }
 
+    /// The preview belongs to the file it was planned for: when the tab loads another file, Replace
+    /// edits must not strike (or banner) the new one.
+    @Test
+    func thePreviewEndsWhenItsTabLoadsAnotherFile() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let other = try sandbox.file("b.swift", "let c = \(Self.old)\n")
+            let reported = [LeoRgFile(path: "a.swift", lines: [Self.line(1, Self.old)])]
+            let opened = try await open(sandbox, contents: "\(Self.old)\n", reported: reported)
+            let box = StrikeBox()
+            var subscriptions: [AnyCancellable] = []
+            opened.opener.willPreview = { subscriptions.append(Self.strikes(of: $0, into: box)) }
+            await opened.opener.open(path: "a.swift", match: try #require(opened.model.files.first?.matches.first))
+            let tab = try #require(opened.pane.tabs.selected)
+            try await tab.open(LeoEditorFileID(host: .local, path: other))
+            #expect(tab.document?.displayName == "b.swift")
+            box.requests.removeAll()
+
+            opened.model.input.replacement = "Edited"
+            await opened.opener.settled()
+
+            #expect(tab.replacePreview == nil)
+            #expect(LeoEditorBanner.current(for: tab.document, replacePreview: tab.replacePreview) == nil)
+            #expect(!box.requests.contains { if case .strike(let ranges) = $0 { !ranges.isEmpty } else { false } })
+            #expect(opened.opener.previewed == nil)
+            _ = subscriptions
+            await opened.pane.release()
+        }
+    }
+
     @Test
     func openingAnotherResultEndsThePreviewFirst() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in
