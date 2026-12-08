@@ -310,6 +310,12 @@ final class LeoMergeViewController: NSViewController {
         revealFocusedConflict()
     }
 
+    /// The first conflict nothing has resolved yet takes `side` (the capture fixture's arrow).
+    func chooseFirstUnresolved(_ side: LeoMergeSession.Side) {
+        guard let session, let id = session.conflicts.first(where: { session.resolutions[$0] == nil }) else { return }
+        choose(side, for: id)
+    }
+
     func choose(_ side: LeoMergeSession.Side, for id: LeoMergeResult.ConflictID) {
         guard isIdle else { return NSSound.beep() }
         editor?.choose(side, for: id)
@@ -365,6 +371,8 @@ final class LeoMergeViewController: NSViewController {
         ))
         chrome.agentHeading.subtitle = agentSubtitle
         saveMergeButton.isEnabled = canSaveMerge
+        // Accent-filled only while it can be used; disabled stays grey.
+        saveMergeButton.bezelColor = canSaveMerge ? .controlAccentColor : nil
         updateButton.isEnabled = isStale && isIdle
         keepMineButton.isEnabled = isIdle
         takeAgentsButton.isEnabled = isIdle

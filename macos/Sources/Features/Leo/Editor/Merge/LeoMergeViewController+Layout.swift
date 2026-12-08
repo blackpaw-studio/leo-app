@@ -87,7 +87,6 @@ extension LeoMergeViewController {
         for button in [keepMineButton, takeAgentsButton, saveMergeButton] { button.bezelStyle = .push }
         // The primary action, but no Return key equivalent: Return is a
         // newline in the Result.
-        saveMergeButton.bezelColor = .controlAccentColor
         saveMergeButton.image = NSImage(systemSymbolName: "arrow.triangle.merge", accessibilityDescription: nil)
         saveMergeButton.imagePosition = .imageLeading
         gutter.onChoose = { [weak self] id, side in self?.choose(side, for: id) }

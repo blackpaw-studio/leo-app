@@ -23,6 +23,10 @@ struct LeoEditorBanner: Equatable {
     /// Whether its buttons can be used now.
     var isEnabled = true
     var note: String?
+    /// The start of `message` shown in bold (who changed the file, and where).
+    var lead: String?
+    /// A warning: an amber fill band across the editor.
+    var isWarning = false
 
     /// nil when there is nothing to say. `isQuitWaiting`: a pending quit
     /// is waiting on the document's disk or connection (a save or read
@@ -51,7 +55,9 @@ struct LeoEditorBanner: Equatable {
                 symbol: "exclamationmark.triangle",
                 message: label.conflictText,
                 actions: (canCompare ? [.compare] : []) + [.keepMine, .takeAgents],
-                note: note
+                note: note,
+                lead: label.conflictLead,
+                isWarning: true
             )
         case .deleted where document.isPreview:
             return LeoEditorBanner(symbol: "trash", message: "\(name) was deleted on disk.", actions: [])
@@ -60,7 +66,9 @@ struct LeoEditorBanner: Equatable {
                 symbol: "trash",
                 message: label.deletedText,
                 actions: document.isDirty ? [.saveToRecreate, .close] : [.close, .restore],
-                note: note
+                note: note,
+                lead: label.deletedText,
+                isWarning: true
             )
         case .inSync:
             break
@@ -106,17 +114,23 @@ extension LeoEditorBanner.Action {
     }
 }
 
-/// A calm inline banner: an icon, one line of text, and small buttons.
+/// An inline banner: an icon, one line of text (its lead in bold, truncated
+/// at the tail when the pane is narrow), and small buttons trailing. A
+/// warning sits on an amber fill band; any other is a calm window-coloured
+/// row. Compare… is the primary button.
 final class LeoEditorBannerView: NSView {
     var onAction: (LeoEditorBanner.Action) -> Void = { _ in }
 
     private let icon = NSImageView()
-    private let label = NSTextField(wrappingLabelWithString: "")
+    private let label = NSTextField(labelWithString: "")
+    private let noteLabel = NSTextField(labelWithString: "")
     private let buttons = NSStackView()
     private(set) var banner: LeoEditorBanner?
     /// How often ⌘S (or another blocked save) drew attention to the banner.
     private(set) var flashCount = 0
     private let flashView = LeoBannerFlashView()
+    /// The amber of a warning band, as the resolve view's header (alpha over the window colour).
+    private static let warningTint = NSColor.systemOrange
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -131,7 +145,10 @@ final class LeoEditorBannerView: NSView {
         isHidden = banner == nil
         guard let banner else { return }
         icon.image = NSImage(systemSymbolName: banner.symbol, accessibilityDescription: nil)
+        icon.contentTintColor = banner.isWarning ? Self.warningTint : .secondaryLabelColor
         label.attributedStringValue = Self.text(for: banner)
+        noteLabel.stringValue = banner.note ?? ""
+        noteLabel.isHidden = banner.note == nil
         buttons.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for action in banner.actions {
             let button = NSButton(title: action.title, target: self, action: #selector(performAction(_:)))
@@ -140,18 +157,26 @@ final class LeoEditorBannerView: NSView {
             button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             button.tag = banner.actions.firstIndex(of: action) ?? 0
             button.isEnabled = banner.isEnabled
+            // The primary one is accent-filled but has no Return key equivalent: Return is a newline in the text.
+            if action == .compare { button.bezelColor = .controlAccentColor }
             buttons.addArrangedSubview(button)
         }
+        needsDisplay = true
         setAccessibilityLabel(banner.message)
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
-    /// The message, and under it any note about what the last action did.
+    /// The message with its lead in bold.
     private static func text(for banner: LeoEditorBanner) -> NSAttributedString {
-        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        let text = NSMutableAttributedString(string: banner.message, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
-        if let note = banner.note {
-            text.append(NSAttributedString(string: "\n\(note)", attributes: [.font: font, .foregroundColor: NSColor.systemRed]))
+        let regular = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let bold = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        // The attributed string's own paragraph style wins over the label's line break mode.
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let text = NSMutableAttributedString(
+            string: banner.message, attributes: [.font: regular, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph])
+        if let lead = banner.lead, banner.message.hasPrefix(lead) {
+            text.addAttribute(.font, value: bold, range: NSRange(location: 0, length: (lead as NSString).length))
         }
         return text
     }
@@ -177,15 +202,32 @@ final class LeoEditorBannerView: NSView {
         icon.symbolConfiguration = .init(pointSize: NSFont.smallSystemFontSize, weight: .regular)
         icon.contentTintColor = .secondaryLabelColor
         icon.setContentHuggingPriority(.required, for: .horizontal)
+        // The text takes the width the buttons leave and truncates its tail before they move.
+        for field in [label, noteLabel] {
+            field.lineBreakMode = .byTruncatingTail
+            field.maximumNumberOfLines = 1
+            field.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+            field.setContentHuggingPriority(.init(1), for: .horizontal)
+        }
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         label.textColor = .labelColor
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        noteLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        noteLabel.textColor = .systemRed
+        noteLabel.isHidden = true
+        let text = NSStackView(views: [label, noteLabel])
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 2
+        text.setContentHuggingPriority(.init(1), for: .horizontal)
+        text.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         buttons.orientation = .horizontal
         buttons.spacing = 6
         buttons.setContentHuggingPriority(.required, for: .horizontal)
+        buttons.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let stack = NSStackView(views: [icon, label, buttons])
+        let stack = NSStackView(views: [icon, text, buttons])
         stack.orientation = .horizontal
+        stack.distribution = .fill
         stack.alignment = .centerY
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 8)
@@ -207,13 +249,17 @@ final class LeoEditorBannerView: NSView {
         ])
     }
 
-    /// Drawn rather than layer-backed so the dynamic colour follows the
+    /// Drawn rather than layer-backed so the dynamic colours follow the
     /// appearance. Only within its bounds: views don't clip to them (macOS
     /// 14+), so `dirtyRect` can reach past it -- filling that painted over
     /// the header above (B-045).
     override func draw(_ dirtyRect: NSRect) {
+        let area = dirtyRect.intersection(bounds)
         NSColor.windowBackgroundColor.setFill()
-        dirtyRect.intersection(bounds).fill()
+        area.fill()
+        guard banner?.isWarning == true else { return }
+        Self.warningTint.withAlphaComponent(0.16).setFill()
+        area.fill()
     }
 
     @objc private func performAction(_ sender: NSButton) {

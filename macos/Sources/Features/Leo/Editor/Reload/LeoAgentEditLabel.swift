@@ -39,11 +39,13 @@ struct LeoAgentEditLabel: Equatable {
         return changedLines.map { "\(agent) changed \(Self.lines($0))" } ?? "\(agent) changed this file"
     }
 
-    /// The conflict banner (06b): the buffer has unsaved edits.
-    var conflictText: String {
-        let what = agent.map { "\($0) changed this file on \(machine)" } ?? "This file changed on \(machine)"
-        return "\(what) while you have unsaved edits. Saving is paused."
+    /// The conflict banner's bold lead (06b).
+    var conflictLead: String {
+        agent.map { "\($0) changed this file on \(machine)" } ?? "This file changed on \(machine)"
     }
+
+    /// The conflict banner (06b): the buffer has unsaved edits.
+    var conflictText: String { "\(conflictLead) while you have unsaved edits. Saving is paused." }
 
     /// The deleted banner.
     var deletedText: String {
