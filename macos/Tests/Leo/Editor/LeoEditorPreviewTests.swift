@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import LeoSyntax
 import Testing
 
 @testable import Ghostty
@@ -167,6 +168,28 @@ struct LeoEditorPreviewTests {
         #expect(rig.textView.decorations.struckRanges.isEmpty)
         #expect(renderedStrikes(rig).isEmpty)
         #expect(storage.processEditingCalls == passes)
+    }
+
+    /// Step 9b opens a file and strikes at once, so the syntax pass lands
+    /// after: re-vending the coloured paragraphs must keep the strikes.
+    @Test func strikesSurviveTheSyntaxRecolour() async throws {
+        let source = (0..<20).map { "let value\($0) = \"text\" // note \($0)" }.joined(separator: "\n")
+        let rig = Rig(LeoEditorBuffer(text: source))
+        defer { rig.close() }
+        let ranges = [NSRange(location: rig.start(ofLine: 2) + 4, length: 6), NSRange(location: rig.start(ofLine: 7) + 4, length: 6)]
+        rig.textView.decorations.strike(ranges)
+        rig.layOut()
+        #expect(renderedStrikes(rig) == ranges)
+
+        rig.textView.language = .swift
+        rig.textView.fileExtension = "swift"
+        rig.textView.highlighting.reload(language: .swift, fileExtension: "swift")
+        await rig.textView.highlighting.settled()
+        rig.layOut()
+
+        try #require(!rig.textView.syntaxDecorator.spans.all.isEmpty, "the recolour ran")
+        #expect(rig.textView.decorations.struckRanges == ranges)
+        #expect(renderedStrikes(rig) == ranges)
     }
 
     @Test func decorationsClearOnUserEdit() async throws {
