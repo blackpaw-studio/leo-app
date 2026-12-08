@@ -36,9 +36,9 @@ enum LeoOutlineQueries {
 
     /// Zig has no upstream tags query.
     static let zig = """
-    (source_file (variable_declaration . (identifier) @name . (struct_declaration)) @definition.struct)
-    (source_file (variable_declaration . (identifier) @name . (union_declaration)) @definition.struct)
-    (source_file (variable_declaration . (identifier) @name . (enum_declaration)) @definition.enum)
+    (variable_declaration . (identifier) @name . (struct_declaration)) @definition.struct
+    (variable_declaration . (identifier) @name . (union_declaration)) @definition.struct
+    (variable_declaration . (identifier) @name . (enum_declaration)) @definition.enum
     (source_file (variable_declaration . (identifier) @name) @definition.constant)
     (source_file (function_declaration name: (identifier) @name) @definition.function)
     [

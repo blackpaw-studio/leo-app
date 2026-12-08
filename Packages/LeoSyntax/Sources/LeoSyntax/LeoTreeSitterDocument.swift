@@ -184,9 +184,37 @@ public final class LeoTreeSitterDocument {
     /// The longest a signature runs (a declaration's first line, trimmed).
     private nonisolated static let signatureLimit = 120
 
+    /// A line that is only an attribute (`@discardableResult`, `@available(macOS 14, *)`), not a
+    /// declaration that starts with one (`@MainActor final class Tabs {`).
+    private nonisolated static func isAttributeOnly(_ line: String) -> Bool {
+        line.range(of: #"^@[A-Za-z_][\w.]*(\(.*\))?$"#, options: .regularExpression) != nil
+    }
+
+    /// A line that opens an attribute's argument list without closing it (`@available(macOS 14,`).
+    private nonisolated static func opensAttributeArguments(_ line: String) -> Bool {
+        line.range(of: #"^@[A-Za-z_][\w.]*\("#, options: .regularExpression) != nil && parenthesisBalance(line) > 0
+    }
+
+    private nonisolated static func parenthesisBalance(_ line: String) -> Int {
+        line.reduce(0) { $0 + ($1 == "(" ? 1 : $1 == ")" ? -1 : 0) }
+    }
+
+    /// The declaration's first line that isn't an attribute; a multi-line attribute is skipped to
+    /// its closing parenthesis. Falls back to the first line when every line is an attribute.
     private nonisolated static func signature(of range: NSRange, in source: NSString) -> String {
-        let firstLine = source.substring(with: range).prefix { !$0.isNewline }
-        return String(firstLine.trimmingCharacters(in: .whitespaces).prefix(signatureLimit))
+        let lines = source.substring(with: range).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        var unclosedParentheses = 0
+        for line in lines where !line.isEmpty {
+            if unclosedParentheses > 0 {
+                unclosedParentheses = max(0, unclosedParentheses + parenthesisBalance(line))
+            } else if opensAttributeArguments(line) {
+                unclosedParentheses = parenthesisBalance(line)
+            } else if !isAttributeOnly(line) {
+                return String(line.prefix(signatureLimit))
+            }
+        }
+        return String((lines.first ?? "").prefix(signatureLimit))
     }
 
     /// Each definition's innermost enclosing definition that can hold members (never a property

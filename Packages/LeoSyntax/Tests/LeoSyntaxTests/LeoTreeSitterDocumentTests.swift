@@ -202,6 +202,48 @@ extension LeoTreeSitterDocumentTests {
         #expect(try symbol(zig, "limit").kind == "constant")
     }
 
+    @Test("a Swift signature skips leading attribute lines, one-line or multi-line")
+    func swiftSignatureSkipsAttributeLines() async throws {
+        let all = try await symbols(.swift, "swift", """
+        @MainActor
+        final class Gen {}
+
+        @discardableResult
+        func run() -> Int { 0 }
+
+        @available(macOS 14,
+                   iOS 17, *)
+        func modern() {}
+
+        @MainActor final class Inline {}
+        """)
+        #expect(try symbol(all, "Gen").signature == "final class Gen {}")
+        #expect(try symbol(all, "run").signature == "func run() -> Int { 0 }")
+        #expect(try symbol(all, "modern").signature == "func modern() {}")
+        #expect(try symbol(all, "Inline").signature == "@MainActor final class Inline {}")
+    }
+
+    @Test("Zig lists types nested in types, and their methods belong to the inner type")
+    func zigNestedTypes() async throws {
+        let zig = try await symbols(.zig, "zig", """
+        const Node = struct {
+            const Page = struct {
+                x: i32,
+                pub fn deinit(self: *Page) void {}
+            };
+            const Mode = enum { a, b };
+            pub fn init() void {}
+        };
+        """)
+        #expect(try symbol(zig, "Node").container == nil)
+        let page = try symbol(zig, "Page", "struct")
+        #expect(page.container == "Node")
+        #expect(try symbol(zig, "Mode", "enum").container == "Node")
+        #expect(try symbol(zig, "deinit").container == "Page")
+        #expect(try symbol(zig, "init").container == "Node")
+        #expect(zig.filter { $0.name == "Page" }.count == 1, "a nested type is not also a constant")
+    }
+
     @Test("a language with no outline query lists no symbols")
     func noQueryNoSymbols() async throws {
         #expect(try await symbols(.markdown, "md", "# Title\n").isEmpty)
