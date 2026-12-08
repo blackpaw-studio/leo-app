@@ -1,8 +1,8 @@
 import AppKit
 import LeoKit
 
-/// The outline popover: the file's symbols by kind, each with its line. The row view is the
-/// one the navigation spec's symbol navigator will share. Choosing a row asks `onSelect` to go
+/// The outline popover: the file's symbols by kind, each with its line. Its rows are Go to
+/// Symbol's (`LeoSymbolRowView`), in one line. Choosing a row asks `onSelect` to go
 /// to its line (0-based).
 final class LeoSymbolOutlineViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     enum Row: Equatable {
@@ -27,7 +27,7 @@ final class LeoSymbolOutlineViewController: NSViewController, NSTableViewDataSou
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
-        table.rowHeight = 22
+        table.rowHeight = LeoSymbolRowView.oneLineHeight
         table.style = .plain
         table.dataSource = self
         table.delegate = self
@@ -67,26 +67,9 @@ final class LeoSymbolOutlineViewController: NSViewController, NSTableViewDataSou
     }
 
     private static func entryView(_ entry: LeoJumpBar.OutlineEntry) -> NSView {
-        let icon = NSImageView(image: NSImage(systemSymbolName: symbol(for: entry.kind), accessibilityDescription: entry.kind) ?? NSImage())
-        icon.contentTintColor = .secondaryLabelColor
-        let name = NSTextField(labelWithString: LeoSFTPServerText.sanitized(entry.name))
-        name.font = .systemFont(ofSize: NSFont.systemFontSize)
-        name.lineBreakMode = .byTruncatingTail
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let line = NSTextField(labelWithString: String(entry.line + 1))
-        line.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        line.textColor = .tertiaryLabelColor
-        let stack = NSStackView(views: [icon, name, NSView(), line])
-        stack.spacing = 6
-        stack.setAccessibilityLabel("\(entry.name), \(entry.kind), line \(entry.line + 1)")
-        return stack
-    }
-
-    /// The kind's badge letter as an SF Symbol (`c.square`, `m.square`, ...), so the popover matches
-    /// Go to Symbol's C/S/E/P/M/F badges.
-    private static func symbol(for kind: String) -> String {
-        let badge = LeoSymbolKind.from(captureKind: kind).badge
-        return badge == "?" ? "number.square" : "\(badge.lowercased()).square"
+        let view = LeoSymbolRowView(layout: .oneLine)
+        view.show(LeoSymbolFilter.Item(entry: entry, title: entry.name, nameIndices: []))
+        return view
     }
 
     @objc private func choose(_ sender: Any?) {

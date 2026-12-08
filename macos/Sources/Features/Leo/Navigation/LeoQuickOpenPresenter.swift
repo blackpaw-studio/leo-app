@@ -71,13 +71,15 @@ final class LeoQuickOpenOverlayView: NSView {
 
     var isPresented: Bool { overlay != nil }
 
-    /// Opens the panel, or refocuses it. Returns once the file list has loaded (at once when cached).
-    func show() async {
+    /// Opens the panel, or refocuses it, with `query` in the field when given (⇧⌘O asks for `@`).
+    /// Returns once the file list has loaded (at once when cached).
+    func show(query: String? = nil) async {
         if let panel {
             // Re-making a field that is already being edited ends that edit and would dismiss the panel.
             if panel.window?.firstResponder !== panel.field.currentEditor() {
                 panel.window?.makeFirstResponder(panel.field)
             }
+            if let query { panel.setQuery(query) }
             return
         }
         guard let host = hostView(), let controller = makeController() else {
@@ -107,6 +109,7 @@ final class LeoQuickOpenOverlayView: NSView {
         self.panel = panel
         previousResponder = host.window?.firstResponder
         host.window?.makeFirstResponder(panel.field)
+        if let query { panel.setQuery(query) }
         await controller.present()
     }
 
@@ -126,6 +129,8 @@ final class LeoQuickOpenOverlayView: NSView {
         guard let overlay else { return }
         let window = overlay.window
         let responder = previousResponder
+        // Go to Symbol's preview goes with the panel (a jump has already taken it).
+        controller?.cancelSymbols()
         controller?.onFinish = {}
         controller?.onCancel = {}
         panel?.onFocusLost = {}
@@ -141,7 +146,12 @@ final class LeoQuickOpenOverlayView: NSView {
 }
 
 #if DEBUG
-extension LeoQuickOpenPresenter: LeoQuickOpenDriving {
+extension LeoQuickOpenPresenter: LeoQuickOpenDriving, LeoSymbolDriving {
+    func fixtureShowSymbols() async {
+        await show(query: "@")
+        await controller?.settled()
+    }
+
     func fixturePresent() async { await show() }
 
     func fixtureQuery(_ text: String) async {
