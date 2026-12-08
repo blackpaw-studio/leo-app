@@ -145,6 +145,15 @@ final class LeoMergeViewController: NSViewController {
 
     var session: LeoMergeSession? { editor?.session }
 
+    /// ⌘S while the merge is open: nothing is saved, the header pulses and VoiceOver says why.
+    func flashHeader() {
+        chrome.header.flash()
+        NSAccessibility.post(
+            element: view, notification: .announcementRequested,
+            userInfo: [.announcement: "Save Merge to save; \(headerText)", .priority: NSAccessibilityPriorityLevel.high.rawValue]
+        )
+    }
+
     /// "Resolve <file> · N changes merged automatically · M conflicts left".
     var headerText: String {
         let title = "Resolve \(document.displayName)"

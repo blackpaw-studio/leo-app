@@ -358,8 +358,10 @@ struct LeoMergeViewControllerTests {
     /// (the tab model's request) both open the resolve view.
     @Test func tabsWireCompareAndTheFixtureRequestOpensTheView() async throws {
         try await withLeoFileSandbox(.local) { sandbox, access in
-            let tabs = LeoEditorTabs(makeAccess: { _ in access })
-            let strip = LeoEditorTabsViewController(tabs: tabs)
+            let rowPane = LeoRowPane(makeAccess: { _ in access })
+            rowPane.agentName = { "Rocket" }
+            let tabs = rowPane.tabs
+            let strip = LeoEditorTabsViewController(tabs: tabs, rowPane: rowPane)
             strip.loadViewIfNeeded()
             try await tabs.open(LeoEditorFileID(host: .local, path: try sandbox.file("a.txt", Fixtures.base)))
             let tab = try #require(tabs.selected)

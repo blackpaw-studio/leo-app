@@ -43,10 +43,10 @@ extension TerminalController {
     /// File ▸ Save (⌘S). A save blocked by the banner flashes it, a read-only
     /// file beeps; failures and conflicts show in the pane's banner.
     @IBAction func saveDocument(_ sender: Any?) {
-        guard let document = leoEditor?.document else { return }
-        let pane = leoEditorShownPane
-        Task {
-            await LeoEditorSaveCommand.run(document, flash: { pane?.flashBanner() }, beep: { NSSound.beep() })
+        if let pane = leoEditorShownPane {
+            Task { await pane.saveFromMenu(beep: { NSSound.beep() }) }
+        } else if let document = leoEditor?.document {
+            Task { await LeoEditorSaveCommand.run(document, flash: {}, beep: { NSSound.beep() }) }
         }
     }
 
