@@ -48,7 +48,8 @@ public enum LeoSymbolFilter {
     static func title(of entry: LeoJumpBar.OutlineEntry) -> String {
         guard let found = entry.signature.range(of: entry.name) else { return entry.name }
         var title = entry.signature[found.lowerBound...].trimmingCharacters(in: .whitespaces)
-        if title.hasSuffix("{") {
+        // Swift, JavaScript and the like open a body with `{`; Python with `:`.
+        if title.hasSuffix("{") || title.hasSuffix(":") {
             title = String(title.dropLast()).trimmingCharacters(in: .whitespaces)
         }
         return title.isEmpty ? entry.name : title

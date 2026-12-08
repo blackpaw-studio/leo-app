@@ -40,6 +40,13 @@ struct LeoSymbolFilterTests {
         #expect(close.nameIndices == [0, 1, 2, 3, 4])
     }
 
+    @Test func aPythonDeclarationLosesItsTrailingColon() throws {
+        let item = try #require(LeoSymbolFilter.sections(
+            [entry("push", "function", container: "Stack", signature: "def push(self, tab):")], query: "").first?.items.first)
+
+        #expect(item.title == "push(self, tab)")
+    }
+
     @Test func matchIndicesLandInTheTitleWhenTheNameIsNotFirst() throws {
         let item = try #require(LeoSymbolFilter.sections([entry("go", "function", signature: "async func go() {")], query: "go")
             .first?.items.first)
