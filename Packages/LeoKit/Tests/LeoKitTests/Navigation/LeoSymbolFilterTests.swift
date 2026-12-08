@@ -87,10 +87,20 @@ struct LeoSymbolFilterTests {
         #expect(try title("f", signature: "def f():", in: nil).title == "f()", "the fallback skips the f inside def")
     }
 
+    @Test func oneLineEmptyBodiesAreDropped() throws {
+        #expect(try title("init", signature: "init() {}", in: NSRange(location: 0, length: 4)).title == "init()")
+        let present = "func present(_ tabs: LeoEditorTabs) {}"
+        #expect(try title("present", signature: present, in: NSRange(location: 5, length: 7)).title == "present(_ tabs: LeoEditorTabs)")
+        // JavaScript shares the path: a one-line method body goes too.
+        #expect(try title("open", signature: "open(a) { return a }", in: NSRange(location: 0, length: 4)).title == "open(a)")
+        // Braces inside the parameter list are not the body.
+        #expect(try title("f", signature: "func f(_ g: () -> Void = {}) {}", in: NSRange(location: 5, length: 1)).title == "f(_ g: () -> Void = {})")
+    }
+
     @Test func aOneLetterSwiftNameSkipsTheLettersOfTheKeyword() throws {
-        #expect(try title("c", signature: "func c() {}", in: NSRange(location: 5, length: 1)).title == "c() {}")
+        #expect(try title("c", signature: "func c() {}", in: NSRange(location: 5, length: 1)).title == "c()")
         #expect(try title("e", signature: "let e = 1", in: NSRange(location: 4, length: 1)).title == "e = 1")
-        #expect(try title("c", signature: "func c() {}", in: nil).title == "c() {}")
+        #expect(try title("c", signature: "func c() {}", in: nil).title == "c()")
         #expect(try title("e", signature: "let e = 1", in: nil).title == "e = 1")
     }
 

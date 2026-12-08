@@ -50,12 +50,27 @@ public enum LeoSymbolFilter {
     static func title(of entry: LeoJumpBar.OutlineEntry) -> String {
         let signature = entry.signature as NSString
         guard let start = nameStart(of: entry, in: signature) else { return entry.name }
-        var title = signature.substring(from: start).trimmingCharacters(in: .whitespaces)
+        var title = droppingBody(signature.substring(from: start)).trimmingCharacters(in: .whitespaces)
         // Swift, JavaScript and the like open a body with `{`; Python with `:`.
         if title.hasSuffix("{") || title.hasSuffix(":") {
             title = String(title.dropLast()).trimmingCharacters(in: .whitespaces)
         }
         return title.isEmpty ? entry.name : title
+    }
+
+    /// `text` up to the `{` that opens its body: the first brace outside parentheses and brackets,
+    /// so `init() {}` and `open(a) { return a }` end at the parameter list.
+    private static func droppingBody(_ text: String) -> String {
+        var depth = 0
+        for index in text.indices {
+            switch text[index] {
+            case "(", "[": depth += 1
+            case ")", "]": depth = max(0, depth - 1)
+            case "{" where depth == 0: return String(text[..<index])
+            default: break
+            }
+        }
+        return text
     }
 
     private static func nameStart(of entry: LeoJumpBar.OutlineEntry, in signature: NSString) -> Int? {
