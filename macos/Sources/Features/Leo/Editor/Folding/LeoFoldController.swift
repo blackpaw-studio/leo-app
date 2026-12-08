@@ -16,7 +16,7 @@ import LeoKit
 @MainActor
 final class LeoFoldController {
     /// How long typing pauses before the ranges are asked for again.
-    static let pause: Duration = .milliseconds(300)
+    nonisolated static let pause: Duration = .milliseconds(300)
 
     private(set) var model = LeoFoldModel()
     private weak var stack: LeoEditorViewStack?

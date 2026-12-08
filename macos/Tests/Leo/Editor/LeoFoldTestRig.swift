@@ -57,8 +57,8 @@ final class LeoFoldTestRig {
     let pause = LeoManualPause()
     let controller: LeoFoldController
 
-    init(_ buffer: LeoEditorBuffer, ranges: [LeoFoldRange], size: NSSize = LeoProjectionTestRig.size) {
-        view = LeoProjectionTestRig(buffer, size: size)
+    init(_ buffer: LeoEditorBuffer, ranges: [LeoFoldRange]) {
+        view = LeoProjectionTestRig(buffer)
         parse = LeoStubFoldRanges(ranges)
         let pause = pause
         controller = LeoFoldController.install(on: view.textView, source: parse.source) { try await pause.sleep($0) }!
@@ -113,7 +113,7 @@ final class LeoFoldTestRig {
 
     /// `struct S` (lines 1–11) holding `init` (2–4, which folds to one row:
     /// `init(id: Int) { ··· 1 line }`) and `f()` (5–9), as mockup 02 draws them.
-    static let text = """
+    nonisolated static let text = """
     let a = 0
     struct S {
         init(id: Int) {
@@ -129,7 +129,7 @@ final class LeoFoldTestRig {
     let b = 1
     """
 
-    static let ranges: [LeoFoldRange] = [
+    nonisolated static let ranges: [LeoFoldRange] = [
         LeoFoldRange.make(startLine: 1, endLine: 11, closingLineText: "}")!,
         LeoFoldRange.make(startLine: 2, endLine: 4, closingLineText: "    }")!,
         LeoFoldRange.make(startLine: 5, endLine: 9, closingLineText: "    }")!,
