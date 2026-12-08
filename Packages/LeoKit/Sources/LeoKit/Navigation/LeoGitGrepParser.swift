@@ -32,6 +32,11 @@ public struct LeoGitGrepParser {
     /// The first `-o` text per line: the only second-run record that is used.
     private var firstMatchText: [LineKey: [UInt8]] = [:]
 
+    /// Lines read from the plain run so far, and the files they are in: what a streamed search
+    /// checks against its caps.
+    public private(set) var lineCount = 0
+    public var fileCount: Int { order.count }
+
     public init() {}
 
     /// Feeds the plain run (`git grep -n --column -z`).
@@ -39,7 +44,13 @@ public struct LeoGitGrepParser {
         for record in try lineReader.consume(chunk) {
             if linesByPath[record.path] == nil { order.append(record.path) }
             linesByPath[record.path, default: []].append(PendingLine(line: record.line, column: record.column, text: record.text))
+            lineCount += 1
         }
+    }
+
+    /// Drops a plain-run record cut off when the run was stopped at a cap, so `finish` works.
+    public mutating func discardPartialLine() {
+        lineReader.discardPartialRecord()
     }
 
     /// Feeds the `-o` run: each record's text is one match.
@@ -55,15 +66,22 @@ public struct LeoGitGrepParser {
         if lineReader.hasPartialRecord || matchReader.hasPartialRecord {
             throw LeoGitParseError.truncated("git grep output ends mid-record")
         }
-        let results = order.map { rawPath in
+        let results = pendingResults()
+        order = []
+        linesByPath = [:]
+        firstMatchText = [:]
+        lineCount = 0
+        return results
+    }
+
+    /// The files read so far, in order, with the ranges known so far (none before the `-o` run).
+    /// A streamed search uses it to pick the files the `-o` run is limited to.
+    public func pendingResults() -> [LeoSearchFileResult] {
+        order.map { rawPath in
             let name = LeoGitPathText.decode(rawPath)
             let matches = (linesByPath[rawPath] ?? []).map { match(for: $0, path: rawPath) }
             return LeoSearchFileResult(path: name.text, pathIsLossy: name.isLossy, matches: matches)
         }
-        order = []
-        linesByPath = [:]
-        firstMatchText = [:]
-        return results
     }
 
     // MARK: Ranges

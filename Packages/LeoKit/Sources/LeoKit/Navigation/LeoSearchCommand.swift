@@ -18,14 +18,22 @@ public enum LeoSearchCommand {
     /// `git grep -n --column -z …`, the fallback when `rg` is missing. Globs become explicit
     /// `:(glob)` / `:(exclude,glob)` pathspecs; `--literal-pathspecs` is deliberately absent.
     /// With `onlyMatching` it adds `-o`: one record per match, carrying the matched text (git's
-    /// columns for the second and later matches of a line are not reliable).
-    public static func gitGrep(_ query: LeoSearchQuery, directory: String, onlyMatching: Bool = false) -> LeoCommand {
+    /// columns for the second and later matches of a line are not reliable). `literalPaths`
+    /// replaces the globs with exactly those files, as `:(literal)` pathspecs relative to
+    /// `directory`: a truncated search asks the `-o` run only about the files it kept.
+    public static func gitGrep(
+        _ query: LeoSearchQuery, directory: String, onlyMatching: Bool = false, literalPaths: [String]? = nil
+    ) -> LeoCommand {
         var argv = LeoGitCommand.prefix + ["--no-optional-locks", "grep", "-n", "--column", "-z", "-I"]
         if onlyMatching { argv.append("-o") }
         argv += matchFlags(query, regexFlag: "-E")
         argv += ["-e", query.pattern, "--"]
-        argv += query.includeGlobs.isEmpty ? ["."] : query.includeGlobs.map { ":(glob)\(anchored($0))" }
-        argv += query.excludeGlobs.map { ":(exclude,glob)\(anchored($0))" }
+        if let literalPaths {
+            argv += literalPaths.map { ":(literal)\($0)" }
+        } else {
+            argv += query.includeGlobs.isEmpty ? ["."] : query.includeGlobs.map { ":(glob)\(anchored($0))" }
+            argv += query.excludeGlobs.map { ":(exclude,glob)\(anchored($0))" }
+        }
         return command(argv, directory: directory)
     }
 

@@ -57,6 +57,16 @@ struct LeoRipgrepJSONParserTests {
     }
 
     @Test(arguments: versions)
+    func summaryReportsSearchedFiles(version: String) throws {
+        var parser = LeoRipgrepJSONParser()
+        #expect(parser.summary == nil)
+        _ = try parser.consume(LeoGitFixtures.data(version, "search.fixed", tool: "rg"))
+        _ = try parser.finish()
+        // rg's `stats.searches` for the fixture tree (binary.dat counts; .git does not).
+        #expect(parser.summary == LeoRipgrepSummary(searchedFiles: 8))
+    }
+
+    @Test(arguments: versions)
     func chunkSplitMidRecordYieldsSameResults(version: String) throws {
         let data = try LeoGitFixtures.data(version, "search.fixed", tool: "rg")
         let whole = try Self.parseAll(data)
