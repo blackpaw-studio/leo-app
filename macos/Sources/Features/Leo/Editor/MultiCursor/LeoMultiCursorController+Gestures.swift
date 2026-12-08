@@ -48,7 +48,7 @@ extension LeoMultiCursorController {
         let start = textView.convert(event.locationInWindow, from: nil)
         let before = selection
         var isColumn = false
-        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+        while let next = nextGestureEvent(window) {
             let point = textView.convert(next.locationInWindow, from: nil)
             if !isColumn, hypot(point.x - start.x, point.y - start.y) >= Self.columnDragThreshold { isColumn = true }
             if isColumn, let from = columnPoint(at: start), let to = columnPoint(at: point) {

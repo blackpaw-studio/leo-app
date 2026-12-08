@@ -4,12 +4,9 @@ import Testing
 @testable import Ghostty
 @testable import LeoKit
 
-extension LeoAppEventQueueTests {
 /// ⌥-click and ⌥-drag in the editor (engine M2, step 8), through the text
-/// view's own `mouseDown` and its tracking loop. Serialized with the other
-/// suites that touch the app's event queue: each gesture queues its drags
-/// and release first, so the loop the view runs takes them and ends.
-@MainActor @Suite
+/// view's own `mouseDown` and its tracking loop.
+@MainActor
 struct LeoMultiCursorGestureTests {
     private typealias Rig = LeoProjectionTestRig
 
@@ -94,7 +91,10 @@ struct LeoMultiCursorGestureTests {
     }
 
     /// ⌥-press at `start`, drags through `points`, and a release at the last
-    /// one, through the view's own `mouseDown` (window coordinates).
+    /// one, through the view's own `mouseDown` (window coordinates). The
+    /// drags and release are fed to the gesture's tracking loop in place of
+    /// the window's event queue (a posted event's location is not kept on
+    /// every macOS: 26.2 flips it).
     private static func gesture(from start: NSPoint, through points: [NSPoint], in rig: Rig) {
         let window = rig.window
         func event(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent? {
@@ -103,12 +103,9 @@ struct LeoMultiCursorGestureTests {
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
             )
         }
-        for point in points {
-            if let drag = event(.leftMouseDragged, at: point) { window.postEvent(drag, atStart: false) }
-        }
-        if let up = event(.leftMouseUp, at: points.last ?? start) { window.postEvent(up, atStart: false) }
+        var queued = points.compactMap { event(.leftMouseDragged, at: $0) } + [event(.leftMouseUp, at: points.last ?? start)].compactMap(\.self)
+        rig.textView.multiCursor?.nextGestureEvent = { _ in queued.isEmpty ? nil : queued.removeFirst() }
         if let down = event(.leftMouseDown, at: start) { rig.textView.mouseDown(with: down) }
-        window.discardEvents(matching: [.leftMouseDragged, .leftMouseUp], before: nil)
+        #expect(queued.isEmpty, "the gesture took every drag and the release")
     }
-}
 }

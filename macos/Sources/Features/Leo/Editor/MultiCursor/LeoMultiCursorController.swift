@@ -49,6 +49,11 @@ final class LeoMultiCursorController {
     var announce: (String) -> Void
     /// Called when the number of carets changes (the status bar shows it).
     var onCursorCountChange: (() -> Void)?
+    /// The next drag or release of an ⌥-gesture: the window's event queue
+    /// (nil ends the gesture).
+    var nextGestureEvent: (NSWindow) -> NSEvent? = { window in
+        window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp])
+    }
     /// Moves carets: by TextKit's layout, as the text view moves its own.
     var makeNavigator: (LeoEditorTextView) -> any LeoCaretNavigator = { textView in
         LeoTextKitCaretNavigator(textView: textView)
