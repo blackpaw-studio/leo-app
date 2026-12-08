@@ -26,6 +26,19 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
     private var listHeight: NSLayoutConstraint?
     private var subscriptions: Set<AnyCancellable> = []
     private var isSyncingSelection = false
+    /// What the table lists: the model's rows as of the last `sync`. The model changes the moment a
+    /// key is typed, but the table learns of it a turn later (`objectWillChange` is delivered on the
+    /// main queue) and, holding the old row count, may ask for a row in between. It is answered
+    /// from this, so the count and the rows always agree.
+    private var shown = Shown()
+
+    private struct Shown {
+        var isSymbols = false
+        var rows: [LeoQuickOpenController.Row] = []
+        var items: [LeoSymbolNavigator.Item] = []
+
+        var count: Int { isSymbols ? items.count : rows.count }
+    }
 
     init(controller: LeoQuickOpenController) {
         self.controller = controller
@@ -218,6 +231,7 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
 
     private func sync() {
         let isSymbols = controller.isSymbolMode
+        shown = Shown(isSymbols: isSymbols, rows: controller.rows, items: controller.symbols.items)
         titleTag.stringValue = isSymbols ? controller.symbols.header : controller.title
         titleTag.superview?.isHidden = isSymbols && controller.symbols.header.isEmpty
         cachedTag.isHidden = isSymbols || !controller.isCached
@@ -241,12 +255,12 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         statusLabel.isHidden = statusLabel.stringValue.isEmpty
     }
 
-    private var rowCount: Int { controller.isSymbolMode ? controller.symbols.items.count : controller.rows.count }
+    private var rowCount: Int { shown.count }
 
     /// The rows' own heights added up: symbol lists mix short headers with two-line rows.
     private var listContentHeight: CGFloat {
-        guard controller.isSymbolMode else { return LeoQuickOpenRowView.height * CGFloat(controller.rows.count) }
-        return controller.symbols.items.reduce(0) { $0 + Self.height(of: $1) }
+        guard shown.isSymbols else { return LeoQuickOpenRowView.height * CGFloat(shown.rows.count) }
+        return shown.items.reduce(0) { $0 + Self.height(of: $1) }
     }
 
     private static func height(of item: LeoSymbolNavigator.Item) -> CGFloat {
@@ -278,13 +292,13 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
     func numberOfRows(in tableView: NSTableView) -> Int { rowCount }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard controller.isSymbolMode, controller.symbols.items.indices.contains(row) else { return LeoQuickOpenRowView.height }
-        return Self.height(of: controller.symbols.items[row])
+        guard shown.isSymbols, shown.items.indices.contains(row) else { return LeoQuickOpenRowView.height }
+        return Self.height(of: shown.items[row])
     }
 
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-        guard controller.isSymbolMode, controller.symbols.items.indices.contains(row) else { return false }
-        return !controller.symbols.items[row].isSelectable
+        guard shown.isSymbols, shown.items.indices.contains(row) else { return false }
+        return !shown.items[row].isSelectable
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -292,20 +306,21 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        if controller.isSymbolMode { return symbolView(row: row) }
+        if shown.isSymbols { return symbolView(row: row) }
+        guard shown.rows.indices.contains(row) else { return nil }
         let identifier = NSUserInterfaceItemIdentifier("row")
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? LeoQuickOpenRowView ?? {
             let made = LeoQuickOpenRowView(frame: .zero)
             made.identifier = identifier
             return made
         }()
-        cell.show(controller.rows[row])
+        cell.show(shown.rows[row])
         return cell
     }
 
     private func symbolView(row: Int) -> NSView? {
-        guard controller.symbols.items.indices.contains(row) else { return nil }
-        switch controller.symbols.items[row] {
+        guard shown.items.indices.contains(row) else { return nil }
+        switch shown.items[row] {
         case .header(let title):
             let identifier = NSUserInterfaceItemIdentifier("symbolHeader")
             let cell = table.makeView(withIdentifier: identifier, owner: self) as? LeoSymbolHeaderView ?? {
@@ -333,7 +348,7 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !isSyncingSelection, table.selectedRow >= 0 else { return }
-        if controller.isSymbolMode {
+        if shown.isSymbols {
             controller.symbols.select(table.selectedRow)
         } else if controller.selectedIndex != table.selectedRow {
             controller.selectedIndex = table.selectedRow
@@ -342,7 +357,7 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
 
     @objc private func rowClicked() {
         guard table.clickedRow >= 0, tableView(table, shouldSelectRow: table.clickedRow) else { return }
-        if controller.isSymbolMode {
+        if shown.isSymbols {
             controller.symbols.select(table.clickedRow)
         } else {
             controller.selectedIndex = table.clickedRow
