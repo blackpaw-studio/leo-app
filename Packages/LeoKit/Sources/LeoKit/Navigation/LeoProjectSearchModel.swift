@@ -52,15 +52,21 @@ public enum LeoProjectSearchPhase: Equatable, Sendable {
 public enum LeoProjectSearchProblem: Equatable, Sendable {
     /// The engine rejected the pattern; carries its message. Shown under the query field.
     case invalidPattern(String)
+    /// A glob in the Include or Exclude field was rejected (`field` is nil when the engine's
+    /// message doesn't say which); carries the message.
+    case invalidGlob(field: GlobField?, message: String)
     /// No rg on the host and no repository to fall back to git grep in.
     case ripgrepMissing(machine: String)
     /// The machine can't be reached; search and replace are disabled with this reason.
     case offline(String)
     case failed(String)
 
+    public enum GlobField: Sendable { case include, exclude }
+
     public var message: String {
         switch self {
         case .invalidPattern(let message), .offline(let message), .failed(let message): message
+        case .invalidGlob(_, let message): message
         case .ripgrepMissing(let machine): "Install ripgrep on \(machine) to search this folder"
         }
     }
@@ -90,6 +96,8 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
     @Published public private(set) var problem: LeoProjectSearchProblem?
     @Published public private(set) var collapsed: Set<String> = []
     @Published public private(set) var deleted: Set<String> = []
+    /// `cancel()` ended a search that had already shown results: the list is incomplete.
+    @Published public private(set) var isInterrupted = false
 
     private let workspace: LeoGitWorkspace
     private let hostID: String
@@ -137,10 +145,14 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
 
     /// Set when the search stopped at a cap, so the list is not everything.
     public var truncationMessage: String? {
+        capDescription.map { "Showing the first \($0), refine the search" }
+    }
+
+    /// "10,000 matches" or "2,000 files": which cap the search stopped at, if it did.
+    private var capDescription: String? {
         guard summary?.isTruncated == true else { return nil }
-        let what = matchCount >= LeoSearchQuery.maxMatches
+        return matchCount >= LeoSearchQuery.maxMatches
             ? "\(number(LeoSearchQuery.maxMatches)) matches" : "\(number(LeoSearchQuery.maxFiles)) files"
-        return "Showing the first \(what), refine the search"
     }
 
     /// "Searched 1,284 files on Dionysus with ripgrep · 0.3 s".
@@ -174,16 +186,21 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
     public var replaceDisabledReason: String? {
         if let offlineReason { return offlineReason }
         if case .offline(let reason) = problem { return reason }
-        return patternFailsInICU ? Self.icuReplaceMessage : nil
+        if patternFailsInICU { return Self.icuReplaceMessage }
+        if let capDescription { return "Results are limited to the first \(capDescription). Narrow the search to replace all." }
+        if isInterrupted { return "The search was stopped before it finished. Search again to replace all." }
+        return nil
     }
 
-    /// Replace All is offered only on a finished search, and never on partial results.
+    /// Replace All covers the whole project, so it is offered only on a finished search whose list
+    /// is complete: never while results stream in, at a cap, or after `cancel()`. Replacing in a
+    /// single file is not limited by this; the app decides that from the file's own results.
     public var canReplaceAll: Bool {
         phase == .finished && problem == nil && replaceDisabledReason == nil && !replaceableFiles.isEmpty
     }
 
-    /// The list stops at a cap: Replace All would not cover every match of the query.
-    public var replaceIsPartial: Bool { summary?.isTruncated == true }
+    /// The list is not every match of the query: it stopped at a cap or was cancelled.
+    public var replaceIsPartial: Bool { summary?.isTruncated == true || isInterrupted }
 
     // MARK: Actions
 
@@ -208,8 +225,21 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
         schedule(debounced: false)
     }
 
-    /// Stops any running search, for when the navigator closes.
+    /// Stops any pending or running search, for when the navigator closes. The phase settles:
+    /// idle if nothing had arrived, else finished with what did, marked partial.
     public func cancel() {
+        let wasRunning = phase == .pending || phase == .searching
+        stop()
+        guard wasRunning else { return }
+        if files.isEmpty {
+            phase = .idle
+        } else {
+            phase = .finished
+            isInterrupted = true
+        }
+    }
+
+    private func stop() {
         generation += 1
         task?.cancel()
         task = nil
@@ -232,7 +262,7 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
         if let offlineReason {
             let wasRunning = phase == .pending || phase == .searching
             if wasRunning {
-                cancel()
+                stop()
                 resetResults()
                 phase = .idle
             }
@@ -248,10 +278,11 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
         summary = nil
         problem = nil
         deleted = []
+        isInterrupted = false
     }
 
     private func schedule(debounced: Bool) {
-        cancel()
+        stop()
         resetResults()
         let query = input.query
         guard !query.pattern.isEmpty else {
@@ -306,39 +337,99 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
     // MARK: Errors
 
     private func classify(_ error: any Error, for query: LeoSearchQuery) -> LeoProjectSearchProblem {
-        switch error as? LeoGitError {
-        case .command(.toolMissing("rg")):
-            ripgrep.record(false, for: hostID)
-            return .ripgrepMissing(machine: machineName)
-        case .command(.disconnected):
-            return .offline("\(machineName) is offline")
-        case .command(.timedOut):
-            return .failed("The search timed out")
-        // rg exits 2 for a pattern it rejects, before searching; git grep exits 128.
-        case .failed(let status, let stderr) where query.isRegex && (status == 2 || status == 128):
-            return .invalidPattern(Self.patternMessage(stderr))
-        case .failed(let status, let stderr):
-            return .failed(Self.firstLine(of: stderr) ?? "The search failed (exit \(status))")
-        case .some(let other):
-            return .failed("\(other)")
-        case nil:
-            return .failed("\(error)")
+        let problem = Self.problem(for: error, query: query, machine: machineName)
+        if case .ripgrepMissing = problem { ripgrep.record(false, for: hostID) }
+        return problem
+    }
+
+    static func problem(for error: any Error, query: LeoSearchQuery, machine: String) -> LeoProjectSearchProblem {
+        guard let gitError = error as? LeoGitError else {
+            return error is CancellationError ? .failed(interrupted) : .failed("The search failed")
+        }
+        switch gitError {
+        case .command(let command): return problem(for: command, machine: machine)
+        case .failed(let status, let stderr): return problem(status: status, stderr: stderr, query: query)
+        case .unsafeRepository:
+            return .failed("Git won't search this folder on \(machine) because someone else owns it (safe.directory)")
+        case .gitMissing: return .failed("Git isn't installed on \(machine)")
+        case .gitTooOld: return .failed("The git on \(machine) is too old to search this folder")
+        case .notARepository: return .failed("This folder isn't a git repository")
+        default: return .failed("The search failed")
         }
     }
 
-    /// rg explains a bad pattern in its last `error:` line (the first just says "regex parse
-    /// error"); git grep's single `fatal:` line is the message.
-    static func patternMessage(_ stderr: String) -> String {
-        let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        if let explanation = lines.last(where: { $0.hasPrefix("error: ") }) {
+    private static let interrupted = "Search was interrupted"
+
+    private static func problem(for error: LeoCommandError, machine: String) -> LeoProjectSearchProblem {
+        switch error {
+        case .toolMissing("rg"): .ripgrepMissing(machine: machine)
+        case .toolMissing(let tool): .failed("\(tool) isn't installed on \(machine)")
+        case .disconnected: .offline("\(machine) is offline")
+        case .timedOut: .failed("The search timed out on \(machine)")
+        // Nothing of ours cancels without the generation moving on, so this is the channel
+        // closing under the search (an SSH session that ended without an exit status).
+        case .cancelled: .failed(interrupted)
+        case .outputTooLarge: .failed("The search produced too much output. Refine the search")
+        case .launchFailed(let detail):
+            .failed("Couldn't start the search on \(machine)" + (detail.isEmpty ? "" : " (\(detail))"))
+        }
+    }
+
+    /// A non-zero exit: only stderr that names the regex is an invalid pattern, and one that names
+    /// a glob is an invalid glob. rg exits 2 and git grep 128 for many other reasons too.
+    private static func problem(status: Int32, stderr: String, query: LeoSearchQuery) -> LeoProjectSearchProblem {
+        if let message = patternError(in: stderr) { return .invalidPattern(message) }
+        if let glob = globError(in: stderr, query: query) { return glob }
+        return .failed(readable(stderr) ?? "The search failed (exit \(status))")
+    }
+
+    /// rg's "regex parse error" (explained by its last `error:` line, since the first line only
+    /// repeats the category), or git grep's `fatal: -e option, '<pattern>': <reason>`.
+    static func patternError(in stderr: String) -> String? {
+        let lines = lines(of: stderr)
+        if lines.contains(where: { $0.contains("regex parse error") }) {
+            guard let explanation = lines.last(where: { $0.hasPrefix("error: ") }) else { return "Invalid regular expression" }
             return String(explanation.dropFirst("error: ".count))
         }
-        guard let first = lines.first(where: { !$0.isEmpty }) else { return "Invalid regular expression" }
-        return first.hasPrefix("fatal: ") ? String(first.dropFirst("fatal: ".count)) : first
+        guard let line = lines.first(where: { $0.hasPrefix("fatal: -e option,") || $0.hasPrefix("fatal: command line,") })
+        else { return nil }
+        if let reason = line.range(of: "': ", options: .backwards) { return String(line[reason.upperBound...]) }
+        return String(line.dropFirst("fatal: ".count))
     }
 
-    private static func firstLine(of text: String) -> String? {
-        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+    /// rg's `error parsing glob '<glob>': <reason>`. An exclude glob reaches rg as `!<glob>`, which
+    /// is how the field is told apart; a glob in neither list leaves `field` nil.
+    private static func globError(in stderr: String, query: LeoSearchQuery) -> LeoProjectSearchProblem? {
+        let marker = "error parsing glob '"
+        guard let line = lines(of: stderr).first(where: { $0.contains(marker) }),
+              let start = line.range(of: marker),
+              let end = line.range(of: "': ", range: start.upperBound..<line.endIndex)
+        else { return nil }
+        var glob = String(line[start.upperBound..<end.lowerBound])
+        let reason = String(line[end.upperBound...])
+        let isExclude = glob.hasPrefix("!")
+        if isExclude { glob.removeFirst() }
+        let field: LeoProjectSearchProblem.GlobField?
+        if isExclude {
+            field = query.excludeGlobs.contains(glob) ? .exclude : nil
+        } else {
+            field = query.includeGlobs.contains(glob) ? .include : nil
+        }
+        return .invalidGlob(field: field, message: "Invalid glob '\(glob)': \(reason)")
+    }
+
+    private static func lines(of text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// stderr's first line without the tool's prefix, starting with a capital.
+    private static func readable(_ stderr: String) -> String? {
+        guard var line = lines(of: stderr).first else { return nil }
+        for prefix in ["rg: ", "fatal: ", "error: "] where line.hasPrefix(prefix) {
+            line.removeFirst(prefix.count)
+            break
+        }
+        return line.prefix(1).uppercased() + line.dropFirst()
     }
 
     // MARK: Formatting

@@ -266,7 +266,7 @@ struct LeoProjectSearchModelTests {
     @Test func failureThatIsNotAPatternErrorStaysAFailure() async {
         let rig = Self.rig(rg: { _ in [.exit(2, stderr: "rg: ./x: Permission denied (os error 13)\n")] })
         await rig.search("x")  // literal search: no pattern can be invalid
-        #expect(rig.model.problem == .failed("rg: ./x: Permission denied (os error 13)"))
+        #expect(rig.model.problem == .failed("./x: Permission denied (os error 13)"))
     }
 
     @Test func offlineDisablesWithReason() async {
@@ -401,5 +401,144 @@ struct LeoProjectSearchModelTests {
         #expect(rig.model.isDeleted("a.txt"))
         await rig.search("xy")
         #expect(!rig.model.isDeleted("a.txt"))
+    }
+
+    // MARK: Replace All on partial results
+
+    @Test func cappedSearchDisablesReplaceAllWithAReason() async {
+        let matchCap = Self.rig(rg: { _ in [.text(LeoSearchStreamTests.rgFile("a.txt", matches: LeoSearchQuery.maxMatches + 1)), .hang] })
+        await matchCap.search("x")
+        #expect(!matchCap.model.canReplaceAll)
+        #expect(
+            matchCap.model.replaceDisabledReason
+                == "Results are limited to the first 10,000 matches. Narrow the search to replace all.")
+        #expect(matchCap.model.replaceLabel != nil, "the counts stay; replacing in one file stays the app's call")
+
+        let names = (0...LeoSearchQuery.maxFiles).map { ("f\($0).txt", 1) }
+        let fileCap = Self.rig(rg: { _ in Self.found(names) })
+        await fileCap.search("x")
+        #expect(!fileCap.model.canReplaceAll)
+        #expect(
+            fileCap.model.replaceDisabledReason
+                == "Results are limited to the first 2,000 files. Narrow the search to replace all.")
+
+        let whole = Self.rig(rg: { _ in Self.found([("a.txt", 2)]) })
+        await whole.search("x")
+        #expect(whole.model.canReplaceAll)
+        #expect(whole.model.replaceDisabledReason == nil)
+    }
+
+    // MARK: cancel()
+
+    @Test func cancelSettlesThePhase() async {
+        let pending = Self.rig(rg: { _ in [.hang] })
+        pending.model.input.pattern = "x"
+        pending.model.cancel()
+        #expect(pending.model.phase == .idle)
+
+        let empty = Self.rig(rg: { _ in [.hang] })
+        await empty.start("x")
+        #expect(empty.model.phase == .searching)
+        empty.model.cancel()
+        #expect(empty.model.phase == .idle, "nothing arrived")
+        #expect(empty.model.problem == nil)
+
+        let partial = Self.rig(rg: { _ in [.text(LeoSearchStreamTests.rgFile("a.txt", matches: 1)), .hang] })
+        await partial.start("x")
+        await awaitCondition { partial.model.fileCount == 1 }
+        partial.model.cancel()
+        #expect(partial.model.phase == .finished)
+        #expect(partial.model.files.map(\.path) == ["a.txt"], "what arrived stays")
+        #expect(partial.model.replaceIsPartial)
+        #expect(!partial.model.canReplaceAll)
+        #expect(partial.model.replaceDisabledReason == "The search was stopped before it finished. Search again to replace all.")
+        #expect(partial.runner.wasCancelled(where: { Self.pattern(of: $0) == "x" }))
+    }
+
+    // MARK: Error classification
+
+    @Test func badRegexIsAPatternErrorAndBadGlobIsAGlobError() async {
+        let regex = "rg: regex parse error:\n    (?:(foo)\n    ^\nerror: unclosed group\n"
+        let rig = Self.rig(rg: { _ in [.exit(2, stderr: regex)] })
+        rig.model.input.isRegex = true
+        await rig.search("(foo")
+        #expect(rig.model.problem == .invalidPattern("unclosed group"))
+
+        let glob = "rg: error parsing glob '[abc': unclosed character class; missing ']'\n"
+        let include = Self.rig(rg: { _ in [.exit(2, stderr: glob)] })
+        include.model.input.isRegex = true
+        include.model.input.includeText = "src/**, [abc"
+        await include.search("foo")
+        #expect(include.model.problem == .invalidGlob(field: .include, message: "Invalid glob '[abc': unclosed character class; missing ']'"))
+        #expect(include.model.files.isEmpty)
+
+        let exclude = Self.rig(rg: { _ in [.exit(2, stderr: "rg: error parsing glob '![abc': unclosed character class; missing ']'\n")] })
+        exclude.model.input.excludeText = "[abc"
+        await exclude.search("foo")
+        #expect(exclude.model.problem == .invalidGlob(field: .exclude, message: "Invalid glob '[abc': unclosed character class; missing ']'"))
+
+        let unknown = Self.rig(rg: { _ in [.exit(2, stderr: glob)] })
+        await unknown.search("foo")
+        #expect(unknown.model.problem == .invalidGlob(field: nil, message: "Invalid glob '[abc': unclosed character class; missing ']'"))
+    }
+
+    @Test func regexModeFailureThatNamesNoPatternStaysAFailure() async {
+        let rig = Self.rig(rg: { _ in [.exit(2, stderr: "rg: ./x: Permission denied (os error 13)\n")] })
+        rig.model.input.isRegex = true
+        await rig.search("x")
+        #expect(rig.model.problem == .failed("./x: Permission denied (os error 13)"))
+    }
+
+    @Test func gitGrepPatternErrorIsAPatternError() async {
+        let rig = Self.rig(
+            rg: { _ in [.fail(.toolMissing("rg"))] },
+            grep: { _ in [.exit(128, stderr: "fatal: -e option, '(foo': parentheses not balanced\n")] })
+        rig.model.input.isRegex = true
+        await rig.search("(foo")
+        #expect(rig.model.problem == .invalidPattern("parentheses not balanced"))
+    }
+
+    @Test func gitGrepExit128OutsideARepoIsNotAPatternError() async {
+        let rig = Self.rig(
+            rg: { _ in [.fail(.toolMissing("rg"))] },
+            grep: { _ in
+                [.exit(128, stderr: "fatal: not a git repository (or any of the parent directories): .git\n")]
+            })
+        rig.model.input.isRegex = true
+        await rig.search("foo")
+        #expect(rig.model.problem == .failed("Not a git repository (or any of the parent directories): .git"))
+    }
+
+    @Test func streamErrorsReadAsSentences() async {
+        let launch = Self.rig(rg: { _ in [.fail(.launchFailed("posix_spawn failed"))] })
+        await launch.search("x")
+        #expect(launch.model.problem == .failed("Couldn't start the search on Dionysus (posix_spawn failed)"))
+
+        let interrupted = Self.rig(rg: { _ in [.fail(.cancelled)] })
+        await interrupted.search("x")
+        #expect(interrupted.model.problem == .failed("Search was interrupted"), "a cancellation that was not ours")
+        #expect(interrupted.model.phase == .finished)
+    }
+
+    @Test func mappingsNeverShowEnumText() {
+        let query = LeoSearchQuery(pattern: "x")
+        let cases: [(any Error, String)] = [
+            (LeoGitError.command(.launchFailed("")), "Couldn't start the search on Dionysus"),
+            (LeoGitError.command(.timedOut), "The search timed out on Dionysus"),
+            (LeoGitError.command(.cancelled), "Search was interrupted"),
+            (LeoGitError.command(.outputTooLarge), "The search produced too much output. Refine the search"),
+            (LeoGitError.unsafeRepository, "Git won't search this folder on Dionysus because someone else owns it (safe.directory)"),
+            (LeoGitError.gitMissing, "Git isn't installed on Dionysus"),
+            (LeoGitError.gitTooOld(LeoGitVersion(1, 7, 0)), "The git on Dionysus is too old to search this folder"),
+            (LeoGitError.notARepository, "This folder isn't a git repository"),
+            (LeoGitError.indexLocked, "The search failed"),
+            (CancellationError(), "Search was interrupted"),
+            (URLError(.badURL), "The search failed"),
+        ]
+        for (error, expected) in cases {
+            let message = LeoProjectSearchModel.problem(for: error, query: query, machine: "Dionysus").message
+            #expect(message == expected, "for \(error)")
+            #expect(!message.contains("LeoKit") && !message.contains("command("))
+        }
     }
 }
