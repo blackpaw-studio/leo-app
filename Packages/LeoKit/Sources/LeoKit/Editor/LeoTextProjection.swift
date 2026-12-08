@@ -14,19 +14,42 @@ import Foundation
 public struct LeoTextProjection: Equatable, Sendable {
     public enum Element: Equatable, Sendable {
         /// `lines` show as one row on their first line, labelled `placeholder`.
-        case hidden(lines: Range<Int>, placeholder: String)
+        case hidden(lines: Range<Int>, placeholder: String, presentation: HiddenRange.Presentation = .row)
         /// `height` of empty space above `beforeLine`, for the overlay `id`.
         case gap(beforeLine: Int, height: CGFloat, id: String)
     }
 
     public struct HiddenRange: Equatable, Sendable {
+        /// How the range shows.
+        public enum Presentation: Equatable, Sendable {
+            /// One placeholder row on the range's first line.
+            case row
+            /// No row at all: the lines vanish into the line above (the
+            /// host), whose own fragment draws any marker. An inline range
+            /// needs a host line above it.
+            case inline
+        }
+
         public let lines: Range<Int>
         public let placeholder: String
+        public let presentation: Presentation
 
-        public init(lines: Range<Int>, placeholder: String) {
+        public init(lines: Range<Int>, placeholder: String, presentation: Presentation = .row) {
             self.lines = lines
             self.placeholder = placeholder
+            self.presentation = presentation
         }
+
+        /// The rows this range removes from the display.
+        fileprivate var rowsRemoved: Int { presentation == .inline ? lines.count : lines.count - 1 }
+
+        /// The line whose row the range's first display row is: the first
+        /// line of a row range, the host above an inline one.
+        /// The first display row the range takes (a row range's placeholder)
+        /// or lets through (the first line after an inline one).
+        fileprivate func firstRow(removedBefore: Int) -> Int { lines.lowerBound - removedBefore }
+
+        fileprivate var anchorLine: Int { presentation == .inline ? lines.lowerBound - 1 : lines.lowerBound }
     }
 
     public struct Gap: Equatable, Sendable {
@@ -62,8 +85,10 @@ public struct LeoTextProjection: Equatable, Sendable {
         var gaps: [Gap] = []
         for element in elements {
             switch element {
-            case .hidden(let lines, let placeholder):
-                hidden.append(HiddenRange(lines: max(lines.lowerBound, 0)..<max(lines.upperBound, 0), placeholder: placeholder))
+            case .hidden(let lines, let placeholder, let presentation):
+                hidden.append(HiddenRange(
+                    lines: max(lines.lowerBound, 0)..<max(lines.upperBound, 0), placeholder: placeholder, presentation: presentation
+                ))
             case .gap(let line, let height, let id):
                 guard line >= 0 else { continue }
                 gaps.append(Gap(line: line, height: max(height, 0), id: id))
@@ -78,18 +103,20 @@ public struct LeoTextProjection: Equatable, Sendable {
         }
         hiddenRanges = sorted.reduce(into: []) { kept, range in
             if let last = kept.last, range.lines.lowerBound < last.lines.upperBound { return }
+            // An inline range needs a visible host: none above, or one inside the range before, means no fold.
+            if range.presentation == .inline, range.anchorLine < max(kept.last?.lines.upperBound ?? 0, 0) || range.anchorLine < 0 { return }
             kept.append(range)
         }
         // Stable: gaps on one line keep their given order.
         self.gaps = gaps.enumerated().sorted { ($0.element.line, $0.offset) < ($1.element.line, $1.offset) }.map(\.element)
-        rowsRemovedBefore = hiddenRanges.reduce(into: [0]) { $0.append($0.last! + $1.lines.count - 1) }
+        rowsRemovedBefore = hiddenRanges.reduce(into: [0]) { $0.append($0.last! + $1.rowsRemoved) }
     }
 
     public var isIdentity: Bool { hiddenRanges.isEmpty && gaps.isEmpty }
 
     /// Hidden ranges first, then gaps, each in order.
     public var elements: [Element] {
-        hiddenRanges.map { .hidden(lines: $0.lines, placeholder: $0.placeholder) }
+        hiddenRanges.map { .hidden(lines: $0.lines, placeholder: $0.placeholder, presentation: $0.presentation) }
             + gaps.map { .gap(beforeLine: $0.line, height: $0.height, id: $0.id) }
     }
 
@@ -98,19 +125,27 @@ public struct LeoTextProjection: Equatable, Sendable {
     public func role(ofLine line: Int) -> Role {
         guard let index = hiddenIndex(atOrBefore: line), hiddenRanges[index].lines.contains(line) else { return .visible }
         let range = hiddenRanges[index]
-        return line == range.lines.lowerBound ? .placeholder(range) : .hidden(range)
+        return line == range.lines.lowerBound && range.presentation == .row ? .placeholder(range) : .hidden(range)
+    }
+
+    /// The inline range hidden right below host line `line`, whose fragment
+    /// draws the fold's marker.
+    public func inlineFold(endingAfterLine line: Int) -> HiddenRange? {
+        guard let index = hiddenIndex(atOrBefore: line + 1) else { return nil }
+        let range = hiddenRanges[index]
+        return range.presentation == .inline && range.lines.lowerBound == line + 1 ? range : nil
     }
 
     /// The row `line` displays on; a hidden line's is its placeholder's.
     public func displayRow(forLine line: Int) -> Int {
         guard let index = hiddenIndex(atOrBefore: line) else { return line }
         let range = hiddenRanges[index].lines
-        if range.contains(line) { return range.lowerBound - rowsRemovedBefore[index] }
+        if range.contains(line) { return hiddenRanges[index].anchorLine - rowsRemovedBefore[index] }
         return line - rowsRemovedBefore[index + 1]
     }
 
     /// The line row `row` shows (a placeholder row shows its range's first
-    /// line); nil for a negative row. Rows past the text map past it too.
+    /// line; an inline range has no row, so the line after it); nil for a negative row. Rows past the text map past it too.
     public func line(forDisplayRow row: Int) -> Int? {
         guard row >= 0 else { return nil }
         var low = 0
@@ -118,12 +153,12 @@ public struct LeoTextProjection: Equatable, Sendable {
         // The last hidden range whose placeholder row is at or before `row`.
         while low < high {
             let mid = (low + high) / 2
-            if hiddenRanges[mid].lines.lowerBound - rowsRemovedBefore[mid] <= row { low = mid + 1 } else { high = mid }
+            if hiddenRanges[mid].firstRow(removedBefore: rowsRemovedBefore[mid]) <= row { low = mid + 1 } else { high = mid }
         }
         guard low > 0 else { return row }
         let index = low - 1
-        let placeholderRow = hiddenRanges[index].lines.lowerBound - rowsRemovedBefore[index]
-        return row == placeholderRow ? hiddenRanges[index].lines.lowerBound : row + rowsRemovedBefore[index + 1]
+        let placeholderRow = hiddenRanges[index].firstRow(removedBefore: rowsRemovedBefore[index])
+        return row == placeholderRow && hiddenRanges[index].presentation == .row ? hiddenRanges[index].lines.lowerBound : row + rowsRemovedBefore[index + 1]
     }
 
     /// The last hidden range starting at or before `line`.
@@ -199,7 +234,10 @@ public struct LeoTextProjection: Equatable, Sendable {
         let shift = LeoLineShift(edit, in: lines)
         return LeoTextProjection(
             hidden: hiddenRanges.compactMap { range in
-                shift.range(range.lines).map { HiddenRange(lines: $0, placeholder: range.placeholder) }
+                guard !(range.presentation == .inline && shift.joinsOrRemoves(line: range.lines.lowerBound - 1)) else { return nil }
+                return shift.range(range.lines).map {
+                    HiddenRange(lines: $0, placeholder: range.placeholder, presentation: range.presentation)
+                }
             },
             gaps: gaps.map { Gap(line: shift.anchor($0.line), height: $0.height, id: $0.id) }
         )
