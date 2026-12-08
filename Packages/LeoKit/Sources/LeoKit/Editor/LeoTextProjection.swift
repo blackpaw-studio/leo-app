@@ -234,24 +234,13 @@ public struct LeoTextProjection: Equatable, Sendable {
         let shift = LeoLineShift(edit, in: lines)
         return LeoTextProjection(
             hidden: hiddenRanges.compactMap { range in
-                guard !(range.presentation == .inline && Self.detachesHost(of: range, edit, shift, in: lines)) else { return nil }
+                guard !(range.presentation == .inline && shift.detachesHost(range.lines.lowerBound - 1, by: edit, in: lines)) else { return nil }
                 return shift.range(range.lines).map {
                     HiddenRange(lines: $0, placeholder: range.placeholder, presentation: range.presentation)
                 }
             },
             gaps: gaps.map { Gap(line: shift.anchor($0.line), height: $0.height, id: $0.id) }
         )
-    }
-
-    /// Whether `edit` leaves the inline `range` with no header to hang from:
-    /// it removes or joins the host line, or breaks a new line after the
-    /// host's last character (the blank line would become the host and draw
-    /// the fold's marker, and a fold's header is the line it was made on).
-    private static func detachesHost(of range: HiddenRange, _ edit: LeoLineEdit, _ shift: LeoLineShift, in lines: LeoLineIndex) -> Bool {
-        let host = range.lines.lowerBound - 1
-        if shift.joinsOrRemoves(line: host) { return true }
-        guard shift.startLine == host, shift.insertedBreaks > 0, let next = lines.range(ofLine: host + 1) else { return false }
-        return edit.range.lowerBound >= next.lowerBound - 1
     }
 
     /// The lines that display differently than under `old`, coalesced: each

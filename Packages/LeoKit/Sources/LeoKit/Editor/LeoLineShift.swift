@@ -76,6 +76,18 @@ public struct LeoLineShift: Equatable, Sendable {
         lostStart(line) || (startLine <= line && line < endLine)
     }
 
+    /// Whether the edit leaves an inline fold with no header to hang from:
+    /// it removes or joins its host line `host` (the line above the hidden
+    /// lines), or breaks a new line after the host's last character (the
+    /// blank line would become the host and draw the fold's marker, and a
+    /// fold's header is the line it was made on). A break inside the host
+    /// keeps the fold on the split-off tail.
+    public func detachesHost(_ host: Int, by edit: LeoLineEdit, in lines: LeoLineIndex) -> Bool {
+        if joinsOrRemoves(line: host) { return true }
+        guard startLine == host, insertedBreaks > 0, let next = lines.range(ofLine: host + 1) else { return false }
+        return edit.range.lowerBound >= next.lowerBound - 1
+    }
+
     /// A range of whole lines after the edit, or nil once nothing is left.
     /// A line the edit merged is outside the range whenever part of it was
     /// outside: an edit never puts text that was outside into the range.
