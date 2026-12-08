@@ -28,8 +28,10 @@ final class LeoMultiCursorController {
         #selector(NSResponder.complete(_:)),
     ]
     static let typingActionName = "Typing"
+    /// Visual columns per tab for ⌥-drag (as the logical navigator counts them).
+    static let tabWidth = 4
 
-    private weak var textView: LeoEditorTextView?
+    private(set) weak var textView: LeoEditorTextView?
     /// The carets as last set, and the buffer they belong to (a caret in
     /// another document's text means nothing here).
     private var stored: LeoMultiSelection?
@@ -47,13 +49,17 @@ final class LeoMultiCursorController {
     var announce: (String) -> Void
     /// Called when the number of carets changes (the status bar shows it).
     var onCursorCountChange: (() -> Void)?
-    /// Moves carets; the logical navigator by default (layout-free).
+    /// Moves carets: by TextKit's layout, as the text view moves its own.
     var makeNavigator: (LeoEditorTextView) -> any LeoCaretNavigator = { textView in
-        LeoLogicalCaretNavigator(text: textView.buffer.textStorage.mutableString, lines: textView.buffer.lineIndex)
+        LeoTextKitCaretNavigator(textView: textView)
     }
+
+    /// Draws the carets AppKit doesn't.
+    let caretOverlay: LeoCaretOverlay
 
     init(textView: LeoEditorTextView) {
         self.textView = textView
+        caretOverlay = LeoCaretOverlay(textView: textView)
         announce = { [weak textView] message in
             guard let textView else { return }
             NSAccessibility.post(element: textView, notification: .announcementRequested, userInfo: [
@@ -263,6 +269,7 @@ final class LeoMultiCursorController {
     }
 
     private func selectionDidChange() {
+        caretOverlay.refresh()
         let count = cursorCount
         guard count != announcedCount else { return }
         announcedCount = count
@@ -279,7 +286,7 @@ final class LeoMultiCursorController {
         stack.revealHidden(touching: lines, reason: .selection(isUserMove: false))
     }
 
-    private func scrollToPrimary() {
+    func scrollToPrimary() {
         guard let textView else { return }
         textView.scrollRangeToVisible(selection.primary.range)
     }

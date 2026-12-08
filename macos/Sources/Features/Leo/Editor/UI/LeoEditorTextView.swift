@@ -58,6 +58,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     var isMultiCursorEnabled = false {
         didSet {
             guard isMultiCursorEnabled != oldValue else { return }
+            multiCursor?.caretOverlay.removeAll()
             multiCursor = isMultiCursorEnabled ? LeoMultiCursorController(textView: self) : nil
         }
     }
@@ -66,7 +67,10 @@ final class LeoEditorTextView: LeoFindableTextView {
 
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
-        if became { onBecomeFirstResponder?() }
+        if became {
+            onBecomeFirstResponder?()
+            multiCursor?.caretOverlay.focusDidChange(hasFocus: true)
+        }
         return became
     }
     /// Picks and drives the highlighter (tree-sitter, regex, or none).
@@ -178,6 +182,8 @@ final class LeoEditorTextView: LeoFindableTextView {
     func bufferDidEdit(_ edit: LeoTextEditObserver.Edit, lineIndexChanged: Bool) {
         editObserver.emit(edit)
         if lineIndexChanged { onLineIndexChange?() }
+        // The overlay's carets move with the text: placed on the next layout pass.
+        if multiCursor != nil { needsLayout = true }
     }
 
     /// Whether the view still runs on TextKit 2. Anything that touches
@@ -466,6 +472,8 @@ final class LeoEditorTextView: LeoFindableTextView {
         case #selector(redo(_:)):
             item.title = documentUndoManager.redoMenuItemTitle
             return isEditable && documentUndoManager.canRedo
+        case #selector(selectNextOccurrence(_:)):
+            return multiCursor != nil
         default:
             return super.validateMenuItem(item)
         }

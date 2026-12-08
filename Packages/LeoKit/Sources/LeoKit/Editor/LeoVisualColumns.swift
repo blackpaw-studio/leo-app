@@ -15,7 +15,7 @@ public struct LeoColumnPoint: Equatable, Sendable {
 }
 
 /// Maps between UTF-16 offsets on one line and visual columns.
-enum LeoVisualColumns {
+public enum LeoVisualColumns {
     static func width(of unit: unichar, atColumn column: Int, tabWidth: Int) -> Int {
         guard unit == 0x09 else { return 1 }
         let stop = max(tabWidth, 1)
@@ -23,7 +23,7 @@ enum LeoVisualColumns {
     }
 
     /// The visual column of `offset`, counting from `lineStart`.
-    static func column(of offset: Int, lineStart: Int, in text: NSString, tabWidth: Int) -> Int {
+    public static func column(of offset: Int, lineStart: Int, in text: NSString, tabWidth: Int) -> Int {
         var column = 0
         var position = lineStart
         while position < offset {
