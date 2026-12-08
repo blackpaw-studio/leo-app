@@ -84,6 +84,8 @@ enum LeoReplaceAllOutcome: Equatable, Sendable {
 struct LeoReplaceNotice: Equatable, Sendable {
     let lines: [String]
     let canUndo: Bool
+    /// Replace All is planning: the notice shows its progress and offers Cancel.
+    var isPlanning = false
 }
 
 enum LeoReplaceText {
@@ -93,20 +95,35 @@ enum LeoReplaceText {
         "\(value.formatted(.number.locale(Locale(identifier: "en_US")))) \(noun)\(value == 1 ? "" : "s")"
     }
 
-    /// One line per reason, in a fixed order, naming the files.
+    /// Paths named per line; the rest are counted ("and 3 more").
+    static let pathLimit = 5
+
+    /// One line per reason, in a fixed order, naming the files; failures one line per message.
     static func lines(for skipped: [LeoReplaceSkip], context: Context) -> [String] {
         let groups = Dictionary(grouping: skipped, by: \.reason)
-        let failures = skipped.filter { if case .failed = $0.reason { true } else { false } }
         let order: [LeoReplaceSkipReason] = [.changed, .deleted, .closed, .readOnly, .tooLarge, .notText, .lossyPath, .outsideWorkspace]
         var lines = order.compactMap { reason -> String? in
             guard let files = groups[reason], !files.isEmpty else { return nil }
-            return "\(phrase(reason, count: files.count, context: context)): \(files.map(\.path).joined(separator: ", "))"
+            return "\(phrase(reason, count: files.count, context: context)): \(paths(files))"
         }
-        lines += failures.map { skip in
-            if case .failed(let message) = skip.reason { return "\(skip.path): \(message)" }
-            return skip.path
+        var failures: [(message: String, files: [LeoReplaceSkip])] = []
+        for skip in skipped {
+            guard case .failed(let message) = skip.reason else { continue }
+            if let index = failures.firstIndex(where: { $0.message == message }) {
+                failures[index].files.append(skip)
+            } else {
+                failures.append((message, [skip]))
+            }
+        }
+        lines += failures.map { failure in
+            "\(phrase(.failed(failure.message), count: failure.files.count, context: context)) (\(failure.message)): \(paths(failure.files))"
         }
         return lines
+    }
+
+    private static func paths(_ files: [LeoReplaceSkip]) -> String {
+        let named = files.prefix(pathLimit).map(\.path).joined(separator: ", ")
+        return files.count > pathLimit ? "\(named) and \(files.count - pathLimit) more" : named
     }
 
     private static func phrase(_ reason: LeoReplaceSkipReason, count: Int, context: Context) -> String {
@@ -124,7 +141,7 @@ enum LeoReplaceText {
         case .notText: return "\(files) not UTF-8 text \(tail)"
         case .lossyPath: return "\(files) with a name that isn't UTF-8 \(tail)"
         case .outsideWorkspace: return "\(files) outside the workspace \(tail)"
-        case .failed: return files
+        case .failed: return "\(files) \(tail)"
         }
     }
 }

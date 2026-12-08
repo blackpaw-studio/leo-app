@@ -58,8 +58,11 @@ extension LeoSearchNavigatorViewController {
         let notice = replace?.notice
         noticeLabel.stringValue = notice?.lines.joined(separator: "\n") ?? ""
         noticeView.isHidden = notice == nil
-        undoButton.isHidden = notice?.canUndo != true
+        let isPlanning = notice?.isPlanning == true
+        undoButton.isHidden = notice?.canUndo != true || isPlanning
         undoButton.isEnabled = replace?.isBusy != true
+        // While planning, the notice's button stops it.
+        dismissButton.title = isPlanning ? "Cancel" : "Dismiss"
     }
 
     func buildNotice() -> NSView {
@@ -86,7 +89,11 @@ extension LeoSearchNavigatorViewController {
     @objc private func undoClicked(_ sender: Any?) { undoReplaceAll() }
 
     @objc private func dismissClicked(_ sender: Any?) {
-        replace?.dismissNotice()
+        if replace?.notice?.isPlanning == true {
+            replace?.cancel()
+        } else {
+            replace?.dismissNotice()
+        }
         reloadNow()
     }
 }

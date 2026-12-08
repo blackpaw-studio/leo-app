@@ -25,6 +25,9 @@ import OSLog
 @MainActor final class LeoReplaceAllCoordinator: ObservableObject {
     static let replaceAllActionName = "Replace All"
     static let replaceInFileActionName = "Replace in File"
+    /// Files planned at once: reads overlap (an SFTP round trip each), within the host's limits.
+    static let planningWidth = 4
+    static let cancelledMessage = "Replace All was cancelled. Nothing was changed."
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
 
     /// Set while a planned Replace All waits to be confirmed (the sheet shows it).
@@ -45,6 +48,7 @@ import OSLog
     private var pending: Pending?
     private var undoLog: UndoLog?
     private var task: Task<Void, Never>?
+    private var planningTask: Task<Result<Pending, Refusal>, Never>?
 
     /// `store` is the row's open documents (nil: none); `makeAccess` gives a file access for the
     /// host, closed after each operation; `policy` decides what is text and its size limit.
@@ -78,10 +82,24 @@ import OSLog
         let access: any LeoFileAccess
         do { access = try makeAccess(host) } catch { return .refused(Self.describe(error)) }
         let input = search.input
-        let planned = await plan(search.files, input: input, access: access)
+        let results = search.files
+        let previousNotice = notice
+        let planning = Task { [weak self] () -> Result<Pending, Refusal> in
+            guard let self else { return .failure(Refusal(message: Self.cancelledMessage)) }
+            return await plan(results, input: input, access: access)
+        }
+        planningTask = planning
+        let planned = await planning.value
+        planningTask = nil
+        if planning.isCancelled {
+            await access.close()
+            show([Self.cancelledMessage])
+            return .refused(Self.cancelledMessage)
+        }
         switch planned {
         case .failure(let refusal):
             await access.close()
+            show([refusal.message])
             return .refused(refusal.message)
         case .success(let pending) where pending.files.isEmpty:
             await access.close()
@@ -90,6 +108,7 @@ import OSLog
             return .refused(lines.joined(separator: "\n"))
         case .success(let pending):
             self.pending = pending
+            notice = previousNotice
             let confirmation = LeoReplaceAllConfirmation(
                 replacements: pending.files.reduce(0) { $0 + $1.edits.count }, files: pending.files.count, skipped: pending.skipped)
             self.confirmation = confirmation
@@ -121,8 +140,10 @@ import OSLog
         return .done(report)
     }
 
-    /// Drops a planned replace that wasn't confirmed (the sheet's Cancel).
+    /// Stops planning (the notice's Cancel), or drops a planned replace that wasn't confirmed (the
+    /// sheet's Cancel). Either way nothing is written.
     func cancel() {
+        planningTask?.cancel()
         guard let pending else { return }
         self.pending = nil
         confirmation = nil
@@ -250,22 +271,56 @@ import OSLog
         let message: String
     }
 
+    /// Plans every result, `planningWidth` files at a time, publishing "Planning N of M files…".
+    /// The first refusal, or cancellation, stops the rest. Files keep the results' order.
     private func plan(
         _ results: [LeoSearchFileResult], input: LeoProjectSearchInput, access: any LeoFileAccess
     ) async -> Result<Pending, Refusal> {
         let containment = LeoWorkspaceContainment(root: root, access: access)
+        var plans = [FilePlan?](repeating: nil, count: results.count)
+        showProgress(0, of: results.count)
+        let refusal = await withTaskGroup(of: (Int, Result<FilePlan, Refusal>).self) { group -> Refusal? in
+            var next = 0
+            func start() {
+                guard next < results.count else { return }
+                let index = next
+                next += 1
+                group.addTask { [weak self] in
+                    guard let self else { return (index, .failure(Refusal(message: Self.cancelledMessage))) }
+                    return (index, await plan(results[index], input: input, access: access, containment: containment))
+                }
+            }
+            for _ in 0..<Self.planningWidth { start() }
+            var done = 0
+            while let (index, result) = await group.next() {
+                if case .failure(let refusal) = result {
+                    group.cancelAll()
+                    return refusal
+                }
+                plans[index] = try? result.get()
+                done += 1
+                showProgress(done, of: results.count)
+                start()
+            }
+            return nil
+        }
+        if let refusal { return .failure(refusal) }
+        if Task.isCancelled { return .failure(Refusal(message: Self.cancelledMessage)) }
         var files: [PlannedFile] = []
         var skipped: [LeoReplaceSkip] = []
-        for result in results {
-            guard !Task.isCancelled else { return .failure(Refusal(message: "Replace All was cancelled")) }
-            switch await plan(result, input: input, access: access, containment: containment) {
-            case .failure(let refusal): return .failure(refusal)
-            case .success(.planned(let file)): files.append(file)
-            case .success(.skipped(let reason)): skipped.append(LeoReplaceSkip(path: result.path, reason: reason))
-            case .success(.nothing): break
+        for (result, plan) in zip(results, plans) {
+            switch plan {
+            case .planned(let file)?: files.append(file)
+            case .skipped(let reason)?: skipped.append(LeoReplaceSkip(path: result.path, reason: reason))
+            case .nothing?, nil: break
             }
         }
         return .success(Pending(files: files, skipped: Self.sorted(skipped), access: access))
+    }
+
+    private func showProgress(_ done: Int, of total: Int) {
+        notice = LeoReplaceNotice(
+            lines: ["Planning \(done) of \(LeoReplaceText.count(total, "file"))…"], canUndo: false, isPlanning: true)
     }
 
     private enum FilePlan {

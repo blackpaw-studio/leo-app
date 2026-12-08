@@ -36,13 +36,14 @@ struct LeoReplaceAllTests {
     }
 
     static func rig(
-        root: String, reported: [LeoRgFile], replacement: String = new, policy: LeoEditorContentPolicy = .default
+        root: String, reported: [LeoRgFile], replacement: String = new, policy: LeoEditorContentPolicy = .default,
+        access: @escaping @MainActor () -> any LeoFileAccess = { LeoFileAccessor.local() }
     ) async -> Rig {
         let pane = LeoRowPane(makeAccess: { _ in LeoFileAccessor.local() })
         let model = await LeoSearchTestSupport.searched(reported, pattern: old, replacement: replacement, root: root)
         let replace = LeoReplaceAllCoordinator(
             search: model, host: .local, root: root, store: { [weak pane] in pane?.tabs.store },
-            makeAccess: { _ in LeoFileAccessor.local() }, policy: policy)
+            makeAccess: { _ in access() }, policy: policy)
         return Rig(pane: pane, model: model, replace: replace, root: root)
     }
 
