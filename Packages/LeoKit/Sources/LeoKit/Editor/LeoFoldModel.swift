@@ -1,0 +1,173 @@
+import Foundation
+
+/// One foldable block, in 0-based lines: a header line, a body, and the line
+/// that closes it. Folding hides the body, and the closing line too when it
+/// holds nothing but delimiters (`}`, `)`, `]`, then an optional `,` or `;`),
+/// so `init(…) {` folds to `init(…) { ··· 1 line }` on one row. A closing
+/// line with more on it (`} else {`) stays visible.
+public struct LeoFoldRange: Equatable, Sendable {
+    public let startLine: Int
+    public let endLine: Int
+    /// The closing line folds away with the body.
+    public let hidesClosingLine: Bool
+
+    public init(startLine: Int, endLine: Int, hidesClosingLine: Bool) {
+        self.startLine = startLine
+        self.endLine = endLine
+        self.hidesClosingLine = hidesClosingLine
+    }
+
+    /// The range of a block from `startLine` to `endLine`, or nil when it
+    /// has no body line to hide. `closingLineText` is the text of `endLine`.
+    public static func make(startLine: Int, endLine: Int, closingLineText: String) -> LeoFoldRange? {
+        let range = LeoFoldRange(
+            startLine: startLine, endLine: endLine, hidesClosingLine: isClosingDelimiters(closingLineText)
+        )
+        return range.isFoldable ? range : nil
+    }
+
+    /// Lines between the header and the closing line.
+    public var bodyLineCount: Int { max(endLine - startLine - 1, 0) }
+
+    /// The lines folding hides.
+    public var hiddenLines: Range<Int> {
+        (startLine + 1)..<(hidesClosingLine ? endLine + 1 : endLine)
+    }
+
+    fileprivate var isFoldable: Bool { startLine >= 0 && bodyLineCount >= 1 }
+
+    fileprivate func contains(line: Int) -> Bool { startLine <= line && line <= endLine }
+
+    private static let closers: Set<Character> = ["}", ")", "]"]
+
+    private static func isClosingDelimiters(_ text: String) -> Bool {
+        var rest = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        if let last = rest.last, last == "," || last == ";" { rest = rest.dropLast() }
+        return !rest.isEmpty && rest.allSatisfy(closers.contains)
+    }
+}
+
+/// How a fold's placeholder reads, given the body lines it hides.
+public struct LeoFoldLabels: Sendable {
+    public let placeholder: @Sendable (_ bodyLines: Int) -> String
+
+    public init(placeholder: @escaping @Sendable (_ bodyLines: Int) -> String) {
+        self.placeholder = placeholder
+    }
+
+    /// `··· 1 line`, `··· 12 lines`.
+    public static let standard = LeoFoldLabels { $0 == 1 ? "··· 1 line" : "··· \($0) lines" }
+}
+
+/// The folds of one text view: every foldable range, and which are folded
+/// (engine spec, § Folding). Folds live here, not in the projection, so
+/// nesting survives: opening an outer fold shows the inner ones still folded.
+/// The projection gets only the outermost folded ranges.
+///
+/// Ranges are sorted by header line, with one per header (the outermost) and
+/// only foldable ones. A fold is keyed by its header line and exists only
+/// while a range starts there.
+public struct LeoFoldModel: Equatable, Sendable {
+    public let ranges: [LeoFoldRange]
+    public let folded: Set<Int>
+
+    public init(ranges: [LeoFoldRange] = [], folded: Set<Int> = []) {
+        let normalised = Self.normalised(ranges)
+        self.ranges = normalised
+        self.folded = folded.intersection(normalised.map(\.startLine))
+    }
+
+    public var isEmpty: Bool { ranges.isEmpty }
+
+    public func isFolded(startLine: Int) -> Bool { folded.contains(startLine) }
+
+    // MARK: - Folding
+
+    /// Folds the innermost range holding `line` that is not folded yet, so
+    /// folding again on a folded header folds its parent.
+    public func folding(at line: Int) -> LeoFoldModel {
+        guard let range = innermost(holding: line, where: { !folded.contains($0.startLine) }) else { return self }
+        return LeoFoldModel(ranges: ranges, folded: folded.union([range.startLine]))
+    }
+
+    /// Opens the innermost folded range holding `line`.
+    public func unfolding(at line: Int) -> LeoFoldModel {
+        guard let range = innermost(holding: line, where: { folded.contains($0.startLine) }) else { return self }
+        return LeoFoldModel(ranges: ranges, folded: folded.subtracting([range.startLine]))
+    }
+
+    /// Flips the fold whose header is `startLine`; a line that heads no range changes nothing.
+    public func toggling(startLine: Int) -> LeoFoldModel {
+        guard ranges.contains(where: { $0.startLine == startLine }) else { return self }
+        let next = folded.contains(startLine) ? folded.subtracting([startLine]) : folded.union([startLine])
+        return LeoFoldModel(ranges: ranges, folded: next)
+    }
+
+    public func foldingAll() -> LeoFoldModel {
+        LeoFoldModel(ranges: ranges, folded: Set(ranges.map(\.startLine)))
+    }
+
+    public func unfoldingAll() -> LeoFoldModel {
+        LeoFoldModel(ranges: ranges)
+    }
+
+    /// The innermost range (latest header) that holds `line` and passes `isCandidate`.
+    private func innermost(holding line: Int, where isCandidate: (LeoFoldRange) -> Bool) -> LeoFoldRange? {
+        ranges.last { $0.startLine <= line && $0.contains(line: line) && isCandidate($0) }
+    }
+
+    // MARK: - Changes
+
+    /// The model after `edit`, made to the text `lines` indexes: each range
+    /// and fold follows its text. A range goes (with its fold) when the edit
+    /// removes or merges its header or closing line, or leaves it no body.
+    public func applying(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoFoldModel {
+        guard !ranges.isEmpty else { return self }
+        let shift = LeoLineShift(edit, in: lines)
+        let moved = ranges.compactMap { range -> LeoFoldRange? in
+            guard let start = shift.range(range.startLine..<(range.startLine + 1))?.lowerBound,
+                  let end = shift.range(range.endLine..<(range.endLine + 1))?.lowerBound
+            else { return nil }
+            return LeoFoldRange(startLine: start, endLine: end, hidesClosingLine: range.hidesClosingLine)
+        }
+        // Each header that kept a range keeps its fold, under its new line.
+        let movedFolds = Set(ranges.compactMap { range -> Int? in
+            guard folded.contains(range.startLine) else { return nil }
+            return shift.range(range.startLine..<(range.startLine + 1))?.lowerBound
+        })
+        return LeoFoldModel(ranges: moved, folded: movedFolds)
+    }
+
+    /// The model for freshly parsed `newRanges`: a fold stays when a range
+    /// still starts on its header line, and new ranges start unfolded.
+    public func reconciled(with newRanges: [LeoFoldRange]) -> LeoFoldModel {
+        LeoFoldModel(ranges: newRanges, folded: folded)
+    }
+
+    // MARK: - Projection
+
+    /// The inline projection of the outermost folded ranges. Hidden lines
+    /// vanish into the header's row, whose fragment draws the placeholder.
+    public func projection(labels: LeoFoldLabels = .standard) -> LeoTextProjection {
+        var hiddenUpTo = 0
+        var elements: [LeoTextProjection.Element] = []
+        for range in ranges where folded.contains(range.startLine) {
+            let lines = range.hiddenLines
+            // Inside an outer fold already: its own range hides these.
+            guard lines.lowerBound >= hiddenUpTo else { continue }
+            hiddenUpTo = lines.upperBound
+            elements.append(.hidden(lines: lines, placeholder: labels.placeholder(range.bodyLineCount), presentation: .inline))
+        }
+        return LeoTextProjection(elements)
+    }
+
+    // MARK: - Normalising
+
+    /// Foldable ranges sorted by header, the outermost of any sharing one.
+    private static func normalised(_ ranges: [LeoFoldRange]) -> [LeoFoldRange] {
+        let sorted = ranges.filter(\.isFoldable).sorted { ($0.startLine, -$0.endLine) < ($1.startLine, -$1.endLine) }
+        return sorted.reduce(into: []) { result, range in
+            if result.last?.startLine != range.startLine { result.append(range) }
+        }
+    }
+}
