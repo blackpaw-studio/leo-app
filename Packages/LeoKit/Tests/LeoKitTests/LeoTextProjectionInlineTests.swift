@@ -89,4 +89,20 @@ struct LeoTextProjectionInlineTests {
         let kept = Self.edit(Self.fold, in: Self.text, replacing: end..<end, with: " x")
         #expect(kept.hiddenRanges.map(\.lines) == [13..<16])
     }
+
+    @Test("Return at the end of the host line drops the inline range: the blank line must not become its host")
+    func returnAtHostEndDropsFold() {
+        let end = Self.start(13, in: Self.text) - 1
+        for inserted in ["\n", "\n    "] {
+            let dropped = Self.edit(Self.fold, in: Self.text, replacing: end..<end, with: inserted)
+            #expect(dropped.hiddenRanges.isEmpty)
+        }
+    }
+
+    @Test("Return in the middle of the host line keeps the inline range under the split-off tail")
+    func returnInsideHostKeepsFold() {
+        let middle = Self.start(12, in: Self.text) + 1
+        let kept = Self.edit(Self.fold, in: Self.text, replacing: middle..<middle, with: "\n")
+        #expect(kept.hiddenRanges.map(\.lines) == [14..<17])
+    }
 }
