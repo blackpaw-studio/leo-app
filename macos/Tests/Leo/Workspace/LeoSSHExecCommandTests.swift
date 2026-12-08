@@ -117,6 +117,9 @@ struct LeoSSHExecCommandTests {
         let process = Process()
         let stdin = Pipe()
         let stdout = Pipe()
+        /// Not `waitUntilExit()`: a test that awaits between launch and `finish` can call it on a
+        /// thread where it never returns (see `LeoProcessExit`).
+        private let exit: LeoProcessExit
 
         init(remote: String, stubDirectory: URL, home: URL) throws {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
@@ -125,17 +128,23 @@ struct LeoSSHExecCommandTests {
             process.standardInput = stdin
             process.standardOutput = stdout
             process.standardError = FileHandle.nullDevice
+            exit = LeoProcessExit(watching: process)
             try process.run()
         }
 
         /// What ssh closing the channel looks like to the remote side.
         func closeStdin() { try? stdin.fileHandleForWriting.close() }
 
+        /// The exit status (-1 if the script never exited) and the NUL-separated words it printed.
         func finish() -> (status: Int32, words: [String]) {
             let data = stdout.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
+            let exited = exit.wait()
             closeStdin()
             let words = data.split(separator: 0, omittingEmptySubsequences: false).dropLast().map { String(bytes: $0, encoding: .utf8) ?? "" }
+            guard exited else {
+                Issue.record("the stream script never exited")
+                return (-1, words)
+            }
             return (process.terminationStatus, words)
         }
     }
