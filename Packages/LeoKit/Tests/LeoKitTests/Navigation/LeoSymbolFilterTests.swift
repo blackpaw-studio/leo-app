@@ -97,6 +97,20 @@ struct LeoSymbolFilterTests {
         #expect(try title("f", signature: "func f(_ g: () -> Void = {}) {}", in: NSRange(location: 5, length: 1)).title == "f(_ g: () -> Void = {})")
     }
 
+    @Test func onlyATrailingBodyIsCut() throws {
+        func label(_ name: String, _ signature: String) throws -> String {
+            // The name follows the keyword (`function f`, `func f`, `let open`, `init`, `struct S`).
+            let keyword = signature.split(separator: " ").first.map(String.init) ?? ""
+            let at = name == keyword ? 0 : keyword.utf16.count + 1
+            return try title(name, signature: signature, in: NSRange(location: at, length: name.utf16.count)).title
+        }
+        #expect(try label("f", "function f<T extends { id: string }>(x: T) {") == "f<T extends { id: string }>(x: T)")
+        #expect(try label("f", "func f() interface{} {") == "f() interface{}")
+        #expect(try label("open", #"let open = "{""#) == #"open = "{""#)
+        #expect(try label("init", "init() {}") == "init()")
+        #expect(try label("S", "struct S { var x = 0 }") == "S")
+    }
+
     @Test func aOneLetterSwiftNameSkipsTheLettersOfTheKeyword() throws {
         #expect(try title("c", signature: "func c() {}", in: NSRange(location: 5, length: 1)).title == "c()")
         #expect(try title("e", signature: "let e = 1", in: NSRange(location: 4, length: 1)).title == "e = 1")

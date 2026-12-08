@@ -149,11 +149,14 @@ public enum LeoProjectSearchProblem: Equatable, Sendable {
         capDescription.map { "Showing the first \($0), refine the search" }
     }
 
-    /// "10,000 matches" or "2,000 files": which cap the search stopped at, if it did.
+    /// "10,000 matching lines" or "2,000 files": the cap the search stopped at, if it did. The row
+    /// cap counts lines, so it is named in lines, whatever the header's occurrence total says.
     private var capDescription: String? {
-        guard summary?.isTruncated == true else { return nil }
-        return matchCount >= LeoSearchQuery.maxMatches
-            ? "\(number(LeoSearchQuery.maxMatches)) matches" : "\(number(LeoSearchQuery.maxFiles)) files"
+        guard let summary, summary.isTruncated else { return nil }
+        switch summary.cap {
+        case .files: return "\(number(LeoSearchQuery.maxFiles)) files"
+        case .rows, nil: return "\(number(LeoSearchQuery.maxMatches)) matching lines"
+        }
     }
 
     /// "Searched 1,284 files on Dionysus with ripgrep · 0.3 s".
