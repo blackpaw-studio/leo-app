@@ -433,7 +433,7 @@ final class LeoDiffViewController: NSViewController {
                 guard let side, let line = side.line(atContainerPoint: point) else { return }
                 self?.openComment(side: side.side == .old ? .old : .new, line: line + 1)
             }
-            side.stack.onRevealHidden = { [weak self, side = side.side] hidden in self?.reveal(hidden, on: side) }
+            side.stack.onRevealHidden = { [weak self, side = side.side] request in self?.reveal(request.hidden, on: side) }
             // The region row across both sides is the button.
             side.stack.exposesPills = false
             side.stack.onOverlaysLaidOut = { [weak self] in

@@ -6,6 +6,8 @@ struct LeoProjectionStyle {
     var font: NSFont
     var placeholderText: NSColor = .secondaryLabelColor
     var placeholderFill: NSColor = .quaternaryLabelColor.withAlphaComponent(0.35)
+    /// The closing text a fold's header row draws after its pill (`}`).
+    var foldClosingText: NSColor = .textColor
     var addedFill: NSColor = .systemGreen.withAlphaComponent(0.14)
     var removedFill: NSColor = .systemRed.withAlphaComponent(0.14)
 

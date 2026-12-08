@@ -116,6 +116,15 @@ final class LeoEditorHighlighting {
         return await document.outline()
     }
 
+    /// The fold ranges of the whole text (parsed off the main actor, cached
+    /// per revision); nil when tree-sitter isn't parsing it.
+    func foldResult() async -> LeoTreeSitterDocument.FoldResult? {
+        // As for the outline: a grammar still compiling brings the document that parses.
+        while let compiling = grammarTask { await compiling.value }
+        guard engine == .treeSitter, let document else { return nil }
+        return await document.foldResult(in: nil)
+    }
+
     // MARK: - Events from the buffer and its views
 
     /// A whole new text is in the view (opened, reloaded, or reverted).

@@ -6,7 +6,8 @@ import LeoKit
 /// as its layout manager's delegate, never shared through the buffer:
 /// - hidden lines are never enumerated (`shouldEnumerate`), so layout,
 ///   caret navigation, hit-testing and accessibility lines all skip them;
-/// - a hidden range's first line is laid out as a `LeoPlaceholderFragment`;
+/// - a hidden range's first line is laid out as a `LeoPlaceholderFragment`,
+///   and an inline range's host line as a `LeoFoldPillFragment`;
 /// - a gap is `paragraphSpacingBefore` on its line's paragraph, a substitute
 ///   with the same text, so storage offsets never move;
 /// - a styled line is laid out as a `LeoLineBandFragment`.
@@ -21,6 +22,8 @@ final class LeoProjectionLayoutDelegate: NSObject, LeoParagraphDecorator, LeoTex
     /// The line starts of the text the view shows (its buffer's, kept current
     /// inside each edit before any view sees it).
     var lineIndex: () -> LeoLineIndex = { LeoLineIndex("") }
+    /// How the fold behind an inline range reads on its header row.
+    var inlinePresentation: (LeoTextProjection.HiddenRange) -> LeoFoldPresentation = LeoFoldPresentation.plain
     private weak var contentStorage: NSTextContentManager?
     /// Elements asked about since the last reset: a probe that layout asks
     /// about a screenful, never the whole text.
@@ -136,6 +139,13 @@ final class LeoProjectionLayoutDelegate: NSObject, LeoParagraphDecorator, LeoTex
         let range = element.elementRange
         guard !projection.hiddenRanges.isEmpty || !lineStyles.isEmpty, let (line, isLineStart) = line(of: element) else {
             return NSTextLayoutFragment(textElement: element, range: range)
+        }
+        if isLineStart, let fold = projection.inlineFold(endingAfterLine: line) {
+            let fragment = LeoFoldPillFragment(textElement: element, range: range)
+            fragment.hidden = fold
+            fragment.presentation = inlinePresentation(fold)
+            fragment.style = style
+            return fragment
         }
         if isLineStart, case .placeholder(let hidden) = projection.role(ofLine: line) {
             let fragment = LeoPlaceholderFragment(textElement: element, range: range)

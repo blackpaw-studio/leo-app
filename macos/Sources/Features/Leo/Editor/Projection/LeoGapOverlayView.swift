@@ -74,7 +74,7 @@ struct LeoGapOverlayPlacement {
     private func lastRowBottom(before line: Int, content: NSTextContentManager, document: NSTextLocation) -> CGFloat? {
         var last = min(line, lineIndex.lineCount) - 1
         if let range = lineIndex.range(ofLine: last), range.isEmpty, last > 0 { last -= 1 }
-        if case .hidden(let hidden) = projection.role(ofLine: last) { last = hidden.lines.lowerBound }
+        if case .hidden(let hidden) = projection.role(ofLine: last) { last = hidden.rowLine }
         guard last >= 0, let start = lineIndex.range(ofLine: last)?.lowerBound,
               let location = content.location(document, offsetBy: start),
               let fragment = layoutManager.textLayoutFragment(for: location),

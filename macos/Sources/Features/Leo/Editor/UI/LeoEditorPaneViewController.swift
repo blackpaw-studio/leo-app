@@ -94,6 +94,7 @@ final class LeoEditorPaneViewController: NSViewController {
         recents = { [weak model] in model?.recents ?? [] }
         super.init(nibName: nil, bundle: nil)
         textView.delegate = self
+        LeoFoldController.install(on: textView)
         header.onSelectRecent = { [weak self] fileID in self?.openRecent(fileID) }
         header.onClose = { [weak self] in self?.closePane() }
         header.onToggleRaw = { [weak self] in self?.toggleRawPresentation() }

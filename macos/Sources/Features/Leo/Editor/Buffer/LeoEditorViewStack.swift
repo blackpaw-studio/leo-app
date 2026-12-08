@@ -45,8 +45,14 @@ final class LeoEditorViewStack {
     var overlays: [String: LeoGapOverlayView] = [:]
     /// The user reached hidden text (the caret entered a placeholder row, or
     /// an edit touches hidden lines): the owner expands it (in a diff, on
-    /// both sides). With no owner, the range expands in this view.
-    var onRevealHidden: ((LeoTextProjection.HiddenRange) -> Void)?
+    /// both sides), or keeps it (a fold the caret steps past). With no
+    /// owner, the range expands in this view.
+    var onRevealHidden: ((LeoRevealRequest) -> Void)?
+    /// An editor tab's folds; nil in a view that doesn't fold (a diff).
+    var foldController: LeoFoldController?
+    /// The selection as it last settled, so a caret that lands in a fold
+    /// can step past it in the direction it moved.
+    var settledSelection: NSRange?
     /// Called after every overlay pass (each layout and scroll), so an owner
     /// can place views of its own over this view's gaps (a diff's headers).
     var onOverlaysLaidOut: (() -> Void)?
@@ -76,6 +82,9 @@ final class LeoEditorViewStack {
         decorations.elementFilter = projectionDelegate
         layoutManager.delegate = projectionDelegate
         projectionDelegate.lineIndex = { [weak self] in self?.buffer?.lineIndex ?? Self.emptyLineIndex }
+        projectionDelegate.inlinePresentation = { [weak self] hidden in
+            self?.foldController?.presentation(of: hidden) ?? .plain(hidden)
+        }
     }
 
     private static let emptyLineIndex = LeoLineIndex("")
@@ -117,14 +126,17 @@ final class LeoEditorViewStack {
     /// text gets no projection and no overlays: its lines are not the old
     /// text's, and a gap id there ("hunk-0") is a different gap.
     func didAttach(to buffer: LeoEditorBuffer?) {
-        if buffer !== self.buffer {
+        let isNewText = buffer !== self.buffer
+        if isNewText {
             projectionDelegate.reset()
             heldProjection = nil
+            settledSelection = nil
             textView?.leadingGap = 0
             overlays.values.forEach { $0.removeFromSuperview() }
             overlays = [:]
         }
         self.buffer = buffer
+        if isNewText { foldController?.bufferDidChange() }
         layoutOverlays()
     }
 

@@ -72,7 +72,7 @@ struct LeoProjectionLayoutTests {
         defer { rig.close() }
         var entered: [LeoTextProjection.HiddenRange] = []
         // An owner that is told, and keeps the range hidden.
-        rig.stack.onRevealHidden = { entered.append($0) }
+        rig.stack.onRevealHidden = { entered.append($0.hidden) }
         rig.stack.apply(Self.hiding(5..<50))
         rig.layOut()
         rig.textView.setSelectedRange(NSRange(location: rig.start(ofLine: 4), length: 0))

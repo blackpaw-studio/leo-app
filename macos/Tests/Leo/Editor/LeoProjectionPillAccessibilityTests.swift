@@ -20,7 +20,7 @@ struct LeoProjectionPillAccessibilityTests {
         let rig = Rig(LeoEditorBuffer(text: Rig.numbered(100)))
         defer { rig.close() }
         var asked: [Range<Int>] = []
-        rig.stack.onRevealHidden = { asked.append($0.lines) }
+        rig.stack.onRevealHidden = { asked.append($0.hidden.lines) }
         rig.stack.apply(LeoTextProjection([.hidden(lines: 5..<50, placeholder: "Show 45 unchanged lines")]))
         rig.layOut()
 

@@ -3,7 +3,8 @@ import LeoKit
 
 /// The text view's side of its projection: hidden text is revealed before
 /// an edit reaches it, and accessibility reads the projection (a placeholder
-/// row reads its label; overlay views are children).
+/// row reads its label, a fold's header row its folded lines; overlay views
+/// are children).
 extension LeoEditorTextView {
     /// Edits about to replace `ranges` with `replacements` (nil: attributes
     /// only, no text changes): any hidden range they would change in this
@@ -17,9 +18,17 @@ extension LeoEditorTextView {
         for (range, replacement) in zip(ranges, replacements) where range.location != NSNotFound {
             let edit = LeoLineEdit(range: range.location..<NSMaxRange(range), replacement: replacement)
             for hidden in stack.projection.hiddenRanges(touchedBy: edit, in: index) {
-                stack.revealHidden(touching: hidden.lines.lowerBound...(hidden.lines.upperBound - 1), forEditing: true)
+                stack.revealHidden(touching: hidden.closedLines, reason: .edit)
             }
         }
+    }
+
+    /// A jump (go to line, a symbol, a link) is about to put the caret at
+    /// `location`: hidden text holding it is revealed first.
+    func revealHiddenText(holding location: Int) {
+        guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty else { return }
+        let line = lineIndex.line(at: location)
+        stack.revealHidden(touching: line...line, reason: .selection(isUserMove: false))
     }
 
     /// The selection settled. While the text is mid-edit (another view's
@@ -33,14 +42,19 @@ extension LeoEditorTextView {
     /// recorded when it is scheduled, as the replay is over when it runs
     /// (`revealing` carries it).
     func selectionDidSettle(revealing: Bool = true) {
-        guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty, !isMakingUserEdit else { return }
+        guard let stack = viewStack else { return }
+        guard !stack.projection.hiddenRanges.isEmpty, !isMakingUserEdit else {
+            stack.settledSelection = selectedRange()
+            return
+        }
         let reveals = revealing && !isReplayingUndo
         guard stack.buffer?.textStorage.editedMask.isEmpty ?? true else {
             DispatchQueue.main.async { [weak self] in self?.selectionDidSettle(revealing: reveals) }
             return
         }
         if reveals { revealSelectionInsideHiddenText(in: stack) }
-        snapSelectionOutOfHiddenText(in: stack)
+        snapSelectionOutOfHiddenText(in: stack, from: stack.settledSelection)
+        stack.settledSelection = selectedRange()
     }
 
     /// Whether the buffer is running an undo or a redo: the selection it
@@ -53,7 +67,8 @@ extension LeoEditorTextView {
     /// A selection inside one hidden range (a caret on its placeholder row,
     /// a find match in it) reveals it (Changes review decision 3). One that
     /// reaches outside doesn't: Select All must not expand every collapsed
-    /// region.
+    /// region. A caret is the user's move (a fold's owner keeps the fold and
+    /// the caret steps past it); a selection with text in it is a jump.
     private func revealSelectionInsideHiddenText(in stack: LeoEditorViewStack) {
         let ranges = selectedRanges.map(\.rangeValue)
         guard ranges.count == 1, let selection = ranges.first, selection.location != NSNotFound else { return }
@@ -62,17 +77,17 @@ extension LeoEditorTextView {
         let last = index.line(at: selection.length > 0 ? NSMaxRange(selection) - 1 : selection.location)
         let hidden = stack.projection.hiddenRanges(intersecting: first...first)
         guard let range = hidden.first, range.lines.contains(last) else { return }
-        stack.revealHidden(touching: first...last, forEditing: false)
+        stack.revealHidden(touching: first...last, reason: .selection(isUserMove: selection.length == 0))
     }
 
     /// Any selection end still inside hidden text (the owner kept it hidden,
     /// or the selection reaches outside, like Shift-Down onto a placeholder
     /// row) moves to that text's edge, so an edit through the selection
     /// never takes part of it.
-    private func snapSelectionOutOfHiddenText(in stack: LeoEditorViewStack) {
+    private func snapSelectionOutOfHiddenText(in stack: LeoEditorViewStack, from previous: NSRange?) {
         guard !stack.projection.hiddenRanges.isEmpty else { return }
         let ranges = selectedRanges.map(\.rangeValue)
-        let snapped = ranges.map(stack.snappedOutOfHiddenText)
+        let snapped = ranges.map { stack.snappedOutOfHiddenText($0, from: previous) }
         guard snapped != ranges else { return }
         isSnappingSelection = true
         defer { isSnappingSelection = false }
@@ -92,18 +107,40 @@ extension LeoEditorTextView {
         return hidden
     }
 
-    /// AppKit already counts display rows (hidden lines aren't enumerated);
-    /// a placeholder row's line is the whole hidden range, not its first line.
-    override func accessibilityRange(forLine line: Int) -> NSRange {
-        let range = super.accessibilityRange(forLine: line)
-        guard let hidden = placeholder(at: range.location) else { return range }
-        return lineIndex.characterRange(ofLines: hidden.lines)
+    /// The fold whose header row starts at `location`.
+    private func fold(hostedAt location: Int) -> LeoTextProjection.HiddenRange? {
+        guard location != NSNotFound, let stack = viewStack, !stack.projection.hiddenRanges.isEmpty else { return nil }
+        let index = lineIndex
+        let line = index.line(at: location)
+        guard index.range(ofLine: line)?.lowerBound == location else { return nil }
+        return stack.projection.inlineFold(endingAfterLine: line)
     }
 
-    /// A placeholder row reads its label ("Show 12 unchanged lines").
+    /// A fold's header row as one AX line: the header and the lines it holds.
+    private func headerRowRange(of fold: LeoTextProjection.HiddenRange) -> NSRange {
+        lineIndex.characterRange(ofLines: fold.rowLine..<fold.lines.upperBound)
+    }
+
+    /// AppKit already counts display rows (hidden lines aren't enumerated);
+    /// a placeholder row's line is the whole hidden range, not its first
+    /// line, and a fold's header row holds the folded lines too.
+    override func accessibilityRange(forLine line: Int) -> NSRange {
+        let range = super.accessibilityRange(forLine: line)
+        if let hidden = placeholder(at: range.location) { return lineIndex.characterRange(ofLines: hidden.lines) }
+        if let fold = fold(hostedAt: range.location) { return headerRowRange(of: fold) }
+        return range
+    }
+
+    /// A placeholder row reads its label ("Show 12 unchanged lines"); a
+    /// fold's header row its text and what it holds ("init() {, 1 line folded").
     override func accessibilityString(for range: NSRange) -> String? {
         if let hidden = placeholder(at: range.location), lineIndex.characterRange(ofLines: hidden.lines) == range {
             return hidden.placeholder
+        }
+        if let fold = fold(hostedAt: range.location), let stack = viewStack, headerRowRange(of: fold) == range {
+            let end = stack.headerEnd(of: fold, in: lineIndex)
+            let header = (string as NSString).substring(with: NSRange(location: range.location, length: end - range.location))
+            return "\(header.trimmingCharacters(in: .whitespaces)), \(stack.inlinePresentation(of: fold).foldedLabel)"
         }
         return super.accessibilityString(for: range)
     }

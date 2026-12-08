@@ -137,7 +137,7 @@ final class LeoInlineDiffViewController: NSViewController {
         let side = LeoDiffSide(side: .new, buffer: buffer, isEditable: false, numberLanes: [oldNumbers, newNumbers], syntaxDecorator: syntax)
         side.textView.setAccessibilityLabel("Inline diff")
         side.stack.exposesPills = false
-        side.stack.onRevealHidden = { [weak self] hidden in self?.reveal(hidden) }
+        side.stack.onRevealHidden = { [weak self] request in self?.reveal(request.hidden) }
         side.stack.onOverlaysLaidOut = { [weak self] in
             self?.positionHeaders()
             self?.requestHighlights()
