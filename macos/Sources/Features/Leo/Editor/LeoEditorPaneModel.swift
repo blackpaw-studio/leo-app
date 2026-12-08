@@ -25,6 +25,17 @@ struct LeoEditorReveal: Equatable, Sendable {
     let column: Int?
 }
 
+/// A preview the tab's view shows without moving the caret or editing the
+/// text (plan decisions 6 and 12).
+enum LeoEditorPreviewRequest: Equatable, Sendable {
+    /// Scroll `line` (1-based) into view and band it.
+    case line(Int)
+    /// The band goes; with `restoringScroll`, so does the preview's scroll.
+    case end(restoringScroll: Bool)
+    /// Strike these UTF-16 ranges (the replace preview); empty clears.
+    case strike([NSRange])
+}
+
 /// One editor tab (B-273): at most one open document, taken from the row's
 /// `LeoEditorDocumentStore` and shared with any other view of the same file.
 /// Closing a document another view still shows only lets go of it: the
@@ -114,6 +125,29 @@ struct LeoEditorReveal: Equatable, Sendable {
 
     func requestMergeChoice(_ side: LeoMergeSession.Side) {
         mergeChoiceRequests.send(side)
+    }
+
+    /// Previews asked for from outside the tab's view (Go to Symbol, the
+    /// search navigator): the view scrolls, bands and strikes; nothing
+    /// moves the caret or edits the text.
+    let previewRequests = PassthroughSubject<LeoEditorPreviewRequest, Never>()
+
+    /// Shows `line` (1-based) in the editor without moving the caret. The
+    /// first preview remembers the scroll it started from.
+    func preview(line: Int) {
+        previewRequests.send(.line(line))
+    }
+
+    /// Ends a preview: the band goes, and with `restoringScroll` the view
+    /// scrolls back to where the first preview found it (Esc).
+    func endPreview(restoringScroll: Bool) {
+        previewRequests.send(.end(restoringScroll: restoringScroll))
+    }
+
+    /// Strikes `ranges` (UTF-16, in the document's text) as the replace
+    /// preview; an empty list clears them. Any edit of the text clears them too.
+    func strikePreview(_ ranges: [NSRange]) {
+        previewRequests.send(.strike(ranges))
     }
 
     /// Whether another view holds this model's document too: closing this
