@@ -423,19 +423,26 @@ import OSLog
         if result.pathIsLossy { return .success(.skipped(.lossyPath)) }
         if search.isDeleted(result.path) { return .success(.skipped(.deleted)) }
         guard let absolute = LeoWorkspaceContainment.resolve(result.path, in: root) else { return .success(.skipped(.outsideWorkspace)) }
-        if let document = store()?.document(for: LeoEditorFileID(host: host, path: absolute)) {
+        let open = openDocument(at: absolute)
+        do {
+            switch try await containment.check(result.path) {
+            case .contained: break
+            case .outside: return .success(.skipped(.outsideWorkspace))
+            // Deleted on disk, still open: its buffer is the file, at exactly this path.
+            case .missing where open != nil: break
+            case .missing: return .success(.skipped(.deleted))
+            case .notAFile: return .success(.skipped(.notText))
+            }
+        } catch {
+            return .success(.skipped(Self.skipReason(for: error)))
+        }
+        if let document = open {
             guard !document.isReadOnly else { return .success(.skipped(.readOnly)) }
             let text = document.text
             return await planned(result.path, text: text, input: input) { .buffer(document, planned: text) }
         }
         let contents: LeoFileContents
         do {
-            switch try await containment.check(result.path) {
-            case .contained: break
-            case .outside: return .success(.skipped(.outsideWorkspace))
-            case .missing: return .success(.skipped(.deleted))
-            case .notAFile: return .success(.skipped(.notText))
-            }
             contents = try await access.read(absolute, maxBytes: policy.editableLimit)
         } catch {
             return .success(.skipped(Self.skipReason(for: error)))
@@ -447,6 +454,17 @@ import OSLog
         return await planned(result.path, text: content.text, input: input) {
             .disk(absolute: absolute, original: contents.data, version: contents.stat.version)
         }
+    }
+
+    /// The document open at exactly `absolute`. The store matches paths as `String`s, which
+    /// treat `é` precomposed and decomposed as one; on a byte-exact remote those are two files,
+    /// so a document whose path differs in its bytes is another file (a look-alike sibling or
+    /// symlink) and is never planned on.
+    private func openDocument(at absolute: String) -> LeoEditorDocument? {
+        guard let document = store()?.document(for: LeoEditorFileID(host: host, path: absolute)),
+              document.fileID.host == host, Array(document.fileID.path.utf8) == Array(absolute.utf8)
+        else { return nil }
+        return document
     }
 
     private func planned(
@@ -539,7 +557,8 @@ import OSLog
     private func write(
         _ file: PlannedFile, absolute: String, original: Data, version: LeoFileVersion, access: any LeoFileAccess, log: inout UndoLog
     ) async -> LeoReplaceSkipReason? {
-        // Opened since planning: its buffer is the file now, and it wasn't planned on.
+        // Opened since planning: its buffer is the file now, and it wasn't planned on. Matched as
+        // the store matches (a look-alike name counts too), so the write is skipped, never doubled.
         guard store()?.document(for: LeoEditorFileID(host: host, path: absolute)) == nil else { return .changed }
         do {
             let stat = try await access.write(Data(file.newText.utf8), to: absolute, expecting: version)
