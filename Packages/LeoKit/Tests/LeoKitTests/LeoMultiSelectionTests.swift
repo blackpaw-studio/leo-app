@@ -98,6 +98,30 @@ private func ranges(_ selection: LeoMultiSelection) -> [NSRange] { selection.car
         #expect(batch.selectionAfter.carets == [LeoCaret(1)])
     }
 
+    @Test func partlyOverlappingDeletesExtendOneEditAndLeaveNoHalfCluster() throws {
+        // The selection ends inside the emoji's surrogate pair; the caret after
+        // the emoji reaches back over the whole emoji.
+        let emoji = "a👍b"
+        let emojiBatch = try #require(LeoMultiSelection([LeoCaret(anchor: 0, head: 2), LeoCaret(3)])
+            .edit(.deleteBackward, in: emoji as NSString))
+        #expect(apply(emojiBatch, to: emoji) == "b")
+        #expect(emojiBatch.edits.count == 1)
+        #expect(emojiBatch.selectionAfter.carets == [LeoCaret(0)])
+        // The same with CRLF: the selection ends between the CR and the LF.
+        let crlf = "a\r\nb"
+        let crlfBatch = try #require(LeoMultiSelection([LeoCaret(anchor: 0, head: 2), LeoCaret(3)])
+            .edit(.deleteBackward, in: crlf as NSString))
+        #expect(apply(crlfBatch, to: crlf) == "b")
+    }
+
+    @Test func caretsAfterAnExtendedDeleteShiftByTheWholeRemoval() throws {
+        let text = "a👍b c"
+        let selection = LeoMultiSelection([LeoCaret(anchor: 0, head: 2), LeoCaret(3), LeoCaret(5)])
+        let batch = try #require(selection.edit(.deleteBackward, in: text as NSString))
+        #expect(apply(batch, to: text) == "bc")
+        #expect(batch.selectionAfter.carets == [LeoCaret(0), LeoCaret(1)])
+    }
+
     @Test func primaryFollowsItsCaretThroughAnEdit() throws {
         let selection = LeoMultiSelection([LeoCaret(0), LeoCaret(3), LeoCaret(6)], primary: LeoCaret(3))
         let batch = try #require(selection.edit(.insert("XY"), in: "ab\ncd\nef" as NSString))
@@ -191,6 +215,59 @@ private func ranges(_ selection: LeoMultiSelection) -> [NSRange] { selection.car
         let selection = LeoMultiSelection(caretAt: 1).addingNextOccurrence(in: text).addingNextOccurrence(in: text)
         #expect(selection.primary.lower == 8)
         #expect(selection.addingNextOccurrence(in: text).primary.lower == 16)
+    }
+
+    @Test func nextOccurrenceFromCaretMatchesWholeWordsOnly() {
+        let text = "if i print(i) { i }" as NSString
+        var selection = LeoMultiSelection(caretAt: 4).addingNextOccurrence(in: text)
+        #expect(ranges(selection) == [NSRange(location: 3, length: 1)])
+        selection = selection.addingNextOccurrence(in: text)
+        #expect(selection.carets.map(\.lower) == [3, 11], "skips the i in if and print")
+        selection = selection.addingNextOccurrence(in: text)
+        #expect(selection.carets.map(\.lower) == [3, 11, 16])
+        #expect(selection.addingNextOccurrence(in: text) == selection)
+    }
+
+    @Test func nextOccurrenceFromSelectionMatchesSubstring() {
+        let text = "if i print(i)" as NSString
+        let selection = LeoMultiSelection([LeoCaret(anchor: 3, head: 4)]).addingNextOccurrence(in: text)
+        #expect(selection.carets.map(\.lower) == [3, 7], "the i inside print counts")
+        #expect(selection.addingNextOccurrence(in: text).carets.map(\.lower) == [3, 7, 11])
+    }
+
+    @Test func nextOccurrenceIsCaseSensitive() {
+        let text = "Foo foo FOO Foo" as NSString
+        let selection = LeoMultiSelection([LeoCaret(anchor: 0, head: 3)]).addingNextOccurrence(in: text)
+        #expect(selection.carets.map(\.lower) == [0, 12])
+        let word = LeoMultiSelection(caretAt: 5).addingNextOccurrence(in: text).addingNextOccurrence(in: text)
+        #expect(word.carets.map(\.lower) == [4], "foo matches only foo, as a word")
+    }
+
+    @Test func movingEndsTheWholeWordSequence() {
+        let text = "i if i" as NSString
+        let started = LeoMultiSelection(caretAt: 0).addingNextOccurrence(in: text)
+        let reselected = LeoMultiSelection(started.carets)
+        #expect(reselected.addingNextOccurrence(in: text).carets.map(\.lower) == [0, 2], "a fresh selection matches substrings")
+    }
+
+    @Test func nextOccurrenceSkipsMatchesInsideAnExistingSelection() {
+        // "foo foo foo foo": ⌥-dragged selection over the middle two, foo selected first.
+        let text = "foo foo foo foo" as NSString
+        let selection = LeoMultiSelection(
+            [LeoCaret(anchor: 4, head: 11), LeoCaret(anchor: 0, head: 3)], primary: LeoCaret(anchor: 0, head: 3)
+        ).addingNextOccurrence(in: text)
+        #expect(ranges(selection) == [NSRange(location: 0, length: 3), NSRange(location: 4, length: 7), NSRange(location: 12, length: 3)])
+        #expect(selection.primary.lower == 12)
+        #expect(selection.addingNextOccurrence(in: text) == selection, "everything is covered, so it stops")
+    }
+
+    @Test func nextOccurrenceKeepsProgressingAfterOptionClicks() {
+        let text = "ab ab ab ab" as NSString
+        var selection = LeoMultiSelection([LeoCaret(anchor: 0, head: 2)])
+        selection = selection.togglingCaret(at: 6) // inside the second ab
+        selection = selection.addingNextOccurrence(in: text)
+        for _ in 0..<5 { selection = selection.addingNextOccurrence(in: text) }
+        #expect(selection.carets.filter { !$0.isEmpty }.map(\.lower) == [0, 3, 6, 9])
     }
 
     @Test func nextOccurrenceOnNoWordChangesNothing() {
