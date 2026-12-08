@@ -15,6 +15,8 @@ public protocol LeoFileAccessBackend: Sendable {
     func homeDirectory() async throws -> String
     /// Unordered; may include `.` and `..`; entries described via `lstat`.
     func entries(of directory: String) async throws -> [LeoFileEntry]
+    /// `entries(of:)`, stopping once more than `budget` has been read.
+    func entries(of directory: String, within budget: LeoListingBudget) async throws -> LeoBoundedListing
     /// The file's bytes, stopping once more than `limit` have been read.
     func contents(of path: String, limit: UInt64) async throws -> Data
     /// Pushes the bytes of the regular file at `path` into `sink`, at most
@@ -42,6 +44,11 @@ public protocol LeoFileAccessBackend: Sendable {
 
 extension LeoFileAccessBackend {
     public func close() async {}
+
+    /// Reads the whole directory, then trims it: right for local disk, not for a remote host.
+    public func entries(of directory: String, within budget: LeoListingBudget) async throws -> LeoBoundedListing {
+        budget.apply(to: try await entries(of: directory))
+    }
 
     public func stream(_ path: String, into sink: any LeoFileByteSink) async throws {
         throw LeoFileAccessError.unavailable(reason: "This file connection doesn’t support downloading files")
@@ -75,6 +82,18 @@ public struct LeoFileAccessor<Backend: LeoFileAccessBackend>: LeoFileAccess {
         return try await backend.entries(of: path)
             .filter { $0.name != "." && $0.name != ".." }
             .sorted { $0.name < $1.name }
+    }
+
+    /// The backend's budget leaves room for `.` and `..`, which are dropped before trimming.
+    public func list(_ path: String, within budget: LeoListingBudget) async throws -> LeoBoundedListing {
+        try closed.check()
+        try Self.validate(path)
+        guard try await backend.stat(path).kind == .directory else { throw LeoFileAccessError.notADirectory(path: path) }
+        let read = try await backend.entries(
+            of: path, within: LeoListingBudget(entries: budget.entries + 2, nameBytes: budget.nameBytes + 3))
+        let trimmed = budget.apply(to: read.entries.lazy.filter { $0.name != "." && $0.name != ".." })
+        return LeoBoundedListing(
+            entries: trimmed.entries.sorted { $0.name < $1.name }, isTruncated: read.isTruncated || trimmed.isTruncated)
     }
 
     public func stat(_ path: String) async throws -> LeoFileStat {

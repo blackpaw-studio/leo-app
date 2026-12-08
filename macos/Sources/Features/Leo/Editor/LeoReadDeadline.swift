@@ -39,6 +39,9 @@ private final class LeoDeadlineFileAccess: LeoFileAccess, @unchecked Sendable {
     }
 
     func list(_ path: String) async throws -> [LeoFileEntry] { try await base.list(path) }
+    func list(_ path: String, within budget: LeoListingBudget) async throws -> LeoBoundedListing {
+        try await base.list(path, within: budget)
+    }
     func stat(_ path: String) async throws -> LeoFileStat { try await base.stat(path) }
     func homeDirectory() async throws -> String { try await base.homeDirectory() }
     func remove(_ path: String) async throws { try await base.remove(path) }
