@@ -42,6 +42,7 @@
                 <outlet property="menuNewWindow" destination="Was-JA-tGl" id="lK7-3I-CPG"/>
                 <outlet property="menuNextSplit" destination="bD7-ei-wKU" id="LeT-xw-eh4"/>
                 <outlet property="menuLeoSettings" destination="BOF-NM-1cW" id="Leo-App-Settings-Outlet"/>
+                <outlet property="menuLeoProjectSearch" destination="Leo-Agents-ProjectSearch" id="Leo-Agents-ProjectSearch-Outlet"/>
                 <outlet property="menuOpenConfig" destination="Leo-App-OpenGhosttyConfig" id="Nze-Go-glw"/>
                 <outlet property="menuPaste" destination="i27-pK-umN" id="ICc-X2-gV3"/>
                 <outlet property="menuPasteSelection" destination="akq-ov-Jjh" id="GS8-aQ-hVw"/>

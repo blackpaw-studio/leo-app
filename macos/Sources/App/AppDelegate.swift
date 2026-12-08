@@ -23,6 +23,7 @@ class AppDelegate: NSObject,
     @IBOutlet private var menuCheckForUpdates: NSMenuItem?
     @IBOutlet private var menuOpenConfig: NSMenuItem?
     @IBOutlet private var menuLeoSettings: NSMenuItem?
+    @IBOutlet private var menuLeoProjectSearch: NSMenuItem?
     @IBOutlet private var menuReloadConfig: NSMenuItem?
     @IBOutlet private var menuSecureInput: NSMenuItem?
     @IBOutlet private var menuQuit: NSMenuItem?
@@ -1550,7 +1551,8 @@ extension AppDelegate {
         syncMenuShortcut(config, action: "paste_from_selection", menuItem: self.menuPasteSelection)
         syncMenuShortcut(config, action: "select_all", menuItem: self.menuSelectAll)
         syncMenuShortcut(config, action: "start_search", menuItem: self.menuFind)
-        syncMenuShortcut(config, action: "end_search", menuItem: self.menuHideFindBar)
+        // Leo: not synced to end_search; Search in Workspace… owns ⇧⌘F (see LeoSearchMenuShortcut).
+        LeoSearchMenuShortcut.sync(search: self.menuLeoProjectSearch, hideFindBar: self.menuHideFindBar, manager: menuShortcutManager)
         syncMenuShortcut(config, action: "search_selection", menuItem: self.menuSelectionForFind)
         syncMenuShortcut(config, action: "scroll_to_selection", menuItem: self.menuScrollToSelection)
         syncMenuShortcut(config, action: "navigate_search:next", menuItem: self.menuFindNext)

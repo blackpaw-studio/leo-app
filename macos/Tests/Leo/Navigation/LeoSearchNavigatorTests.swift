@@ -95,6 +95,43 @@ struct LeoSearchNavigatorTests {
         #expect(LeoSearchResultText.replacements(for: match, input: input) == nil)
     }
 
+    /// A clock that moves `step` on every reading, so a deadline passes after a fixed number of looks.
+    private final class SteppingClock: @unchecked Sendable {
+        private let lock = NSLock()
+        private let step: Duration
+        private var instant = ContinuousClock.now
+        private(set) var readings = 0
+
+        init(step: Duration) { self.step = step }
+
+        func now() -> ContinuousClock.Instant {
+            lock.lock()
+            defer { lock.unlock() }
+            readings += 1
+            instant += step
+            return instant
+        }
+    }
+
+    @Test
+    func catastrophicRowStopsAtItsDeadlineAndShowsPlain() {
+        let text = String(repeating: "a", count: 40) + "!X"
+        let match = LeoSearchMatch(line: 1, ranges: [41..<42], lineText: text)
+        var input = LeoProjectSearchInput()
+        input.pattern = "(a+)+$|X"
+        input.isRegex = true
+        input.replacement = "y"
+        let clock = SteppingClock(step: .milliseconds(10))
+
+        let replacements = LeoSearchResultText.replacements(for: match, input: input, now: { clock.now() })
+
+        // The planner was asked to stop (the clock was read) and the row falls back to a plain match.
+        #expect(clock.readings > 0)
+        #expect(replacements == nil)
+        #expect(LeoSearchResultText.attributed(match, replacements: replacements).attribute(
+            .strikethroughStyle, at: 0, effectiveRange: nil) == nil)
+    }
+
     @Test
     func longLineShowsColumnNote() {
         let text = String(repeating: "x", count: 1_000) + Self.old
@@ -232,6 +269,35 @@ struct LeoSearchNavigatorTests {
             let tab = try #require(opened.pane.tabs.selected)
             #expect(tab.replacePreview == nil)
             #expect(LeoEditorBanner.current(for: tab.document, replacePreview: tab.replacePreview) == nil)
+            await opened.pane.release()
+        }
+    }
+
+    /// The preview belongs to the file it was planned for: when the tab loads another file, Replace
+    /// edits must not strike (or banner) the new one.
+    @Test
+    func thePreviewEndsWhenItsTabLoadsAnotherFile() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let other = try sandbox.file("b.swift", "let c = \(Self.old)\n")
+            let reported = [LeoRgFile(path: "a.swift", lines: [Self.line(1, Self.old)])]
+            let opened = try await open(sandbox, contents: "\(Self.old)\n", reported: reported)
+            let box = StrikeBox()
+            var subscriptions: [AnyCancellable] = []
+            opened.opener.willPreview = { subscriptions.append(Self.strikes(of: $0, into: box)) }
+            await opened.opener.open(path: "a.swift", match: try #require(opened.model.files.first?.matches.first))
+            let tab = try #require(opened.pane.tabs.selected)
+            try await tab.open(LeoEditorFileID(host: .local, path: other))
+            #expect(tab.document?.displayName == "b.swift")
+            box.requests.removeAll()
+
+            opened.model.input.replacement = "Edited"
+            await opened.opener.settled()
+
+            #expect(tab.replacePreview == nil)
+            #expect(LeoEditorBanner.current(for: tab.document, replacePreview: tab.replacePreview) == nil)
+            #expect(!box.requests.contains { if case .strike(let ranges) = $0 { !ranges.isEmpty } else { false } })
+            #expect(opened.opener.previewed == nil)
+            _ = subscriptions
             await opened.pane.release()
         }
     }

@@ -19,6 +19,9 @@ import OSLog
 
     /// The tab whose text shows the preview (it may have nothing struck: Replace is empty).
     private(set) weak var previewed: LeoEditorPaneModel?
+    /// The document `previewed` showed when the preview began: the preview is about that file,
+    /// so it ends when the tab loads another.
+    private weak var previewedDocument: LeoEditorDocument?
     /// Called with a tab just before its preview requests start (tests watch them).
     var willPreview: (@MainActor (LeoEditorPaneModel) -> Void)?
     /// Replace in This File (step 10 writes); the banner's button is off until it is set.
@@ -92,6 +95,7 @@ import OSLog
         guard generation == openGeneration, let tab = tabs.tab(for: fileID) else { return }
         if let old = previewed, old !== tab { endPreview() }
         previewed = tab
+        previewedDocument = tab.document
         willPreview?(tab)
         replaceSubscription = tab.replaceInFileRequests.sink { [weak self, weak tab] in
             guard let self, let tab, search.canReplaceInFile else { return }
@@ -127,6 +131,8 @@ import OSLog
 
     private func plan(on tab: LeoEditorPaneModel, input: LeoProjectSearchInput) async {
         guard previewed === tab else { return }
+        // The tab loaded another file since the result opened: end the preview rather than plan it.
+        guard tab.document === previewedDocument else { return endPreview() }
         guard !input.replacement.isEmpty, !input.pattern.isEmpty, let document = tab.document, !document.isReadOnly else {
             return clear(tab)
         }
