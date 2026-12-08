@@ -53,6 +53,16 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// Called when this view takes focus (an editor group learns it is the
     /// one tab commands act on).
     var onBecomeFirstResponder: (() -> Void)?
+    /// Several carets (engine M2): editor tabs only. Off, the view keeps
+    /// AppKit's one selection and nothing is intercepted.
+    var isMultiCursorEnabled = false {
+        didSet {
+            guard isMultiCursorEnabled != oldValue else { return }
+            multiCursor = isMultiCursorEnabled ? LeoMultiCursorController(textView: self) : nil
+        }
+    }
+    /// The carets' owner while multi-cursor is enabled.
+    private(set) var multiCursor: LeoMultiCursorController?
 
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
@@ -194,14 +204,17 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// a caret where the selection began, if it still fits: the new text
     /// may be unrelated, so a selection over it would be meaningless.
     func load(_ text: String, keepingSelection: Bool) {
+        multiCursor?.collapse()
         let location = keepingSelection ? selectedRange().location : 0
         load(text, selecting: NSRange(location: location, length: 0))
         if !keepingSelection { scrollToBeginningOfDocument(nil) }
     }
 
     /// Keeps the selection inside the text (after a reload replaced it),
-    /// widened to whole composed characters.
+    /// widened to whole composed characters. Several carets collapse to the
+    /// primary first: the new text may be unrelated to where they were.
     func clampSelection() {
+        multiCursor?.collapse()
         select(selectedRange(), in: buffer.textStorage.mutableString)
     }
 
@@ -228,6 +241,8 @@ final class LeoEditorTextView: LeoFindableTextView {
     }
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
+        // At several carets, the controller types it at each.
+        if multiCursor?.insertText(string, replacementRange: replacementRange) == true { return }
         super.insertText(string, replacementRange: replacementRange)
         reapplyRestoredSelection()
     }
@@ -272,8 +287,11 @@ final class LeoEditorTextView: LeoFindableTextView {
 
     /// A caret coming to rest on a placeholder row reveals it (or asks the
     /// view's owner to); a selection end left inside hidden text moves out.
+    /// A selection the user makes here (a click, Select All, a find) ends
+    /// several carets (the controller tells it from its own mirroring).
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        multiCursor?.appKitSelectionDidChange()
         if !stillSelecting, !isSnappingSelection { selectionDidSettle() }
     }
 
