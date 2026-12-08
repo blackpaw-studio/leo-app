@@ -244,6 +244,25 @@ struct LeoGitWorkspaceIntegrationTests {
         #expect(diffs.first?.status == .added)
     }
 
+    @Test func listFilesWorkspaceScopeIsCwdRelative() async throws {
+        let repo = try await Repo.make()
+        try FileManager.default.createDirectory(
+            at: repo.root.appendingPathComponent("sub/deep"), withIntermediateDirectories: true)
+        try repo.write("top.txt", "t\n")
+        try repo.write("sub/inner.txt", "i\n")
+        try repo.write("sub/deep/leaf.txt", "l\n")
+        try await repo.commitAll("base")
+        try repo.write("sub/untracked.txt", "u\n")
+        let inSub = LeoGitWorkspace(
+            runner: repo.runner, directory: repo.root.appendingPathComponent("sub").path,
+            versionCache: LeoGitVersionCache(), sleep: { _ in })
+
+        let scoped = try await inSub.listFiles(scope: .workspace)
+        #expect(Set(scoped.paths) == ["inner.txt", "deep/leaf.txt", "untracked.txt"])
+        let whole = try await inSub.listFiles(scope: .repository)
+        #expect(Set(whole.paths) == ["top.txt", "sub/inner.txt", "sub/deep/leaf.txt", "sub/untracked.txt"])
+    }
+
     // MARK: Hostile file names
 
     @Test func hostileFilenamesAreStagedCommittedAndDiscardedExactly() async throws {

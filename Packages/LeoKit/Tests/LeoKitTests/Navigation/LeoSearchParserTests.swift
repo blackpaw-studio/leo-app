@@ -57,6 +57,16 @@ struct LeoRipgrepJSONParserTests {
     }
 
     @Test(arguments: versions)
+    func summaryReportsSearchedFiles(version: String) throws {
+        var parser = LeoRipgrepJSONParser()
+        #expect(parser.summary == nil)
+        _ = try parser.consume(LeoGitFixtures.data(version, "search.fixed", tool: "rg"))
+        _ = try parser.finish()
+        // rg's `stats.searches` for the fixture tree (binary.dat counts; .git does not).
+        #expect(parser.summary == LeoRipgrepSummary(searchedFiles: 8))
+    }
+
+    @Test(arguments: versions)
     func chunkSplitMidRecordYieldsSameResults(version: String) throws {
         let data = try LeoGitFixtures.data(version, "search.fixed", tool: "rg")
         let whole = try Self.parseAll(data)
@@ -110,6 +120,76 @@ struct LeoRipgrepJSONParserTests {
         #expect(try parser.finish().map(\.path) == ["a.txt"])
     }
 
+    /// One match record for `a.txt` whose line is `line` (sent as bytes) with the given byte ranges.
+    static func matchRecord(_ line: [UInt8], submatches: [Range<Int>], line number: Int = 1) -> Data {
+        let ranges = submatches.map { #"{"match":{"text":"m"},"start":\#($0.lowerBound),"end":\#($0.upperBound)}"# }
+        let record = """
+            {"type":"match","data":{"path":{"text":"a.txt"},"lines":{"bytes":"\(Data(line).base64EncodedString())"},\
+            "line_number":\(number),"absolute_offset":0,"submatches":[\(ranges.joined(separator: ","))]}}
+
+            """
+        return Data(record.utf8)
+    }
+
+    @Test func manySubmatchesAfterMultibyteAndInvalidBytesGetExactUTF16Offsets() throws {
+        // "é" (2 bytes, 1 unit), "😀" (4 bytes, 2 units), a stray 0xFF (1 byte, one U+FFFD), then "ab ab ab".
+        let prefix: [UInt8] = Array("é😀".utf8) + [0xFF]
+        let line = prefix + Array("ab ab ab\n".utf8)
+        let byteRanges = [0, 3, 6].map { (prefix.count + $0)..<(prefix.count + $0 + 2) }
+        let result = try #require(Self.parseAll(Self.matchRecord(line, submatches: byteRanges)).first)
+        let match = try #require(result.matches.first)
+        #expect(match.ranges == [4..<6, 7..<9, 10..<12])
+        #expect(match.ranges.allSatisfy { (match.lineText as NSString).substring(with: NSRange($0)) == "ab" })
+    }
+
+    @Test(arguments: [
+        Array("plain ascii".utf8), Array("héllo wörld 😀 match".utf8), [0xE1, 0x80, 0x41, 0xFF, 0xF0, 0x9F, 0x98],
+        [0xC3], Array("😀😀".utf8) + [0x80, 0x80] + Array("é".utf8),
+    ])
+    func oneOffsetPassAgreesWithDecodingEachPrefix(bytes: [UInt8]) {
+        let offsets = Array(-1...(bytes.count + 2))
+        let all = LeoSearchText.utf16Offsets(ofBytes: offsets, in: bytes)
+        #expect(offsets.map { all[$0] } == offsets.map { LeoSearchText.utf16Offset(ofByte: $0, in: bytes) })
+    }
+
+    @Test func aLineKeepsAtMostTheDisplayCapOfRanges() throws {
+        let count = LeoRipgrepJSONParser.maxRangesPerLine + 50
+        let line = Array(String(repeating: "x", count: count).utf8) + [UInt8(ascii: "\n")]
+        let result = try #require(Self.parseAll(Self.matchRecord(line, submatches: (0..<count).map { $0..<$0 + 1 })).first)
+        let ranges = try #require(result.matches.first?.ranges)
+        #expect(ranges.count == LeoRipgrepJSONParser.maxRangesPerLine)
+        #expect(ranges.first == 0..<1)
+        #expect(ranges.last == (LeoRipgrepJSONParser.maxRangesPerLine - 1)..<LeoRipgrepJSONParser.maxRangesPerLine)
+    }
+
+    @Test func aLinePastTheRangeCapStillCountsEveryMatch() throws {
+        let count = LeoRipgrepJSONParser.maxRangesPerLine + 50
+        let line = Array(String(repeating: "x", count: count).utf8) + [UInt8(ascii: "\n")]
+        let result = try #require(Self.parseAll(Self.matchRecord(line, submatches: (0..<count).map { $0..<$0 + 1 })).first)
+        #expect(result.matches.first?.occurrences == count)
+        #expect(result.occurrences == count)
+    }
+
+    @Test func occurrencesCountEveryMatchOnEveryLine() throws {
+        let three = Array("xaxbx\n".utf8)
+        let one = Array("x\n".utf8)
+        let data = Self.matchRecord(three, submatches: [0..<1, 2..<3, 4..<5]) + Self.matchRecord(one, submatches: [0..<1], line: 2)
+        let result = try #require(Self.parseAll(data).first)
+        #expect(result.matches.map(\.occurrences) == [3, 1])
+        #expect(result.occurrences == 4)
+    }
+
+    @Test func aCancelledParseStopsBetweenRecords() async throws {
+        var data = Data()
+        for _ in 0..<1_000 { data += Self.matchRecord(Array("x\n".utf8), submatches: [0..<1]) }
+        let task = Task { () throws -> [LeoSearchFileResult] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            var parser = LeoRipgrepJSONParser()
+            return try parser.consume(data) + parser.finish()
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
     @Test func malformedJSONAndTruncatedTailThrow() {
         var parser = LeoRipgrepJSONParser()
         #expect(throws: LeoGitParseError.self) { try parser.consume(Data("not json\n".utf8)) }
@@ -142,6 +222,35 @@ struct LeoGitGrepParserTests {
     }
 
     static let literal = LeoSearchQuery(pattern: "match")
+
+    @Test func gitGrepCountsEveryMatchOnALineEvenThoughItKeepsOneRange() throws {
+        let nul = "\u{0}"
+        let lines = "a.txt\(nul)1\(nul)1\(nul)needle needle needle\na.txt\(nul)2\(nul)1\(nul)needle\n"
+        let matches = "a.txt\(nul)1\(nul)1\(nul)needle\na.txt\(nul)1\(nul)8\(nul)needle\na.txt\(nul)1\(nul)15\(nul)needle\na.txt\(nul)2\(nul)1\(nul)needle\n"
+        let file = try #require(Self.parseAll(lines, matches, query: LeoSearchQuery(pattern: "needle")).first)
+        #expect(file.matches.map(\.occurrences) == [3, 1])
+        #expect(file.matches[0].ranges.count == 1)
+    }
+
+    @Test func longLinesAreCutAtMaxColumnsAndFarMatchesLoseTheirRange() throws {
+        let nul = "\u{0}"
+        let far = String(repeating: "a", count: 1_000) + "needle"
+        let near = "needle" + String(repeating: "b", count: 1_000)
+        let wide = String(repeating: "é", count: 300) + " needle"  // two bytes each: the cut lands mid-character
+        let lines = [("far.txt", 1_001, far), ("near.txt", 1, near), ("wide.txt", 602, wide)]
+            .map { "\($0.0)\(nul)1\(nul)\($0.1)\(nul)\($0.2)\n" }.joined()
+        let matches = [("far.txt", 1_001), ("near.txt", 1), ("wide.txt", 602)]
+            .map { "\($0.0)\(nul)1\(nul)\($0.1)\(nul)needle\n" }.joined()
+        let results = try Self.parseAll(lines, matches, query: LeoSearchQuery(pattern: "needle"))
+        let byPath = Dictionary(uniqueKeysWithValues: results.map { ($0.path, $0.matches[0]) })
+
+        for match in byPath.values {
+            #expect(match.lineText.utf8.count <= LeoSearchCommand.maxColumns, "a kept line is at most rg's --max-columns bytes")
+        }
+        #expect(byPath["near.txt"]?.ranges == [0..<6], "a match inside the kept bytes keeps its range")
+        #expect(byPath["far.txt"]?.ranges == [], "a match past the cut is listed without a range")
+        #expect(byPath["wide.txt"]?.lineText == String(repeating: "é", count: 200), "the cut never splits a character")
+    }
 
     static func fixture(_ version: String, _ lines: String, _ matches: String, query: LeoSearchQuery) throws -> [LeoSearchFileResult] {
         try parseAll(lines: LeoGitFixtures.data(version, lines), matches: LeoGitFixtures.data(version, matches), query: query)

@@ -108,6 +108,104 @@ struct LeoSSHExecCommandTests {
         #expect(leaked.isEmpty, "nothing was interpreted as shell text")
     }
 
+    // MARK: The stream script, under a session leader as sshd starts it
+
+    /// The stream script run the way sshd runs it: `/bin/sh -c <remote>` as the leader of a new
+    /// session (sshd calls setsid for a session without a pty), with stdin a pipe the test holds.
+    /// Never run it outside its own session: it signals its whole process group.
+    final class SessionRun: @unchecked Sendable {
+        let process = Process()
+        let stdin = Pipe()
+        let stdout = Pipe()
+        /// Not `waitUntilExit()`: a test that awaits between launch and `finish` can call it on a
+        /// thread where it never returns (see `LeoProcessExit`).
+        private let exit: LeoProcessExit
+
+        init(remote: String, stubDirectory: URL, home: URL) throws {
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+            process.arguments = ["-e", "use POSIX qw(setsid); setsid() or die; exec @ARGV or die", "/bin/sh", "-c", remote]
+            process.environment = ["PATH": "\(stubDirectory.path):/usr/bin:/bin", "HOME": home.path]
+            process.standardInput = stdin
+            process.standardOutput = stdout
+            process.standardError = FileHandle.nullDevice
+            exit = LeoProcessExit(watching: process)
+            try process.run()
+        }
+
+        /// What ssh closing the channel looks like to the remote side.
+        func closeStdin() { try? stdin.fileHandleForWriting.close() }
+
+        /// The exit status (-1 if the script never exited) and the NUL-separated words it printed.
+        func finish() -> (status: Int32, words: [String]) {
+            let data = stdout.fileHandleForReading.readDataToEndOfFile()
+            let exited = exit.wait()
+            closeStdin()
+            let words = data.split(separator: 0, omittingEmptySubsequences: false).dropLast().map { String(bytes: $0, encoding: .utf8) ?? "" }
+            guard exited else {
+                Issue.record("the stream script never exited")
+                return (-1, words)
+            }
+            return (process.terminationStatus, words)
+        }
+    }
+
+    static func streamArguments(directory: String, argv: [String]) throws -> [String] {
+        try command.execArguments(controlPath: controlPath, directory: directory, argv: argv, stopsWhenStdinCloses: true)
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/perl")))
+    func theStreamScriptPassesArgumentsStatusAndExitCodesThrough() throws {
+        let root = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stubs = root.appendingPathComponent("stubs")
+        let work = root.appendingPathComponent("w $(x)")
+        for directory in [stubs, work] { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        try Self.makeStub(in: stubs)
+
+        let run = try SessionRun(
+            remote: try #require(try Self.streamArguments(directory: work.path, argv: ["git"] + Self.hostileNames).last),
+            stubDirectory: stubs, home: root)
+        let outcome = run.finish()
+        #expect(outcome.status == 0)
+        #expect(outcome.words == [LeoExecTestSupport.realPath(work)] + Self.hostileNames)
+
+        let noDirectory = try SessionRun(
+            remote: try #require(try Self.streamArguments(directory: root.appendingPathComponent("missing").path, argv: ["git"]).last),
+            stubDirectory: stubs, home: root)
+        #expect(noDirectory.finish().status == 125)
+        let noTool = try SessionRun(
+            remote: try #require(try Self.streamArguments(directory: root.path, argv: ["leo-no-such-tool-xyz"]).last),
+            stubDirectory: stubs, home: root)
+        #expect(noTool.finish().status == 127)
+    }
+
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/perl")))
+    func theStreamScriptKillsTheCommandWhenStdinCloses() async throws {
+        let root = try LeoExecTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stubs = root.appendingPathComponent("stubs")
+        try FileManager.default.createDirectory(at: stubs, withIntermediateDirectories: true)
+        let pidFile = root.appendingPathComponent("pid")
+        let sleeper = stubs.appendingPathComponent("leo-sleeper")
+        try "#!/bin/sh\necho $$ > '\(pidFile.path)'\nexec /bin/sleep \(Int(LeoExecTestSupport.hangGuard * 2))\n"
+            .write(to: sleeper, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: sleeper.path)
+
+        let run = try SessionRun(
+            remote: try #require(try Self.streamArguments(directory: root.path, argv: ["leo-sleeper"]).last),
+            stubDirectory: stubs, home: root)
+        await awaitCondition(timeout: LeoExecTestSupport.hangGuard, message: "the command never started") {
+            LeoExecTestSupport.pid(in: pidFile) != nil
+        }
+        let pid = try #require(LeoExecTestSupport.pid(in: pidFile))
+        defer { kill(pid, SIGKILL) }
+        #expect(kill(pid, 0) == 0, "the command runs while stdin stays open")
+
+        run.closeStdin()
+        await awaitCondition(timeout: LeoExecTestSupport.hangGuard, message: "the command outlived its stdin") { kill(pid, 0) != 0 }
+        _ = run.finish()
+    }
+
     @Test(arguments: ["/bin/sh", "/bin/bash", "/bin/zsh"])
     func aMissingDirectoryExits125AndAMissingToolExits127(shell: String) throws {
         try #require(FileManager.default.isExecutableFile(atPath: shell), "\(shell) is not installed")

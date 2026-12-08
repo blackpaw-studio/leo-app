@@ -178,7 +178,7 @@ final class LeoEditorBuffer {
     /// open (an edit made this run-loop pass) is closed first, so undoing
     /// what follows never takes that edit back with it. Close it with
     /// `endUndoGrouping`.
-    private func beginOwnUndoGroup() {
+    func beginOwnUndoGroup() {
         if undoManager.groupsByEvent, undoManager.groupingLevel == 1 { undoManager.endUndoGrouping() }
         undoManager.beginUndoGrouping()
     }

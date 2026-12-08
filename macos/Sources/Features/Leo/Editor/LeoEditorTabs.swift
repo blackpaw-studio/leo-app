@@ -388,6 +388,12 @@ enum LeoEditorOpenMode: Sendable {
         recents = Array(([fileID] + recents.filter { $0 != fileID }).prefix(LeoEditorPaneModel.recentsLimit))
     }
 
+    /// Runs `body` with file access on `host`, released after: Quick Open's walk of a host
+    /// that has no ripgrep.
+    func withFileAccess<T>(on host: LeoHostID, _ body: (any LeoFileAccess) async throws -> T) async throws -> T {
+        try await withAccess(on: host, body)
+    }
+
     private func withAccess<T>(on host: LeoHostID, _ body: (any LeoFileAccess) async throws -> T) async throws -> T {
         let access = try makeAccess(host)
         do {

@@ -82,3 +82,45 @@ extension Result where Failure == LeoCommandError {
     var failure: LeoCommandError? { if case .failure(let error) = self { error } else { nil } }
     var success: Success? { if case .success(let value) = self { value } else { nil } }
 }
+
+/// A streamed command's events as they arrive, and how it ended (nil while it runs).
+actor LeoStreamLog {
+    private(set) var events: [LeoCommandOutput] = []
+    /// Set when the stream ended.
+    private(set) var didEnd = false
+    /// How it failed, if it did.
+    private(set) var failure: LeoCommandError?
+
+    var stdout: Data {
+        events.reduce(into: Data()) { data, event in
+            if case .stdout(let chunk) = event { data.append(chunk) }
+        }
+    }
+
+    var exit: LeoCommandOutput? { events.last { if case .exit = $0 { true } else { false } } }
+
+    /// Reads `stream` to its end. A cancelled consumer ends it early, with no exit and no failure.
+    func consume(_ stream: LeoCommandStream) async {
+        do {
+            for try await event in stream { events.append(event) }
+        } catch let error as LeoCommandError {
+            failure = error
+        } catch {
+            failure = .launchFailed("\(error)")
+        }
+        didEnd = true
+    }
+}
+
+extension LeoExecTestSupport {
+    /// A lookup whose `rg` is a shell script with `body`, written into `directory`. The runner's
+    /// `PATH` is then the Homebrew prefixes plus `directory`, so `body` names system tools by
+    /// absolute path.
+    static func fakeRipgrep(_ body: String, in directory: URL) throws -> LeoExecutableLookup {
+        let tool = directory.appendingPathComponent("rg")
+        try "#!/bin/sh\n\(body)\n".write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        let path = tool.path
+        return LeoExecutableLookup(isExecutable: { $0 == path }, path: directory.path, hasCommandLineTools: { true })
+    }
+}

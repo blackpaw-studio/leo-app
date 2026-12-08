@@ -17,7 +17,12 @@ extension Ghostty {
         /// Reset our shortcut index since we're about to rebuild all menu bindings.
         func reset() {
             menuItemsByShortcut.removeAll(keepingCapacity: true)
+            fixedShortcuts.removeAll(keepingCapacity: true)
         }
+
+        /// Leo: the shortcuts registered with `registerFixedShortcut`. They win over any terminal
+        /// binding, `performable` ones included (see `performFixedShortcutMenuKeyEquivalent`).
+        private var fixedShortcuts: Set<MenuShortcutKey> = []
 
         /// Syncs a single menu shortcut for the given action. The action string is the same
         /// action string used for the Ghostty configuration.
@@ -41,6 +46,17 @@ extension Ghostty {
         func registerFixedShortcut(_ item: NSMenuItem, physicalKeyCode: UInt16) {
             let key = MenuShortcutKey(physicalKeyCode: physicalKeyCode, modifiers: item.keyEquivalentModifierMask)
             menuItemsByShortcut[key] = .init(item)
+            fixedShortcuts.insert(key)
+        }
+
+        /// Leo: performs the menu item a fixed shortcut stands for, if `event` is one. A surface
+        /// asks this before it weighs a binding's flags, so Leo's menu shortcuts win over Ghostty
+        /// defaults like the `performable` `end_search` on ⇧⌘F, which the surface would otherwise
+        /// run itself and never offer to the menu.
+        func performFixedShortcutMenuKeyEquivalent(with event: NSEvent) -> Bool {
+            let key = MenuShortcutKey(physicalKeyCode: event.keyCode, modifiers: event.modifierFlags)
+            guard fixedShortcuts.contains(key) else { return false }
+            return performMenuItem(for: key) ?? false
         }
 
         /// Attempts to perform a menu key equivalent only for menu items that represent

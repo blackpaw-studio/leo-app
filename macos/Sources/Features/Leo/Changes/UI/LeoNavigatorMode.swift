@@ -1,14 +1,17 @@
 import AppKit
 
-/// What the navigator column shows. Search and Outline join later (spec 4); the switcher takes a list.
+/// What the navigator column shows. Outline joins later (spec 4); the switcher takes a list.
 enum LeoNavigatorMode: Equatable, Sendable {
     case files
     case changes
+    /// Project search (mockup 04).
+    case search
 
     var symbol: String {
         switch self {
         case .files: "folder"
         case .changes: "plusminus"
+        case .search: "magnifyingglass"
         }
     }
 
@@ -16,6 +19,7 @@ enum LeoNavigatorMode: Equatable, Sendable {
         switch self {
         case .files: "Files"
         case .changes: "Changes"
+        case .search: "Search"
         }
     }
 }

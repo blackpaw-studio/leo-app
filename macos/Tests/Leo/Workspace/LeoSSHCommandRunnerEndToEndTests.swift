@@ -42,6 +42,59 @@ struct LeoSSHCommandRunnerEndToEndTests {
         try #require(LeoSSHEndToEnd.current, "the suite trait should have started a connection")
     }
 
+    /// Whether a process whose command line matches `pattern` is running on this machine (the
+    /// end-to-end host is localhost).
+    static func isRunning(_ pattern: String) -> Bool {
+        let probe = Process()
+        probe.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        probe.arguments = ["-f", pattern]
+        probe.standardOutput = FileHandle.nullDevice
+        probe.standardError = FileHandle.nullDevice
+        guard (try? probe.run()) != nil else { return false }
+        probe.waitUntilExit()
+        return probe.terminationStatus == 0
+    }
+
+    @Test func cancellingAStreamStopsTheRemoteCommand() async throws {
+        let scratch = try Scratch.make(try Self.connection())
+        let fifo = scratch.url.appendingPathComponent("block.fifo")
+        try #require(mkfifo(fifo.path, 0o600) == 0)
+        // rg blocks opening a FIFO with no writer, so it runs until something kills it.
+        let sentinel = "leo-e2e-\(UUID().uuidString)"
+        let pattern = "^rg -e \(sentinel)"
+        defer {
+            let cleanup = Process()
+            cleanup.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+            cleanup.arguments = ["-f", pattern]
+            try? cleanup.run()
+            cleanup.waitUntilExit()
+        }
+        let log = LeoStreamLog()
+        let command = LeoExecTestSupport.command(["rg", "-e", sentinel, "--", "block.fifo"], directory: scratch.url.path)
+        let consumer = Task { await log.consume(scratch.runner.stream(command)) }
+        await awaitCondition(timeout: LeoExecTestSupport.hangGuard, message: "the remote rg never started") { Self.isRunning(pattern) }
+
+        consumer.cancel()
+        await consumer.value
+        await awaitCondition(timeout: LeoExecTestSupport.hangGuard, message: "the remote rg outlived the cancel") { !Self.isRunning(pattern) }
+    }
+
+    @Test func aStreamedSearchFindsMatchesOverSSH() async throws {
+        let scratch = try Scratch.make(try Self.connection())
+        try "a needle here\n".write(to: scratch.url.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        var paths: [String] = []
+        var summary: LeoSearchSummary?
+        for try await update in scratch.workspace.searchStream(LeoSearchQuery(pattern: "needle")) {
+            switch update {
+            case .file(let file): paths.append(file.path)
+            case .finished(let finished): summary = finished
+            }
+        }
+        #expect(paths == ["a.txt"])
+        #expect(summary?.engine == .ripgrep)
+        #expect(summary?.isTruncated == false)
+    }
+
     @Test func gitStagesCommitsAndDiscardsHostileNamesOverSSH() async throws {
         let scratch = try Scratch.make(try Self.connection())
         try await scratch.git("init", "-q")

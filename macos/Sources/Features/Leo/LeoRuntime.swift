@@ -57,6 +57,8 @@ import LeoKit
     let machines: LeoMachineRegistry
     /// The managed daemon's state and actions, for Settings ▸ This Mac.
     let managedFeed = LeoManagedDaemonFeed()
+    /// Which machines have `rg`, learned once per machine for every window's searches.
+    let ripgrepAvailability = LeoRipgrepAvailability()
     /// Agents ▸ Machines…: the Leo Settings window. ⌘, stays the Ghostty config.
     private(set) lazy var settingsWindow = LeoSettingsWindowController(
         managedFeed: managedFeed, registry: machines, clients: clients, defaults: defaults,
@@ -174,6 +176,7 @@ import LeoKit
     #if DEBUG
     private let openFileFixture = LeoOpenFileFixture()
     private let agentEditFixture = LeoAgentEditFixture()
+    private let navigationFixture = LeoNavigationFixture()
     private let changesFixture = LeoChangesFixture()
     private var machinesFixture: AnyObject?
     private var agentPaneFixture: AnyObject?
@@ -788,6 +791,7 @@ import LeoKit
             guard case .failed = machines?.connectionState(for: host) else { return false }
             return true
         }
+        session.ripgrepAvailability = ripgrepAvailability
         session.gitWorkspace = { [weak machines] host, directory in
             guard let machines, let runner = try? machines.makeCommandRunner(for: host) else { return nil }
             return LeoGitWorkspace(
@@ -858,6 +862,12 @@ import LeoKit
             Task { @MainActor in
                 guard let self, let session, let controller else { return }
                 await self.startAgentEditFixture(spec, fixture: self.agentEditFixture, in: session, controller: controller)
+            }
+        }
+        navigationFixture.windowCameUp { [weak self, weak session, weak controller] spec in
+            Task { @MainActor in
+                guard let self, let session, let controller else { return }
+                await self.startNavigationFixture(spec, fixture: self.navigationFixture, in: session, controller: controller)
             }
         }
         #endif

@@ -11,6 +11,10 @@ public protocol LeoFileAccess: Sendable {
     /// to a directory.
     func list(_ path: String) async throws -> [LeoFileEntry]
 
+    /// `list`, stopping once the directory holds more than `budget`: a huge or endless directory
+    /// is never read whole. The kept entries are the first the host returned, then sorted.
+    func list(_ path: String, within budget: LeoListingBudget) async throws -> LeoBoundedListing
+
     /// Follows symlinks.
     func stat(_ path: String) async throws -> LeoFileStat
 
@@ -85,6 +89,11 @@ public protocol LeoFileAccess: Sendable {
 }
 
 extension LeoFileAccess {
+    /// Test doubles read the whole listing and trim it.
+    public func list(_ path: String, within budget: LeoListingBudget) async throws -> LeoBoundedListing {
+        budget.apply(to: try await list(path))
+    }
+
     /// Test doubles and specialized read-only accessors remain source
     /// compatible. Production local and SFTP access use
     /// `LeoFileAccessor`'s exclusive implementation.

@@ -10,13 +10,33 @@ public enum LeoJumpBar {
     public struct OutlineEntry: Equatable, Sendable {
         public let name: String
         public let kind: String
+        /// 0-based.
         public let line: Int
+        /// The name of the innermost declaration around this one that holds members: a type, or the
+        /// function a nested function sits in.
+        public let container: String?
+        /// The capture kind of that declaration (`class`, `function`, ...).
+        public let containerKind: String?
+        /// The declaration's first line, trimmed.
+        public let signature: String
+        /// Where `name` sits in `signature` (UTF-16), when the signature's line holds it.
+        public let nameInSignature: NSRange?
 
-        public init(name: String, kind: String, line: Int) {
+        public init(
+            name: String, kind: String, line: Int, container: String? = nil, containerKind: String? = nil,
+            signature: String = "", nameInSignature: NSRange? = nil
+        ) {
             self.name = name
             self.kind = kind
             self.line = line
+            self.container = container
+            self.containerKind = containerKind
+            self.signature = signature
+            self.nameInSignature = nameInSignature
         }
+
+        /// The kind the badge and group show: a function inside a type is a method.
+        public var symbolKind: LeoSymbolKind { .from(captureKind: kind, containerKind: containerKind) }
     }
 
     public struct OutlineSection: Equatable, Sendable {
@@ -55,22 +75,12 @@ public enum LeoJumpBar {
         return path.split(separator: "/").map(String.init)
     }
 
-    private static let outlineOrder: [(kind: String, title: String)] = [
-        ("class", "Types"), ("interface", "Interfaces"), ("function", "Functions"),
-        ("method", "Methods"), ("property", "Properties"),
-    ]
-
-    /// The outline popover's sections: known kinds in a fixed order, then any other kind by name,
-    /// each keeping source order.
+    /// The outline popover's sections: `LeoSymbolKind`'s groups in its fixed order, then any other
+    /// kind by name, each keeping source order.
     public static func outline(_ entries: [OutlineEntry]) -> [OutlineSection] {
-        let known = Set(outlineOrder.map(\.kind))
-        var sections = outlineOrder.compactMap { kind, title -> OutlineSection? in
-            let matching = entries.filter { $0.kind == kind }
-            return matching.isEmpty ? nil : OutlineSection(title: title, entries: matching)
+        let titled = entries.map { (title: $0.symbolKind.groupTitle, entry: $0) }
+        return LeoSymbolKind.orderedGroupTitles(of: Set(titled.map(\.title))).map { title in
+            OutlineSection(title: title, entries: titled.filter { $0.title == title }.map(\.entry))
         }
-        for kind in Set(entries.map(\.kind)).subtracting(known).sorted() {
-            sections.append(OutlineSection(title: kind.capitalized, entries: entries.filter { $0.kind == kind }))
-        }
-        return sections
     }
 }

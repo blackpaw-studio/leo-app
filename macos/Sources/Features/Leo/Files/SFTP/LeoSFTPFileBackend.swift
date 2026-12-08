@@ -59,6 +59,27 @@ struct LeoSFTPFileBackend: LeoFileAccessBackend {
         }
     }
 
+    /// Stops sending READDIR once more than `budget` has arrived (one batch past it at most) and
+    /// closes the handle: a huge or endless directory is never read to EOF.
+    func entries(of directory: String, within budget: LeoListingBudget) async throws -> LeoBoundedListing {
+        let client = try await client()
+        let handle = try await client.openDirectory(directory)
+        return try await closing(handle, path: directory, client: client) {
+            var entries: [LeoFileEntry] = []
+            var nameBytes = 0
+            while let names = try await client.readDirectory(handle, path: directory) {
+                try Task.checkCancellation()
+                for name in names {
+                    let stat = Self.fileStat(name.attributes)
+                    entries.append(LeoFileEntry(name: name.filename, kind: stat.kind, size: stat.size, modified: stat.modified))
+                    nameBytes += name.filename.utf8.count
+                    if entries.count > budget.entries || nameBytes > budget.nameBytes { return budget.apply(to: entries) }
+                }
+            }
+            return budget.apply(to: entries)
+        }
+    }
+
     func contents(of path: String, limit: UInt64) async throws -> Data {
         let client = try await client()
         let handle = try await client.open(path, flags: [.read])

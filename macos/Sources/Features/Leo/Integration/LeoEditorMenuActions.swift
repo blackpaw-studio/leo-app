@@ -30,6 +30,18 @@ extension TerminalController {
         }
     }
 
+    /// Agents ▸ Quick Open… (⌘P): go to a file in the row's workspace.
+    @IBAction func showLeoQuickOpen(_ sender: Any?) {
+        guard let session = leoSession else { return }
+        Task { await session.quickOpen.show() }
+    }
+
+    /// Agents ▸ Go to Symbol… (⇧⌘O): Quick Open in `@` mode, on the open file's symbols.
+    @IBAction func showLeoGoToSymbol(_ sender: Any?) {
+        guard let session = leoSession else { return }
+        Task { await session.quickOpen.show(query: "@") }
+    }
+
     /// Agents ▸ Focus Editor / Focus Terminal (⌥⌘E).
     @IBAction func toggleLeoEditorFocus(_ sender: Any?) {
         guard let pane = leoSession?.editorPane, leoEditor?.isOpen == true else { return }
@@ -96,6 +108,10 @@ extension TerminalController {
         switch item.action {
         case #selector(openFileInLeoEditor(_:)):
             return leoSession != nil
+        case #selector(showLeoQuickOpen(_:)):
+            return leoSession?.browser.root?.path != nil
+        case #selector(showLeoGoToSymbol(_:)):
+            return leoSession?.browser.root?.path != nil && leoEditor?.isOpen == true
         case #selector(toggleLeoEditorFocus(_:)):
             item.title = leoSession?.editorPane?.hasFocus == true ? "Focus Terminal" : "Focus Editor"
             return leoEditor?.isOpen == true

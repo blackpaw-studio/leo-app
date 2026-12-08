@@ -36,7 +36,7 @@ struct LeoTreeSitterDocumentSymbolsTests {
         func has(_ name: String, _ kind: String, _ line: Int) -> Bool {
             symbols.contains { $0.name == name && $0.kind == kind && $0.line == line }
         }
-        #expect(has("Outer", "class", 0))
+        #expect(has("Outer", "struct", 0))
         #expect(has("count", "property", 1))
         #expect(has("method", "method", 2))
         #expect(has("Shape", "interface", 7))

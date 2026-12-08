@@ -15,6 +15,11 @@ struct LeoGitGrepRecordReader {
 
     var hasPartialRecord: Bool { !buffer.isEmpty }
 
+    /// Drops a record cut off by stopping the stream early.
+    mutating func discardPartialRecord() {
+        buffer = []
+    }
+
     mutating func consume(_ chunk: Data) throws -> [LeoGitGrepRecord] {
         buffer.append(contentsOf: chunk)
         var start = 0

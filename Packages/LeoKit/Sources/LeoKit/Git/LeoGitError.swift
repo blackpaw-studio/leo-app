@@ -36,6 +36,14 @@ public enum LeoGitRepoState: Sendable, Equatable {
     case gitTooOld(LeoGitVersion)
 }
 
+/// What `LeoGitWorkspace.listFiles` lists inside a repository.
+public enum LeoFileListScope: Sendable, Equatable {
+    /// Everything in the repository, as repo-root-relative paths.
+    case repository
+    /// Only the workspace folder and below, as paths relative to that folder.
+    case workspace
+}
+
 public struct LeoFileList: Sendable, Equatable {
     public let paths: [String]
     /// True when the listing stopped at `LeoGitWorkspace.fileLimit`.

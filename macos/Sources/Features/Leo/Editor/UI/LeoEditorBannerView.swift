@@ -15,6 +15,8 @@ struct LeoEditorBanner: Equatable {
         case restore
         case saveToRecreate
         case dismissError
+        /// The search navigator's replace preview: write this file's replacements.
+        case replaceInFile
     }
 
     let symbol: String
@@ -34,7 +36,7 @@ struct LeoEditorBanner: Equatable {
     /// `canLeave`: whether its Quit Anyway can be used now (no offer to
     /// leave is already showing). `isWaitingToClose`: a close is waiting
     /// on the document's disk or connection (or on work queued before it).
-    @MainActor static func current(for document: LeoEditorDocument?, isQuitWaiting: Bool = false, canLeave: Bool = true, isWaitingToClose: Bool = false, label: LeoAgentEditLabel? = nil, canCompare: Bool = false, note: String? = nil) -> LeoEditorBanner? {
+    @MainActor static func current(for document: LeoEditorDocument?, isQuitWaiting: Bool = false, canLeave: Bool = true, isWaitingToClose: Bool = false, label: LeoAgentEditLabel? = nil, canCompare: Bool = false, note: String? = nil, replacePreview: LeoReplacePreview? = nil) -> LeoEditorBanner? {
         guard let document else { return nil }
         let name = "“\(LeoSFTPServerText.isolated(document.displayName))”"
         if isQuitWaiting {
@@ -80,7 +82,16 @@ struct LeoEditorBanner: Equatable {
         if let reason = document.readOnlyReason, !document.isPreview {
             return LeoEditorBanner(symbol: "lock", message: reason.notice, actions: [])
         }
-        return nil
+        return replacePreview.flatMap(replacing)
+    }
+
+    /// "Previewing 3 replacements in this file · nothing is written until you replace" (mockup 04).
+    static func replacing(_ preview: LeoReplacePreview) -> LeoEditorBanner? {
+        guard preview.count > 0 else { return nil }
+        let lead = "Previewing \(preview.count.formatted()) replacement\(preview.count == 1 ? "" : "s") in this file"
+        return LeoEditorBanner(
+            symbol: "arrow.left.arrow.right", message: lead + " · nothing is written until you replace",
+            actions: [.replaceInFile], isEnabled: preview.canReplace, lead: lead)
     }
 }
 
@@ -110,6 +121,7 @@ extension LeoEditorBanner.Action {
         case .restore: "Restore"
         case .saveToRecreate: "Save to Recreate"
         case .dismissError: "OK"
+        case .replaceInFile: "Replace in This File"
         }
     }
 }

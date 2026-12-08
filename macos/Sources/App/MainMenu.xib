@@ -42,6 +42,7 @@
                 <outlet property="menuNewWindow" destination="Was-JA-tGl" id="lK7-3I-CPG"/>
                 <outlet property="menuNextSplit" destination="bD7-ei-wKU" id="LeT-xw-eh4"/>
                 <outlet property="menuLeoSettings" destination="BOF-NM-1cW" id="Leo-App-Settings-Outlet"/>
+                <outlet property="menuLeoProjectSearch" destination="Leo-Agents-ProjectSearch" id="Leo-Agents-ProjectSearch-Outlet"/>
                 <outlet property="menuOpenConfig" destination="Leo-App-OpenGhosttyConfig" id="Nze-Go-glw"/>
                 <outlet property="menuPaste" destination="i27-pK-umN" id="ICc-X2-gV3"/>
                 <outlet property="menuPasteSelection" destination="akq-ov-Jjh" id="GS8-aQ-hVw"/>
@@ -634,10 +635,27 @@ CA
                                     <action selector="newLeoAgent:" target="-1" id="Leo-New-Agent-Action"/>
                                 </connections>
                             </menuItem>
-                            <menuItem title="Open File in Editor…" keyEquivalent="O" id="Leo-Agents-OpenFile">
-                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                            <menuItem title="Open File in Editor…" id="Leo-Agents-OpenFile">
                                 <connections>
                                     <action selector="openFileInLeoEditor:" target="-1" id="Leo-Agents-OpenFile-Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Quick Open…" keyEquivalent="p" id="Leo-Agents-QuickOpen">
+                                <modifierMask key="keyEquivalentModifierMask" command="YES"/>
+                                <connections>
+                                    <action selector="showLeoQuickOpen:" target="-1" id="Leo-Agents-QuickOpen-Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Go to Symbol…" keyEquivalent="O" id="Leo-Agents-GoToSymbol">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                                <connections>
+                                    <action selector="showLeoGoToSymbol:" target="-1" id="Leo-Agents-GoToSymbol-Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Search in Workspace…" keyEquivalent="F" id="Leo-Agents-ProjectSearch">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                                <connections>
+                                    <action selector="showLeoProjectSearch:" target="-1" id="Leo-Agents-ProjectSearch-Action"/>
                                 </connections>
                             </menuItem>
                             <menuItem title="Focus Editor" keyEquivalent="e" id="Leo-Agents-FocusEditor">

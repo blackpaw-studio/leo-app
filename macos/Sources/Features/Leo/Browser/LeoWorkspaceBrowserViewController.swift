@@ -21,6 +21,8 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
     let modeSwitcher = LeoNavigatorModeSwitcher()
     /// The Changes mode's content, made the first time it is shown.
     private(set) var changesNavigator: LeoChangesNavigatorViewController?
+    /// The Search mode's content, for the row's current search; made the first time it is shown.
+    private(set) var searchNavigator: LeoSearchNavigatorViewController?
     private let filesScrollView = NSScrollView()
     private var contentStack: NSStackView?
     /// Where the mode lives for a browser with no row pane (tests, previews).
@@ -115,9 +117,16 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
     var mode: LeoNavigatorMode { rowPane?.navigatorMode ?? localMode }
     var isShowingFiles: Bool { isViewLoaded && !filesScrollView.isHidden }
     var isShowingChanges: Bool { changesNavigator.map { !$0.view.isHidden } ?? false }
+    var isShowingSearch: Bool { searchNavigator.map { !$0.view.isHidden } ?? false }
 
-    /// The modes this row offers: Files always, Changes where the row has a Changes model.
-    private var availableModes: [LeoNavigatorMode] { rowPane?.changes == nil ? [.files] : [.files, .changes] }
+    /// The modes this row offers: Files always, Changes where the row has a Changes model, Search
+    /// where it has a workspace to search.
+    private var availableModes: [LeoNavigatorMode] {
+        var modes: [LeoNavigatorMode] = [.files]
+        if rowPane?.changes != nil { modes.append(.changes) }
+        if rowPane?.canSearch == true { modes.append(.search) }
+        return modes
+    }
 
     func setMode(_ newMode: LeoNavigatorMode) {
         guard availableModes.contains(newMode), newMode != mode else { return }
@@ -139,10 +148,34 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
             rowPane?.presentFixtureMenuHandler = { [weak navigator] in navigator?.presentFixtureMenu($0) }
             #endif
         }
+        if shown == .search { installSearchNavigator() }
         filesScrollView.isHidden = shown != .files
         changesNavigator?.view.isHidden = shown != .changes
+        searchNavigator?.view.isHidden = shown != .search
         modeSwitcher.update(modes: availableModes, selected: shown)
-        view.setAccessibilityLabel(shown == .files ? "Workspace files" : "Changes")
+        view.setAccessibilityLabel(shown == .files ? "Workspace files" : shown.title)
+    }
+
+    /// Shows the row's search, replacing a navigator made for an earlier workspace.
+    private func installSearchNavigator() {
+        guard let search = rowPane?.projectSearch(), let stack = contentStack else { return }
+        if let searchNavigator, searchNavigator.search === search.model { return }
+        if let old = searchNavigator {
+            old.view.removeFromSuperview()
+            old.removeFromParent()
+        }
+        let navigator = LeoSearchNavigatorViewController(search: search.model, opener: search.opener, replace: search.replace)
+        navigator.onReplaceAll = { [weak replace = search.replace] in
+            replace?.run { replace in
+                guard case .refused(let reason) = await replace.replaceAll() else { return }
+                NSSound.beep()
+                replace.show([reason])
+            }
+        }
+        addChild(navigator)
+        stack.insertArrangedSubview(navigator.view, at: stack.arrangedSubviews.firstIndex(of: filesScrollView).map { $0 + 1 } ?? 3)
+        navigator.view.setContentHuggingPriority(.defaultLow, for: .vertical)
+        searchNavigator = navigator
     }
 
     // MARK: - Focus and actions
@@ -160,6 +193,10 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
             changesNavigator?.focusList()
             return
         }
+        if isShowingSearch {
+            searchNavigator?.focusQuery()
+            return
+        }
         if outlineView.selectedRow < 0, let first = (0..<outlineView.numberOfRows).first(where: isSelectable) {
             outlineView.selectRowIndexes([first], byExtendingSelection: false)
         }
@@ -168,6 +205,19 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
             guard let self, let window = view.window else { return }
             window.makeFirstResponder(outlineView)
         }
+    }
+
+    /// Expands the folders above `path`, selects its row and scrolls to it.
+    @discardableResult
+    func reveal(path: String) async -> Bool {
+        rowPane?.setNavigatorMode(.files)
+        guard await model.reveal(path) else { return false }
+        sync()
+        restoreSelection([path], focused: path)
+        guard outlineView.selectedRow >= 0, entry(atRow: outlineView.selectedRow)?.path == path else { return false }
+        outlineView.scrollRowToVisible(outlineView.selectedRow)
+        focusList()
+        return true
     }
 
     /// ⌘W with focus in the browser closes it, not the terminal.
@@ -182,6 +232,8 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
     func sync() {
         setLeoSplitItemCollapsed(!model.isOpen)
         showModel()
+        // A new workspace can add or drop Search.
+        syncMode()
     }
 
     private func showModel() {

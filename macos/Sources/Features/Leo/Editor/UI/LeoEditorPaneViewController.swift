@@ -50,6 +50,8 @@ final class LeoEditorPaneViewController: NSViewController {
     private weak var shownDocument: LeoEditorDocument?
     private var shownRevision = 0
     private var appliedReveal: UUID?
+    /// The scroll the first preview of a run found, for Esc to restore.
+    var previewStart: LeoEditorTextView.ScrollPosition?
     /// The files the header's pop-up offers; the model's own by default.
     var recents: () -> [LeoEditorFileID]
     /// Opens a file the header's pop-up offers.
@@ -194,6 +196,16 @@ final class LeoEditorPaneViewController: NSViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] side in self?.merge?.chooseFirstUnresolved(side) }
             .store(in: &modelSubscriptions)
+        model.previewRequests
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] request in self?.applyPreview(request) }
+            .store(in: &modelSubscriptions)
+        model.$replacePreview.dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshChrome() }
+            .store(in: &modelSubscriptions)
+        // An edit clears the struck matches (`LeoEditorDecorations`), and the banner counting them goes too.
+        _ = textView.editObserver.observe { [weak model] _ in model?.showReplacePreview(nil) }
         // A close waiting on the document says so (a pending quit offers to
         // quit anyway), and locks the text once it's decided.
         model.$leaveAnyway.map { _ in () }
@@ -213,6 +225,7 @@ final class LeoEditorPaneViewController: NSViewController {
             resetConflictPresentation()
             // Let go of the old buffer (its document is closing).
             textView.show(LeoEditorBuffer())
+            previewStart = nil
             unbindChangeBars()
             refreshStatus(for: nil)
             observePreview(of: nil)
@@ -239,6 +252,8 @@ final class LeoEditorPaneViewController: NSViewController {
             observePreview(of: document)
             bindChangeBars(for: document)
             appliedReveal = nil
+            // A preview of the old file ends with it (the view cleared its band).
+            previewStart = nil
             apply(model.reveal)
             refreshContent(rerender: true)
             refreshStatus(for: document)
@@ -297,7 +312,8 @@ final class LeoEditorPaneViewController: NSViewController {
         guard merge == nil else { return nil }
         return LeoEditorBanner.current(
             for: model.document, isQuitWaiting: model.leaveAnyway != nil && model.isWaitingToClose, canLeave: !model.isOfferShowing,
-            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil && agentName() != nil && canCompare, note: bannerNote
+            isWaitingToClose: model.isWaitingToClose, label: agentEditLabel, canCompare: onCompare != nil && agentName() != nil && canCompare, note: bannerNote,
+            replacePreview: model.replacePreview
         )
     }
 
@@ -369,6 +385,7 @@ final class LeoEditorPaneViewController: NSViewController {
         case .restore, .saveToRecreate: Task { await restore() }
         case .close: closePane()
         case .dismissError: document.dismissError()
+        case .replaceInFile: model.requestReplaceInFile()
         }
     }
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build + run the Leo Swift test suite headlessly (works with a locked console).
 # Usage: macos/scripts/leo-runtests.sh [label]   (from any checkout or lane root)
-#        macos/scripts/leo-runtests.sh --group changes-review|agent-edit   (only that group's suites, host tier on)
+#        macos/scripts/leo-runtests.sh --group changes-review|agent-edit|navigation   (only that group's suites, host tier on)
 # Logs: /tmp/leo-build-<label>.log, /tmp/leo-tests-<label>.log.
 # Sourcing this file only defines its functions (see test_leo-runtests.sh).
 set -uo pipefail
@@ -15,6 +15,9 @@ readonly CHANGES_REVIEW_GROUP_PATTERN='^(LeoChanges|LeoDiff|LeoInlineDiff|LeoCom
 # The `agent-edit` group (docs/plans/2026-12-07-ide-agent-edit-merge.md): the agent-edit merge's suites.
 readonly AGENT_EDIT_GROUP_PATTERN='^(LeoEditorDocument|LeoEditorBuffer|LeoOpenFileWatcher|LeoReload|LeoMerge|LeoPendingSave|LeoEditorBanner|LeoEditorTabBar|LeoEditorMenuActions|LeoKeepMineNotice|LeoUnsavedEditorsGate|LeoTextPairDiff|LeoAgentEdit|LeoAgentAnnotation|LeoOffline)'
 
+# The `navigation` group (docs/plans/2026-12-07-ide-navigation.md): Quick Open, symbols, project search.
+readonly NAVIGATION_GROUP_PATTERN='^(LeoQuickOpen|LeoSymbolNavigator|LeoSymbolOutline|LeoJumpBar|LeoProjectSearch|LeoSearchNavigator|LeoReplace(All|Integration)|LeoEditorPreview|LeoWorkspaceBrowserReveal|LeoNavigationMenu|LeoNavigationFixture)'
+
 # Every Tests/Leo suite whose name matches `pattern`, comma-separated.
 suites_matching() {
   grep -rhE '^(@MainActor )?(final )?(struct|class) [A-Za-z0-9]+Tests?\b' Tests/Leo \
@@ -27,6 +30,7 @@ group_filter() {
   case "$1" in
     changes-review) suites_matching "$CHANGES_REVIEW_GROUP_PATTERN" ;;
     agent-edit) suites_matching "$AGENT_EDIT_GROUP_PATTERN" ;;
+    navigation) suites_matching "$NAVIGATION_GROUP_PATTERN" ;;
   esac
 }
 
