@@ -13,7 +13,7 @@ final class LeoEditorTextView: LeoFindableTextView {
     /// plain text rather than stalling on the regex pass).
     static let highlightLimit = 2_000_000
     /// Rounds of lay out and scroll a reveal makes before giving up.
-    private static let maxRevealRounds = 6
+    static let maxRevealRounds = 6
 
     /// The buffer this view shows (the text, its undo, colours and line
     /// index). Every view made by `make` has one; a bare `init(frame:)` view
@@ -68,6 +68,23 @@ final class LeoEditorTextView: LeoFindableTextView {
     var findHighlights = LeoFindHighlights() {
         didSet { if findHighlights != oldValue { needsDisplay = true } }
     }
+
+    /// The replace preview's struck matches in this view, made on first use.
+    var decorations: LeoEditorDecorations {
+        if let decorationsIfMade { return decorationsIfMade }
+        let made = LeoEditorDecorations(textView: self)
+        decorationsIfMade = made
+        return made
+    }
+    private(set) var decorationsIfMade: LeoEditorDecorations?
+    /// The band `preview(line:)` shows, installed on first use.
+    var previewBand: LeoReloadHighlightOverlay {
+        if let previewBandIfMade { return previewBandIfMade }
+        let made = makePreviewBand()
+        previewBandIfMade = made
+        return made
+    }
+    private(set) var previewBandIfMade: LeoReloadHighlightOverlay?
 
     /// Syntax colours: the spans paragraphs are displayed with.
     var syntaxDecorator: LeoSyntaxDecorator { buffer.syntaxDecorator }
@@ -139,6 +156,9 @@ final class LeoEditorTextView: LeoFindableTextView {
         guard let viewStack, viewStack.buffer !== buffer else { return }
         // A selection in the old text may not exist in the new one.
         setSelectedRange(NSRange(location: 0, length: 0))
+        // Previews were of the old text's lines and ranges.
+        decorationsIfMade?.clear()
+        clearPreview()
         buffer.attach(viewStack)
     }
 
