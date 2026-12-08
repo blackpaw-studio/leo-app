@@ -529,8 +529,8 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
             diskState = .inSync
             return .unchanged
         }
-        theirsText = theirs
         flag(.version(version))
+        theirsText = theirs
         return .conflict
     }
 
@@ -742,8 +742,14 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
             didSave.send()
             return isTypedInto ? .savedWithEditsPending(written.version) : .saved(written.version)
         } catch LeoFileAccessError.conflict {
-            if case .success(let current) = await currentDiskVersion() { flag(current) }
-            return .conflict
+            // Refused like any write: the conflict reads the newer text, never
+            // keeping an earlier conflict's agent text beside it.
+            switch await refusedWrite() {
+            case .failed(let message): return .failed(message)
+            // The disk already holds the buffer's text, now its base: nothing was written.
+            case .unchanged: return .stale
+            default: return .conflict
+            }
         } catch {
             errorMessage = error.localizedDescription
             return .failed(error.localizedDescription)
@@ -862,7 +868,11 @@ enum LeoEditorReplaceOutcome: Equatable, Sendable {
     }
 
     /// A banner goes up: it, not a reconnect, decides what is saved now.
+    /// `theirsText` is only ever the text of the version a conflict shows:
+    /// flagging a version drops it, and a caller that read the file sets it
+    /// after, so Take Agent's and Save Merge never act on an older one.
     private func flag(_ current: DiskVersion) {
+        if case .version = current, theirsText != nil { theirsText = nil }
         observed = current
         diskState = current == .absent ? .deleted : .changed
         isPendingSave = false

@@ -22,21 +22,21 @@ Persisting unsaved offline edits across an app quit (the existing unsaved-change
 ## UX
 
 - **06a-agent-edit-reload.** A clean `LeoEditorTabs.swift` reloads as the agent writes it. Changed lines get a brief tinted highlight that fades over 1.5 s, and the caret and scroll stay on the same logical line.
-  - A notice in the status-bar area reads "Reloaded · <agent> changed N lines", with **Show Change** and **Undo Reload**.
+  - A notice sits top-trailing over the editor and reads "Reloaded · <agent> changed N lines", with **Show Change** and **Undo Reload**.
   - Lines that changed carry the `✦ <agent> · 2m ago` annotation on the caret line (engine spec) until edited.
-- **06b-agent-edit-conflict.** The buffer has unsaved edits, and the agent changed the file. The tab shows a warning icon. The banner reads "<agent> changed this file on <machine> while you have unsaved edits. Saving is paused.", with **Compare…**, **Keep Mine** and **Take Agent's**. ⌘S does nothing except flash the banner.
+- **06b-agent-edit-conflict.** The buffer has unsaved edits, and the agent changed the file. The tab shows a warning icon. The banner reads "<agent> changed this file on <machine> while you have unsaved edits. Saving is paused.", with **Keep Mine** and **Take Agent's**, plus **Compare…** for an agent row. Reload from Disk stays in the menu only. ⌘S does nothing except flash the banner.
 - **06c-agent-edit-merge.** Compare… turns the tab into a resolve view.
   - Header: "Resolve <file> · N changes merged automatically · M conflicts left", with Cancel.
   - Top half: **Agent's version** ("on <machine> · saved 40 s ago") on the left, and **Your version** ("unsaved edits") on the right. Between them, a gutter of arrows: → takes your side and ← takes the agent's side for that chunk. The chosen side's arrow is filled.
   - Bottom half: **Result · editable · what Merge saves**, with "Conflict 1 of 1" and previous/next. Each chunk is annotated ("yours · merged automatically", "agent's comment · merged automatically", "conflict 1 · agent's side chosen").
-  - Footer: "For each conflict, pick a side with the arrows or edit the result.", with Keep Mine, Take Agent's and **Save Merge**. Save Merge is disabled until every conflict is resolved (a side picked, or the result edited inside the chunk).
+  - Footer: "For each conflict, pick a side with the arrows or edit the result.", with Keep Mine, Take Agent's and **Save Merge**. In a narrow tab the footer drops Keep Mine and Take Agent's (Cancel's banner still has both) and keeps Save Merge. Save Merge is disabled until every conflict is resolved (a side picked, or the result edited inside the chunk).
 - **08a-remote-editor-offline.** The toolbar shows "Disconnected · <machine> unreachable · last seen 4 min ago", and the navigator shows "Cached 4 min ago". Editing continues. The status bar reads "<machine> · offline · Unsaved · saves on reconnect", and ⌘S marks the buffer save-pending instead of failing.
 
 ## Architecture
 
 ### LeoKit
 
-- `LeoThreeWayMerge.merge(base:mine:theirs:) -> LeoMergeResult`: line-based diff3 (two `LeoLineDiff` runs against `base`). It returns ordered chunks: `.unchanged`, `.mine`, `.theirs`, `.both` (identical change on both sides), and `.conflict(mine:theirs:base:)`. `LeoMergeResult.text(choosing:)` renders the result for a map of conflict choices (`.mine`, `.theirs`, `.mineThenTheirs`). Line endings follow `theirs`; a final newline is kept when either side has one.
+- `LeoThreeWayMerge.merge(base:mine:theirs:) -> LeoMergeResult`: line-based diff3 (two `LeoLineDiff` runs against `base`). It returns ordered chunks: `.unchanged`, `.mine`, `.theirs`, `.both` (identical change on both sides), and `.conflict(mine:theirs:base:)`. `LeoMergeResult.text(choosing:)` renders the result for a map of conflict choices (`.mine`, `.theirs`, `.mineThenTheirs`). Line endings follow `theirs` (the agent's side). The result's final newline follows the side that supplied the result's last line.
 - `LeoLineAnnotations`: line-range annotations (agent name, timestamp) that shift with `LeoTextEdit`s and drop a range when an edit touches it. Pure; the engine renders them.
 - `LeoReloadMapping.mapPosition(_:through:)`: maps a caret or scroll line through a `LeoLineDiff` from old text to new text (an unchanged line maps exactly; a line inside a changed block maps to the block's start).
 
@@ -50,23 +50,23 @@ Persisting unsaved offline edits across an app quit (the existing unsaved-change
   - Exposes `baseText` (today's private `savedText`: the text of the disk version the buffer is based on).
   - `checkDisk()` on a clean buffer returns `.reloaded(LeoReloadReport)`, carrying the old text, new text and line diff. The editor uses the report for highlight, caret mapping, annotations and the notice. A dirty buffer still returns `.conflict`, and keeps the agent's text as `theirsText` alongside the observed version.
   - New `takeTheirs()`: replaces the buffer with `theirsText` as one undoable edit (so ⌘Z brings yours back as unsaved), and sets the base to the observed version.
-  - `keepMine()` now also **saves immediately**, writing with `expecting:` the observed version. `theirsText` stays in memory until the tab closes, and the post-save notice offers "Show Agent's Version" (read-only inline diff), so Keep Mine never makes the agent's text unrecoverable in-session.
-  - New `saveMerge(_ text:)`: writes the merge result with `expecting:` the observed `theirs` version, then makes it the buffer and the base. If the disk changed again, it returns `.conflict` and the resolve view shows "<agent> changed the file again · Update".
-  - New `pendingSave` state, set when ⌘S hits `.disconnected`/`.unavailable`. While it is pending, the document shows the offline status, and nothing writes until reconnect.
+  - `keepMine()` now also **saves immediately**, writing with `expecting:` the observed version. `theirsText` stays in memory until the tab closes, and **File ▸ Show Agent's Version** opens the agent-vs-saved diff. It is enabled while the agent's text is kept, the file is in sync, and the two texts differ. So Keep Mine never makes the agent's text unrecoverable in-session.
+  - New `saveMerge(_:mergedWith:)`: writes the merge result with `expecting:` the observed `theirs` version, then makes it the buffer and the base. If the disk changed again, it returns `.conflict` and the resolve view shows "<agent> changed the file again · Update". It also refuses, with no write, when either the agent's text or your buffer has changed since the merge was built.
+  - New `isPendingSave` flag on the document, set when ⌘S returns the `.pending` save outcome (`.disconnected`/`.unavailable`). It is a flag, not a disk state. While it is pending, the document shows the offline status, and nothing writes until reconnect.
 - **Undo Reload:** the reload is applied as one undo group whose undo restores the old text. Undo Reload (or ⌘Z before any other edit) puts your previous text back as an *unsaved* edit based on the agent's version. Saving it then writes over the agent's version, an explicit choice.
-- **Show Change:** opens a read-only Inline diff (spec 3's renderer) of before → after inside the tab, with Close.
-- `LeoMergeViewController` (new, `Editor/Merge/`): three engine text views (agent and yours read-only, result editable), aligned with `LeoTextProjection` spacers. Arrow buttons sit in a gutter overlay, chunk labels are gap overlays, and scrolling is synced across all three. Editing inside a conflict chunk in the result marks it resolved as "edited". **Update**, shown when the disk changed again, recomputes from (base, yours, new agent's) and discards manual result edits; its button says so ("Update · discards your edits in Result"). Cancel returns to the conflict banner with nothing lost.
-- **Reconnect:** `LeoMachineRegistry` status becoming `.connected` makes each `pendingSave` document of that host run `save()`. That save goes through the conflict token like any other:
+- **Show Change:** opens a read-only diff of before → after inside the tab, with Close, through `LeoTextPairDiffViewController`.
+- `LeoMergeSession`, `LeoMergeLayout` and `LeoMergeSession.ArrowChange` (new, `Editor/Merge/`) drive the resolve view: three engine text views (agent and yours read-only, result editable), aligned with `LeoTextProjection` spacers. Arrow buttons sit in a gutter overlay, chunk labels are gap overlays, and scrolling is synced across all three by `LeoDiffScrollSync`, now N-sided. Editing inside a conflict chunk in the result marks it resolved as "edited". **Update**, shown when the disk changed again, recomputes from (base, yours, new agent's) and discards manual result edits; its button says so ("Update · discards your edits in Result"). Typing in another pane on the same file marks the resolve view stale: "You edited this file in another tab · Update". Update re-merges against your current text and discards Result edits, and Save Merge is disabled while the view is stale. Cancel returns to the conflict banner with nothing lost.
+- **Reconnect:** `LeoMachineRegistry` status becoming `.connected` makes each `isPendingSave` document of that host run `save()`. That save goes through the conflict token like any other:
   - unchanged on disk → written;
   - changed → 06b banner;
   - deleted → deleted banner.
 
-  Documents save one at a time per host.
+  `LeoPendingSaveCoordinator`, owned by `LeoRuntime`, runs these saves one at a time per host.
 - **Labels:** "<agent>" is the row's agent display name. For a row that isn't an agent, the text reads "This file changed on <machine>". Leo can't know who wrote a file; the row's agent is the presumed writer.
 
 ### Existing types changed
 
-`LeoEditorDocument` (as above), `LeoEditorDiskCheck` (`.reloaded` gains a report), `LeoEditorDiskState` (adds `pendingSave`), `LeoEditorPaneViewController+Presentation` / `LeoEditorBannerView` (new banner actions, reload notice), `LeoEditorTabBar` (warning icon), `LeoUnsavedEditorsGate` (lists pending-save documents as unsaved, with "waiting for <machine>").
+`LeoEditorDocument` (as above), `LeoEditorDiskCheck` (`.reloaded` gains a report), `LeoEditorSaveOutcome` (adds `.pending`), `LeoLineEdit` (LeoKit, the edit type that annotations and mapping shift through), `LeoEditorPaneViewController+Presentation` / `LeoEditorBannerView` (new banner actions, top-trailing reload notice), `LeoEditorTabBar` (warning icon), `LeoDiffScrollSync` (now N-sided), `LeoDiffPalette` (in `Changes/UI/LeoDiffSide.swift`, per-view diff colours), `LeoMergeViewController` (new, `Editor/Merge/`, the three-pane resolve view, with a `+Layout` extension) and `LeoUnsavedEditorsGate`. The gate stays per document: a pending document reads "Not saved yet: waiting for <machine>", and there is no combined list sheet.
 
 ## Data flow
 
@@ -74,7 +74,7 @@ Agent writes → watcher (vnode event or stat poll) → `checkDisk()`.
 - Clean buffer: reload → report → highlight, annotation, notice.
 - Dirty buffer: `.changed` + `theirsText` → banner → Compare… → `LeoThreeWayMerge(baseText, buffer, theirsText)` → resolve view → Save Merge → `write(expecting: theirs version)`.
 
-Offline: ⌘S → `pendingSave` → reconnect → `save()` → written or banner.
+Offline: ⌘S → `isPendingSave` → reconnect → `save()` → written or banner.
 
 ## Error and edge cases
 
@@ -98,7 +98,7 @@ Offline: ⌘S → `pendingSave` → reconnect → `save()` → written or banner
   - `LeoMergeResult.text(choosing:)`;
   - `LeoReloadMapping` (caret before, inside and after a changed block);
   - `LeoLineAnnotations` shifting and dropping.
-- **TDD (app, with a fake `LeoFileAccess`):** the document state machine for clean reload; dirty → conflict; `takeTheirs` undo; `keepMine` writing with the observed version; `saveMerge` against a newer version → conflict; `pendingSave` → reconnect → written or conflict; deleted → restore. Watcher tests use an injected clock and a fake stat source (no real sleeps).
+- **TDD (app, with a fake `LeoFileAccess`):** the document state machine for clean reload; dirty → conflict; `takeTheirs` undo; `keepMine` writing with the observed version; `saveMerge` against a newer version → conflict; `isPendingSave` → reconnect → written or conflict; deleted → restore. Watcher tests use an injected clock and a fake stat source (no real sleeps).
 - **GUI captures:** 06a (mid-fade and after), 06b, 06c, and 08a, against a scratch agent on Dionysus scripted to write the file. That means a script writing known edits at known times, not ambient agent activity. Also an offline round-trip: disable the machine, edit, ⌘S, have the script change the file, re-enable, and expect the 06b banner.
 
 ## Acceptance criteria
@@ -109,6 +109,20 @@ Offline: ⌘S → `pendingSave` → reconnect → `save()` → written or banner
 4. Keep Mine writes your version, and the agent's version stays viewable for the session.
 5. Offline: editing and ⌘S work; after reconnect the file is written if unchanged, else the conflict banner appears, and nothing is overwritten silently.
 6. Deleting an open file shows the deleted banner within the same detection window as criterion 1.
+
+## Decisions made during build
+
+- Same-second, same-size SFTP rewrites are an accepted risk. There is no content hashing.
+- Past the 2,000 edit-distance cap, Merge shows one whole-file conflict chunk ("0 changes merged automatically · 1 conflict left"). Reload shows only the notice, and the caret clamps to its line number.
+- A pending-save document in the unsaved-changes gate behaves like a failed save: it reads "Not saved yet: waiting for <machine>", and nothing persists across quit.
+- The reload notice stays until the next user edit in that buffer, or until another file becomes current. ⌘Z still undoes the reload while it is the latest edit.
+- Keep Mine while offline returns a failed save ("Couldn't save: …"), not a pending one. This is an accepted gap.
+- Save Merge has no Return shortcut.
+- Accepted risk: typing in another pane while Save Merge's own write is in flight is replaced by the merge. One "Merge" undo step restores it.
+
+### Acceptance mapping
+
+Filled in at the integration gate.
 
 ## Open questions
 

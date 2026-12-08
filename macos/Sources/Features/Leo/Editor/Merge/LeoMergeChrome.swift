@@ -147,10 +147,27 @@ final class LeoMergeHeading: NSStackView {
 /// A row tinted with a colour (the header's amber, the changed-again yellow).
 final class LeoMergeBand: NSView {
     let tint: NSColor
+    private(set) var flashCount = 0
+
+    private let flashView = LeoBannerFlashView()
+
+    /// A blocked ⌘S (the merge is what blocks it): the banner's own pulse.
+    func flash() {
+        flashCount += 1
+        flashView.pulse()
+    }
 
     init(tint: NSColor) {
         self.tint = tint
         super.init(frame: .zero)
+        flashView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(flashView)
+        NSLayoutConstraint.activate([
+            flashView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            flashView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            flashView.topAnchor.constraint(equalTo: topAnchor),
+            flashView.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
     }
 
     required init?(coder: NSCoder) { nil }

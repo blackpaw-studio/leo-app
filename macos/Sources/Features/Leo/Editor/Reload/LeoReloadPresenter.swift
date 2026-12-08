@@ -101,6 +101,9 @@ final class LeoReloadPresenter {
         document.reloadWillApply.sink { [weak self] in self?.willReload() }.store(in: &subscriptions)
         document.reloads.sink { [weak self] report in self?.didReload(report) }.store(in: &subscriptions)
         document.buffer.textEdits.sink { [weak self] _ in self?.textDidEdit() }.store(in: &subscriptions)
+        document.$diskState.removeDuplicates().sink { [weak self] state in
+            if state != .inSync { self?.endBurst() }
+        }.store(in: &subscriptions)
         edits.changes.sink { [weak self] in self?.refreshAnnotation() }.store(in: &subscriptions)
         refreshAnnotation()
     }
