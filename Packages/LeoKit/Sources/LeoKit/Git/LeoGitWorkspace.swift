@@ -129,7 +129,9 @@ public actor LeoGitWorkspace {
     }
 
     func parsing<T>(_ body: () throws -> T) throws(LeoGitError) -> T {
-        do { return try body() } catch let error as LeoGitParseError { throw .parse(error) } catch {
+        do { return try body() } catch let error as LeoGitParseError { throw .parse(error) } catch is CancellationError {
+            throw .command(.cancelled)
+        } catch {
             throw .parse(.malformed("\(error)"))
         }
     }
