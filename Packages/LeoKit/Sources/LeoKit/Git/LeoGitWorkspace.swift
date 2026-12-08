@@ -345,13 +345,16 @@ public actor LeoGitWorkspace {
         } else {
             command = LeoSearchCommand.files(directory: directory)
         }
-        let result = try await execute(command)
-        guard result.status == 0 else { throw .failed(status: result.status, stderr: result.stderr) }
-        let decoded = result.stdout.split(separator: 0, omittingEmptySubsequences: true)
-            .prefix(Self.fileLimit + 1).map { LeoGitPathText.decode($0) }
-        let kept = decoded.prefix(Self.fileLimit)
-        return LeoFileList(
-            paths: kept.map(\.text), isTruncated: decoded.count > Self.fileLimit,
-            lossyPaths: Set(kept.filter(\.isLossy).map(\.text)))
+        var listing = LeoFileListAccumulator(limit: Self.fileLimit)
+        let exit = try await drain(command) { (chunk: Data) throws(LeoGitError) -> Bool in
+            listing.consume(chunk)
+            return !listing.isTruncated
+        }
+        // A nil exit means the listing stopped early: at the cap, or at the stream's output ceiling.
+        if let exit {
+            guard exit.status == 0 else { throw .failed(status: exit.status, stderr: exit.stderr) }
+            listing.finish()
+        }
+        return listing.list(forcingTruncation: exit == nil)
     }
 }
