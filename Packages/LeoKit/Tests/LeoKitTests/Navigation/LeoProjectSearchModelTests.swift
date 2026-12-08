@@ -470,7 +470,11 @@ struct LeoProjectSearchModelTests {
         #expect(partial.model.replaceIsPartial)
         #expect(!partial.model.canReplaceAll)
         #expect(partial.model.replaceDisabledReason == "The search was stopped before it finished. Search again to replace all.")
-        #expect(partial.runner.wasCancelled(where: { Self.pattern(of: $0) == "x" }))
+        // The command's stream learns of the cancel when its producer next asks for output or
+        // lets go of it, after `cancel()` has already settled the model.
+        await awaitCondition(message: "the running rg was never stopped") {
+            partial.runner.wasCancelled(where: { Self.pattern(of: $0) == "x" })
+        }
     }
 
     // MARK: Error classification
