@@ -1611,6 +1611,11 @@ extension AppDelegate {
     @MainActor func performGhosttyBindingMenuKeyEquivalent(with event: NSEvent) -> Bool {
         menuShortcutManager.performGhosttyBindingMenuKeyEquivalent(with: event)
     }
+
+    /// Leo: a key that is one of Leo's fixed menu shortcuts (⌘, ⇧⌘F ⌃Tab…), performed through the menu.
+    @MainActor func performLeoFixedMenuShortcut(with event: NSEvent) -> Bool {
+        menuShortcutManager.performFixedShortcutMenuKeyEquivalent(with: event)
+    }
 }
 
 // MARK: Floating Windows

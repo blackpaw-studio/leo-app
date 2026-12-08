@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import GhosttyKit
 import Testing
 
 @testable import Ghostty
@@ -59,6 +60,40 @@ private final class Recorder: NSObject {
 
     @Test func escapeIsLeftToTheSurfaceSoTheTerminalSearchBarStillCloses() throws {
         #expect(!manager.performGhosttyBindingMenuKeyEquivalent(with: try key(kVK_Escape, "\u{1b}", [])))
+        #expect(recorder.fired.isEmpty)
+    }
+
+    // MARK: Through the surface
+
+    /// A real surface of the app's Ghostty, as a terminal holding the keyboard, with this suite's
+    /// manager standing in for the app's menu.
+    private func terminalSurface() throws -> Ghostty.SurfaceView {
+        let app = try #require((NSApp.delegate as? AppDelegate)?.ghostty.app, "needs the app's Ghostty.App")
+        var config = Ghostty.SurfaceConfiguration()
+        config.command = "/bin/cat"
+        let surface = Ghostty.SurfaceView(app, baseConfig: config)
+        surface.leoFixedShortcuts = { [manager] event in manager.performFixedShortcutMenuKeyEquivalent(with: event) }
+        return surface
+    }
+
+    @Test func shiftCommandFInATerminalReachesSearchEvenThoughEndSearchIsPerformable() throws {
+        let surface = try terminalSurface()
+        let event = try key(kVK_ANSI_F, "F", [.command, .shift])
+        // The premise: Ghostty's default end_search on ⇧⌘F is a performable binding, which the
+        // surface runs itself instead of offering to the menu.
+        let flags = try #require(surface.surfaceModel?.keyIsBinding(event.ghosttyKeyEvent(GHOSTTY_ACTION_PRESS)))
+        #expect(flags.contains(.performable))
+
+        #expect(surface.performKeyEquivalent(with: event))
+
+        #expect(recorder.fired == ["search"])
+    }
+
+    @Test func escapeInATerminalStaysWithTheSurface() throws {
+        let surface = try terminalSurface()
+
+        _ = surface.performKeyEquivalent(with: try key(kVK_Escape, "\u{1b}", []))
+
         #expect(recorder.fired.isEmpty)
     }
 }
