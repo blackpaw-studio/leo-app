@@ -229,13 +229,10 @@ final class LeoMultiCursorController {
         let ascending = batch.edits.reversed()
         let ranges = ascending.map { NSValue(range: $0.range) }
         guard textView.shouldChangeText(inRanges: ranges, replacementStrings: ascending.map(\.replacement)) else { return false }
-        let buffer = textView.buffer
-        let attributes = buffer.baseAttributes
-        buffer.performEditing {
-            for edit in batch.edits {
-                buffer.textStorage.replaceCharacters(in: edit.range, with: NSAttributedString(string: edit.replacement, attributes: attributes))
-            }
-        }
+        // One storage edit, but each caret's edit reaches the folds on its own.
+        textView.buffer.performBatch(batch.edits.map {
+            LeoLineEdit(range: $0.range.location..<NSMaxRange($0.range), replacement: $0.replacement)
+        })
         textView.didChangeText()
         return true
     }

@@ -59,6 +59,10 @@ final class LeoEditorBuffer {
     private var isHighlightEditsScheduled = false
     /// Whether the edit being forwarded moved a line start.
     private var lineIndexChanged = false
+    /// The edits `performBatch` is making, last to first: the storage
+    /// reports them as one, but each view's projection, folds and carets
+    /// follow each on its own.
+    private var pendingBatch: [LeoLineEdit]?
 
     private struct WeakStack {
         weak var value: LeoEditorViewStack?
@@ -238,6 +242,23 @@ final class LeoEditorBuffer {
         }
     }
 
+    /// Makes `edits` (disjoint, last to first, each in the text before it)
+    /// as one storage edit inside every view's editing transaction. The
+    /// storage reports one edit spanning them all; each view's projection,
+    /// folds and carets get them one by one instead, so a fold between two
+    /// of them isn't treated as edited.
+    func performBatch(_ edits: [LeoLineEdit]) {
+        pendingBatch = edits
+        defer { pendingBatch = nil }
+        performEditing {
+            for edit in edits {
+                textStorage.replaceCharacters(
+                    in: NSRange(location: edit.range.lowerBound, length: edit.range.count),
+                    with: NSAttributedString(string: edit.replacement, attributes: baseAttributes))
+            }
+        }
+    }
+
     /// A load or reload from outside the views: the text is replaced once
     /// (undo forgets what came before) and recoloured. While any view
     /// composes, it waits and applies when the composition ends (spike
@@ -354,9 +375,17 @@ final class LeoEditorBuffer {
         let previous = lineIndex
         let lineEdit = lineEdit(for: change)
         // Each view's projection moves with the text before its paragraphs
-        // are regenerated, against the index as it was.
-        if let lineEdit { for stack in viewStacks { stack.textWillChange(lineEdit, in: previous) } }
-        lineIndex = lineEdit.map(previous.applying) ?? LeoLineIndex(textStorage.mutableString as String)
+        // are regenerated, against the index as it was: a batch's edits one
+        // at a time, each against the index the ones before it left.
+        if let lineEdit {
+            let parts = Self.parts(of: lineEdit, batch: pendingBatch)
+            lineIndex = parts.reduce(previous) { index, part in
+                for stack in viewStacks { stack.textWillChange(part, in: index) }
+                return index.applying(part)
+            }
+        } else {
+            lineIndex = LeoLineIndex(textStorage.mutableString as String)
+        }
         lineIndexChanged = lineIndex != previous
         syntaxDecorator.applyEdit(range: change.range, delta: change.delta)
         highlighting.textEdited(change)
@@ -395,6 +424,18 @@ final class LeoEditorBuffer {
         let replaced = edit.range.length - edit.delta
         guard replaced >= 0, lineIndex.length - replaced + edit.range.length == text.length else { return nil }
         return LeoLineEdit(range: edit.range.location..<(edit.range.location + replaced), replacement: text.substring(with: edit.range))
+    }
+
+    /// The edits the storage's `edit` is made of: the batch being made, when
+    /// it spans exactly what the storage reports (last to first, disjoint),
+    /// otherwise the edit itself.
+    static func parts(of edit: LeoLineEdit, batch: [LeoLineEdit]?) -> [LeoLineEdit] {
+        guard let batch, batch.count > 1, let last = batch.first, let first = batch.last,
+              first.range.lowerBound == edit.range.lowerBound,
+              last.range.upperBound == edit.range.upperBound,
+              zip(batch.dropFirst(), batch).allSatisfy({ earlier, later in earlier.range.upperBound <= later.range.lowerBound })
+        else { return [edit] }
+        return batch
     }
 
     private func updateDirty() {
