@@ -39,8 +39,11 @@ extension LeoMultiSelection {
                 continue
             }
             if let previous = edits.last, edit.range.location < NSMaxRange(previous.range) {
-                // Two carets reaching for the same text (a caret inside a
-                // grapheme cluster): one edit, one landing spot.
+                // Two carets reaching over the same text (one ends inside a
+                // grapheme cluster): one edit covering both, one landing spot.
+                let extra = max(NSMaxRange(edit.range) - NSMaxRange(previous.range), 0)
+                edits[edits.count - 1].range.length += extra
+                delta -= extra
                 landed.append(landed[landed.count - 1])
                 continue
             }

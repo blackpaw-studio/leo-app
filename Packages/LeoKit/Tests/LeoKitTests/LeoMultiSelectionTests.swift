@@ -98,6 +98,30 @@ private func ranges(_ selection: LeoMultiSelection) -> [NSRange] { selection.car
         #expect(batch.selectionAfter.carets == [LeoCaret(1)])
     }
 
+    @Test func partlyOverlappingDeletesExtendOneEditAndLeaveNoHalfCluster() throws {
+        // The selection ends inside the emoji's surrogate pair; the caret after
+        // the emoji reaches back over the whole emoji.
+        let emoji = "a👍b"
+        let emojiBatch = try #require(LeoMultiSelection([LeoCaret(anchor: 0, head: 2), LeoCaret(3)])
+            .edit(.deleteBackward, in: emoji as NSString))
+        #expect(apply(emojiBatch, to: emoji) == "b")
+        #expect(emojiBatch.edits.count == 1)
+        #expect(emojiBatch.selectionAfter.carets == [LeoCaret(0)])
+        // The same with CRLF: the selection ends between the CR and the LF.
+        let crlf = "a\r\nb"
+        let crlfBatch = try #require(LeoMultiSelection([LeoCaret(anchor: 0, head: 2), LeoCaret(3)])
+            .edit(.deleteBackward, in: crlf as NSString))
+        #expect(apply(crlfBatch, to: crlf) == "b")
+    }
+
+    @Test func caretsAfterAnExtendedDeleteShiftByTheWholeRemoval() throws {
+        let text = "a👍b c"
+        let selection = LeoMultiSelection([LeoCaret(anchor: 0, head: 2), LeoCaret(3), LeoCaret(5)])
+        let batch = try #require(selection.edit(.deleteBackward, in: text as NSString))
+        #expect(apply(batch, to: text) == "bc")
+        #expect(batch.selectionAfter.carets == [LeoCaret(0), LeoCaret(1)])
+    }
+
     @Test func primaryFollowsItsCaretThroughAnEdit() throws {
         let selection = LeoMultiSelection([LeoCaret(0), LeoCaret(3), LeoCaret(6)], primary: LeoCaret(3))
         let batch = try #require(selection.edit(.insert("XY"), in: "ab\ncd\nef" as NSString))
