@@ -146,7 +146,7 @@ extension LeoGitWorkspace {
     /// Returns the exit, or nil when the run stopped early: `consume` asked to stop, or the
     /// output passed the stream ceiling (`.outputTooLarge`), which ends a search as truncated
     /// rather than failed. Returning lets go of the stream, which stops the command.
-    private func drain(
+    func drain(
         _ command: LeoCommand, _ consume: (Data) throws(LeoGitError) -> Bool
     ) async throws(LeoGitError) -> (status: Int32, stderr: String)? {
         do {
