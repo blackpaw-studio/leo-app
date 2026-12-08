@@ -61,6 +61,15 @@ struct LeoTreeSitterDocumentFoldTests {
         #expect(try await folds(source, language, fileExtension) == expected)
     }
 
+    @Test("a node that only contains a bracket pair, with `{` not its first token, does not fold from its own line")
+    func bracketMustBeTheNodesFirstChild() async throws {
+        // The switch statement's own children are `switch`, `x`, `{`, the cases and `}`: `{` is
+        // not first, so only an unanchored pattern would fold it from line 0.
+        let source = "package p\nfunc f(x int) {\n\tswitch\n\tx {\n\tcase 1:\n\t\tg()\n\t}\n}\n"
+        let folds = try await folds(source, .go, "go")
+        #expect(folds == [Fold(startLine: 1, endLine: 7, closingLineText: "}")])
+    }
+
     @Test("a node that sits on one line never folds")
     func singleLineNodesNeverFold() async throws {
         let source = "struct A { var x = [1, 2] }\nfunc f() { }\nlet t = (1, 2)\n"
