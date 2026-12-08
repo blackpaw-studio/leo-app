@@ -148,7 +148,7 @@ import OSLog
     }
 
     /// The planner on its own task, stopped by cancellation of the caller or the deadline.
-    nonisolated private static func plan(
+    nonisolated static func plan(
         text: String, input: LeoProjectSearchInput, deadline: ContinuousClock.Instant,
         now: @escaping @Sendable () -> ContinuousClock.Instant
     ) async -> Result<[LeoReplaceEdit], LeoReplaceError> {

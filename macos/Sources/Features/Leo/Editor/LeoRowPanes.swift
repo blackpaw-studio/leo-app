@@ -473,7 +473,7 @@ enum LeoEditorGroup: Equatable, Sendable {
     private var order: [LeoRowKey] = []
     /// Panes whose hidden rows went with unsaved edits.
     private var orphans: [LeoRowPane] = []
-    private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
+    let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let confirm: Confirm
     /// Which agent browsers exist, for the rows' panes to show; nil for none.
     private let presence: (any LeoAgentBrowserPresence)?
