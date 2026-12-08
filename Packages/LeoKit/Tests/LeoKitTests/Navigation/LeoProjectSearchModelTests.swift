@@ -350,6 +350,7 @@ struct LeoProjectSearchModelTests {
     @Test func replaceLabelCounts() async {
         let rig = Self.rig(rg: { _ in Self.found([("a.txt", 3), ("b.txt", 1), ("c.txt", 1)]) })
         #expect(rig.model.replaceLabel == nil)
+        rig.model.input.replacement = "y"
         await rig.search("x")
         #expect(rig.model.replaceLabel == "Replace All · 5 in 3 Files")
         #expect(rig.model.canReplaceAll)
@@ -394,6 +395,22 @@ struct LeoProjectSearchModelTests {
         #expect(rig.model.collapsed.isEmpty)
     }
 
+    /// An empty Replace field replaces nothing: the spec previews nothing for it, and deleting
+    /// every match blind is unsafe. The counts stay; Replace is off and says why.
+    @Test func emptyReplacementDisablesReplaceWithAReason() async {
+        let rig = Self.rig(rg: { _ in Self.found([("a.txt", 2)]) })
+        await rig.search("x")
+        #expect(rig.model.replaceLabel == "Replace All · 2 in 1 File")
+        #expect(!rig.model.canReplaceAll)
+        #expect(rig.model.replaceDisabledReason == "Type a replacement to replace matches")
+        #expect(!rig.model.canReplaceInFile)
+
+        rig.model.input.replacement = "y"
+        #expect(rig.model.canReplaceAll)
+        #expect(rig.model.replaceDisabledReason == nil)
+        #expect(rig.model.canReplaceInFile)
+    }
+
     @Test func deletedMarkClearsWithTheNextSearch() async {
         let rig = Self.rig(rg: { _ in Self.found([("a.txt", 1)]) })
         await rig.search("x")
@@ -423,6 +440,7 @@ struct LeoProjectSearchModelTests {
                 == "Results are limited to the first 2,000 files. Narrow the search to replace all.")
 
         let whole = Self.rig(rg: { _ in Self.found([("a.txt", 2)]) })
+        whole.model.input.replacement = "y"
         await whole.search("x")
         #expect(whole.model.canReplaceAll)
         #expect(whole.model.replaceDisabledReason == nil)

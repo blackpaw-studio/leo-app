@@ -36,6 +36,8 @@ import OSLog
     private let tabs: @MainActor () -> LeoEditorTabs?
     private let now: @Sendable () -> ContinuousClock.Instant
     private var planTask: Task<Void, Never>?
+    /// Bumped by every `open`: an open whose file arrives after a newer one began previews nothing.
+    private var openGeneration = 0
     private var replaceSubscription: AnyCancellable?
     private var inputSubscription: AnyCancellable?
 
@@ -69,10 +71,15 @@ import OSLog
     /// A file that is gone is struck through in the results instead.
     func open(path: String, match: LeoSearchMatch) async {
         guard let tabs = tabs() else { return }
+        openGeneration += 1
+        let generation = openGeneration
         endPreview()
         let fileID = LeoEditorFileID(host: host, path: (root as NSString).appendingPathComponent(path))
         do {
-            let outcome = try await tabs.open(fileID, line: match.line, column: match.ranges.first.map { $0.lowerBound + 1 })
+            // A newer open makes this one unwanted: its file lands in no tab, takes no selection.
+            let outcome = try await tabs.open(
+                fileID, line: match.line, column: match.ranges.first.map { $0.lowerBound + 1 },
+                isStillWanted: { [weak self] in self?.openGeneration == generation })
             guard outcome != .cancelled else { return }
         } catch LeoFileAccessError.notFound {
             search.markDeleted(path)
@@ -81,12 +88,14 @@ import OSLog
             onError(error)
             return
         }
-        guard let tab = tabs.tab(for: fileID) else { return }
+        // A newer open began while this one read its file (⌘G held, a slow remote): it previews.
+        guard generation == openGeneration, let tab = tabs.tab(for: fileID) else { return }
+        if let old = previewed, old !== tab { endPreview() }
         previewed = tab
         willPreview?(tab)
         replaceSubscription = tab.replaceInFileRequests.sink { [weak self, weak tab] in
-            guard let tab else { return }
-            self?.onReplaceInFile?(tab)
+            guard let self, let tab, search.canReplaceInFile else { return }
+            onReplaceInFile?(tab)
         }
         planTask?.cancel()
         let input = search.input
@@ -129,7 +138,7 @@ import OSLog
         switch result {
         case .success(let edits) where !edits.isEmpty:
             tab.strikePreview(edits.map { NSRange($0.range) })
-            tab.showReplacePreview(LeoReplacePreview(count: edits.count, canReplace: onReplaceInFile != nil))
+            tab.showReplacePreview(LeoReplacePreview(count: edits.count, canReplace: canReplaceInFile))
         case .success, .failure(.patternDoesNotCompile):
             clear(tab)
         case .failure(.cancelled):
@@ -158,7 +167,9 @@ import OSLog
 
     private func refreshCanReplace() {
         guard let tab = previewed, var preview = tab.replacePreview else { return }
-        preview.canReplace = onReplaceInFile != nil
+        preview.canReplace = canReplaceInFile
         tab.showReplacePreview(preview)
     }
+
+    private var canReplaceInFile: Bool { onReplaceInFile != nil && search.canReplaceInFile }
 }

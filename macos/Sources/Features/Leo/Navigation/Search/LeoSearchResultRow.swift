@@ -136,9 +136,29 @@ final class LeoSearchMatchRowView: NSTableCellView {
     required init?(coder: NSCoder) { nil }
 
     func show(_ match: LeoSearchMatch, replacements: [String]?) {
-        number.stringValue = "\(match.line)"
-        text.attributedStringValue = LeoSearchRowText.truncatingTail(LeoSearchResultText.attributed(match, replacements: replacements))
-        setAccessibilityLabel("Line \(match.line): \(text.stringValue)")
+        shown = (match, replacements)
+        render()
+    }
+
+    /// The text cuts its lead to the row's width: render again when that changes.
+    override func layout() {
+        super.layout()
+        if columns != shownColumns { render() }
+    }
+
+    private var shown: (match: LeoSearchMatch, replacements: [String]?)?
+    private var shownColumns: Int?
+    /// The characters the text can show: the row less the line number and margins.
+    private var columns: Int { LeoSearchResultText.columns(fitting: bounds.width - Self.textInset) }
+    private static let textInset: CGFloat = 22 + 30 + 8 + 6
+
+    private func render() {
+        guard let shown else { return }
+        shownColumns = columns
+        number.stringValue = "\(shown.match.line)"
+        text.attributedStringValue = LeoSearchRowText.truncatingTail(
+            LeoSearchResultText.attributed(shown.match, replacements: shown.replacements, columns: shownColumns))
+        setAccessibilityLabel("Line \(shown.match.line): \(text.stringValue)")
     }
 }
 

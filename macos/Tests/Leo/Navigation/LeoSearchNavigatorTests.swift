@@ -66,7 +66,7 @@ struct LeoSearchNavigatorTests {
 
         let row = LeoSearchResultText.attributed(match, replacements: [Self.new, Self.new])
 
-        let shown = "private var restore: \(Self.old)\(Self.new) = \(Self.old)\(Self.new)()"
+        let shown = "…restore: \(Self.old)\(Self.new) = \(Self.old)\(Self.new)()"
         #expect(row.string == shown)
         let struck = (shown as NSString).range(of: Self.old)
         let added = (shown as NSString).range(of: Self.new)
@@ -76,7 +76,7 @@ struct LeoSearchNavigatorTests {
         #expect(row.attribute(.backgroundColor, at: added.location, effectiveRange: nil) != nil)
         // Without a replacement the match is highlighted, not struck.
         let plain = LeoSearchResultText.attributed(match, replacements: nil)
-        #expect(plain.string == "private var restore: \(Self.old) = \(Self.old)()")
+        #expect(plain.string == "…restore: \(Self.old) = \(Self.old)()")
         #expect(plain.attribute(.strikethroughStyle, at: struck.location, effectiveRange: nil) == nil)
     }
 
@@ -150,10 +150,11 @@ struct LeoSearchNavigatorTests {
 
     private func open(
         _ sandbox: LeoFileSandbox, contents: String, reported: [LeoRgFile], replacement: String = new,
-        now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
+        access: @escaping @MainActor () -> any LeoFileAccess = { LeoFileAccessor.local() }
     ) async throws -> Opened {
         _ = try sandbox.file("a.swift", contents)
-        let pane = LeoRowPane(makeAccess: { _ in LeoFileAccessor.local() })
+        let pane = LeoRowPane(makeAccess: { _ in access() })
         let model = await LeoSearchTestSupport.searched(reported, pattern: Self.old, replacement: replacement, root: sandbox.root)
         let opener = LeoSearchResultOpener(
             search: model, host: .local, root: sandbox.root, tabs: { [weak pane] in pane?.focused }, now: now)
@@ -321,6 +322,90 @@ struct LeoSearchNavigatorTests {
             }
         }
         return count > 0 ? total / count : nil
+    }
+
+    /// Mockup 04 at a narrow column: about one token of lead, then the whole struck match and the
+    /// start of its replacement (a fixed lead used to fill the column before the match).
+    @Test
+    func aNarrowRowStillShowsTheMatchAndItsReplacement() throws {
+        let text = "        let closedTabs = makeRestorePolicy(for: window); self.restore = \(Self.old)(limit: 20)"
+        let match = LeoSearchMatch(line: 91, ranges: [Range((text as NSString).range(of: Self.old))!], lineText: text)
+        let row = LeoSearchMatchRowView(frame: NSRect(x: 0, y: 0, width: 280, height: 22))
+        let window = NSWindow(contentRect: row.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = row
+        defer { window.close() }
+        row.show(match, replacements: [Self.new])
+        row.layoutSubtreeIfNeeded()
+
+        // The replacement's green follows the whole struck match: any green in view means the
+        // match is wholly shown and the replacement has begun.
+        let rep = try #require(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+        row.cacheDisplay(in: row.bounds, to: rep)
+        var greenest: CGFloat = 0
+        for x in 0..<rep.pixelsWide {
+            for y in 0..<rep.pixelsHigh {
+                guard let rgb = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                greenest = max(greenest, rgb.greenComponent - rgb.redComponent)
+            }
+        }
+        #expect(greenest > Self.visibleTint)
+    }
+
+    /// Two opens whose files arrive out of order (⌘G held, or A then B on a slow remote): the
+    /// later one keeps the preview, and the earlier, arriving last, previews and reveals nothing.
+    @Test
+    func aLateOpenNeverTakesThePreviewFromANewerOne() async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            _ = try sandbox.file("b.swift", "\n\(Self.old)\n")
+            let gate = LeoReadGate(holding: "a.swift")
+            let reported = [
+                LeoRgFile(path: "a.swift", lines: [Self.line(1, Self.old)]),
+                LeoRgFile(path: "b.swift", lines: [Self.line(2, Self.old)]),
+            ]
+            let opened = try await open(
+                sandbox, contents: "\(Self.old)\n", reported: reported,
+                access: { LeoPathGatedAccess(base: LeoFileAccessor.local(), gate: gate) })
+            var previewedPaths: [String] = []
+            opened.opener.willPreview = { previewedPaths.append(($0.document?.fileID.path as NSString?)?.lastPathComponent ?? "?") }
+            let first = try #require(opened.model.files.first?.matches.first)
+            let slow = Task { await opened.opener.open(path: "a.swift", match: first) }
+            await leoWaitUntil { gate.isWaiting }
+            try #require(gate.isWaiting)
+
+            await opened.opener.open(path: "b.swift", match: try #require(opened.model.files.last?.matches.first))
+            let latest = try #require(opened.opener.previewed)
+            gate.open()
+            await slow.value
+            await opened.opener.settled()
+
+            #expect(opened.opener.previewed === latest)
+            #expect(previewedPaths == ["b.swift"])
+            #expect(latest.replacePreview?.count == 1)
+            #expect(opened.pane.tabs.selected === latest)
+            #expect(latest.reveal?.line == 2)
+            let early = opened.pane.tabs.tabs.first { $0 !== latest }
+            #expect(early?.replacePreview == nil)
+            await opened.pane.release()
+        }
+    }
+
+    /// An empty Replace field replaces nothing (the spec previews nothing for it, and a blind
+    /// delete of every match is unsafe): Replace All is off and says why.
+    @Test
+    func anEmptyReplacementDisablesReplaceAllWithItsReason() async {
+        let model = await LeoSearchTestSupport.searched(Self.twoFiles, pattern: Self.old)
+        let navigator = navigator(model)
+        navigator.onReplaceAll = {}
+        navigator.reloadNow()
+
+        #expect(!navigator.isReplaceAllEnabled)
+        #expect(navigator.replaceNote == LeoProjectSearchModel.emptyReplacementReason)
+
+        model.input.replacement = Self.new
+        navigator.reloadNow()
+        #expect(navigator.isReplaceAllEnabled)
+        #expect(navigator.replaceNote == nil)
     }
 
     @Test

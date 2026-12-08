@@ -77,3 +77,63 @@ enum LeoSearchTestSupport {
         return start..<(start + needle.utf8.count)
     }
 }
+
+/// Holds reads of one file until `open()`, so two opens can finish out of order.
+final class LeoReadGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let suffix: String
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(holding suffix: String) { self.suffix = suffix }
+
+    /// Whether a read of the held file is waiting.
+    var isWaiting: Bool { lock.withLock { !waiters.isEmpty } }
+
+    func enter(_ path: String) async {
+        guard path.hasSuffix(suffix) else { return }
+        await withCheckedContinuation { continuation in
+            let resume = lock.withLock { () -> Bool in
+                if isOpen { return true }
+                waiters.append(continuation)
+                return false
+            }
+            if resume { continuation.resume() }
+        }
+    }
+
+    func open() {
+        let all = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            isOpen = true
+            defer { waiters = [] }
+            return waiters
+        }
+        for continuation in all { continuation.resume() }
+    }
+}
+
+/// Local file access whose reads of the gate's file wait for it.
+struct LeoPathGatedAccess: LeoFileAccess {
+    let base: any LeoFileAccess
+    let gate: LeoReadGate
+
+    func list(_ path: String) async throws -> [LeoFileEntry] { try await base.list(path) }
+    func stat(_ path: String) async throws -> LeoFileStat { try await base.stat(path) }
+    func homeDirectory() async throws -> String { try await base.homeDirectory() }
+    func read(_ path: String, maxBytes: UInt64) async throws -> LeoFileContents {
+        await gate.enter(path)
+        return try await base.read(path, maxBytes: maxBytes)
+    }
+    func read(_ path: String, into sink: any LeoFileByteSink) async throws -> LeoFileStat {
+        await gate.enter(path)
+        return try await base.read(path, into: sink)
+    }
+    func write(_ data: Data, to path: String, expecting expected: LeoFileVersion?) async throws -> LeoFileStat {
+        try await base.write(data, to: path, expecting: expected)
+    }
+    func create(at path: String, from source: any LeoFileByteSource) async throws -> LeoFileStat {
+        try await base.create(at: path, from: source)
+    }
+    func remove(_ path: String) async throws { try await base.remove(path) }
+    func close() async { await base.close() }
+}
