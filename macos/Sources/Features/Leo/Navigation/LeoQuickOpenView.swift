@@ -21,6 +21,8 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
     private let scrollView = NSScrollView()
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
     private let statusLabel = NSTextField(labelWithString: "")
+    private var filesFooter = NSView()
+    private var symbolsFooter = NSView()
     private var listHeight: NSLayoutConstraint?
     private var subscriptions: Set<AnyCancellable> = []
     private var isSyncingSelection = false
@@ -50,6 +52,13 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
 
     override func updateLayer() {
         layer?.borderColor = NSColor.separatorColor.cgColor
+    }
+
+    /// Puts `text` in the field with the caret after it, as typing it would.
+    func setQuery(_ text: String) {
+        field.stringValue = text
+        field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        controller.setQuery(text)
     }
 
     /// The row the list highlights, -1 for none.
@@ -132,7 +141,9 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
 
         let sectionRow = Self.padded(sectionLabel, top: 8, bottom: 4)
         let statusRow = Self.padded(statusLabel, top: 4, bottom: 4)
-        let stack = NSStackView(views: [header, Self.separator(), sectionRow, scrollView, statusRow, Self.separator(), makeFooter()])
+        filesFooter = makeFooter()
+        symbolsFooter = makeSymbolsFooter()
+        let stack = NSStackView(views: [header, Self.separator(), sectionRow, scrollView, statusRow, Self.separator(), filesFooter, symbolsFooter])
         stack.orientation = .vertical
         stack.spacing = 0
         stack.alignment = .width
@@ -177,6 +188,20 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         return footer
     }
 
+    /// ↩ Jump · ↑↓ Preview in editor · ⌫ back to files, and what the list is of.
+    private func makeSymbolsFooter() -> NSView {
+        let hints = [("↩", "Jump"), ("↑↓", "Preview in editor"), ("⌫", "back to files")].map(Self.hint)
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        let scope = NSTextField(labelWithString: "This file only")
+        scope.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        scope.textColor = .secondaryLabelColor
+        let footer = NSStackView(views: hints + [spacer, scope])
+        footer.spacing = 14
+        footer.edgeInsets = NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 16)
+        return footer
+    }
+
     private static func hint(key: String, label: String) -> NSView {
         let keyLabel = NSTextField(labelWithString: key)
         keyLabel.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize - 1, weight: .regular)
@@ -192,8 +217,12 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
     // MARK: - Showing the model
 
     private func sync() {
-        titleTag.stringValue = controller.title
-        cachedTag.isHidden = !controller.isCached
+        let isSymbols = controller.isSymbolMode
+        titleTag.stringValue = isSymbols ? controller.symbols.header : controller.title
+        titleTag.superview?.isHidden = isSymbols && controller.symbols.header.isEmpty
+        cachedTag.isHidden = isSymbols || !controller.isCached
+        filesFooter.isHidden = isSymbols
+        symbolsFooter.isHidden = !isSymbols
         if field.stringValue != controller.query, field.currentEditor() == nil { field.stringValue = controller.query }
         // `reloadData` re-selects row 0 (the list allows no empty selection) and says so: that
         // notification is the view's own doing, not the user's, and must not reach the model.
@@ -201,39 +230,69 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         table.reloadData()
         isSyncingSelection = false
         syncSelection()
-        let shown = min(controller.rows.count, Self.visibleRows)
-        listHeight?.constant = LeoQuickOpenRowView.height * CGFloat(max(shown, 2))
-        scrollView.isHidden = controller.rows.isEmpty
-        sectionLabel.isHidden = controller.rows.isEmpty
+        let isEmpty = rowCount == 0
+        listHeight?.constant = min(max(listContentHeight, LeoQuickOpenRowView.height * 2), LeoQuickOpenRowView.height * CGFloat(Self.visibleRows))
+        scrollView.isHidden = isEmpty
+        sectionLabel.isHidden = isEmpty || isSymbols
         messageLabel.stringValue = emptyMessage
-        messageLabel.isHidden = !controller.rows.isEmpty
-        statusLabel.stringValue = controller.notice ?? controller.truncationNote ?? ""
+        messageLabel.isHidden = !isEmpty
+        statusLabel.stringValue = controller.notice ?? (isSymbols ? nil : controller.truncationNote) ?? ""
         statusLabel.textColor = controller.notice == nil ? .secondaryLabelColor : .systemOrange
         statusLabel.isHidden = statusLabel.stringValue.isEmpty
+    }
+
+    private var rowCount: Int { controller.isSymbolMode ? controller.symbols.items.count : controller.rows.count }
+
+    /// The rows' own heights added up: symbol lists mix short headers with two-line rows.
+    private var listContentHeight: CGFloat {
+        guard controller.isSymbolMode else { return LeoQuickOpenRowView.height * CGFloat(controller.rows.count) }
+        return controller.symbols.items.reduce(0) { $0 + Self.height(of: $1) }
+    }
+
+    private static func height(of item: LeoSymbolNavigator.Item) -> CGFloat {
+        if case .header = item { return LeoSymbolHeaderView.height }
+        return LeoSymbolRowView.twoLineHeight
     }
 
     private var emptyMessage: String {
         switch LeoQuickOpenQuery.parse(controller.query) {
         case .line(let line): "Go to line \(line) in the current file"
-        case .symbols: "Go to Symbol isn’t available yet"
+        case .symbols:
+            controller.symbols.isLoading ? "Reading symbols…" : controller.symbols.message ?? "No matching symbols"
         case .files:
             if controller.isLoading { "Listing files…" } else if controller.query.isEmpty { "No files" } else { "No matching files" }
         }
     }
 
     private func syncSelection() {
-        guard controller.rows.indices.contains(controller.selectedIndex), table.selectedRow != controller.selectedIndex else { return }
+        let selected = controller.isSymbolMode ? controller.symbols.selectedIndex : controller.selectedIndex
+        guard (0..<rowCount).contains(selected), table.selectedRow != selected else { return }
         isSyncingSelection = true
-        table.selectRowIndexes([controller.selectedIndex], byExtendingSelection: false)
-        table.scrollRowToVisible(controller.selectedIndex)
+        table.selectRowIndexes([selected], byExtendingSelection: false)
+        table.scrollRowToVisible(selected)
         isSyncingSelection = false
     }
 
     // MARK: - Table
 
-    func numberOfRows(in tableView: NSTableView) -> Int { controller.rows.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { rowCount }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        guard controller.isSymbolMode, controller.symbols.items.indices.contains(row) else { return LeoQuickOpenRowView.height }
+        return Self.height(of: controller.symbols.items[row])
+    }
+
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        guard controller.isSymbolMode, controller.symbols.items.indices.contains(row) else { return false }
+        return !controller.symbols.items[row].isSelectable
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        !self.tableView(tableView, isGroupRow: row)
+    }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        if controller.isSymbolMode { return symbolView(row: row) }
         let identifier = NSUserInterfaceItemIdentifier("row")
         let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? LeoQuickOpenRowView ?? {
             let made = LeoQuickOpenRowView(frame: .zero)
@@ -244,18 +303,50 @@ final class LeoQuickOpenView: NSVisualEffectView, NSTextFieldDelegate, NSTableVi
         return cell
     }
 
+    private func symbolView(row: Int) -> NSView? {
+        guard controller.symbols.items.indices.contains(row) else { return nil }
+        switch controller.symbols.items[row] {
+        case .header(let title):
+            let identifier = NSUserInterfaceItemIdentifier("symbolHeader")
+            let cell = table.makeView(withIdentifier: identifier, owner: self) as? LeoSymbolHeaderView ?? {
+                let made = LeoSymbolHeaderView(frame: .zero)
+                made.identifier = identifier
+                return made
+            }()
+            cell.show(title)
+            return cell
+        case .symbol(let item):
+            let identifier = NSUserInterfaceItemIdentifier("symbol")
+            let cell = table.makeView(withIdentifier: identifier, owner: self) as? LeoSymbolRowView ?? {
+                let made = LeoSymbolRowView(layout: .twoLine)
+                made.identifier = identifier
+                return made
+            }()
+            cell.show(item)
+            return cell
+        }
+    }
+
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        LeoQuickOpenTableRowView()
+        self.tableView(tableView, isGroupRow: row) ? NSTableRowView() : LeoQuickOpenTableRowView()
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !isSyncingSelection, table.selectedRow >= 0, controller.selectedIndex != table.selectedRow else { return }
-        controller.selectedIndex = table.selectedRow
+        guard !isSyncingSelection, table.selectedRow >= 0 else { return }
+        if controller.isSymbolMode {
+            controller.symbols.select(table.selectedRow)
+        } else if controller.selectedIndex != table.selectedRow {
+            controller.selectedIndex = table.selectedRow
+        }
     }
 
     @objc private func rowClicked() {
-        guard table.clickedRow >= 0 else { return }
-        controller.selectedIndex = table.clickedRow
+        guard table.clickedRow >= 0, tableView(table, shouldSelectRow: table.clickedRow) else { return }
+        if controller.isSymbolMode {
+            controller.symbols.select(table.clickedRow)
+        } else {
+            controller.selectedIndex = table.clickedRow
+        }
         run(Self.target(for: NSApp.currentEvent?.modifierFlags ?? []))
     }
 

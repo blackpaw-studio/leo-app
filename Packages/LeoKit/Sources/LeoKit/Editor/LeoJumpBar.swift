@@ -10,12 +10,19 @@ public enum LeoJumpBar {
     public struct OutlineEntry: Equatable, Sendable {
         public let name: String
         public let kind: String
+        /// 0-based.
         public let line: Int
+        /// The enclosing type, when there is one.
+        public let container: String?
+        /// The declaration's first line, trimmed.
+        public let signature: String
 
-        public init(name: String, kind: String, line: Int) {
+        public init(name: String, kind: String, line: Int, container: String? = nil, signature: String = "") {
             self.name = name
             self.kind = kind
             self.line = line
+            self.container = container
+            self.signature = signature
         }
     }
 
@@ -59,11 +66,8 @@ public enum LeoJumpBar {
     /// kind by name, each keeping source order.
     public static func outline(_ entries: [OutlineEntry]) -> [OutlineSection] {
         let titled = entries.map { (title: LeoSymbolKind.from(captureKind: $0.kind).groupTitle, entry: $0) }
-        let known = LeoSymbolKind.groupOrder
-        let others = Set(titled.map(\.title)).subtracting(known).sorted()
-        return (known + others).compactMap { title -> OutlineSection? in
-            let matching = titled.filter { $0.title == title }.map(\.entry)
-            return matching.isEmpty ? nil : OutlineSection(title: title, entries: matching)
+        return LeoSymbolKind.orderedGroupTitles(of: Set(titled.map(\.title))).map { title in
+            OutlineSection(title: title, entries: titled.filter { $0.title == title }.map(\.entry))
         }
     }
 }

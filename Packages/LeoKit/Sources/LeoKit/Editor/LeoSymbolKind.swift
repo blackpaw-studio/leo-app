@@ -60,3 +60,10 @@ public enum LeoSymbolKind: Equatable, Sendable {
     /// any other group after them, by name.
     public static let groupOrder = ["Types", "Functions", "Methods", "Properties", "Constants"]
 }
+
+extension LeoSymbolKind {
+    /// `groupOrder`'s titles that are in `present`, then the others by name.
+    public static func orderedGroupTitles(of present: Set<String>) -> [String] {
+        groupOrder.filter(present.contains) + present.subtracting(groupOrder).sorted()
+    }
+}

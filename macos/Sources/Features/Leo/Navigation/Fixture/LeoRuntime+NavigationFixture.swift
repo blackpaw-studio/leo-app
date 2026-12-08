@@ -19,6 +19,7 @@ extension LeoRuntime {
                 LeoNavigationFixture.logger.error("nav fixture: machine step failed: \(error.localizedDescription, privacy: .public)")
             }
         })
+        fixture.registerSymbolVerbs(driver: session.quickOpen)
         if let relative = spec.open {
             let local: (@MainActor (LeoHostID) throws -> any LeoFileAccess)? = spec.host == .local ? { _ in LeoFileAccessor.local() } : nil
             let file = LeoEditorFileID(host: spec.host, path: spec.workspace + "/" + relative)

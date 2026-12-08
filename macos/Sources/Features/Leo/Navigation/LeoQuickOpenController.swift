@@ -19,6 +19,8 @@ struct LeoQuickOpenEnvironment {
     var isHostOffline: @MainActor () -> Bool
     var open: @MainActor (_ file: LeoEditorFileID, _ line: Int?, _ toSide: Bool) async throws -> Void
     var reveal: @MainActor (_ absolutePath: String) async -> Void
+    /// The current file's symbols, for `@` (Go to Symbol).
+    var symbols = LeoSymbolEnvironment.none
 }
 
 /// Quick Open's model (spec 03a): ranks the cached file list for each query, and runs the
@@ -70,6 +72,8 @@ struct LeoQuickOpenEnvironment {
     private let environment: LeoQuickOpenEnvironment
     private let cache: LeoQuickOpenFileCache
     private let rank: Ranker
+    /// Go to Symbol: the `@` mode of this panel.
+    let symbols: LeoSymbolNavigator
     private var list: LeoQuickOpenListing?
     private var subscriptions: Set<AnyCancellable> = []
     private var rankTask: Task<Void, Never>?
@@ -87,6 +91,8 @@ struct LeoQuickOpenEnvironment {
         self.environment = environment
         self.cache = cache
         self.rank = rank
+        symbols = LeoSymbolNavigator(environment: environment.symbols)
+        symbols.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
         cache.$loaded.sink { [weak self] in self?.listChanged($0) }.store(in: &subscriptions)
         cache.$isRefreshing.sink { [weak self] in
             guard let self else { return }
@@ -116,15 +122,24 @@ struct LeoQuickOpenEnvironment {
         notice = nil
         resetsSelection = true
         startRanking()
+        updateSymbols()
     }
 
-    /// Waits for the listing and the ranking now under way.
+    /// The query starts with `@`: the panel lists the current file's symbols, not files.
+    var isSymbolMode: Bool {
+        if case .symbols = LeoQuickOpenQuery.parse(query) { return true }
+        return false
+    }
+
+    /// Waits for the listing, the ranking and the symbols now under way.
     func settled() async {
         await refreshTask?.value
         await rankTask?.value
+        await symbols.settled()
     }
 
     func moveSelection(by delta: Int) {
+        if isSymbolMode { return symbols.moveSelection(by: delta) }
         guard !rows.isEmpty else { return }
         selectedIndex = min(max(selectedIndex + delta, 0), rows.count - 1)
     }
@@ -156,7 +171,31 @@ struct LeoQuickOpenEnvironment {
             }
             await open(file, line: line, target: target, row: row)
         case .symbols:
+            // ⌥↩ and ⌘↩ mean a file; a symbol is in this one.
+            guard target == .editor else { return }
+            do {
+                if try await symbols.accept() { onFinish() }
+            } catch {
+                notice = LeoWorkspaceBrowserModel.message(for: error)
+            }
+        }
+    }
+
+    /// The panel is going without opening anything: the editor goes back to where it was.
+    func cancelSymbols() {
+        symbols.end(restoringScroll: true)
+    }
+
+    private func updateSymbols() {
+        guard case .symbols(let text) = LeoQuickOpenQuery.parse(query) else {
+            // ⌫ out of `@` (or any edit that drops it) is a way back to files.
+            if symbols.isShowing { cancelSymbols() }
             return
+        }
+        if symbols.isShowing {
+            symbols.setFilter(text)
+        } else {
+            symbols.begin(filter: text)
         }
     }
 
@@ -285,6 +324,7 @@ extension LeoQuickOpenEnvironment {
                     try await pane.focused.open(file, line: line)
                 }
             },
-            reveal: reveal)
+            reveal: reveal,
+            symbols: LeoSymbolEnvironment(session: { await LeoSymbolSession.make(tabs: pane.focused) }))
     }
 }
