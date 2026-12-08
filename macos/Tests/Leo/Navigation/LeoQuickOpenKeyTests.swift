@@ -218,4 +218,37 @@ struct LeoQuickOpenKeyTests {
         #expect(claimed)
         #expect(rig.revealed.paths == ["/w/a.txt"])
     }
+
+    // MARK: - Table and model
+
+    /// The model changes (`:5` empties the files at once) before the panel has refreshed its table,
+    /// and the table, still holding the old count, asks for a row: it must get one, not an index
+    /// past the end of the model's rows.
+    @Test
+    func theTableAsksForARowTheModelHasAlreadyDroppedAndGetsOne() async throws {
+        let rig = makeRig(root: "/w")
+        let cache = LeoQuickOpenFileCache(load: {
+            LeoLoadedFileList(list: LeoFileList(paths: ["a.txt", "b.txt"], isTruncated: false), origin: .git)
+        })
+        let environment = LeoQuickOpenEnvironment.make(
+            pane: rig.pane, scope: LeoQuickOpenScope(host: .local, path: "/w"), machineName: "This Mac",
+            isHostOffline: { false }, reveal: { _ in })
+        let controller = LeoQuickOpenController(environment: environment, cache: cache)
+        await controller.present()
+        await controller.settled()
+        let panel = LeoQuickOpenView(controller: controller)
+        let table = NSTableView()
+        // What the table holds from its last reload, until the panel refreshes it.
+        let countedByTable = panel.numberOfRows(in: table)
+        #expect(countedByTable == 2)
+
+        controller.setQuery(":5")
+        #expect(controller.rows.isEmpty, "the model dropped its rows at once")
+
+        for row in 0..<countedByTable {
+            #expect(panel.tableView(table, viewFor: nil, row: row) != nil, "every row the table counted has a view")
+        }
+        await redraw()
+        #expect(panel.numberOfRows(in: table) == 0, "the table catches up")
+    }
 }
