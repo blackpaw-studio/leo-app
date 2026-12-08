@@ -28,6 +28,9 @@ import OSLog
     /// Files planned at once: reads overlap (an SFTP round trip each), within the host's limits.
     static let planningWidth = 4
     static let cancelledMessage = "Replace All was cancelled. Nothing was changed."
+    static let tooMuchTextMessage = "Too much text to replace at once. Narrow the search."
+    /// Bytes of original and rewritten text a plan may hold before confirming: about 256 MB.
+    static let defaultPlanTextBudget = 256 << 20
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
 
     /// Set while a planned Replace All waits to be confirmed (the sheet shows it).
@@ -43,6 +46,7 @@ import OSLog
     private let store: @MainActor () -> LeoEditorDocumentStore?
     private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let policy: LeoEditorContentPolicy
+    private let planTextBudget: Int
     private let now: @Sendable () -> ContinuousClock.Instant
 
     private var pending: Pending?
@@ -51,12 +55,14 @@ import OSLog
     private var planningTask: Task<Result<Pending, Refusal>, Never>?
 
     /// `store` is the row's open documents (nil: none); `makeAccess` gives a file access for the
-    /// host, closed after each operation; `policy` decides what is text and its size limit.
+    /// host, closed after each operation; `policy` decides what is text and its size limit;
+    /// `planTextBudget` caps the original and rewritten text a plan holds until it is confirmed.
     init(
         search: LeoProjectSearchModel, host: LeoHostID, root: String,
         store: @escaping @MainActor () -> LeoEditorDocumentStore?,
         makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
         policy: LeoEditorContentPolicy = .default,
+        planTextBudget: Int = LeoReplaceAllCoordinator.defaultPlanTextBudget,
         now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
     ) {
         self.search = search
@@ -65,6 +71,7 @@ import OSLog
         self.store = store
         self.makeAccess = makeAccess
         self.policy = policy
+        self.planTextBudget = planTextBudget
         self.now = now
     }
 
@@ -258,6 +265,15 @@ import OSLog
         let target: Target
         let edits: [LeoReplaceEdit]
         let newText: String
+
+        /// Text this plan holds until it is confirmed: the rewrite, plus the original for a file
+        /// on disk (a buffer's text is the document's own).
+        var heldBytes: Int {
+            switch target {
+            case .buffer: newText.utf8.count
+            case .disk(_, let original, _): newText.utf8.count + original.count
+            }
+        }
     }
 
     private struct Pending {
@@ -292,10 +308,18 @@ import OSLog
             }
             for _ in 0..<Self.planningWidth { start() }
             var done = 0
+            var heldBytes = 0
             while let (index, result) = await group.next() {
                 if case .failure(let refusal) = result {
                     group.cancelAll()
                     return refusal
+                }
+                if case .success(.planned(let file)) = result {
+                    heldBytes += file.heldBytes
+                    guard heldBytes <= planTextBudget else {
+                        group.cancelAll()
+                        return Refusal(message: Self.tooMuchTextMessage)
+                    }
                 }
                 plans[index] = try? result.get()
                 done += 1
