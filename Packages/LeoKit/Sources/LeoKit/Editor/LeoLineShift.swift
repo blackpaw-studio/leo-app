@@ -69,6 +69,13 @@ public struct LeoLineShift: Equatable, Sendable {
         return lines.overlaps(startLine..<(keepsEndLine ? endLine : endLine + 1))
     }
 
+    /// Whether the edit removes `line` or joins it to the line below: it
+    /// lost its own start, or the replaced text includes its line break.
+    /// Typing within the line does neither.
+    public func joinsOrRemoves(line: Int) -> Bool {
+        lostStart(line) || (startLine <= line && line < endLine)
+    }
+
     /// A range of whole lines after the edit, or nil once nothing is left.
     /// A line the edit merged is outside the range whenever part of it was
     /// outside: an edit never puts text that was outside into the range.
