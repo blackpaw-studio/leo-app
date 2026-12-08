@@ -24,12 +24,10 @@ extension LeoTreeSitterDocument {
     struct FoldSource: Sendable {
         let language: Language
         let query: Query?
-        let isIndentation: Bool
 
-        init(language: LeoSyntaxLanguage, configuration: LanguageConfiguration) {
-            self.language = configuration.language
+        init(configuration: LanguageConfiguration) {
+            language = configuration.language
             query = configuration.queries[.custom("folds")]
-            isIndentation = language == .python
         }
     }
 
@@ -65,36 +63,20 @@ extension LeoTreeSitterDocument {
         }
     }
 
-    private nonisolated static let bracketPairs = [("{", "}"), ("[", "]"), ("(", ")")]
-
-    /// A named node whose first and last children are a matching bracket pair.
-    private nonisolated static func bracketQueries(for language: Language) -> [Query] {
-        bracketPairs.compactMap { open, close in
-            try? Query(language: language, data: Data("(_ . \"\(open)\" \"\(close)\" .) @fold".utf8))
-        }
-    }
-
     private nonisolated static func foldRanges(in source: String, using fold: FoldSource) -> [FoldRange] {
         let parser = Parser()
         guard (try? parser.setLanguage(fold.language)) != nil, let tree = parser.parse(source) else { return [] }
-        var queries: [(query: Query, isIndentation: Bool)] = []
-        if let query = fold.query { queries.append((query, fold.isIndentation)) }
-        // Grammars with no folds.scm fold on brackets; Python's blocks are indentation, so its
-        // brackets (lists, calls, dicts) come on top of its query.
-        if fold.query == nil || fold.isIndentation {
-            queries += bracketQueries(for: fold.language).map { ($0, false) }
-        }
+        guard let query = fold.query else { return [] }
         var longest: [Int: (end: Int, isIndentation: Bool)] = [:]
-        for (query, isIndentation) in queries {
-            for match in query.execute(in: tree) {
-                for capture in match.captures where capture.name == "fold" {
-                    let range = capture.node.pointRange
-                    let start = Int(range.lowerBound.row)
-                    // A node that swallows its trailing newline ends at column 0 of the next line.
-                    let end = Int(range.upperBound.row) - (range.upperBound.column == 0 ? 1 : 0)
-                    guard end > start, end > (longest[start]?.end ?? start) else { continue }
-                    longest[start] = (end, isIndentation)
-                }
+        for match in query.execute(in: tree) {
+            for capture in match.captures {
+                guard let name = capture.name, name == "fold" || name == "fold.indent" else { continue }
+                let range = capture.node.pointRange
+                let start = Int(range.lowerBound.row)
+                // A node that swallows its trailing newline ends at column 0 of the next line.
+                let end = Int(range.upperBound.row) - (range.upperBound.column == 0 ? 1 : 0)
+                guard end > start, end > (longest[start]?.end ?? start) else { continue }
+                longest[start] = (end, name == "fold.indent")
             }
         }
         guard !longest.isEmpty else { return [] }

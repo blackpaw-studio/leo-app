@@ -50,7 +50,26 @@ public enum LeoTreeSitterLanguages {
     }
 
     private static let grammars = LeoLoadCache<CacheKey, LanguageConfiguration> { key in
-        withOutlineQuery(load(key.language, fileExtension: key.isTSX ? "tsx" : nil), for: key.language)
+        withFoldsQuery(withOutlineQuery(load(key.language, fileExtension: key.isTSX ? "tsx" : nil), for: key.language), for: key.language)
+    }
+
+    /// Puts one compiled fold query under `.custom("folds")`: the grammar's own where it ships one
+    /// (Swift, Zig), else Leo's (`LeoFoldQueries`). Where none compiles there is no entry, so the
+    /// document has no folds and its highlighting is untouched.
+    private static func withFoldsQuery(_ configuration: LanguageConfiguration?, for language: LeoSyntaxLanguage) -> LanguageConfiguration? {
+        guard let configuration else { return nil }
+        var queries = configuration.queries
+        queries[.custom("folds")] = queries[.custom("folds")]
+            ?? compileFoldsQuery((language == .python ? [LeoFoldQueries.python] : []) + LeoFoldQueries.brackets, language: configuration.language)
+        return LanguageConfiguration(configuration.language, name: configuration.name, queries: queries)
+    }
+
+    /// One query from every source that compiles for `language` (a bracket pattern names tokens
+    /// some grammars don't have); nil when none does.
+    static func compileFoldsQuery(_ sources: [String], language: Language) -> Query? {
+        let valid = sources.filter { (try? Query(language: language, data: Data($0.utf8))) != nil }
+        guard !valid.isEmpty else { return nil }
+        return try? Query(language: language, data: Data(valid.joined(separator: "\n").utf8))
     }
 
     /// Swaps in Leo's outline query where the grammar's own tags query is missing or too coarse

@@ -82,7 +82,7 @@ public final class LeoTreeSitterDocument {
     /// it without building the string (nil: asks `content`, which copies it).
     /// `onInvalidate` is called with the (current) ranges whose highlights
     /// may have changed.
-    public init?(
+    public convenience init?(
         language: LeoSyntaxLanguage,
         fileExtension: String?,
         content: @escaping @MainActor () -> String,
@@ -90,10 +90,21 @@ public final class LeoTreeSitterDocument {
         onInvalidate: @escaping @MainActor (IndexSet) -> Void
     ) {
         guard let configuration = LeoTreeSitterLanguages.configuration(for: language, fileExtension: fileExtension) else { return nil }
+        self.init(configuration: configuration, language: language, content: content, length: length, onInvalidate: onInvalidate)
+    }
+
+    /// The designated init, for a host that built the `configuration` itself (a test strips its folds query).
+    init?(
+        configuration: LanguageConfiguration,
+        language: LeoSyntaxLanguage,
+        content: @escaping @MainActor () -> String,
+        length: (@MainActor () -> Int)? = nil,
+        onInvalidate: @escaping @MainActor (IndexSet) -> Void
+    ) {
         self.content = content
         tagsLanguage = configuration.language
         tagsQuery = configuration.queries[.custom("tags")]
-        foldSource = FoldSource(language: language, configuration: configuration)
+        foldSource = FoldSource(configuration: configuration)
         let inline = language == .markdown ? LeoTreeSitterLanguages.markdownInlineConfiguration() : nil
         let languageProvider: LanguageLayer.LanguageProvider = { name in
             name == "markdown_inline" ? inline : nil
