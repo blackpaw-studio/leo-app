@@ -204,6 +204,23 @@ None for Evan. The spikes decide the TextKit 2 hook for the projection.
 **Step 9 (perf)**
 - Release host hangs, so perf suites run Debug with `-O` (`LEO_TEST_OPTIMIZED=1`).
 
+**Step 9 review (perf)**
+- `LEO_TEST_OPTIMIZED=0` still triggers the optimized-build flag (any value counts).
+- Views that keep an index copy pay a per-part copy on the first in-place edit (perf only).
+
+**Cross-step review (whole branch)**
+- ⌘D in the find-bar field splits the terminal instead of selecting.
+- ⌘Z in group A of group B's edit inside A's fold changes text under A's fold (the text is correct).
+- Replace All skips `shouldChangeText`: folds between matches open, and matches inside folds change unrevealed (text correct).
+- A widened attribute-fixing range falls back to a wide edit (emoji/CJK; unverified).
+- Unbound keys are a no-op that collapses the carets.
+- A gutter fold during IME composition skips `moveCaretsOutOfFolds`.
+- ⌥⌘[ and ⌥⌘] menu equivalents never reach the terminal.
+- 200 carets spread across the document after Fold All were unmeasured at review; now measured (`twoHundredCaretsAcrossTheWholeDocumentAfterFoldAllKeystrokeIsWithinBudget`).
+
+**Pre-existing, not M2**
+- `LeoChatTextScaleTests/aLongMessageWithManyLinksIsLinkedInLinearTime` is a 4 s wall-clock check in LeoKit: 6.3 s at load 48, 1.2 s alone.
+
 ## Acceptance 7 mapping
 
 Test names are Swift Testing functions under `macos/Tests/Leo/Editor/` (app) or `Packages/*/Tests/` unless stated. "Capture" = Peekaboo captures from the gate (`gate-*.png`). "Manual" = Evan's list below.
@@ -227,5 +244,7 @@ Debug app on macOS 26, on a local file and a Dionysus file (agents can't drive r
 - **⌘D** in the editor versus the terminal.
 - **⌃⇧↑/↓** versus Mission Control settings.
 - **Gap field:** type in a comment box on a line next to a fold (Changes review).
-- **Light mode and two groups:** mockup 02 in light appearance; two groups on one file with different folds; an SFTP (Dionysus) file. The fixture could not produce them (no light override, no side-group verb, remote open failed).
+- **Light mode:** mockup 02 in light appearance. The fixture has no appearance override and the debug app stayed dark under a process-level one.
+- **Two groups:** two groups on one file with different folds. The fixture has no Open to the Side verb.
+- **SFTP (Dionysus) file:** `LEO_EDITOR_FIXTURE=Dionysus:<path>` raised an error alert and no editor opened. The alert text was not captured (the window capture showed the dimmed window only), so whether it is a fixture gap (no machine registry entry for that name) or a real bug is unconfirmed.
 - **Feel:** 5 MB folded/unfolded, 200 carets on the laptop, typing in group B after Fold All in group A.

@@ -209,6 +209,41 @@ struct LeoEngineM2PerfTests {
         #expect(keystroke <= Self.keystrokeBudget)
     }
 
+    /// The cross-step review's gap: the same spread of 200 carets, but after Fold All, so most carets sit on
+    /// folded headers and the keystroke goes through the fold model and the projection as well.
+    @Test func twoHundredCaretsAcrossTheWholeDocumentAfterFoldAllKeystrokeIsWithinBudget() async throws {
+        let fixture = try await Self.fixture()
+        let rig = LeoFoldTestRig(
+            LeoEditorBuffer(text: fixture.text, language: .swift, fileExtension: "swift"), ranges: fixture.ranges)
+        defer { rig.close() }
+        rig.textView.isMultiCursorEnabled = true
+        await rig.textView.highlighting.settled()
+        await rig.controller.foldAll()
+        let controller = try #require(rig.textView.multiCursor)
+        let lineCount = rig.buffer.lineIndex.lineCount
+        let lines = (0..<Self.caretCount).map { $0 * (lineCount - 1) / (Self.caretCount - 1) }
+        controller.setSelection(LeoMultiSelection(lines.map { line in
+            let range = rig.buffer.lineIndex.range(ofLine: line)!
+            return LeoCaret(range.lowerBound + min(3, max(range.count - 1, 0)))
+        }))
+        rig.view.scroll(toY: 0)
+        rig.view.layOut()
+        let carets = controller.cursorCount
+        let edits = rig.stack.characterEdits
+
+        let keystroke = await Self.measure {
+            rig.textView.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            rig.view.layOut()
+            await LeoFoldTestRig.mainQueueTurns()
+        }
+
+        Self.note("after Fold All: \(carets) carets on lines \(lines.first ?? 0)…\(lines.last ?? 0) of \(lineCount), \(rig.controller.model.ranges.count) fold ranges")
+        Self.report("200 carets across the whole document after Fold All, keystroke to next run-loop turns", keystroke, budget: Self.keystrokeBudget)
+        #expect(carets == Self.caretCount)
+        #expect(rig.stack.characterEdits - edits == 1)
+        #expect(keystroke <= Self.keystrokeBudget)
+    }
+
     /// The same keystroke with no fold controller on the view: what the fold model adds is the difference.
     @Test func twoHundredCaretsKeystrokeWithoutFoldsForComparison() async throws {
         let fixture = try await Self.fixture()

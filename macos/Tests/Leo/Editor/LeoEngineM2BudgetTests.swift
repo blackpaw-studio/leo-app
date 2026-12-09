@@ -99,6 +99,7 @@ struct LeoEngineM2BudgetTests {
         #expect(rig.stack.characterEdits - editsBefore == 1, "200 insertions reach the storage as one edit")
         #expect(rig.buffer.text.hasPrefix("lixne 0\nlixne 1\n"))
         #expect(controller.cursorCount == 200)
+        #expect(rig.buffer.lineIndex == LeoLineIndex(rig.buffer.text), "the in-place batch update kept the line index in step with the text")
     }
 
     // MARK: - Helpers
