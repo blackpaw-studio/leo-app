@@ -101,7 +101,7 @@ struct LeoPaneDockClosedStripTests {
             await harness.settle()
 
             expectContentFillsWindow(harness, "\(String(describing: layout)) \(scenario) after closing Files: \(describe(harness))")
-            #expect(harness.split.sidebarItem?.isCollapsed == sidebarBefore, "the sidebar is back as it was")
+            #expect(harness.split.sidebarItem?.isCollapsed == sidebarBefore, "\(String(describing: layout)) \(scenario): the sidebar is back as it was: \(describe(harness))")
         }
     }
 
@@ -165,5 +165,52 @@ struct LeoPaneDockClosedStripTests {
             #expect(harness.strip(harness.dock.filesStrip)?.tabBar.items.map(\.title) == ["Changes"], "and is back with Files")
             #expect(!openRightItems(harness).isEmpty || harness.dock.isIDE, "Files open shows the strip")
         }
+    }
+
+    // MARK: A file opened from Files
+
+    /// The user opened a file from the Files navigator, then closed Files: the strip stays on the
+    /// right and draws the editor (in the window, sized, nothing hidden above it, its text view in
+    /// the hierarchy), not an open item with nothing in it.
+    @Test(arguments: [nil, LeoIDELayout.dock, .split], Scenario.allCases)
+    func aFileOpenedFromFilesStaysDrawnInTheRightStripAfterFilesCloses(layout: LeoIDELayout?, scenario: Scenario) async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = makeHarness(layout: layout)
+            defer { harness.close() }
+            await harness.settle()
+            let browser = harness.pane.browser
+            await browser.open(LeoEditorAgentContext(host: .local, name: "alpha", workspace: sandbox.root))
+            await harness.settle()
+            await browser.openFile(try sandbox.file("a.swift", "let a = 1"))
+            await harness.settle()
+
+            await browser.close()
+            await harness.settle()
+            if scenario == .windowResizedWhileOpen {
+                harness.window.setContentSize(NSSize(width: 1_400, height: 900))
+                await harness.settle()
+            }
+
+            let state = "\(String(describing: layout)): \(describe(harness))"
+            let slot = try #require(harness.dock.rightStrip)
+            let strip = try #require(harness.strip(harness.dock.filesStrip))
+            #expect(harness.split.splitViewItem(for: slot)?.isCollapsed == false, "the strip is open: \(state)")
+            #expect(slot.hosted === harness.dock.filesStrip, "the right strip hosts Files' strip: \(state)")
+            let editor = try #require(strip.shown?.view, "the strip shows the editor: \(state)")
+            for (name, view) in [("slot", slot.view), ("strip", strip.view), ("editor", editor), ("text", strip.shown!.textView as NSView)] {
+                #expect(view.window === harness.window, "\(name) is in the window: \(state)")
+                #expect(!view.isHiddenOrHasHiddenAncestor, "\(name) is hidden: \(state)")
+                #expect(harness.frame(of: view).width >= 100 && harness.frame(of: view).height >= 100, "\(name) has no size: \(harness.frame(of: view)) \(state)")
+            }
+            expectEditorFillsStrip(harness, slot: slot, strip: strip)
+        }
+    }
+
+    private func expectEditorFillsStrip(_ harness: LeoPaneDockTestHarness, slot: LeoDockSlotViewController, strip: LeoEditorTabsViewController) {
+        let slotFrame = harness.frame(of: slot.view)
+        let windowWidth = harness.window.contentView?.bounds.width ?? 0
+        #expect(abs(slotFrame.maxX - windowWidth) <= 1, "the strip ends at \(slotFrame.maxX) of \(windowWidth)")
+        let stripFrame = harness.frame(of: strip.view)
+        #expect(abs(stripFrame.minX - slotFrame.minX) <= 1 && abs(stripFrame.maxX - slotFrame.maxX) <= 1, "the strip fills its slot")
     }
 }

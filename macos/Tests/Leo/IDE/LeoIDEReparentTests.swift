@@ -131,6 +131,38 @@ struct LeoIDEReparentTests {
         }
     }
 
+    /// A file opened from Files, then Files closed (the real surface in the terminal column): the
+    /// editor strip is back on the right edge and draws the editor, not an open item with nothing in it.
+    @Test(
+        .enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } },
+        arguments: [LeoIDELayout.dock, .split], [true, false])
+    func aFileOpenedFromFilesIsDrawnInTheRightStripAfterFilesCloses(layout: LeoIDELayout, sidebarVisible: Bool) async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make(sidebarVisible: sidebarVisible)
+            defer { harness.close() }
+            harness.ideLayout.set(layout)
+            await harness.openFiles(in: sandbox)
+            await harness.openFileFromNavigator(try sandbox.file("a.swift", "let a = 1"))
+
+            await harness.closeFiles()
+
+            let slot = try #require(harness.dock.rightStrip)
+            let strip = try #require(harness.dock.filesStrip?.activeChild as? LeoEditorTabsViewController)
+            let item = try #require(harness.split.splitViewItem(for: slot))
+            #expect(!item.isCollapsed, "\(layout): the strip is open")
+            #expect(slot.hosted === harness.dock.filesStrip, "\(layout): the right strip hosts Files' strip")
+            let text = try #require(strip.shown?.textView, "\(layout): the strip shows the editor")
+            for (name, view) in [("slot", slot.view), ("strip", strip.view), ("text", text as NSView)] {
+                let frame = view.convert(view.bounds, to: nil)
+                #expect(view.window === harness.window && !view.isHiddenOrHasHiddenAncestor, "\(layout): \(name) isn't showing")
+                #expect(frame.width >= 100 && frame.height >= 100, "\(layout): \(name) has no size: \(frame)")
+            }
+            let width = harness.window.contentView?.bounds.width ?? 0
+            let slotFrame = slot.view.convert(slot.view.bounds, to: nil)
+            #expect(abs(slotFrame.maxX - width) <= 1, "\(layout): the strip ends at \(slotFrame.maxX) of \(width)")
+        }
+    }
+
     @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
     func surfaceIsNeverDeallocatedOrRecreated() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in
@@ -312,6 +344,12 @@ struct LeoIDEReparentTests {
 
     func openFile(_ path: String) async throws {
         try await pane.tabs.open(LeoEditorFileID(host: .local, path: path))
+        await settle()
+    }
+
+    /// A click on a row in Files: the navigator's own open path.
+    func openFileFromNavigator(_ path: String) async {
+        await pane.browser.openFile(path)
         await settle()
     }
 

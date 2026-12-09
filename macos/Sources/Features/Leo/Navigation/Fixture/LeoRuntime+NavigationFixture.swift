@@ -11,7 +11,7 @@ extension LeoRuntime {
         let pane = await fixtureRowPane(for: spec, in: session)
         let agent = LeoEditorAgentContext(host: spec.host, name: spec.row ?? "nav-fixture", workspace: spec.workspace)
         await pane.browser.open(agent)
-        fixture.registerFilesVerbs(session: session, agent: agent)
+        fixture.registerFilesVerbs(session: session, model: model, agent: agent)
         fixture.registerQuickOpenVerbs(driver: session.quickOpen, setMachineEnabled: { [weak self] isEnabled in
             guard let self, spec.host != .local else {
                 LeoNavigationFixture.logger.error("nav fixture: machine step ignored, the fixture workspace is on This Mac")
