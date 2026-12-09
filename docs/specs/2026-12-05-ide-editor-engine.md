@@ -206,7 +206,7 @@ None for Evan. The spikes decide the TextKit 2 hook for the projection.
 
 ## Acceptance 7 mapping
 
-Test names are Swift Testing functions under `macos/Tests/Leo/Editor/` (app) or `Packages/*/Tests/` unless stated. "Capture" = `scratch`-free Peekaboo captures from the gate (`gate-*.png`). "Manual" = Evan's list below.
+Test names are Swift Testing functions under `macos/Tests/Leo/Editor/` (app) or `Packages/*/Tests/` unless stated. "Capture" = Peekaboo captures from the gate (`gate-*.png`). "Manual" = Evan's list below.
 
 | Check | Projection / folding | Multi-cursor |
 |---|---|---|
