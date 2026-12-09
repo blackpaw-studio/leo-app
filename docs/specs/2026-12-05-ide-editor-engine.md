@@ -133,3 +133,118 @@ If a spike fails, its feature is cut from M2 and the failure goes back to Evan w
 ## Open questions
 
 None for Evan. The spikes decide the TextKit 2 hook for the projection.
+
+## Decisions made during build (M2)
+
+- **Folds are inline**, as mockup 02 draws them: `init(…) { ··· 1 line }` is one row. A fold hides lines `start+1 … end` when the closing line is only delimiters (`}`, `)`, `]`, plus an optional `,` or `;`), otherwise `start+1 … end−1`. No hidden line is enumerated and there is no placeholder row, so TextKit navigation skips the fold and no caret can sit on hidden text. The header fragment (`LeoFoldPillFragment`) draws ` ··· N lines` plus the closing text. The `.row` pill is the named fallback and was not needed.
+- **`LeoTextProjection.HiddenRange.presentation: .row | .inline`.** Folds use `.inline`; the diff and merge views keep `.row`. Nested folds live in `LeoFoldModel`; the projection gets only the outermost folded ranges, so unfolding an outer fold leaves inner folds folded.
+- **Reveal policy.** Unfolding: a pill click, a chevron, Unfold, a find match, a go-to line or symbol, ⌘D landing in a fold ("⌘D into a fold opens it"), and an edit that touches a fold. Typing at carets opens only the folds a caret touches (per-caret edit ranges feed `shouldChangeText`, not one span first→last). A plain caret move that settles inside folded text snaps past the fold in its direction and the fold stays. Fold and unfold never enter undo. `onRevealHidden` carries a `reason` (`.edit`, `.pointer`, `.selection(isUserMove:)`); diff views ignore it.
+- **Fold All / Unfold All.** Fold All folds every fold range (VS Code semantics, depth 1 on screen); Unfold All clears the model. Fold ranges come from the parse tree off the main actor, cached per tree revision, from a second `TreeSitterClient` (+64 MB at 5 MB, +125 MB with cached ranges; tripwire 150 MB).
+- **Bindings (final).** ⌥-click toggles a caret, ⌥-drag makes a column selection, Esc collapses to the primary caret, ⇧-arrows extend each caret. ⌃⇧↑/⌃⇧↓ add a caret above/below, in the editor's `keyDown` only (terminal focus reaches the surface). ⌘D (Select Next Occurrence) is editor-first via `LeoFindableTextView.performKeyEquivalent` and stays Split Right everywhere else; VS Code semantics (whole-word, case-sensitive from a caret expansion; literal substring from a user selection). ⌥⌘[ Fold and ⌥⌘] Unfold. Fold All and Unfold All are menu only.
+- **Code Folding menu lives under Edit.** Leo has no Editor menu; the items sit in an Edit ▸ Code Folding submenu, and Select Next Occurrence under Edit ▸ Find.
+- **Python folds** use a Leo-authored `folds.scm` (indentation blocks, no closing line hidden). YAML and Markdown get bracket folds only; real queries are on the backlog.
+- **Multi-cursor is for editor tabs only.** Diff sides and the merge result keep one caret; multi-cursor there is on the backlog. A reload, a marked-text start, or a click on the primary collapses to one caret.
+- **Chevrons** sit on every fold start; expanded ones are dimmed, folded ones accent-coloured.
+
+## Accepted risks (M2)
+
+**Step 1 (projection)**
+- Whole-line insert or undo at a fold body's start becomes the host line (undo/programmatic only).
+- Backspace at column 0 of a fold header drops the fold (conservative).
+- A caret between a CRLF pair (the buffer counts `\r\n` as one).
+
+**Step 2 (fold model)**
+- `} else {` refold folds the previous sibling.
+- `hidesClosingLine` is stale until the reparse lands.
+- Cross-group or reload fold state can leave a body empty if the projection isn't rebuilt from the model.
+- A direct `LeoFoldRange(hidesClosingLine: true)` defaults `closesWithDelimiters`; only `make` builds indentation ranges.
+
+**Step 3 (fold ranges)**
+- `content()` copies the document text.
+- A Python trailing comment on a block header.
+- A second parse tree: tens of MB at 5 MB, and two parses on open.
+
+**Step 4 (fold controller)**
+- Empty multi-carets stay in a fold after Fold (typing pops the fold, no text lost).
+- Multi-carets step out of a fold in the primary's direction.
+- `fold(at:)` while a parse is pending uses shifted ranges.
+- A nil parse clears folds.
+- Fold All over `maxSeparateRefreshes` refreshes one span.
+- `LeoFoldModel.applying` sorts per keystroke.
+- The header-end fallback is 0 when the header line is missing.
+
+**Step 5 (gutter and menu)**
+- `foldAtCaret` reads its line before the parse await.
+- Fold is enabled with no block under the caret (a no-op, as in VS Code).
+- A backward selection uses its start.
+- The SF symbol is resolved per draw; accessibility children are recreated per pass.
+- A 16 pt lane shows in plain text.
+- ⌥⌘[ and ⌥⌘] chords on non-US layouts.
+
+**Step 6–7 (multi-selection and controller)**
+- CJK glyph width counts as 1 in column selections.
+- A close race can misplace carets (no text lost).
+- Press-and-hold accents apply at the primary only when there are several carets.
+- A click exactly on the primary with all-empty carets keeps the extras.
+- Page Down and scroll-only commands collapse the carets.
+
+**Step 8 (gestures and keys)**
+- Undoing a multi-caret edit can reveal one span.
+- ←/→ with several carets can sit inside a fold (typing reveals it).
+- The ⌘D menu item shows the same key as Split Right.
+- ⌘D during IME composition commits the marked text, then selects.
+- A duplicate ⌘D relies on File-before-Edit order if Ghostty's path falls through to NSMenu.
+- ↑/↓ lays out each caret's paragraph, including off-screen ones.
+- Caret blink restarts on refresh; overlay blink sync is a manual check.
+- ⌥-drag autoscroll only on mouse move; column drag past EOL counts space widths.
+- Carets scrolled into view rely on the overlay pass on scroll.
+- The real ⌥-gesture event path is manual-only; tests inject the source (26.2 flips y for queue-posted mouse events).
+- `cmdDWithTerminalFocusedSplits` uses the fixed shortcut, not Ghostty's synced path.
+
+**Step 9 (perf)**
+- Release host hangs, so perf suites run Debug with `-O` (`LEO_TEST_OPTIMIZED=1`).
+
+**Step 9 review (perf)**
+- `LEO_TEST_OPTIMIZED=0` still triggers the optimized-build flag (any value counts).
+- Views that keep an index copy pay a per-part copy on the first in-place edit (perf only).
+
+**Cross-step review (whole branch)**
+- ⌘D in the find-bar field splits the terminal instead of selecting.
+- ⌘Z in group A of group B's edit inside A's fold changes text under A's fold (the text is correct).
+- Replace All skips `shouldChangeText`: folds between matches open, and matches inside folds change unrevealed (text correct).
+- A widened attribute-fixing range falls back to a wide edit (emoji/CJK; unverified).
+- Unbound keys are a no-op that collapses the carets.
+- A gutter fold during IME composition skips `moveCaretsOutOfFolds`.
+- ⌥⌘[ and ⌥⌘] menu equivalents never reach the terminal.
+- **Fixed:** 200 carets spread over the whole 5 MB document after Fold All took about 10.5–11.0 s per keystroke. Typing within a line no longer rebuilds the fold model or projection per caret, the fold controller skips its reconcile scan while nothing it depends on was replaced, and a keystroke whose carets sit in folds opens them in one show. Now 39.7 ms with the carets on shown rows (budget 50 ms, `twoHundredCaretsOnShownRowsAfterFoldAllKeystrokeIsWithinBudget`) and 41.0 ms with them inside folds (budget 200 ms: a rare single reveal event, `twoHundredCaretsInsideFoldsAfterFoldAllKeystrokeIsWithinTheRevealBudget`), at load 30–35, LEO_PERF only.
+
+**Pre-existing, not M2**
+- `LeoChatTextScaleTests/aLongMessageWithManyLinksIsLinkedInLinearTime` is a 4 s wall-clock check in LeoKit: 6.3 s at load 48, 1.2 s alone.
+
+## Acceptance 7 mapping
+
+Test names are Swift Testing functions under `macos/Tests/Leo/Editor/` (app) or `Packages/*/Tests/` unless stated. "Capture" = Peekaboo captures from the gate (`gate-*.png`). "Manual" = Evan's list below.
+
+| Check | Projection / folding | Multi-cursor |
+|---|---|---|
+| IME | `foldWaitsForMarkedTextThenLands` (LeoFoldControllerTests), `applyWaitsForTheCompositionThenLands` (LeoProjectionCompositionTests); Manual: Kotoeri at a header's end, after a fold, inside an unfolded body, local and Dionysus | `markedTextWithThreeCaretsCollapsesFirstNoLostText` (LeoMultiCursorControllerTests); Manual: Kotoeri with 3 carets collapses to 1, single-caret composition unchanged |
+| VoiceOver | `headerRowAccessibilityReadsLinesFolded` ("…, 3 lines folded"), `aPillIsAButtonWhosePressReveals` (LeoProjectionPillAccessibilityTests); hidden text is never enumerated (`foldDrawsNoHiddenRowsAndPillOnHeader`); Manual: speech | `accessibilityReportsPrimaryAndAnnouncesCount` ("3 cursors", primary's line); Manual: speech |
+| Undo | `foldUnfoldNeverEnterUndoAndStorageIdentical`; `unfoldingOuterKeepsInnerFolded`; `typingAtHeaderEndKeepsFold` | `oneUndoRestoresTextAndAllCarets`, `redoReappliesTextAndCarets`, `consecutiveKeystrokesAreSeparateUndoSteps`; Manual: real-event ⌘Z ×3 after `abc` at 3 carets |
+| 5 MB file | `LeoEngineM2PerfTests` fold-all/unfold-all (top and mid-file, ≤ 100 ms), `scrollingFoldedHasNoStallOverBudget` (no run-loop pass > 50 ms), `LeoEngineM2BudgetTests` (`keystrokeRegeneratesBoundedParagraphsPerViewAfterFoldAll`, `foldAllRefreshIsOneSpan`), `LeoFoldTreeMemoryPerfTests`; Capture `gate-5mb-foldall.png`; Manual: feel | `twoHundredCaretsKeystrokeIsWithinBudget`, `twoHundredCaretsAcrossTheWholeDocumentKeystrokeIsWithinBudget` (≤ 50 ms), `twoHundredCaretsKeystrokeIsOneStorageEdit`; Manual: 200 carets on the laptop |
+| Also | Gap row: Changes review's existing comment-box tests (`LeoCommentBoxTests`, `LeoDiffViewCommentFocusTests`) on projection hook A, plus a manual check of the live field in a gap. Inline pills, chevrons: `collapsedChevronOnFoldedHeader`, Capture `gate-02-dark.png` (light: manual, the debug app renders dark whatever the process appearance); two groups with different folds: `foldInGroupACausesNoProcessEditingInB` plus manual (the fixture has no Open to the Side verb) | ⌘D: `cmdDInEditorSelectsNext`, `cmdDWithTerminalFocusedSplits`, `nextOccurrenceIntoFoldUnfoldsIt`; ⌥-drag column: `optionDragColumnOverShortLine`, `optionDragAcrossAFoldSkipsItsHiddenLines` (real ⌥ event path: Manual); ⌥-click: `optionClickAddsAndRemoves`; Esc: `escCollapsesToPrimary`; ⇧-arrow: `shiftRightExtendsEach`; ⌃⇧↑/↓: `ctrlShiftUpAddsCaretAbove`, `ctrlShiftUpInTerminalReachesSurface`; capture `gate-02-dark.png` (3 carets, "3 cursors") |
+
+## Manual checks for Evan
+
+Debug app on macOS 26, on a local file and a Dionysus file (agents can't drive real typing):
+- **Kotoeri:** at a fold header's end, after a fold, inside an unfolded body; then with 3 carets (collapses to 1, no lost text).
+- **VoiceOver:** a folded header reads "N lines folded"; "3 cursors"; the primary's line.
+- **Real-event undo:** type `abc` at 3 carets, then ⌘Z ×3.
+- **⌥-drag** with a mouse (column selection, ⌥-click add/remove).
+- **Caret blink** phase, and carets hidden when the window resigns key.
+- **⌘D** in the editor versus the terminal.
+- **⌃⇧↑/↓** versus Mission Control settings.
+- **Gap field:** type in a comment box on a line next to a fold (Changes review).
+- **Light mode:** mockup 02 in light appearance. The fixture has no appearance override and the debug app stayed dark under a process-level one.
+- **Two groups:** two groups on one file with different folds. The fixture has no Open to the Side verb.
+- **SFTP (Dionysus) file:** `LEO_EDITOR_FIXTURE=Dionysus:<path>` raised an error alert and no editor opened. The alert text was not captured (the window capture showed the dimmed window only), so whether it is a fixture gap (no machine registry entry for that name) or a real bug is unconfirmed.
+- **Feel:** 5 MB folded/unfolded, 200 carets on the laptop, typing in group B after Fold All in group A.

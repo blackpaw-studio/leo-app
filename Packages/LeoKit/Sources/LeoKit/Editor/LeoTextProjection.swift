@@ -218,6 +218,25 @@ public struct LeoTextProjection: Equatable, Sendable {
         LeoTextProjection(hidden: hiddenRanges.filter { !$0.lines.overlaps(lines) }, gaps: gaps)
     }
 
+    /// The same projection without the hidden ranges touching any of `lines`: what removing them one after
+    /// another leaves, in one pass.
+    public func removingHidden(intersectingAny lines: [ClosedRange<Int>]) -> LeoTextProjection {
+        let removed = leoCoalesced(lines.map { $0.lowerBound..<($0.upperBound + 1) })
+        guard !removed.isEmpty else { return self }
+        return LeoTextProjection(hidden: hiddenRanges.filter { !Self.overlapsAny($0.lines, in: removed) }, gaps: gaps)
+    }
+
+    /// Whether `lines` overlaps one of `sorted` (disjoint, ascending).
+    private static func overlapsAny(_ lines: Range<Int>, in sorted: [Range<Int>]) -> Bool {
+        var low = 0
+        var high = sorted.count
+        while low < high {
+            let mid = (low + high) / 2
+            if sorted[mid].upperBound <= lines.lowerBound { low = mid + 1 } else { high = mid }
+        }
+        return low < sorted.count && sorted[low].lowerBound < lines.upperBound
+    }
+
     /// The hidden ranges `edit` (to the text `lines` indexes) would change:
     /// it replaces some of their text or joins it to a visible line. A view
     /// reveals these before the edit lands, so no edit reaches hidden text.
@@ -233,10 +252,22 @@ public struct LeoTextProjection: Equatable, Sendable {
     /// line was merged into the line above moves there (and sums with any
     /// gap already there). A hidden range keeps only lines that were wholly
     /// inside it, and goes when none are left.
+    ///
+    /// An edit that keeps every line's number changes none of this, and returns `self`.
     public func applying(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoTextProjection {
         guard !isIdentity else { return self }
         let shift = LeoLineShift(edit, in: lines)
-        return LeoTextProjection(
+        return shift.keepsLineNumbers ? self : applied(shift, edit, in: lines)
+    }
+
+    /// `applying` without its fast path. The tests hold the two equal.
+    func appliedInFull(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoTextProjection {
+        guard !isIdentity else { return self }
+        return applied(LeoLineShift(edit, in: lines), edit, in: lines)
+    }
+
+    private func applied(_ shift: LeoLineShift, _ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoTextProjection {
+        LeoTextProjection(
             hidden: hiddenRanges.compactMap { range in
                 guard !(range.presentation == .inline && shift.detachesHost(range.lines.lowerBound - 1, by: edit, in: lines)) else { return nil }
                 return shift.range(range.lines).map {

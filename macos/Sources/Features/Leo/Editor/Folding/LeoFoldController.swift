@@ -23,8 +23,15 @@ final class LeoFoldController {
     nonisolated static let didChange = Notification.Name("studio.blackpaw.leo.foldsDidChange")
 
     private(set) var model = LeoFoldModel() {
-        didSet { NotificationCenter.default.post(name: Self.didChange, object: stack?.textView) }
+        didSet {
+            modelRevision &+= 1
+            NotificationCenter.default.post(name: Self.didChange, object: stack?.textView)
+        }
     }
+    /// Bumped whenever the model is replaced.
+    private var modelRevision = 0
+    /// The model and shown-projection revisions at the last scan that found no fold the view dropped.
+    private var cleanStamp: [Int]?
     private weak var stack: LeoEditorViewStack?
     private let source: LeoFoldRangeSource
     private let labels: LeoFoldLabels
@@ -36,6 +43,8 @@ final class LeoFoldController {
     private var refreshTask: Task<Void, Never>?
     /// A projection fix-up waiting for the edit in progress to finish.
     private var isShowScheduled = false
+    /// Full scans of the model against the shown projection (a probe: a keystroke at hundreds of carets does one).
+    private(set) var reconcileScans = 0
     private var documentObserver: NSObjectProtocol?
 
     init(
@@ -72,6 +81,7 @@ final class LeoFoldController {
         let controller = LeoFoldController(stack: stack, source: source ?? .highlighting(of: stack), sleep: sleep)
         stack.foldController = controller
         stack.onRevealHidden = { [weak controller] request in controller?.reveal(request) }
+        stack.onRevealHiddenBatch = { [weak controller] requests in controller?.reveal(requests) }
         controller.scheduleRefresh(after: nil)
         return controller
     }
@@ -209,6 +219,24 @@ final class LeoFoldController {
 
     // MARK: - From the view
 
+    /// Several reveals of one keystroke: for an edit, every fold they hold opens in one model change
+    /// (opening rebuilds the model, so one per reveal is a rebuild per caret). Other reasons go one by one.
+    func reveal(_ requests: [LeoRevealRequest]) {
+        guard requests.allSatisfy({ $0.reason == .edit }) else { return requests.forEach(reveal) }
+        let hidden = requests.map(\.hidden.lines).sorted { $0.lowerBound < $1.lowerBound }
+        model = model.opening(model.foldedRanges.filter { range in
+            // The first hidden range ending after the fold's first hidden line (they are disjoint and ascending).
+            let lines = range.hiddenLines
+            var low = 0
+            var high = hidden.count
+            while low < high {
+                let mid = (low + high) / 2
+                if hidden[mid].upperBound <= lines.lowerBound { low = mid + 1 } else { high = mid }
+            }
+            return low < hidden.count && hidden[low].lowerBound < lines.upperBound
+        })
+    }
+
     /// The user reached folded text (decision 3).
     func reveal(_ request: LeoRevealRequest) {
         let hidden = request.hidden.lines
@@ -235,7 +263,9 @@ final class LeoFoldController {
     /// are asked for again once typing pauses.
     func textWillChange(_ edit: LeoLineEdit, in lines: LeoLineIndex, shownBefore: LeoTextProjection) {
         generation += 1
-        if !model.isEmpty { model = model.applying(edit, in: lines) }
+        // An edit that keeps line numbers (typing within a line) moves no fold: the model stays as it is, so
+        // a keystroke at hundreds of carets doesn't rebuild it for each.
+        if !model.isEmpty, !LeoLineShift(edit, in: lines).keepsLineNumbers { model = model.applying(edit, in: lines) }
         if !model.folded.isEmpty || !shownBefore.hiddenRanges.isEmpty {
             reconcile(touched: !shownBefore.hiddenRanges(touchedBy: edit, in: lines).isEmpty)
         }
@@ -249,10 +279,16 @@ final class LeoFoldController {
     private func reconcile(touched: Bool) {
         guard let stack else { return }
         let shown = stack.intendedProjection
-        let visible = model.foldedRanges.filter { range in
-            let lines = range.hiddenLines
-            return !shown.hiddenRanges(intersecting: lines.lowerBound...(lines.upperBound - 1))
-                .contains { $0.lines.lowerBound <= lines.lowerBound && lines.upperBound <= $0.lines.upperBound }
+        // The answer depends only on the model and the shown projection: while neither has been replaced
+        // since a scan that found nothing, there is nothing to find.
+        let stamp = [modelRevision] + stack.intendedProjectionStamp
+        let visible: [LeoFoldRange]
+        if cleanStamp == stamp {
+            visible = []
+        } else {
+            reconcileScans += 1
+            visible = model.foldedRangesNotHidden(by: shown)
+            cleanStamp = visible.isEmpty ? stamp : nil
         }
         if !visible.isEmpty { model = model.opening(visible) }
         guard touched || !visible.isEmpty, !isShowScheduled else { return }

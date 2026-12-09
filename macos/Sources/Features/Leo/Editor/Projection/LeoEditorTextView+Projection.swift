@@ -15,12 +15,13 @@ extension LeoEditorTextView {
     func revealHiddenText(touching ranges: [NSRange], replacements: [String]?) {
         guard let stack = viewStack, !stack.projection.hiddenRanges.isEmpty, let replacements else { return }
         let index = lineIndex
-        for (range, replacement) in zip(ranges, replacements) where range.location != NSNotFound {
+        // Every edit's hidden ranges, asked of the projection as it is now (the edits are disjoint and a reveal
+        // removes only the ranges it names), then revealed together: one show for a keystroke at many carets.
+        let touched = zip(ranges, replacements).filter { $0.0.location != NSNotFound }.flatMap { range, replacement in
             let edit = LeoLineEdit(range: range.location..<NSMaxRange(range), replacement: replacement)
-            for hidden in stack.projection.hiddenRanges(touchedBy: edit, in: index) {
-                stack.revealHidden(touching: hidden.closedLines, reason: .edit)
-            }
+            return stack.projection.hiddenRanges(touchedBy: edit, in: index).map(\.closedLines)
         }
+        stack.revealHidden(touchingAny: touched, reason: .edit)
     }
 
     /// A jump (go to line, a symbol, a link) is about to put the caret at
