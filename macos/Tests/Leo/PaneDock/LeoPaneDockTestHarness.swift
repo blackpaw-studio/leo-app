@@ -24,7 +24,8 @@ import Testing
         return panes
     }
 
-    init(presence: FakePresence, store: LeoPaneDockStore, agentPane: Bool = false, panes: LeoRowPanes? = nil) {
+    init(presence: FakePresence, store: LeoPaneDockStore, agentPane: Bool = false, panes: LeoRowPanes? = nil,
+         ideLayout: LeoIDELayoutStore? = nil, sidebarVisible: Bool = false) {
         self.panes = panes ?? Self.makePanes(presence: presence)
         let defaults = LeoInMemoryDefaults()
         agentPaneModel = agentPane
@@ -32,9 +33,9 @@ import Testing
                 surfaces: nil, settings: LeoBuiltInPaneSettings(defaults: defaults), store: LeoAgentPaneStateStore(defaults: defaults))
             : nil
         let components = LeoSplitViewControllerFactory.make(
-            isSidebarVisible: false, preferredWidth: 240, onDividerWidthChange: { _ in },
+            isSidebarVisible: sidebarVisible, preferredWidth: 240, onDividerWidthChange: { _ in },
             sidebar: AnyView(Color.clear), detail: AnyView(Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)),
-            panes: self.panes, paneDock: store, agentPane: agentPaneModel)
+            panes: self.panes, paneDock: store, agentPane: agentPaneModel, ideLayout: ideLayout)
         split = components.controller
         terminalView = components.detailHosting.view
         window = NSWindow(
