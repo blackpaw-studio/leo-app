@@ -222,3 +222,27 @@ struct LeoFoldModelFastPathTests {
         #expect(checked > 1_000 && withWork > 1_000, "inert checks \(checked), steps where the reconcile finds work \(withWork)")
     }
 }
+
+struct LeoProjectionRemovingManyTests {
+    @Test("removing the hidden ranges touching several line spans at once equals removing them one by one")
+    func removingManyEqualsOneByOne() {
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<300 {
+            var line = 0
+            var elements: [LeoTextProjection.Element] = []
+            for _ in 0..<Int.random(in: 0...40, using: &generator) {
+                line += Int.random(in: 2...5, using: &generator)
+                let length = Int.random(in: 1...4, using: &generator)
+                elements.append(.hidden(lines: line..<(line + length), placeholder: "p", presentation: .inline))
+                line += length
+            }
+            let projection = LeoTextProjection(elements)
+            let spans = (0..<Int.random(in: 0...12, using: &generator)).map { _ -> ClosedRange<Int> in
+                let a = Int.random(in: 0...(line + 3), using: &generator)
+                return a...(a + Int.random(in: 0...6, using: &generator))
+            }
+            let oneByOne = spans.reduce(projection) { $0.removingHidden(intersecting: $1) }
+            #expect(projection.removingHidden(intersectingAny: spans) == oneByOne)
+        }
+    }
+}

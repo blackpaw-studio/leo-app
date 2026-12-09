@@ -218,6 +218,25 @@ public struct LeoTextProjection: Equatable, Sendable {
         LeoTextProjection(hidden: hiddenRanges.filter { !$0.lines.overlaps(lines) }, gaps: gaps)
     }
 
+    /// The same projection without the hidden ranges touching any of `lines`: what removing them one after
+    /// another leaves, in one pass.
+    public func removingHidden(intersectingAny lines: [ClosedRange<Int>]) -> LeoTextProjection {
+        let removed = leoCoalesced(lines.map { $0.lowerBound..<($0.upperBound + 1) })
+        guard !removed.isEmpty else { return self }
+        return LeoTextProjection(hidden: hiddenRanges.filter { !Self.overlapsAny($0.lines, in: removed) }, gaps: gaps)
+    }
+
+    /// Whether `lines` overlaps one of `sorted` (disjoint, ascending).
+    private static func overlapsAny(_ lines: Range<Int>, in sorted: [Range<Int>]) -> Bool {
+        var low = 0
+        var high = sorted.count
+        while low < high {
+            let mid = (low + high) / 2
+            if sorted[mid].upperBound <= lines.lowerBound { low = mid + 1 } else { high = mid }
+        }
+        return low < sorted.count && sorted[low].lowerBound < lines.upperBound
+    }
+
     /// The hidden ranges `edit` (to the text `lines` indexes) would change:
     /// it replaces some of their text or joins it to a visible line. A view
     /// reveals these before the edit lands, so no edit reaches hidden text.

@@ -48,6 +48,9 @@ final class LeoEditorViewStack {
     /// both sides), or keeps it (a fold the caret steps past). With no
     /// owner, the range expands in this view.
     var onRevealHidden: ((LeoRevealRequest) -> Void)?
+    /// The owner's way to take several reveals of one keystroke at once (one model change for all of them);
+    /// without it each goes to `onRevealHidden`.
+    var onRevealHiddenBatch: (([LeoRevealRequest]) -> Void)?
     /// An editor tab's folds; nil in a view that doesn't fold (a diff).
     var foldController: LeoFoldController?
     /// The selection as it last settled, so a caret that lands in a fold
@@ -64,7 +67,12 @@ final class LeoEditorViewStack {
     var exposesPills = true
     /// A projection applied while an input method composes: it lands when
     /// the composition ends, moved with the text meanwhile.
-    var heldProjection: (projection: LeoTextProjection, lineStyles: LeoLineStyles)?
+    var heldProjection: (projection: LeoTextProjection, lineStyles: LeoLineStyles)? {
+        didSet { heldRevision &+= 1 }
+    }
+    private(set) var heldRevision = 0
+    /// Projections put on screen (a probe: a keystroke that reveals many folds shows once).
+    var projectionShows = 0
     /// The placeholder rows VoiceOver was last given, kept while their range
     /// stays so it keeps its place.
     var pillElements: [LeoPillAccessibilityElement] = []

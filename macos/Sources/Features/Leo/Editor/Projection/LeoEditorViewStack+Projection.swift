@@ -19,6 +19,9 @@ extension LeoEditorViewStack {
     /// composition to end, else the one on screen.
     var intendedProjection: LeoTextProjection { heldProjection?.projection ?? projection }
 
+    /// Changes whenever `intendedProjection` is replaced.
+    var intendedProjectionStamp: [Int] { [projectionDelegate.projectionRevision, heldRevision] }
+
     /// Shows `projection` (and `lineStyles`, when given) in this view only.
     /// Only the lines that display differently are regenerated
     /// (`processEditing(.editedAttributes)`, then this stack's layout is
@@ -49,6 +52,7 @@ extension LeoEditorViewStack {
     }
 
     private func show(_ projection: LeoTextProjection, lineStyles: LeoLineStyles, anchorLine: Int?) {
+        projectionShows += 1
         let anchor = viewportAnchor(line: anchorLine)
         let changed = projectionDelegate.update(projection, lineStyles: lineStyles)
         textView?.leadingGap = projection.gapHeight(beforeLine: 0)
@@ -69,7 +73,9 @@ extension LeoEditorViewStack {
         let leadingGap = projection.gapHeight(beforeLine: 0)
         let shownBefore = intendedProjection
         projectionDelegate.textWillChange(edit, in: lines)
-        heldProjection = heldProjection.map { ($0.projection.applying(edit, in: lines), $0.lineStyles.applying(edit, in: lines)) }
+        if heldProjection != nil {
+            heldProjection = heldProjection.map { ($0.projection.applying(edit, in: lines), $0.lineStyles.applying(edit, in: lines)) }
+        }
         foldController?.textWillChange(edit, in: lines, shownBefore: shownBefore)
         guard projection.gapHeight(beforeLine: 0) != leadingGap else { return }
         // A gap moved on or off line 0 (the top inset): set once the edit has
@@ -88,6 +94,36 @@ extension LeoEditorViewStack {
     /// An edit's reveal lands at once, composition or not (an edit never
     /// goes into hidden text), and a projection waiting for a composition
     /// loses the range too.
+    /// An edit at several places (a keystroke at many carets): the hidden ranges touching any of `lines`
+    /// are revealed together, with one show and one re-anchor. Revealing them one by one shows the whole
+    /// projection again for each.
+    func revealHidden(touchingAny lines: [ClosedRange<Int>], reason: LeoRevealReason) {
+        var seen = Set<Range<Int>>()
+        let hidden = lines.flatMap { projection.hiddenRanges(intersecting: $0) }.filter { seen.insert($0.lines).inserted }
+        guard hidden.count > 1 else {
+            if let only = hidden.first { revealHidden(touching: only.closedLines, reason: reason) }
+            return
+        }
+        let forEditing = reason == .edit
+        let requests = hidden.map { LeoRevealRequest(hidden: $0, lines: $0.closedLines, reason: reason) }
+        if let onRevealHiddenBatch {
+            onRevealHiddenBatch(requests)
+        } else if let onRevealHidden {
+            requests.forEach(onRevealHidden)
+        }
+        guard forEditing || (onRevealHidden == nil && onRevealHiddenBatch == nil) else { return }
+        let removed = hidden.map(\.closedLines)
+        let revealed = projection.removingHidden(intersectingAny: removed)
+        guard revealed != projection else { return }
+        if forEditing {
+            heldProjection = heldProjection.map { ($0.projection.removingHidden(intersectingAny: removed), $0.lineStyles) }
+            // No anchor line: the line at the top of the view stays where it is.
+            show(revealed, lineStyles: lineStyles, anchorLine: nil)
+        } else {
+            apply(revealed, anchorLine: nil)
+        }
+    }
+
     func revealHidden(touching lines: ClosedRange<Int>, reason: LeoRevealReason) {
         let hidden = projection.hiddenRanges(intersecting: lines)
         guard !hidden.isEmpty else { return }
