@@ -7,7 +7,7 @@
 # `-XCTest All <bundle>` on its own argv; Ghostty.Config.loadConfig skips CLI
 # arg parsing whenever isRunningXCTest() is true specifically so that argv
 # never reaches config parsing, so no test failures need to be tolerated here.
-# Env: LEO_TEST_FILTER (optional, comma-separated Suite or Suite/test(); runs
+# Env: LEO_TEST_OPTIMIZED=1 (Debug build with Swift -O, for the LEO_PERF suites; a real Release host never starts its test session; they also need TEST_RUNNER_LEO_PERF=1), LEO_TEST_FILTER (optional, comma-separated Suite or Suite/test(); runs
 # only those through `xcodebuild test-without-building -only-testing`, not the
 # injected host), DERIVED_DATA, DEVELOPER_DIR, optional LEO_HOST_TESTS=1 (host tier). Optional LEO_TEST_INJECT_LIB (the dylib injected into the host; empty = none; script tests only). Optional LOG (default $RUNNER_TEMP/leo-tests.log).
 #
@@ -49,6 +49,7 @@ xcodebuild build-for-testing \
   -derivedDataPath "$DERIVED_DATA" \
   -packageAuthorizationProvider netrc \
   -skipMacroValidation \
+  ${LEO_TEST_OPTIMIZED:+SWIFT_OPTIMIZATION_LEVEL=-O} \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ENABLE_HARDENED_RUNTIME=NO
 echo "::endgroup::"
 # Tells the workflow the DerivedData cache is worth saving even if tests fail.
@@ -152,6 +153,7 @@ run_filtered() {
     -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$DERIVED_DATA" \
     -skipMacroValidation \
+    ${LEO_TEST_OPTIMIZED:+-parallel-testing-enabled NO} \
     -resultBundlePath "$bundle" \
     "$@" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ENABLE_HARDENED_RUNTIME=NO
