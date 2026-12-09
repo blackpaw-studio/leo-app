@@ -18,9 +18,9 @@ public struct LeoLineEdit: Equatable, Sendable {
 /// A trailing newline opens a final empty line, as editors number it.
 public struct LeoLineIndex: Equatable, Sendable {
     /// UTF-16 offset of each line's first unit, ascending, starting at 0.
-    private let lineStarts: [Int]
+    private var lineStarts: [Int]
     /// Total UTF-16 length of the text.
-    public let length: Int
+    public private(set) var length: Int
 
     public init(_ text: String) {
         let units = text.utf16
@@ -59,15 +59,39 @@ public struct LeoLineIndex: Equatable, Sendable {
     /// The index after replacing `edit.range` with `edit.replacement`,
     /// rescanning only the replacement. A range outside the text is clamped.
     public func applying(_ edit: LeoLineEdit) -> LeoLineIndex {
+        var next = self
+        next.apply(edit)
+        return next
+    }
+
+    /// `applying`, in place: once the index owns its storage (after the first edit of a run), a
+    /// batch of hundreds of carets edits it without a copy each. That was 200 whole-array copies
+    /// in a 5 MB file's keystroke.
+    public mutating func apply(_ edit: LeoLineEdit) {
         let lower = min(max(edit.range.lowerBound, 0), length)
         let upper = min(max(edit.range.upperBound, lower), length)
         let inserted = edit.replacement.utf16
         let delta = inserted.count - (upper - lower)
 
-        let kept = lineStarts.prefix { $0 <= lower }
-        let fresh = Self.starts(after: inserted, base: lower)
-        let shifted = lineStarts.drop { $0 <= upper }.map { $0 + delta }
-        return LeoLineIndex(lineStarts: Array(kept) + fresh + shifted, length: length + delta)
+        // Both ends are found before the tail moves.
+        let keptCount = firstIndex(after: lower)
+        let droppedEnd = firstIndex(after: upper)
+        if delta != 0 {
+            for index in droppedEnd..<lineStarts.count { lineStarts[index] += delta }
+        }
+        lineStarts.replaceSubrange(keptCount..<droppedEnd, with: Self.starts(after: inserted, base: lower))
+        length += delta
+    }
+
+    /// The number of line starts at or before `offset` (the index of the first one after it).
+    private func firstIndex(after offset: Int) -> Int {
+        var low = 0
+        var high = lineStarts.count
+        while low < high {
+            let mid = (low + high) / 2
+            if lineStarts[mid] <= offset { low = mid + 1 } else { high = mid }
+        }
+        return low
     }
 
     /// Start offsets of the lines that begin after each LF in `units`.

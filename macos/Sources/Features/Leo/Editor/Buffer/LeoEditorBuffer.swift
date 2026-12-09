@@ -379,10 +379,13 @@ final class LeoEditorBuffer {
         // at a time, each against the index the ones before it left.
         if let lineEdit {
             let parts = Self.parts(of: lineEdit, batch: pendingBatch)
-            lineIndex = parts.reduce(previous) { index, part in
+            var index = previous
+            for part in parts {
                 for stack in viewStacks { stack.textWillChange(part, in: index) }
-                return index.applying(part)
+                // In place: only the first edit of the batch copies the index.
+                index.apply(part)
             }
+            lineIndex = index
         } else {
             lineIndex = LeoLineIndex(textStorage.mutableString as String)
         }
