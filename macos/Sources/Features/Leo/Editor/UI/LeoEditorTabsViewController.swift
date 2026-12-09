@@ -195,6 +195,11 @@ final class LeoEditorTabsViewController: NSViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.refresh() }
             .store(in: &subscriptions)
+        // Closing Files lets go of a Changes tab that isn't in front.
+        rowPane?.browser.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.refresh() }
+            .store(in: &subscriptions)
         // The Changes tab shows the changed-file count.
         rowPane?.changes?.objectWillChange
             .receive(on: DispatchQueue.main)
@@ -589,7 +594,14 @@ final class LeoEditorTabsViewController: NSViewController {
 
 extension LeoEditorTabsViewController: LeoRowPaneChild {
     var isPaneOpen: Bool {
-        (hostedPanes.contains(.files) && (rowPane?.hasOpenEditors ?? tabs.isOpen)) || hasChangesItem || hasBrowserItem || hasPluginItem
+        (hostedPanes.contains(.files) && (rowPane?.hasOpenEditors ?? tabs.isOpen)) || isChangesTabHoldingStripOpen || hasBrowserItem || hasPluginItem
+    }
+
+    /// The pinned Changes tab can't be closed, so it holds the strip open only while it is in front
+    /// (Hide Changes then lets go of it) or Files is open beside it (a closed Files leaves the strip
+    /// empty); it comes back with Files, still pinned.
+    private var isChangesTabHoldingStripOpen: Bool {
+        hasChangesItem && (content == .changes || rowPane?.browser.isOpen == true)
     }
 
     /// Back on screen (B-274): the selected tab's file may have changed.

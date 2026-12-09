@@ -103,6 +103,34 @@ struct LeoIDEReparentTests {
         }
     }
 
+    /// Closing Files hands the window back: no right-edge item stays open, and the content (the
+    /// detail, the column in it, the drawer under the terminal) reaches the window's right edge.
+    @Test(
+        .enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } },
+        arguments: [LeoIDELayout.dock, .split], [true, false])
+    func closingFilesGivesTheWindowBack(layout: LeoIDELayout, sidebarVisible: Bool) async throws {
+        try await withLeoFileSandbox(.local) { sandbox, _ in
+            let harness = try await LeoIDEReparentHarness.make(sidebarVisible: sidebarVisible)
+            defer { harness.close() }
+            harness.ideLayout.set(layout)
+            await harness.openFiles(in: sandbox)
+            try #require(harness.column.placement.isIDE)
+
+            await harness.closeFiles()
+
+            let width = harness.window.contentView?.bounds.width ?? 0
+            let rightOpen = harness.dock.rightSlots.filter { harness.split.splitViewItem(for: $0)?.isCollapsed == false }
+            #expect(rightOpen.isEmpty, "right slots open: \(rightOpen.map(\.column))")
+            let detail = harness.split.detailItem!.viewController.view
+            let column = harness.column.view
+            let drawer = harness.column.paneViewController.view
+            for (name, view) in [("detail", detail), ("column", column), ("drawer", drawer)] {
+                let frame = view.convert(view.bounds, to: nil)
+                #expect(abs(frame.maxX - width) <= 1, "\(layout): \(name) ends at \(frame.maxX) of \(width): \(frame)")
+            }
+        }
+    }
+
     @Test(.enabled("needs the test host app's Ghostty.App") { await MainActor.run { Self.ghostty?.app != nil } })
     func surfaceIsNeverDeallocatedOrRecreated() async throws {
         try await withLeoFileSandbox(.local) { sandbox, _ in

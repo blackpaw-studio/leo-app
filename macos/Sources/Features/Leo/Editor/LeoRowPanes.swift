@@ -92,8 +92,6 @@ enum LeoRowKey: Hashable, Sendable {
     var presentFixtureMenuHandler: (@MainActor (LeoChangesFixtureSpec.Menu) -> Void)?
     #endif
     private var changesObservation: AnyCancellable?
-    /// Files was open the last time `closeChangesTabIfFilesClosed` heard.
-    private var wasFilesOpen = false
     private var badgesObservation: AnyCancellable?
     /// The row's agent's browser while it has one.
     @Published private(set) var agentBrowser: (any LeoAgentBrowserPaneSource)?
@@ -285,21 +283,10 @@ enum LeoRowKey: Hashable, Sendable {
         changesObservation = browser.$root
             .removeDuplicates()
             .sink { [weak self] root in
-                self?.closeChangesTabIfFilesClosed(isFilesOpen: root != nil)
                 self?.updateChangesVisibility(browserIsOpen: root != nil)
                 guard root != nil, let changes = self?.changes else { return }
                 Task { await changes.open() }
             }
-    }
-
-    /// Closing Files takes its Changes tab with it: the tab is made on Files' strip and can't be
-    /// closed by hand, so it would keep the strip open, empty, after Files closes. A tab opened
-    /// while Files was never open (the toolbar button) stays until Files has been open and closed.
-    private func closeChangesTabIfFilesClosed(isFilesOpen: Bool) {
-        defer { wasFilesOpen = isFilesOpen }
-        guard !isFilesOpen, wasFilesOpen, isChangesOpen else { return }
-        isChangesOpen = false
-        showsChanges = false
     }
 
     /// Puts `ref` in front, replacing any plugin view this pane had open.

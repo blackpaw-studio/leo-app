@@ -16,6 +16,8 @@ import Testing
     let terminalView: NSView
     let window: NSWindow
     let agentPaneModel: LeoAgentPaneModel?
+    /// The split holds the store weakly: the harness keeps it alive.
+    let ideLayout: LeoIDELayoutStore?
 
     /// The row's panes, for a test that opens some before the window exists.
     static func makePanes(presence: FakePresence) -> LeoRowPanes {
@@ -25,8 +27,10 @@ import Testing
     }
 
     init(presence: FakePresence, store: LeoPaneDockStore, agentPane: Bool = false, panes: LeoRowPanes? = nil,
-         ideLayout: LeoIDELayoutStore? = nil, sidebarVisible: Bool = false) {
+         ideLayout: LeoIDELayoutStore? = nil, sidebarVisible: Bool = false,
+         windowSize: NSSize = LeoPaneDockTestHarness.windowSize) {
         self.panes = panes ?? Self.makePanes(presence: presence)
+        self.ideLayout = ideLayout
         let defaults = LeoInMemoryDefaults()
         agentPaneModel = agentPane
             ? LeoAgentPaneModel(
@@ -39,11 +43,11 @@ import Testing
         split = components.controller
         terminalView = components.detailHosting.view
         window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: Self.windowSize), styleMask: [.titled, .resizable],
+            contentRect: NSRect(origin: .zero, size: windowSize), styleMask: [.titled, .resizable],
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentViewController = split
-        window.setContentSize(Self.windowSize)
+        window.setContentSize(windowSize)
         agentPaneModel?.setAgent(LeoAgentPaneAgent(
             ref: LeoPluginAgentRef(machine: "localhost", name: "alpha"),
             identity: LeoAgentIdentity(host: .local, name: "alpha", workspace: "/w/alpha")))
