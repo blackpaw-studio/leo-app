@@ -43,6 +43,11 @@ public struct LeoLineShift: Equatable, Sendable {
 
     private static let lineFeed: UInt16 = 0x0A
 
+    /// Whether the edit leaves every line's number as it was: it starts and ends in one line and puts no
+    /// line break in. Then nothing anchored to a line moves, and no range of lines changes (the property tests
+    /// in `LeoFoldModelFastPathTests` check this against the full mapping, edit by edit).
+    public var keepsLineNumbers: Bool { startLine == endLine && insertedBreaks == 0 }
+
     /// The line holding the end of the edit, after it.
     var lastEditedLine: Int { startLine + insertedBreaks }
 

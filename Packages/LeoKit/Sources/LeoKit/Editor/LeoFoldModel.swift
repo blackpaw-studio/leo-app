@@ -143,9 +143,23 @@ public struct LeoFoldModel: Equatable, Sendable {
     /// goes, keeping its range, when `LeoLineShift.detachesHost` says the
     /// header lost its place (Return at its end); it follows its text
     /// otherwise, so a Return inside the header leaves the fold on the tail.
+    ///
+    /// An edit that keeps every line's number (typing within a line: what a keystroke at hundreds of
+    /// carets is) changes nothing, so it returns `self` without visiting the ranges; the full mapping
+    /// below is for every other edit.
     public func applying(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoFoldModel {
         guard !ranges.isEmpty else { return self }
         let shift = LeoLineShift(edit, in: lines)
+        return shift.keepsLineNumbers ? self : applied(shift, edit, in: lines)
+    }
+
+    /// `applying` without its fast path: every range is mapped. The tests hold the two equal.
+    func appliedInFull(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoFoldModel {
+        guard !ranges.isEmpty else { return self }
+        return applied(LeoLineShift(edit, in: lines), edit, in: lines)
+    }
+
+    private func applied(_ shift: LeoLineShift, _ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoFoldModel {
         var movedFolds = Set<Int>()
         let moved = ranges.compactMap { range -> LeoFoldRange? in
             if folded.contains(range.startLine), !shift.detachesHost(range.startLine, by: edit, in: lines) {
@@ -172,6 +186,17 @@ public struct LeoFoldModel: Equatable, Sendable {
     /// still starts on its header line, and new ranges start unfolded.
     public func reconciled(with newRanges: [LeoFoldRange]) -> LeoFoldModel {
         LeoFoldModel(ranges: newRanges, folded: folded)
+    }
+
+    /// The folded ranges `projection` does not hide (no hidden range of it holds all their lines): the
+    /// folds a view dropped (their header was split off, an edit emptied them), which then open. Folds
+    /// inside an outer folded range count as hidden by it.
+    public func foldedRangesNotHidden(by projection: LeoTextProjection) -> [LeoFoldRange] {
+        ranges.filter { folded.contains($0.startLine) }.filter { range in
+            let lines = range.hiddenLines
+            return !projection.hiddenRanges(intersecting: lines.lowerBound...(lines.upperBound - 1))
+                .contains { $0.lines.lowerBound <= lines.lowerBound && lines.upperBound <= $0.lines.upperBound }
+        }
     }
 
     // MARK: - Projection

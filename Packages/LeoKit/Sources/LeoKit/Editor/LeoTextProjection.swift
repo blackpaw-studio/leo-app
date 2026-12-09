@@ -233,10 +233,22 @@ public struct LeoTextProjection: Equatable, Sendable {
     /// line was merged into the line above moves there (and sums with any
     /// gap already there). A hidden range keeps only lines that were wholly
     /// inside it, and goes when none are left.
+    ///
+    /// An edit that keeps every line's number changes none of this, and returns `self`.
     public func applying(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoTextProjection {
         guard !isIdentity else { return self }
         let shift = LeoLineShift(edit, in: lines)
-        return LeoTextProjection(
+        return shift.keepsLineNumbers ? self : applied(shift, edit, in: lines)
+    }
+
+    /// `applying` without its fast path. The tests hold the two equal.
+    func appliedInFull(_ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoTextProjection {
+        guard !isIdentity else { return self }
+        return applied(LeoLineShift(edit, in: lines), edit, in: lines)
+    }
+
+    private func applied(_ shift: LeoLineShift, _ edit: LeoLineEdit, in lines: LeoLineIndex) -> LeoTextProjection {
+        LeoTextProjection(
             hidden: hiddenRanges.compactMap { range in
                 guard !(range.presentation == .inline && shift.detachesHost(range.lines.lowerBound - 1, by: edit, in: lines)) else { return nil }
                 return shift.range(range.lines).map {
