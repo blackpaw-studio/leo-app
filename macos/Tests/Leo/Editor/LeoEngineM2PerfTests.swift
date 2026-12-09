@@ -1,0 +1,255 @@
+import AppKit
+import Foundation
+import LeoSyntax
+import Testing
+
+@testable import Ghostty
+@testable import LeoKit
+
+/// The spec's timing budgets for the M2 engine, on the ~5 MB Swift fixture (`make-large-swift.sh`,
+/// ~120k lines) with the real fold ranges from tree-sitter. Optimized builds on an idle host only (`LEO_TEST_OPTIMIZED=1`, Debug with Swift -O):
+/// `TEST_RUNNER_LEO_PERF=1 LEO_TEST_OPTIMIZED=1 LEO_TEST_FILTER=LeoEngineM2PerfTests
+/// LEO_HOST_TESTS=1 .github/scripts/leo/run-unit-tests.sh`. Each test prints its numbers (`LEO_PERF …`).
+///
+/// A test that never runs proves nothing: the suite is enabled by `LEO_PERF=1` alone, and an unoptimized
+/// build will fail it on purpose.
+@MainActor
+@Suite("LeoEngineM2 perf", .serialized, .enabled(if: ProcessInfo.processInfo.environment["LEO_PERF"] == "1"))
+struct LeoEngineM2PerfTests {
+    // MARK: Budgets (the spec's table, "Performance")
+
+    /// Spec: fold all and unfold all each ≤ 100 ms on 5 MB.
+    private static let foldAllBudget = Duration.milliseconds(100)
+    /// Spec: 200 cursors, one typed character, keystroke-to-display ≤ 50 ms.
+    private static let keystrokeBudget = Duration.milliseconds(50)
+    /// Spec: no main-thread stall over 50 ms while scrolling. One run-loop pass is one scroll step plus its layout.
+    private static let scrollPassBudget = Duration.milliseconds(50)
+    /// Not in the spec; the plan's step 8 risk. Vertical movement with 200 carets is a keystroke too, so it gets
+    /// the keystroke budget. It asks TextKit where each caret goes, so it is the likeliest to be slow.
+    private static let verticalMoveBudget = Duration.milliseconds(50)
+    /// Not in the spec: the 200 carets' overlay views have to be placed within a frame's share.
+    private static let overlayBudget = Duration.milliseconds(50)
+
+    /// 3 s of scrolling at 60 Hz.
+    private static let scrollFrames = 180
+    private static let caretCount = 200
+
+    // MARK: Fixture
+
+    private struct Fixture {
+        let text: String
+        let ranges: [LeoFoldRange]
+    }
+
+    /// One fixture per process (generating and parsing 5 MB is the slow part, and none of it is measured).
+    private static var cached: Fixture?
+
+    private static func fixture() async throws -> Fixture {
+        if let cached { return cached }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("leo-m2-perf-\(UUID().uuidString).swift")
+        defer { try? FileManager.default.removeItem(at: output) }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [root.appendingPathComponent("scripts/ide-fixtures/make-large-swift.sh").path, "5000000", output.path]
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+        let text = try String(contentsOf: output, encoding: .utf8)
+        let document = try #require(LeoTreeSitterDocument(language: .swift, fileExtension: "swift", content: { text }, onInvalidate: { _ in }))
+        document.didChange(in: NSRange(location: 0, length: 0), delta: text.utf16.count)
+        let parsed = await document.foldRanges(in: nil)
+        let fixture = Fixture(text: text, ranges: parsed.compactMap(LeoFoldRange.make(parsed:)))
+        try #require(fixture.ranges.count > 20_000)
+        cached = fixture
+        return fixture
+    }
+
+    private static func rig(_ fixture: Fixture, size: NSSize = LeoProjectionTestRig.size) -> LeoFoldTestRig {
+        let rig = LeoFoldTestRig(LeoEditorBuffer(text: fixture.text), ranges: fixture.ranges, size: size)
+        rig.textView.isMultiCursorEnabled = true
+        return rig
+    }
+
+    private static func measure(_ body: () async -> Void) async -> Duration {
+        await ContinuousClock().measure(body)
+    }
+
+    private static func report(_ name: String, _ duration: Duration, budget: Duration) {
+        note("\(name): \(duration.formatted(.units(allowed: [.milliseconds], fractionalPart: .show(length: 1)))) (budget \(budget))")
+    }
+
+    /// Prints a number, and appends it to the file named by `LEO_PERF_REPORT` (the host's stdout isn't in the run's log).
+    private static func note(_ line: String) {
+        print("LEO_PERF \(line)")
+        guard let path = ProcessInfo.processInfo.environment["LEO_PERF_REPORT"] else { return }
+        let data = Data("\(line)\n".utf8)
+        if let handle = FileHandle(forWritingAtPath: path) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
+        } else {
+            FileManager.default.createFile(atPath: path, contents: data)
+        }
+    }
+
+    // MARK: Fold All and Unfold All
+
+    @Test(arguments: [0.0, 0.5])
+    func foldAllAndUnfoldAllAreWithinBudget(position: Double) async throws {
+        let rig = Self.rig(try await Self.fixture())
+        defer { rig.close() }
+        rig.view.scroll(toY: rig.textView.frame.height * position)
+        // Warm: the first fold pays one-time layout the user has already paid by opening the file.
+        await rig.controller.foldAll()
+        rig.controller.unfoldAll()
+        rig.view.layOut()
+
+        let fold = await Self.measure {
+            await rig.controller.foldAll()
+            rig.view.layOut()
+        }
+        let unfold = await Self.measure {
+            rig.controller.unfoldAll()
+            rig.view.layOut()
+        }
+
+        Self.report("fold all @\(position)", fold, budget: Self.foldAllBudget)
+        Self.report("unfold all @\(position)", unfold, budget: Self.foldAllBudget)
+        #expect(fold <= Self.foldAllBudget)
+        #expect(unfold <= Self.foldAllBudget)
+    }
+
+    // MARK: Typing with Fold All (LeoFoldModel.applying sorts every range per keystroke)
+
+    @Test func aKeystrokeWithFoldAllIsWithinBudget() async throws {
+        let rig = Self.rig(try await Self.fixture())
+        defer { rig.close() }
+        await rig.controller.foldAll()
+        rig.view.layOut()
+        rig.textView.setSelectedRange(NSRange(location: rig.start(ofLine: 0) + 2, length: 0))
+
+        let keystroke = await Self.measure {
+            rig.textView.insertText("x", replacementRange: rig.textView.selectedRange())
+            rig.view.layOut()
+        }
+        let model = await Self.measure { _ = rig.controller.model.applying(LeoLineEdit(range: 0..<0, replacement: "x"), in: rig.buffer.lineIndex) }
+
+        Self.report("keystroke with Fold All", keystroke, budget: Self.keystrokeBudget)
+        Self.note("LeoFoldModel.applying alone (\(rig.controller.model.ranges.count) ranges): \(model)")
+        #expect(keystroke <= Self.keystrokeBudget)
+    }
+
+    // MARK: 200 carets
+
+    /// ⌘D on the first `Generated1`-style word, repeated until there are `caretCount` carets.
+    private static func addCarets(_ textView: LeoEditorTextView) throws -> LeoMultiCursorController {
+        let controller = try #require(textView.multiCursor)
+        let word = "value"
+        let first = (textView.buffer.text as NSString).range(of: word)
+        controller.setSelection(LeoMultiSelection([LeoCaret(anchor: first.location, head: NSMaxRange(first))]))
+        while controller.cursorCount < caretCount { controller.selectNextOccurrence() }
+        return controller
+    }
+
+    @Test func twoHundredCaretsKeystrokeIsWithinBudget() async throws {
+        let rig = Self.rig(try await Self.fixture())
+        defer { rig.close() }
+        let setup = await Self.measure { _ = try? Self.addCarets(rig.textView) }
+        let controller = try #require(rig.textView.multiCursor)
+        rig.view.layOut()
+        Self.note("⌘D ×\(Self.caretCount) (setup, unbudgeted): \(setup)")
+
+        let edit = await Self.measure {
+            rig.textView.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        let layout = await Self.measure { rig.view.layOut() }
+        let keystroke = edit + layout
+
+        Self.report("200 carets keystroke (edit \(edit.formatted(.units(allowed: [.milliseconds]))), display \(layout.formatted(.units(allowed: [.milliseconds]))))", keystroke, budget: Self.keystrokeBudget)
+        #expect(controller.cursorCount == Self.caretCount)
+        #expect(keystroke <= Self.keystrokeBudget)
+    }
+
+    /// The same keystroke with no fold controller on the view: what the fold model adds is the difference.
+    @Test func twoHundredCaretsKeystrokeWithoutFoldsForComparison() async throws {
+        let fixture = try await Self.fixture()
+        let rig = LeoProjectionTestRig(LeoEditorBuffer(text: fixture.text))
+        defer { rig.close() }
+        rig.textView.isMultiCursorEnabled = true
+        _ = try Self.addCarets(rig.textView)
+        rig.layOut()
+
+        let edit = await Self.measure {
+            rig.textView.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        let layout = await Self.measure { rig.layOut() }
+
+        Self.note("200 carets keystroke, no fold controller (edit \(edit.formatted(.units(allowed: [.milliseconds]))), display \(layout.formatted(.units(allowed: [.milliseconds]))))")
+    }
+
+    /// 200 carets on consecutive lines, all in view in a tall window.
+    private static func stackedCarets(_ rig: LeoFoldTestRig) throws -> LeoMultiCursorController {
+        let controller = try #require(rig.textView.multiCursor)
+        // Inside each line (column 8, or its end when shorter): a caret that spilled onto the next line would
+        // legitimately merge with that line's own caret when both move down.
+        controller.setSelection(LeoMultiSelection((0..<caretCount).map { index in
+            let line = index + 10
+            return LeoCaret(rig.start(ofLine: line) + min(8, max(rig.end(ofLine: line) - rig.start(ofLine: line), 0)))
+        }))
+        return controller
+    }
+
+    @Test func verticalMovementWithTwoHundredCaretsIsWithinBudget() async throws {
+        // Tall, so every caret's line is laid out: vertical movement is what is measured, not scrolling.
+        let rig = Self.rig(try await Self.fixture(), size: NSSize(width: LeoProjectionTestRig.size.width, height: 4_000))
+        defer { rig.close() }
+        let controller = try Self.stackedCarets(rig)
+        rig.view.layOut()
+        #expect(controller.cursorCount == Self.caretCount)
+
+        let move = await Self.measure { rig.textView.doCommand(by: #selector(NSResponder.moveDown(_:))) }
+        let back = await Self.measure { rig.textView.doCommand(by: #selector(NSResponder.moveUp(_:))) }
+
+        Self.report("moveDown, 200 carets", move, budget: Self.verticalMoveBudget)
+        Self.report("moveUp, 200 carets", back, budget: Self.verticalMoveBudget)
+        #expect(controller.cursorCount == Self.caretCount, "carets on distinct lines stay distinct moving down and back")
+        #expect(move <= Self.verticalMoveBudget)
+        #expect(back <= Self.verticalMoveBudget)
+    }
+
+    @Test func overlayDrawingWithTwoHundredCaretsIsWithinBudget() async throws {
+        // A window tall enough that every caret is in the viewport: the worst case for placing views.
+        let tall = LeoProjectionTestRig.size.width
+        let rig = Self.rig(try await Self.fixture(), size: NSSize(width: tall, height: 4_000))
+        defer { rig.close() }
+        let controller = try Self.stackedCarets(rig)
+        rig.view.layOut()
+
+        let draw = await Self.measure { controller.caretOverlay.refresh() }
+
+        Self.report("caret overlay refresh, 200 carets", draw, budget: Self.overlayBudget)
+        #expect(draw <= Self.overlayBudget)
+    }
+
+    // MARK: Scrolling, folded
+
+    @Test func scrollingFoldedHasNoStallOverBudget() async throws {
+        let rig = Self.rig(try await Self.fixture())
+        defer { rig.close() }
+        await rig.controller.foldAll()
+        rig.view.layOut()
+        let height = rig.textView.frame.height
+        let step = height / Double(Self.scrollFrames * 2)
+
+        var worst = Duration.zero
+        for frame in 0..<Self.scrollFrames {
+            let pass = await Self.measure { rig.view.scroll(toY: step * Double(frame) + height / 4) }
+            worst = max(worst, pass)
+        }
+
+        Self.report("longest scroll pass over \(Self.scrollFrames) frames, folded", worst, budget: Self.scrollPassBudget)
+        #expect(worst <= Self.scrollPassBudget)
+    }
+}
