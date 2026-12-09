@@ -35,8 +35,11 @@ struct LeoFoldModelFastPathTests {
             let start = lines.count
             lines.append(String(repeating: " ", count: depth * 2) + "func f\(start)() {")
             for _ in 0..<Int.random(in: 1...3, using: &rng) {
-                if depth < 3, Int.random(in: 0..<3, using: &rng) == 0 { addBlock(depth: depth + 1) }
-                else { lines.append(String(repeating: " ", count: depth * 2 + 2) + "x = \(lines.count)") }
+                if depth < 3, Int.random(in: 0..<3, using: &rng) == 0 {
+                    addBlock(depth: depth + 1)
+                } else {
+                    lines.append(String(repeating: " ", count: depth * 2 + 2) + "x = \(lines.count)")
+                }
             }
             let closing = Int.random(in: 0..<4, using: &rng) == 0 ? "} else {" : "}"
             lines.append(String(repeating: " ", count: depth * 2) + closing)
