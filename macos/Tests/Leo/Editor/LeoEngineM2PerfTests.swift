@@ -159,7 +159,8 @@ struct LeoEngineM2PerfTests {
         let setup = await Self.measure { _ = try? Self.addCarets(rig.textView) }
         let controller = try #require(rig.textView.multiCursor)
         rig.view.layOut()
-        Self.note("⌘D ×\(Self.caretCount) (setup, unbudgeted): \(setup)")
+        let lines = controller.selection.carets.map { rig.buffer.lineIndex.line(at: $0.head) }
+        Self.note("⌘D ×\(Self.caretCount) (setup, unbudgeted): \(setup); carets on lines \(lines.min() ?? 0)…\(lines.max() ?? 0) of \(rig.buffer.lineIndex.lineCount)")
 
         let edit = await Self.measure {
             rig.textView.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -169,6 +170,42 @@ struct LeoEngineM2PerfTests {
 
         Self.report("200 carets keystroke (edit \(edit.formatted(.units(allowed: [.milliseconds]))), display \(layout.formatted(.units(allowed: [.milliseconds]))))", keystroke, budget: Self.keystrokeBudget)
         #expect(controller.cursorCount == Self.caretCount)
+        #expect(keystroke <= Self.keystrokeBudget)
+    }
+
+    /// The spec's 200-caret keystroke with the carets spread over the whole document, first line to last: one
+    /// storage edit then spans the file, and the highlighter, decorator and layout see that span. Measured
+    /// end to end, through the next run-loop turns, on a buffer with tree-sitter highlighting running.
+    @Test func twoHundredCaretsAcrossTheWholeDocumentKeystrokeIsWithinBudget() async throws {
+        let fixture = try await Self.fixture()
+        let rig = LeoFoldTestRig(
+            LeoEditorBuffer(text: fixture.text, language: .swift, fileExtension: "swift"), ranges: fixture.ranges)
+        defer { rig.close() }
+        rig.textView.isMultiCursorEnabled = true
+        await rig.textView.highlighting.settled()
+        let controller = try #require(rig.textView.multiCursor)
+        let lineCount = rig.buffer.lineIndex.lineCount
+        let lines = (0..<Self.caretCount).map { $0 * (lineCount - 1) / (Self.caretCount - 1) }
+        controller.setSelection(LeoMultiSelection(lines.map { line in
+            let range = rig.buffer.lineIndex.range(ofLine: line)!
+            return LeoCaret(range.lowerBound + min(3, max(range.count - 1, 0)))
+        }))
+        rig.view.scroll(toY: 0)
+        rig.view.layOut()
+        #expect(controller.cursorCount == Self.caretCount)
+        let edits = rig.stack.characterEdits
+
+        let keystroke = await Self.measure {
+            rig.textView.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            rig.view.layOut()
+            await LeoFoldTestRig.mainQueueTurns()
+        }
+        let settle = await Self.measure { await rig.textView.highlighting.settled() }
+
+        Self.note("whole-document spread: carets on lines \(lines.first ?? 0)…\(lines.last ?? 0) of \(lineCount)")
+        Self.report("200 carets across the whole document, keystroke to next run-loop turns", keystroke, budget: Self.keystrokeBudget)
+        Self.note("  then the highlighter settling (async, unbudgeted): \(settle)")
+        #expect(rig.stack.characterEdits - edits == 1)
         #expect(keystroke <= Self.keystrokeBudget)
     }
 
