@@ -216,7 +216,7 @@ None for Evan. The spikes decide the TextKit 2 hook for the projection.
 - Unbound keys are a no-op that collapses the carets.
 - A gutter fold during IME composition skips `moveCaretsOutOfFolds`.
 - ⌥⌘[ and ⌥⌘] menu equivalents never reach the terminal.
-- 200 carets spread across the document after Fold All were unmeasured at review; now measured (`twoHundredCaretsAcrossTheWholeDocumentAfterFoldAllKeystrokeIsWithinBudget`).
+- **Open, over budget:** 200 carets spread over the whole 5 MB document after Fold All take about 10.5–11.0 s per keystroke (budget 50 ms; two runs; `twoHundredCaretsAcrossTheWholeDocumentAfterFoldAllKeystrokeIsWithinBudget`, LEO_PERF only, so it is red there until fixed). Without Fold All the same spread is 33–36 ms, and 200 carets in one screen after Fold All is 13–20 ms, so the cost is the span-wide refresh over 34,832 folds. Not diagnosed further.
 
 **Pre-existing, not M2**
 - `LeoChatTextScaleTests/aLongMessageWithManyLinksIsLinkedInLinearTime` is a 4 s wall-clock check in LeoKit: 6.3 s at load 48, 1.2 s alone.

@@ -13,7 +13,7 @@ struct LeoEngineM2BudgetTests {
     /// A 400 pt window shows ~30 lines and TextKit 2 lays out about a screen beyond it: a keystroke
     /// regenerating more than this many paragraphs in one view is walking the document.
     private static let paragraphsPerView = 150
-    /// Why: the same keystroke on a 16× larger buffer may differ by a few paragraphs of layout
+    /// Why: the same keystroke on an 8× larger buffer may differ by a few paragraphs of layout
     /// rounding, never by a walk.
     private static let sizeSlack = 8
 
@@ -51,8 +51,11 @@ struct LeoEngineM2BudgetTests {
     }
 
     @Test func keystrokeRegeneratesBoundedParagraphsPerViewAfterFoldAll() async {
-        let small = await keystrokeCost(length: 64_000)
-        let large = await keystrokeCost(length: 1_000_000)
+        // Why 32 KB and 256 KB: an 8× ratio is enough to tell a bounded cost from a walk, and the 1 MB buffer this
+        // used to run on held the main actor for long enough on macOS 26.2 to starve other suites' yield-based
+        // waits (Changes review's `theBoxInTheShownModeTakesTheCaret`, in the full Tart run).
+        let small = await keystrokeCost(length: 32_000)
+        let large = await keystrokeCost(length: 256_000)
 
         #expect(large.a > 0 && large.b > 0, "the keystroke's own paragraph is regenerated in both views")
         for count in [large.a, large.b, small.a, small.b] { #expect(count <= Self.paragraphsPerView) }
