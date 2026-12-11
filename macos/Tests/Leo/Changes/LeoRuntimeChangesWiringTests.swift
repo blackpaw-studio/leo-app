@@ -77,6 +77,23 @@ struct LeoRuntimeChangesWiringTests {
         #expect(seen == [false, true, false, true])
     }
 
+    @Test func theWorkspaceFeedCarriesOnlyAnAbsoluteFolderOfThatAgentOnThatMachine() {
+        func rowWith(_ workspace: String?, _ name: String = "alfred") -> LeoAgentRow {
+            LeoAgentRow(host: .local, name: name, template: nil, status: .running, activity: .idle, actionDetail: nil, workspace: workspace)
+        }
+        let subject = CurrentValueSubject<[LeoHostID: LeoSidebarSnapshot], Never>([:])
+        var seen: [String?] = []
+        let subscription = LeoRuntime.workspaceFeed(subject.eraseToAnyPublisher(), host: .local, name: "alfred").sink { seen.append($0) }
+        defer { subscription.cancel() }
+
+        subject.send(snapshots([rowWith("projects/alfred")]))  // relative: Files wouldn't open it either
+        subject.send(snapshots([rowWith("/work/alfred")]))
+        subject.send(snapshots([rowWith("/work/alfred"), rowWith("/work/rocket", "rocket")]))  // nothing changed for alfred
+        subject.send(snapshots([rowWith("/work/moved")]))
+
+        #expect(seen == [nil, "/work/alfred", "/work/moved"])
+    }
+
     @Test func connectedIsTrueOnlyForThatMachinesConnectedState() {
         let subject = CurrentValueSubject<[LeoHostID: LeoHostConnectionState], Never>([:])
         var seen: [Bool] = []

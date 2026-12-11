@@ -11,7 +11,7 @@ extension LeoRuntime {
         // Files' root when it is open (it can be browsing elsewhere), else the agent's own folder, so the
         // review doesn't wait for Files.
         let rowWorkspace: @MainActor () -> String? = { [weak self] in
-            self?.model.snapshot(for: host)?.rows.first { $0.name == name }?.workspace
+            Self.absoluteWorkspace(self?.model.snapshot(for: host)?.rows.first { $0.name == name }?.workspace)
         }
         let provider = LeoChangesSourceProvider(
             scope: { [weak pane] in
@@ -36,7 +36,7 @@ extension LeoRuntime {
         dependencies.isDirty = { [weak pane] in pane?.tabs.store.document(for: $0)?.isDirty == true }
         dependencies.connection = Self.reachabilityFeed(machines.connectionStates, host: host)
         dependencies.hasWorkspace = { [weak pane] in pane?.browser.root?.path != nil || rowWorkspace() != nil }
-        dependencies.workspaceKnown = Self.workspaceFeed(model.$snapshots.eraseToAnyPublisher(), host: host, name: name)
+        dependencies.workspace = Self.workspaceFeed(model.$snapshots.eraseToAnyPublisher(), host: host, name: name)
         return LeoChangesModel(dependencies)
     }
 
@@ -69,12 +69,17 @@ extension LeoRuntime {
             .removeDuplicates().eraseToAnyPublisher()
     }
 
-    /// Whether `name` on `host` has reported a folder, as the sidebar's snapshots change.
+    /// A folder git can be asked about: absolute, as Files requires (a relative one has no place to be read from).
+    static func absoluteWorkspace(_ path: String?) -> String? {
+        path.flatMap { $0.hasPrefix("/") ? $0 : nil }
+    }
+
+    /// The folder `name` on `host` has reported, as the sidebar's snapshots change.
     static func workspaceFeed(
         _ snapshots: AnyPublisher<[LeoHostID: LeoSidebarSnapshot], Never>, host: LeoHostID, name: String
-    ) -> AnyPublisher<Bool, Never> {
+    ) -> AnyPublisher<String?, Never> {
         snapshots
-            .map { $0[host]?.rows.first { $0.name == name }?.workspace != nil }
+            .map { absoluteWorkspace($0[host]?.rows.first { $0.name == name }?.workspace) }
             .removeDuplicates().eraseToAnyPublisher()
     }
 

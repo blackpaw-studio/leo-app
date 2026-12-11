@@ -31,6 +31,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
 
     enum RefreshReason: Equatable {
         case open, agentIdle, manual, poll, scope
+        /// The toolbar's totals only: status and the change list, no diffs. What a row nobody opened does.
+        case totals
         /// "Show All": the files past the list's limit are fetched now; the rest keep what they have.
         case showAll
         /// A file in this row was saved; `path` is repository-relative.
@@ -92,6 +94,12 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private var isVisible = false
     private var isOnScreen = false
     private var hasKnownWorkspace = false
+    /// The folder last reported for the row; a different one is another tree.
+    private var lastWorkspace: String?
+    /// Read for the toolbar's totals without anyone opening Files or Changes: totals only, never the diffs.
+    private var isWatching = false
+    /// A turn ended or the machine came back while the row was off screen: its totals are due when it returns.
+    private var totalsMissed = false
     /// The agent is Working (the commit form's note).
     @Published private(set) var isAgentWorking = false
     private var generation = 0
@@ -128,7 +136,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         dependencies.agentWorking.sink { [weak self] in self?.agentWorkingChanged($0) }.store(in: &subscriptions)
         dependencies.documentSaves.sink { [weak self] in self?.documentSaved($0) }.store(in: &subscriptions)
         dependencies.connection.removeDuplicates().sink { [weak self] in self?.connectionChanged($0) }.store(in: &subscriptions)
-        dependencies.workspaceKnown.removeDuplicates().sink { [weak self] in self?.workspaceKnownChanged($0) }.store(in: &subscriptions)
+        dependencies.workspace.removeDuplicates().sink { [weak self] in self?.workspaceChanged($0) }.store(in: &subscriptions)
     }
 
     deinit {
@@ -197,29 +205,68 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         await refresh(.open)
     }
 
-    /// The row is the one the window shows. With a folder, it reads as soon as it is, so the toolbar's totals are
-    /// there before anyone opens Files or Changes; the poll still waits for one of them to be showing.
+    /// The row is the one the window shows. With a folder, it reads the totals as soon as it is, so the toolbar has
+    /// them before anyone opens Files or Changes. Diffs and the poll wait for one of those (`open`).
     func setOnScreen(_ onScreen: Bool) {
         isOnScreen = onScreen
+        if onScreen, totalsMissed, isWatching, !isOpen {
+            totalsMissed = false
+            trigger(.totals)
+        }
         startIfReady()
     }
 
-    private func workspaceKnownChanged(_ known: Bool) {
-        hasKnownWorkspace = known
+    private func workspaceChanged(_ workspace: String?) {
+        let moved = workspace != nil && lastWorkspace != nil && workspace != lastWorkspace
+        if let workspace { lastWorkspace = workspace }
+        hasKnownWorkspace = workspace != nil
+        if moved {
+            forgetTree()
+            if isOpen { trigger(.open) } else if isWatching { refreshTotals() }
+        }
         startIfReady()
     }
 
-    /// Opens once, for a row on screen that has a folder. The conditions are read again when the turn runs: the
-    /// window sets a new row's visibility just after the row is made.
+    /// Another folder is another tree: what was found about the old one (its root, its changes) would be
+    /// resolved against the new one. Read again, from the root.
+    private func forgetTree() {
+        generation += 1
+        loadTask?.cancel()
+        loadTask = nil
+        root = nil
+        rootPrefix = ""
+        changeSet = nil
+        listSignatures = [:]
+        unloaded = []
+        showsAllFiles = false
+        lastProbe = nil
+        lastHead = nil
+        gitBadges = [:]
+        phase = .idle
+    }
+
+    /// Reads the totals once, for a row on screen that has a folder. The conditions are read again when the turn
+    /// runs: the window sets a new row's visibility just after the row is made.
     private func startIfReady() {
         guard canStartOnItsOwn else { return }
         Task { [weak self] in
             guard let self, canStartOnItsOwn else { return }
-            await open()
+            isWatching = true
+            await refresh(.totals)
         }
     }
 
-    private var canStartOnItsOwn: Bool { !isStopped && !isOpen && isOnScreen && hasKnownWorkspace }
+    private var canStartOnItsOwn: Bool { !isStopped && !isOpen && !isWatching && isOnScreen && hasKnownWorkspace }
+
+    /// A turn ended or the machine came back on a row nobody opened: its totals, now if it is on screen, else
+    /// when it returns.
+    private func refreshTotals() {
+        guard isOnScreen else {
+            totalsMissed = true
+            return
+        }
+        trigger(.totals)
+    }
 
     /// Whether Changes is on screen; the poll only runs while it is.
     func setVisible(_ visible: Bool) {
@@ -330,8 +377,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         let wasWorking = isAgentWorking
         isAgentWorking = working
         updatePolling()
-        guard wasWorking, !working, isOpen else { return }
-        trigger(.agentIdle)
+        guard wasWorking, !working else { return }
+        if isOpen { trigger(.agentIdle) } else if isWatching { refreshTotals() }
     }
 
     /// The machine registry's word on the connection. Coming back refreshes: what was cached may have moved.
@@ -339,8 +386,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         let wasConnected = isConnected
         isConnected = connected
         updateAgeTicker()
-        guard connected, !wasConnected, isOpen else { return }
-        trigger(.manual)
+        guard connected, !wasConnected else { return }
+        if isOpen { trigger(.manual) } else if isWatching { refreshTotals() }
     }
 
     /// While offline the cache's age ("4 min ago") is redrawn once a minute.
@@ -483,7 +530,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
             forceAll = headMoved
             forced.insert(path)
         case .open, .agentIdle, .manual, .scope: forceAll = true
-        case .showAll: forceAll = false
+        case .showAll, .totals: forceAll = false
         }
         let merged = LeoChangesMerge.merge(
             list: list.files, previous: files, previousSignatures: listSignatures, forceAll: forceAll, forced: forced)
@@ -493,6 +540,9 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         let toLoad = merged.toLoad.filter { allowed.contains($0.path) }
         unloaded = Set(toLoad.map(\.path))
         publish(list, files: merged.display)
+        // Totals only: the list is what they count. The diffs wait for Files or Changes to be opened, and the
+        // probe stays unseen so that load is a full one.
+        if reason == .totals { return false }
 
         var loaded: [LeoChangedFile] = []
         #if DEBUG

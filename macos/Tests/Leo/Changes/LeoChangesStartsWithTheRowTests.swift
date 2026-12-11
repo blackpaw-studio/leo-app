@@ -10,9 +10,9 @@ import Testing
 @MainActor
 struct LeoChangesStartsWithTheRowTests {
     private func rig(
-        known: CurrentValueSubject<Bool, Never> = .init(true), _ configure: (inout LeoFakeChangesSource.State) -> Void = { _ in }
+        known: CurrentValueSubject<String?, Never> = .init("/repo"), _ configure: (inout LeoFakeChangesSource.State) -> Void = { _ in }
     ) -> LeoChangesRig {
-        LeoChangesRig(LeoFakeChangesSource(configure)) { $0.workspaceKnown = known.eraseToAnyPublisher() }
+        LeoChangesRig(LeoFakeChangesSource(configure)) { $0.workspace = known.eraseToAnyPublisher() }
     }
 
     private func button(_ rig: LeoChangesRig) -> LeoToolbarToolState.ChangesInfo? {
@@ -54,25 +54,25 @@ struct LeoChangesStartsWithTheRowTests {
     }
 
     @Test func aRowWithoutAWorkspaceReadsNothingUntilItReportsOne() async {
-        let known = CurrentValueSubject<Bool, Never>(false)
+        let known = CurrentValueSubject<String?, Never>(nil)
         let rig = rig(known: known, Self.changed)
         rig.model.setOnScreen(true)
         for _ in 0..<20 { await Task.yield() }
         #expect(rig.source.calls.isEmpty, "nothing to ask git about yet")
 
-        known.send(true)
+        known.send("/repo")
         await leoWaitUntil { rig.model.phase == .ready }
 
         #expect(button(rig)?.totals.additions == 5)
     }
 
     @Test func leavingTheScreenBeforeTheFolderIsKnownDoesNotStartIt() async {
-        let known = CurrentValueSubject<Bool, Never>(false)
+        let known = CurrentValueSubject<String?, Never>(nil)
         let rig = rig(known: known, Self.changed)
         rig.model.setOnScreen(true)
         rig.model.setOnScreen(false)
 
-        known.send(true)
+        known.send("/repo")
         for _ in 0..<20 { await Task.yield() }
 
         #expect(rig.source.calls.isEmpty)
@@ -86,5 +86,117 @@ struct LeoChangesStartsWithTheRowTests {
         await leoWaitUntil { rig.model.phase == .ready }
 
         #expect(!rig.model.isPolling, "polling still waits for the navigator or tab to be showing")
+    }
+
+    // MARK: Only the totals, until someone opens it
+
+    private func selfOpened(known: CurrentValueSubject<String?, Never> = .init("/repo")) async -> LeoChangesRig {
+        let rig = rig(known: known, Self.changed)
+        rig.model.setOnScreen(true)
+        await leoWaitUntil { rig.model.phase == .ready }
+        return rig
+    }
+
+    @Test func aSelfOpenedRowReadsNoDiffsAtFirst() async {
+        let rig = await selfOpened()
+
+        #expect(rig.source.diffCalls.isEmpty, "the totals come from the list")
+        #expect(button(rig)?.totals.additions == 5)
+    }
+
+    @Test func aSelfOpenedRowDoesNoFullDiffLoadAtTurnEndOrReconnect() async {
+        let rig = await selfOpened()
+        rig.source.clearCalls()
+
+        rig.working.send(true)
+        rig.working.send(false)
+        await rig.model.settle()
+        rig.connection.send(false)
+        rig.connection.send(true)
+        await rig.model.settle()
+
+        #expect(rig.source.diffCalls.isEmpty, "only status and the list, enough for the totals")
+        #expect(rig.source.listCalls == 2, "one list for the turn end, one for the reconnect")
+    }
+
+    @Test func aSelfOpenedRowOffScreenReadsNothingAtTurnEnd() async {
+        let rig = await selfOpened()
+        rig.model.setOnScreen(false)
+        rig.source.clearCalls()
+
+        rig.working.send(true)
+        rig.working.send(false)
+        await rig.model.settle()
+
+        #expect(rig.source.calls.isEmpty)
+    }
+
+    @Test func aRowComingBackOnScreenCatchesUpOnATurnItMissed() async {
+        let rig = await selfOpened()
+        rig.model.setOnScreen(false)
+        rig.working.send(true)
+        rig.working.send(false)
+        await rig.model.settle()
+        rig.source.clearCalls()
+
+        rig.model.setOnScreen(true)
+        await rig.model.settle()
+
+        #expect(rig.source.listCalls == 1)
+        #expect(rig.source.diffCalls.isEmpty)
+    }
+
+    @Test func openingChangesThenDoesTheFullLoad() async {
+        let rig = await selfOpened()
+
+        await rig.model.open()
+
+        #expect(rig.source.diffCalls == [["a.txt"]])
+        #expect(rig.model.files.first?.state == .loaded)
+    }
+
+    @Test func aTurnEndOnARowTheUserOpenedStillReloadsEveryDiff() async {
+        let rig = await selfOpened()
+        await rig.model.open()
+        rig.source.clearCalls()
+
+        rig.working.send(true)
+        rig.working.send(false)
+        await rig.model.settle()
+
+        #expect(rig.source.diffCalls == [["a.txt"]])
+    }
+
+    // MARK: The agent's folder moves
+
+    @Test func aMovedFolderIsRediscoveredInsteadOfKeepingTheOldRoot() async {
+        let known = CurrentValueSubject<String?, Never>("/repo")
+        let rig = await selfOpened(known: known)
+        #expect(rig.model.root == "/repo")
+
+        rig.source.update { $0.root = "/moved"; $0.prefix = "sub/" }
+        known.send("/elsewhere")
+        await leoWaitUntil { rig.model.root == "/moved" }
+
+        #expect(rig.model.root == "/moved")
+        #expect(rig.model.rootPrefix == "sub/")
+    }
+
+    @Test func theOldTreeIsGoneAtOnceWhenTheFolderMoves() async {
+        let known = CurrentValueSubject<String?, Never>("/repo")
+        let rig = await selfOpened(known: known)
+
+        known.send("/elsewhere")
+
+        #expect(rig.model.root == nil, "nothing resolves against the old tree while the new one is read")
+    }
+
+    @Test func aFolderReportedAgainUnchangedKeepsWhatWasFound() async {
+        let known = CurrentValueSubject<String?, Never>("/repo")
+        let rig = await selfOpened(known: known)
+
+        known.send("/repo")
+
+        #expect(rig.model.root == "/repo")
     }
 }

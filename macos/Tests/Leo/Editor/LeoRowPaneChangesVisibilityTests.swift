@@ -71,7 +71,7 @@ struct LeoRowPaneChangesVisibilityTests {
     @Test func aPaneBeingShownStartsItsChangesModelAndOneBeingHiddenDoesNot() async {
         let rig = LeoChangesRig(
             LeoFakeChangesSource { $0.lists[.allChanges] = LeoChangesFixtures.set([LeoChangesFixtures.listed("a.txt")]) }
-        ) { $0.workspaceKnown = Just(true).eraseToAnyPublisher() }
+        ) { $0.workspace = Just("/repo").eraseToAnyPublisher() }
         let pane = LeoRowPane(makeAccess: { _ in LeoFileAccessor.local() })
         pane.setOnScreen(false)
         pane.changes = rig.model
