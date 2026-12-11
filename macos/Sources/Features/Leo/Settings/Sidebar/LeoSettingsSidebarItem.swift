@@ -41,7 +41,7 @@ enum LeoSettingsMachinePane: CaseIterable, Hashable {
         case .tasks: "Tasks"
         case .environments: "Environments"
         case .delegation: "Delegation"
-        case .appearance: "Appearance"
+        case .appearance: "Agent Rules"
         case .defaults: "Defaults"
         case .daemon: "Daemon"
         }
@@ -126,7 +126,7 @@ enum LeoSettingsEntry: Equatable {
     case settings
     /// Agents ▸ Machines… (no host), or a remote header's Edit Machine….
     case machines(LeoHostID?)
-    /// An agent row's or the appearance popover's Edit Appearance Rules….
+    /// An agent row's or the appearance popover's Edit Rules….
     case appearance(LeoHostID)
     /// A `leo://plugin/install` link: Settings ▸ Plugins.
     case plugins

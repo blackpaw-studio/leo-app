@@ -66,7 +66,7 @@ import Testing
         #expect(rig.controller.sidebar?.selection == .pane(.remote(rig.dionysus.id), .appearance))
         #expect(rig.controller.target?.selectedHost == .remote("dionysus"))
         #expect(rig.controller.target?.selectedTab == LeoAppearanceSettingsView.tab)
-        #expect(rig.controller.window?.title == "Appearance")
+        #expect(rig.controller.window?.title == "Agent Rules")
         #expect(rig.controller.window?.subtitle == "dionysus")
     }
 
