@@ -16,12 +16,14 @@ public enum LeoAppearanceText {
 
     /// "Teal, set on this agent" or "Teal from rule 2: environments contains
     /// homelab"; rules are numbered from 1, as the Settings list shows them.
+    /// A source rule that also files agents under a section says so.
     public static func sourceText(_ value: String, source: LeoAgentAppearance.Source?, rules: [LeoAppearanceRule]?) -> String {
         switch source {
         case .manual: return "\(value), set on this agent"
         case .rule(let index):
             let rule = rules.flatMap { $0.indices.contains(index) ? $0[index] : nil }
-            return "\(value) from rule \(index + 1)" + (rule.map { ": \($0.summary)" } ?? "")
+            let section = rule?.section.map { ", section \($0)" } ?? ""
+            return "\(value) from rule \(index + 1)" + (rule.map { ": \($0.summary)" } ?? "") + section
         case nil: return value
         }
     }

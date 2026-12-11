@@ -18,6 +18,17 @@ struct LeoAppearanceTextTests {
         #expect(LeoAppearanceText.emojiSource(Self.fromRules, rules: Self.rules) == "🎩 from rule 2: name matches olymp*")
     }
 
+    @Test func sourceLineNamesTheSectionOnlyWhenTheSourceRuleSetsOne() {
+        let rules = [
+            LeoAppearanceRule(when: .init(field: "name", op: "contains", value: "incident"), emoji: "🚨", section: "Incident"),
+            LeoAppearanceRule(when: .init(field: "name", op: "contains", value: "db"), color: "red"),
+        ]
+        let appearance = LeoAgentAppearance(emoji: "🚨", color: .red, emojiSource: .rule(0), colorSource: .rule(1))
+        #expect(LeoAppearanceText.emojiSource(appearance, rules: rules) == "🚨 from rule 1: name contains incident, section Incident")
+        #expect(LeoAppearanceText.colorSource(appearance, rules: rules) == "Red from rule 2: name contains db")
+        #expect(LeoAppearanceText.emojiSource(appearance, rules: nil) == "🚨 from rule 1")
+    }
+
     @Test func sourceLineForManualUnsetAndOutOfRangeRules() {
         let manual = LeoAgentAppearance(emoji: nil, color: .blue, colorSource: .manual)
         #expect(LeoAppearanceText.colorSource(manual, rules: []) == "Blue, set on this agent")
