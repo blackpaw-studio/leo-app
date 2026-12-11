@@ -60,7 +60,9 @@ struct LeoAppearanceEditor: View {
                 Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
             Button("Apply Section Rules to Ungrouped Agents") { Task { await model.applySectionRules() } }
-                .buttonStyle(.borderless)
+                // The bar's .borderless style (for + and −) would make this read as plain text.
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(!model.canApplySectionRules)
                 .help(model.isDirty ? "Save the rules first." : "Files each ungrouped agent a section rule places. Agents already in a section are not moved.")
         }
