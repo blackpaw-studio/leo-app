@@ -121,6 +121,39 @@ struct LeoSectionLayoutClientTests {
         }
     }
 
+    // MARK: apply rules
+
+    @Test(arguments: Wire.allCases)
+    func applyRulesPostsAndReturnsWhatWasPlaced(wire: Wire) async throws {
+        let body = #"{"ok":true,"data":{"placed":[{"agent":"incident-db","section":"Incident"}],"created_sections":["Incident"]}}"#
+        let (client, requests) = wire.client([(200, body)])
+
+        let result = try await client.applySectionRules()
+
+        #expect(result == LeoSectionRulesResult(placed: [.init(agent: "incident-db", section: "Incident")], createdSections: ["Incident"]))
+        let sent = try #require(await requests().first)
+        #expect(sent.method == "POST" && sent.path == wire.path + "/apply-rules")
+    }
+
+    @Test(arguments: Wire.allCases)
+    func applyRulesToleratesEmptyOrMissingArrays(wire: Wire) async throws {
+        let (client, _) = wire.client([(200, #"{"ok":true,"data":{"placed":[],"created_sections":null}}"#)])
+        #expect(try await client.applySectionRules() == LeoSectionRulesResult(placed: [], createdSections: []))
+    }
+
+    @Test(arguments: Wire.allCases, [(503, "unavailable"), (422, "invalid_layout")])
+    func applyRulesFailuresSurfaceTheDaemonsError(wire: Wire, failure: (Int, String)) async {
+        let (client, _) = wire.client([(failure.0, #"{"ok":false,"code":"\#(failure.1)","error":"nope"}"#)])
+        await #expect(throws: LeoDaemonError.daemon(code: failure.1, message: "nope", matches: [])) {
+            _ = try await client.applySectionRules()
+        }
+    }
+
+    @Test func sectionRulesIsAdvertisedByItsFlag() {
+        #expect(LeoDaemonFeatures(["section_rules"]).contains(.sectionRules))
+        #expect(!LeoDaemonFeatures(["sidebar_layout"]).contains(.sectionRules))
+    }
+
     // MARK: writer
 
     private static let renameA = LeoSectionOperation.rename(id: idA, name: "Renamed")

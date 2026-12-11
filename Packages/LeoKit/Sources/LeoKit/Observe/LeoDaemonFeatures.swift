@@ -30,6 +30,8 @@ public struct LeoDaemonFeatures: Equatable, Sendable {
         case attentionTurnFailed = "attention.turn_failed"
         /// The daemon stores the sidebar sections (`GET`/`PUT /sidebar/layout`) and publishes `sidebar_layout_changed`.
         case sidebarLayout = "sidebar_layout"
+        /// Appearance rules may set a `section`, and `POST /sidebar/layout/apply-rules` files ungrouped agents by them.
+        case sectionRules = "section_rules"
     }
 
     public static let none = LeoDaemonFeatures([])

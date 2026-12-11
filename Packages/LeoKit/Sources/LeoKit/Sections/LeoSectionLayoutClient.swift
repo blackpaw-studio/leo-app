@@ -27,6 +27,50 @@ public protocol LeoSectionLayoutClient: Sendable {
     func fetchLayout() async throws -> LeoSectionLayout?
     /// `PUT /sidebar/layout`. Throws `LeoSectionLayoutError.conflict` on a stale `baseRev`.
     func putLayout(baseRev: Int, sections: [LeoAgentSection]) async throws -> LeoSectionLayout
+    /// `POST /sidebar/layout/apply-rules` (feature `section_rules`): files every
+    /// ungrouped agent a rule places, and says what moved.
+    func applySectionRules() async throws -> LeoSectionRulesResult
+}
+
+extension LeoSectionLayoutClient {
+    /// A client with no apply route (a layout-only stand-in) reports the daemon unable.
+    public func applySectionRules() async throws -> LeoSectionRulesResult {
+        throw LeoDaemonError.hostUnavailable("This daemon can't apply section rules.")
+    }
+}
+
+/// What `apply-rules` did: each agent filed and the sections it had to create.
+public struct LeoSectionRulesResult: Decodable, Equatable, Sendable {
+    public struct Placement: Decodable, Equatable, Sendable {
+        public let agent: String
+        public let section: String
+
+        public init(agent: String, section: String) {
+            self.agent = agent
+            self.section = section
+        }
+    }
+
+    public let placed: [Placement]
+    public let createdSections: [String]
+
+    public init(placed: [Placement], createdSections: [String]) {
+        self.placed = placed
+        self.createdSections = createdSections
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case placed
+        case createdSections = "created_sections"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            placed: try container.decodeIfPresent([Placement].self, forKey: .placed) ?? [],
+            createdSections: try container.decodeIfPresent([String].self, forKey: .createdSections) ?? []
+        )
+    }
 }
 
 /// The layout routes over any transport; the socket serves them unprefixed,
@@ -63,9 +107,16 @@ public struct LeoSectionLayoutHTTPClient: LeoSectionLayoutClient {
         return try Self.layout(response)
     }
 
-    /// The 2xx layout, else the daemon's own error (code and message kept).
-    private static func layout(_ response: LeoHTTPResponse) throws -> LeoSectionLayout {
-        let envelope = try? LeoDaemonEnvelope<LeoSectionLayout>.decode(response.body)
+    public func applySectionRules() async throws -> LeoSectionRulesResult {
+        let response = try await transport.send(LeoHTTPRequest(method: "POST", path: path + "/apply-rules"), timeout: mutationTimeout)
+        return try Self.decoded(response)
+    }
+
+    private static func layout(_ response: LeoHTTPResponse) throws -> LeoSectionLayout { try decoded(response) }
+
+    /// The 2xx payload, else the daemon's own error (code and message kept).
+    private static func decoded<Payload: Decodable & Sendable>(_ response: LeoHTTPResponse) throws -> Payload {
+        let envelope = try? LeoDaemonEnvelope<Payload>.decode(response.body)
         guard (200..<300).contains(response.status) else {
             throw LeoDaemonError.daemon(
                 code: envelope?.code ?? LeoSocketDaemonClient.controlCode(forStatus: response.status),
@@ -73,7 +124,7 @@ public struct LeoSectionLayoutHTTPClient: LeoSectionLayoutClient {
                 matches: envelope?.matches ?? []
             )
         }
-        return try LeoDaemonEnvelope<LeoSectionLayout>.decode(response.body).value()
+        return try LeoDaemonEnvelope<Payload>.decode(response.body).value()
     }
 }
 
@@ -90,6 +141,7 @@ extension LeoSocketDaemonClient: LeoSectionLayoutClient {
     public func putLayout(baseRev: Int, sections: [LeoAgentSection]) async throws -> LeoSectionLayout {
         try await sectionClient.putLayout(baseRev: baseRev, sections: sections)
     }
+    public func applySectionRules() async throws -> LeoSectionRulesResult { try await sectionClient.applySectionRules() }
 }
 
 extension LeoWebDaemonClient: LeoSectionLayoutClient {
@@ -104,6 +156,7 @@ extension LeoWebDaemonClient: LeoSectionLayoutClient {
     public func putLayout(baseRev: Int, sections: [LeoAgentSection]) async throws -> LeoSectionLayout {
         try await sectionClient.putLayout(baseRev: baseRev, sections: sections)
     }
+    public func applySectionRules() async throws -> LeoSectionRulesResult { try await sectionClient.applySectionRules() }
 }
 
 /// Applies one edit and writes it, re-applying it once on a 409.
