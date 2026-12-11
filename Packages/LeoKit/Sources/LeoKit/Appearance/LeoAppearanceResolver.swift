@@ -30,6 +30,17 @@ public struct LeoAppearanceManual: Equatable, Sendable {
     }
 }
 
+/// The section a rule files a new agent under, and the 0-based index of that rule.
+public struct LeoResolvedSection: Equatable, Sendable {
+    public let name: String
+    public let ruleIndex: Int
+
+    public init(name: String, ruleIndex: Int) {
+        self.name = name
+        self.ruleIndex = ruleIndex
+    }
+}
+
 /// leo `ResolveAppearance`, for the Settings preview, match counts and source
 /// text only: the daemon stays authoritative for what a row shows. Color and
 /// emoji resolve independently: the manual value wins, else the first valid
@@ -50,6 +61,17 @@ public enum LeoAppearanceResolver {
             emoji: resolved.emoji?.0, color: resolved.color?.0, emojiSource: resolved.emoji?.1, colorSource: resolved.color?.1
         )
         return appearance.isEmpty ? nil : appearance
+    }
+
+    /// leo `ResolveSection`: the section a newly created agent is filed
+    /// under, the first valid matching rule that sets one. Independent of
+    /// emoji and color, with no manual override.
+    public static func resolveSection(rules: [LeoAppearanceRule], facts: LeoAppearanceFacts) -> LeoResolvedSection? {
+        rules.enumerated().lazy
+            .compactMap { index, rule in
+                rule.section.flatMap { rule.matches(facts) ? LeoResolvedSection(name: $0, ruleIndex: index) : nil }
+            }
+            .first
     }
 
     private struct Partial {

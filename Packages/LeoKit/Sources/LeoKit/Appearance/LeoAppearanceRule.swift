@@ -1,7 +1,7 @@
 import Foundation
 
 /// One `appearance_rules` entry: `when` a field op value, set a color, an
-/// emoji, or both. Field, op and color stay raw strings so a rule the daemon
+/// emoji, a sidebar section for newly created agents, or any mix. Field, op and color stay raw strings so a rule the daemon
 /// reports as invalid (an unknown op, a color off the palette) round-trips
 /// through the Settings editor unchanged; `problem` says what is wrong with
 /// it, in the daemon's words.
@@ -48,25 +48,33 @@ public struct LeoAppearanceRule: Codable, Equatable, Sendable {
     public let when: Condition
     public let color: String?
     public let emoji: String?
+    /// The sidebar section a newly created agent is filed under, trimmed;
+    /// nil when unset or blank.
+    public let section: String?
 
-    public init(when: Condition, color: String? = nil, emoji: String? = nil) {
+    /// The section-name limit in characters (leo `MaxAppearanceSectionLength`).
+    public static let maxSectionLength = 40
+
+    public init(when: Condition, color: String? = nil, emoji: String? = nil, section: String? = nil) {
         self.when = when
         self.color = color.flatMap { $0.isEmpty ? nil : $0 }
         self.emoji = emoji.flatMap { $0.isEmpty ? nil : $0 }
+        self.section = section.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    public init(field: String, op: String, value: String, color: String? = nil, emoji: String? = nil) {
-        self.init(when: Condition(field: field, op: op, value: value), color: color, emoji: emoji)
+    public init(field: String, op: String, value: String, color: String? = nil, emoji: String? = nil, section: String? = nil) {
+        self.init(when: Condition(field: field, op: op, value: value), color: color, emoji: emoji, section: section)
     }
 
-    enum CodingKeys: String, CodingKey { case when, color, emoji }
+    enum CodingKeys: String, CodingKey { case when, color, emoji, section }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             when: (try? container.decodeIfPresent(Condition.self, forKey: .when)) ?? Condition(field: "", op: "", value: ""),
             color: (try? container.decodeIfPresent(String.self, forKey: .color)) ?? nil,
-            emoji: (try? container.decodeIfPresent(String.self, forKey: .emoji)) ?? nil
+            emoji: (try? container.decodeIfPresent(String.self, forKey: .emoji)) ?? nil,
+            section: (try? container.decodeIfPresent(String.self, forKey: .section)) ?? nil
         )
     }
 
@@ -88,12 +96,15 @@ public struct LeoAppearanceRule: Codable, Equatable, Sendable {
         if op == .glob, when.value.contains(where: { "[]\\".contains($0) }) {
             return "glob \(Self.quoted(when.value)) may only use the * and ? wildcards"
         }
-        if color == nil, emoji == nil { return "rule must set a color, an emoji, or both" }
+        if color == nil, emoji == nil, section == nil { return "rule must set a color, an emoji, or a section" }
         if let color, paletteColor == nil {
             return "color \(Self.quoted(color)) is not in the palette (\(LeoAppearanceColor.allCases.map(\.rawValue).joined(separator: ", ")))"
         }
         if let emoji, !LeoEmoji.isSingleGrapheme(emoji) {
             return "emoji \(Self.quoted(emoji)) must be a single emoji (one grapheme cluster of at most \(LeoEmoji.maxBytes) bytes)"
+        }
+        if let section, section.unicodeScalars.count > Self.maxSectionLength {
+            return "section must be at most \(Self.maxSectionLength) characters and not blank"
         }
         return nil
     }
