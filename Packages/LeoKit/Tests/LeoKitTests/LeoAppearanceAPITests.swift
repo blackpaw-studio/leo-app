@@ -40,6 +40,7 @@ struct LeoAppearanceAPITests {
         let rules = [
             LeoAppearanceRule(field: "environments", op: "contains", value: "prod", color: "red"),
             LeoAppearanceRule(field: "name", op: "glob", value: "alfred-*", color: "pink", emoji: "🎩"),
+            LeoAppearanceRule(field: "name", op: "contains", value: "incident", section: "Incident"),
         ]
         _ = try await LeoConfigHTTPClient(prefix: prefix, transport: transport).setAppearanceRules(rules, ifMatch: "sha256:abc")
 
@@ -51,6 +52,7 @@ struct LeoAppearanceAPITests {
             "rules": [
                 ["when": ["field": "environments", "op": "contains", "value": "prod"], "color": "red"],
                 ["when": ["field": "name", "op": "glob", "value": "alfred-*"], "color": "pink", "emoji": "🎩"],
+                ["when": ["field": "name", "op": "contains", "value": "incident"], "section": "Incident"],
             ],
         ])
     }

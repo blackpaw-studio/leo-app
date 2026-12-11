@@ -34,6 +34,7 @@ extension LeoConfigHTTPClient: LeoAppearanceAPI {
         let sets: [String: LeoConfigValue?] = [
             LeoAppearanceWire.colorKey: rule.color.map(LeoConfigValue.string),
             LeoAppearanceWire.emojiKey: rule.emoji.map(LeoConfigValue.string),
+            LeoAppearanceWire.sectionKey: rule.section.map(LeoConfigValue.string),
         ]
         return .object(sets.compactMapValues { $0 }.merging(["when": .object(when)]) { _, when in when })
     }

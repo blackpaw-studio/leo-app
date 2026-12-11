@@ -62,6 +62,7 @@ public enum LeoAppearanceWire {
     public static let key = "appearance"
     public static let emojiKey = "emoji"
     public static let colorKey = "color"
+    public static let sectionKey = "section"
     public static let emojiSourceKey = "emoji_source"
     public static let colorSourceKey = "color_source"
     public static let manualSource = "manual"
