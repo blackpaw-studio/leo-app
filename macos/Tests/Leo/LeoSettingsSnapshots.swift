@@ -268,6 +268,32 @@ struct LeoSettingsSnapshots {
         try Self.write(LeoAppearanceEditor(model: model), named: "appearance", size: NSSize(width: 750, height: 720), to: directory)
     }
 
+    /// Agent Rules on a daemon with `section_rules`: a rule that files incident agents in a section, the Apply result.
+    @Test func agentRulesWithSections() async throws {
+        let directory = try #require(snapshotOutputDirectory)
+        let rules = [
+            LeoAppearanceRule(field: "name", op: "contains", value: "incident", emoji: "🚨", section: "Incident"),
+            LeoAppearanceRule(field: "environments", op: "contains", value: "prod", color: "red"),
+        ]
+        let fake = LeoFakeConfigClient(
+            schema: LeoConfigSchema(resources: []),
+            version: LeoDaemonVersionInfo(version: "0.96.0", capabilities: [LeoConfigAPI.capability, "agent_appearance", "section_rules"])
+        )
+        await fake.seedAppearance(agents: [], rules: rules)
+        let agents = [
+            LeoAppearancePreviewAgent(name: "incident-db-latency", environments: ["prod"], template: "ops", manual: nil),
+            LeoAppearancePreviewAgent(name: "olympus", environments: ["prod"], template: "ops", manual: nil),
+            LeoAppearancePreviewAgent(name: "rocket", environments: [], template: "assistant", manual: nil),
+        ]
+        let model = LeoAppearanceSettingsModel(
+            client: fake, revisions: LeoConfigRevisionTracker(), agents: { agents }, sectionNames: { ["Work", "Incident"] },
+            applyRules: { LeoSectionRulesResult(placed: [.init(agent: "incident-db-latency", section: "Incident")], createdSections: ["Incident"]) }
+        )
+        await model.load()
+        await model.applySectionRules()
+        try Self.write(LeoAppearanceEditor(model: model), named: "agentRulesSections", size: NSSize(width: 750, height: 720), to: directory)
+    }
+
     /// A rule selected for the bar's −, a rule added and still invalid, so Save is waiting.
     @Test func appearanceWithASelectionAndANewRule() async throws {
         let directory = try #require(snapshotOutputDirectory)
