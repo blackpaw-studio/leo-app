@@ -17,7 +17,7 @@ Evan already has an appearance rule that gives incident agents an emoji. He want
 ### Daemon (leo repo, `~/.leo/agents/leo`)
 
 - **Config:** `appearance_rules[]` gains an optional `section: <string>` field.
-  - The value is trimmed and must be non-empty, at most 64 characters, so it fits the existing section-name limit.
+  - The value is trimmed and must be non-empty, at most 40 characters (the existing section-name limit, `sidebarlayout.MaxNameLength`).
   - Validation and follower-inherits-lead behavior follow the existing `color`/`emoji` fields.
 - **Matching:** the existing conditions, ops and first-match-wins rule apply to each field independently. The section comes from the first matching rule that sets one.
   - For an agent with no environments, an `environments` condition doesn't match.
