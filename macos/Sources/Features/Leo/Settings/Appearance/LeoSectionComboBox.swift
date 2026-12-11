@@ -44,6 +44,13 @@ struct LeoSectionComboBox: NSViewRepresentable {
             parent.text = box.stringValue
         }
 
+        /// `completes` fills the suggestion in after the last keystroke's change
+        /// notification, so Tab or Return would otherwise leave "Inc" stored.
+        func controlTextDidEndEditing(_ notification: Notification) {
+            guard let box = notification.object as? NSComboBox else { return }
+            parent.text = box.stringValue
+        }
+
         func comboBoxSelectionDidChange(_ notification: Notification) {
             guard let box = notification.object as? NSComboBox, box.indexOfSelectedItem >= 0,
                   let name = box.itemObjectValue(at: box.indexOfSelectedItem) as? String else { return }
