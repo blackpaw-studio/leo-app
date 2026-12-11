@@ -256,6 +256,7 @@ enum LeoRowKey: Hashable, Sendable {
     func setOnScreen(_ onScreen: Bool) {
         guard isOnScreen != onScreen else { return }
         isOnScreen = onScreen
+        changes?.setOnScreen(onScreen)
         onScreenChanges.send()
         updateChangesVisibility()
     }
@@ -275,6 +276,7 @@ enum LeoRowKey: Hashable, Sendable {
             changesObservation = nil
             return
         }
+        changes.setOnScreen(isOnScreen)
         badgesObservation = Publishers.CombineLatest3(changes.$gitBadges, changes.$rootPrefix, browser.$root)
             .sink { [weak self] badges, prefix, root in
                 let keyed = root?.path.map { LeoGitBadgeKeys.absolute(badges, browserRoot: $0, prefix: prefix) } ?? [:]

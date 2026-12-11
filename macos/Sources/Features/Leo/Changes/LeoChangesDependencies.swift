@@ -83,6 +83,10 @@ struct LeoChangesDependencies {
     var connection: AnyPublisher<Bool, Never> = Just(true).eraseToAnyPublisher()
     /// Whether the row has a folder to ask git about (an agent that hasn't reported a workspace has none).
     var hasWorkspace: @MainActor () -> Bool = { true }
+    /// Whether the row has a folder, as it changes (an agent reports its workspace after it first shows). With
+    /// the row on screen, the model reads it as soon as this turns true, so the toolbar's totals don't wait for
+    /// Files to open. Nothing to say: never.
+    var workspaceKnown: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()
     /// How many files' diffs one git call fetches.
     var batchFiles = LeoChangesLoad.batchFiles
     /// The clock the cache's age reads.

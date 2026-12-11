@@ -90,6 +90,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// The row is gone: nothing builds a runner or fetches again, whatever trigger was already queued.
     private var isStopped = false
     private var isVisible = false
+    private var isOnScreen = false
+    private var hasKnownWorkspace = false
     /// The agent is Working (the commit form's note).
     @Published private(set) var isAgentWorking = false
     private var generation = 0
@@ -126,6 +128,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         dependencies.agentWorking.sink { [weak self] in self?.agentWorkingChanged($0) }.store(in: &subscriptions)
         dependencies.documentSaves.sink { [weak self] in self?.documentSaved($0) }.store(in: &subscriptions)
         dependencies.connection.removeDuplicates().sink { [weak self] in self?.connectionChanged($0) }.store(in: &subscriptions)
+        dependencies.workspaceKnown.removeDuplicates().sink { [weak self] in self?.workspaceKnownChanged($0) }.store(in: &subscriptions)
     }
 
     deinit {
@@ -193,6 +196,30 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         updatePolling()
         await refresh(.open)
     }
+
+    /// The row is the one the window shows. With a folder, it reads as soon as it is, so the toolbar's totals are
+    /// there before anyone opens Files or Changes; the poll still waits for one of them to be showing.
+    func setOnScreen(_ onScreen: Bool) {
+        isOnScreen = onScreen
+        startIfReady()
+    }
+
+    private func workspaceKnownChanged(_ known: Bool) {
+        hasKnownWorkspace = known
+        startIfReady()
+    }
+
+    /// Opens once, for a row on screen that has a folder. The conditions are read again when the turn runs: the
+    /// window sets a new row's visibility just after the row is made.
+    private func startIfReady() {
+        guard canStartOnItsOwn else { return }
+        Task { [weak self] in
+            guard let self, canStartOnItsOwn else { return }
+            await open()
+        }
+    }
+
+    private var canStartOnItsOwn: Bool { !isStopped && !isOpen && isOnScreen && hasKnownWorkspace }
 
     /// Whether Changes is on screen; the poll only runs while it is.
     func setVisible(_ visible: Bool) {

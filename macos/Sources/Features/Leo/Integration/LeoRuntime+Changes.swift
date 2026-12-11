@@ -8,10 +8,15 @@ extension LeoRuntime {
     /// asks, with its own file access for untracked files, and rebuilt if its connection drops.
     func makeChangesModel(for key: LeoRowKey, pane: LeoRowPane) -> LeoChangesModel? {
         guard case .agent(let host, let name, let dispatchID) = key, dispatchID == nil else { return nil }
+        // Files' root when it is open (it can be browsing elsewhere), else the agent's own folder, so the
+        // review doesn't wait for Files.
+        let rowWorkspace: @MainActor () -> String? = { [weak self] in
+            self?.model.snapshot(for: host)?.rows.first { $0.name == name }?.workspace
+        }
         let provider = LeoChangesSourceProvider(
             scope: { [weak pane] in
-                guard let root = pane?.browser.root, let path = root.path else { return nil }
-                return (root.host, path)
+                if let root = pane?.browser.root, let path = root.path { return (root.host, path) }
+                return rowWorkspace().map { (host, $0) }
             },
             make: { [weak self] host, directory in
                 guard let machines = self?.machines, let runner = try? machines.makeCommandRunner(for: host),
@@ -30,7 +35,8 @@ extension LeoRuntime {
             teardown: { provider.invalidate() })
         dependencies.isDirty = { [weak pane] in pane?.tabs.store.document(for: $0)?.isDirty == true }
         dependencies.connection = Self.reachabilityFeed(machines.connectionStates, host: host)
-        dependencies.hasWorkspace = { [weak pane] in pane?.browser.root?.path != nil }
+        dependencies.hasWorkspace = { [weak pane] in pane?.browser.root?.path != nil || rowWorkspace() != nil }
+        dependencies.workspaceKnown = Self.workspaceFeed(model.$snapshots.eraseToAnyPublisher(), host: host, name: name)
         return LeoChangesModel(dependencies)
     }
 
@@ -60,6 +66,15 @@ extension LeoRuntime {
     ) -> AnyPublisher<Bool, Never> {
         snapshots
             .map { $0[host]?.rows.first { $0.name == name }?.activity == .working }
+            .removeDuplicates().eraseToAnyPublisher()
+    }
+
+    /// Whether `name` on `host` has reported a folder, as the sidebar's snapshots change.
+    static func workspaceFeed(
+        _ snapshots: AnyPublisher<[LeoHostID: LeoSidebarSnapshot], Never>, host: LeoHostID, name: String
+    ) -> AnyPublisher<Bool, Never> {
+        snapshots
+            .map { $0[host]?.rows.first { $0.name == name }?.workspace != nil }
             .removeDuplicates().eraseToAnyPublisher()
     }
 
