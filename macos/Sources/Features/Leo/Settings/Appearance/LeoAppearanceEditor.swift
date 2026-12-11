@@ -1,7 +1,7 @@
 import LeoKit
 import SwiftUI
 
-/// The loaded Appearance pane: the rules list with its bottom bar and Save and
+/// The loaded Agent Rules pane: the rules list with its bottom bar and Save and
 /// Revert, beside the live preview.
 struct LeoAppearanceEditor: View {
     @ObservedObject var model: LeoAppearanceSettingsModel
@@ -17,16 +17,22 @@ struct LeoAppearanceEditor: View {
     private var rules: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Appearance rules").font(.headline)
+                Text("Agent rules").font(.headline)
                 Text("The first rule that matches sets an agent’s color or emoji, unless the agent has its own.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                if model.supportsSectionRules {
+                    Text("A section is applied when an agent is created. Moving the agent later is not undone.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(LeoSettingsMetrics.groupPadding)
             List(selection: $model.selection) {
                 ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                     LeoAppearanceRuleRow(
                         number: index + 1, rule: row.rule, problem: model.problem(at: index), matchCount: model.matchCount(at: index),
+                        sectionNames: model.supportsSectionRules ? model.sectionNames : nil,
                         update: { model.update(row.id, $0) }
                     )
                 }
@@ -40,8 +46,23 @@ struct LeoAppearanceEditor: View {
             Divider()
             LeoListBottomBar(canRemove: model.selection != nil, remove: model.deleteSelected) {
                 LeoBarAddButton(label: "Add Rule", action: model.add)
+            } trailing: {
+                if model.supportsSectionRules { applyControls }
             }
             footer.padding(LeoSettingsMetrics.groupPadding)
+        }
+    }
+
+    /// "Apply Section Rules to Ungrouped Agents" and what it did. Needs the rules saved: the daemon applies its own copy.
+    private var applyControls: some View {
+        HStack(spacing: 8) {
+            if let text = model.applyResultText {
+                Text(text).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            }
+            Button("Apply Section Rules to Ungrouped Agents") { Task { await model.applySectionRules() } }
+                .buttonStyle(.borderless)
+                .disabled(!model.canApplySectionRules)
+                .help(model.isDirty ? "Save the rules first." : "Files each ungrouped agent a section rule places. Agents already in a section are not moved.")
         }
     }
 
@@ -69,6 +90,9 @@ struct LeoAppearanceEditor: View {
                             Text(entry.name).lineLimit(1)
                         }
                         Text(entry.source).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        if let section = entry.section {
+                            Label(section, systemImage: "folder").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                     RoundedRectangle(cornerRadius: 1.5)

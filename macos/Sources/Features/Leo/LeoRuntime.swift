@@ -63,6 +63,17 @@ import LeoKit
     private(set) lazy var settingsWindow = LeoSettingsWindowController(
         managedFeed: managedFeed, registry: machines, clients: clients, defaults: defaults,
         agentBrowser: agentBrowsers.setting, agents: { [model] host in model.snapshot(for: host)?.rows ?? [] },
+        sections: { [model, clients] host in
+            LeoSectionRulesSource(
+                names: { model.layouts[host]?.sections.map(\.name) ?? [] },
+                apply: {
+                    guard let client = clients.daemon(for: host) as? any LeoSectionLayoutClient else {
+                        throw LeoDaemonError.hostUnavailable("This machine can't apply section rules.")
+                    }
+                    return try await client.applySectionRules()
+                }
+            )
+        },
         plugins: { [weak self] in self?.plugins }, builtInPanes: builtInPanes
     )
     /// Each machine's daemon client, handed to actions and control per row.

@@ -3,10 +3,19 @@ import SwiftUI
 /// The standard bottom bar attached under a selectable list: `+` adds (a plain
 /// button, or a pull-down of kinds) and `−` removes the selected row. The same
 /// control `LeoConfigCollectionView` draws under its list.
-struct LeoListBottomBar<Add: View>: View {
+struct LeoListBottomBar<Add: View, Trailing: View>: View {
     let canRemove: Bool
     let remove: () -> Void
     @ViewBuilder let add: () -> Add
+    /// Controls after the spacer, at the bar's trailing edge.
+    @ViewBuilder let trailing: () -> Trailing
+
+    init(canRemove: Bool, remove: @escaping () -> Void, @ViewBuilder add: @escaping () -> Add, @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.canRemove = canRemove
+        self.remove = remove
+        self.add = add
+        self.trailing = trailing
+    }
 
     var body: some View {
         HStack(spacing: 2) {
@@ -14,9 +23,16 @@ struct LeoListBottomBar<Add: View>: View {
             Button(action: remove) { Image(systemName: "minus") }
                 .help("Remove").accessibilityLabel("Remove").disabled(!canRemove)
             Spacer()
+            trailing()
         }
         .buttonStyle(.borderless)
         .padding(LeoSettingsMetrics.rowPadding)
+    }
+}
+
+extension LeoListBottomBar where Trailing == EmptyView {
+    init(canRemove: Bool, remove: @escaping () -> Void, @ViewBuilder add: @escaping () -> Add) {
+        self.init(canRemove: canRemove, remove: remove, add: add, trailing: { EmptyView() })
     }
 }
 

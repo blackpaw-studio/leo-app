@@ -29,11 +29,18 @@ struct LeoAppearanceSettingsModelTests {
         return fake
     }
 
+    private static let withSections = [LeoConfigAPI.capability, "agent_appearance", "section_rules"]
+    private static let incident = LeoAppearanceRule(field: "name", op: "contains", value: "olymp", emoji: "🏛️", section: "Incident")
+
     private func loaded(
-        rules: [LeoAppearanceRule] = [prod, alfred], capabilities: [String] = [LeoConfigAPI.capability, "agent_appearance"]
+        rules: [LeoAppearanceRule] = [prod, alfred], capabilities: [String] = [LeoConfigAPI.capability, "agent_appearance"],
+        sectionNames: @escaping () -> [String] = { [] },
+        applyRules: @escaping () async throws -> LeoSectionRulesResult = { LeoSectionRulesResult(placed: [], createdSections: []) }
     ) async -> (LeoAppearanceSettingsModel, LeoFakeConfigClient) {
         let fake = await Self.seeded(rules: rules, capabilities: capabilities)
-        let model = LeoAppearanceSettingsModel(client: fake, revisions: LeoConfigRevisionTracker(), agents: { Self.agents })
+        let model = LeoAppearanceSettingsModel(
+            client: fake, revisions: LeoConfigRevisionTracker(), agents: { Self.agents }, sectionNames: sectionNames, applyRules: applyRules
+        )
         await model.load()
         return (model, fake)
     }
@@ -226,5 +233,76 @@ struct LeoAppearanceSettingsModelTests {
         #expect(model.saved?.rules == [Self.alfred, Self.prod])
         #expect(model.rows.map(\.rule) == [Self.prod], "the edit made mid-save is kept")
         #expect(model.isDirty)
+    }
+
+    // MARK: Section rules
+
+    @Test func sectionFieldAndButtonNeedTheSectionRulesCapability() async {
+        let (older, fake) = await loaded(rules: [Self.incident, Self.prod])
+        #expect(!older.supportsSectionRules && !older.canApplySectionRules)
+        older.move(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+        await older.save()
+        let sent = await fake.calls.compactMap { call -> [LeoAppearanceRule]? in
+            if case .setAppearanceRules(let rules, _) = call { rules } else { nil }
+        }.last
+        #expect(sent?.allSatisfy { $0.section == nil } == true, "an older daemon is never sent a section")
+
+        let (current, _) = await loaded(capabilities: Self.withSections)
+        #expect(current.supportsSectionRules && current.canApplySectionRules)
+    }
+
+    @Test func aSectionSurvivesSaveAndReload() async throws {
+        let (model, fake) = await loaded(capabilities: Self.withSections)
+        model.update(model.rows[0].id, LeoAppearanceRule(field: "environments", op: "contains", value: "prod", color: "red", section: "Prod"))
+        await model.save()
+        #expect(try await fake.appearanceRules().rules.first?.section == "Prod")
+        #expect(!model.isDirty)
+        await model.reload(using: fake)
+        #expect(model.rows.first?.rule.section == "Prod")
+    }
+
+    @Test func sectionNamesComeFromTheHostLayout() async {
+        let (model, _) = await loaded(capabilities: Self.withSections, sectionNames: { ["Incident", "Work"] })
+        #expect(model.sectionNames == ["Incident", "Work"])
+    }
+
+    @Test func applyReportsWhatWasPlacedAndCreated() async {
+        let results = [
+            LeoSectionRulesResult(placed: [.init(agent: "a", section: "Incident"), .init(agent: "b", section: "Incident"), .init(agent: "c", section: "Work")], createdSections: ["Incident"]),
+            LeoSectionRulesResult(placed: [.init(agent: "a", section: "Work")], createdSections: []),
+            LeoSectionRulesResult(placed: [.init(agent: "a", section: "X"), .init(agent: "b", section: "Y")], createdSections: ["X", "Y"]),
+            LeoSectionRulesResult(placed: [], createdSections: []),
+        ]
+        let expected = [
+            "Placed 3 agents · created Incident", "Placed 1 agent",
+            "Placed 2 agents · created X, Y", "No ungrouped agents match a section rule",
+        ]
+        for (result, text) in zip(results, expected) {
+            let (model, _) = await loaded(capabilities: Self.withSections, applyRules: { result })
+            #expect(model.applyResultText == nil)
+            await model.applySectionRules()
+            #expect(model.applyResultText == text)
+            #expect(!model.isApplying)
+        }
+    }
+
+    @Test func applyFailureIsShownAndDraftEditsBlockApply() async {
+        let (model, _) = await loaded(
+            capabilities: Self.withSections, applyRules: { throw LeoDaemonError.daemon(code: "unavailable", message: "layout store offline", matches: []) }
+        )
+        await model.applySectionRules()
+        #expect(model.applyResultText == "Couldn’t apply: layout store offline")
+        // The daemon applies the saved rules, so an unsaved draft has to be saved first.
+        model.add()
+        #expect(!model.canApplySectionRules)
+    }
+
+    @Test func previewShowsTheResolvedSectionOnlyWhereSupported() async {
+        let (model, _) = await loaded(rules: [Self.incident, Self.prod], capabilities: Self.withSections)
+        let preview = Dictionary(uniqueKeysWithValues: model.preview.map { ($0.name, $0) })
+        #expect(preview["olympus"]?.section == "Incident")
+        #expect(preview["rocket"]?.section == nil)
+        let (older, _) = await loaded(rules: [Self.incident, Self.prod])
+        #expect(older.preview.allSatisfy { $0.section == nil })
     }
 }

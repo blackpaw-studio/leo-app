@@ -50,6 +50,8 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
     private let chatImages: LeoChatImageOpenSetting
     /// A machine's agents as the sidebar shows them, for the Appearance preview and This Mac's count.
     private let agents: @MainActor (LeoHostID) -> [LeoAgentRow]
+    /// A machine's section names and apply-rules call, for the Agent Rules pane's Section field.
+    private let sections: @MainActor (LeoHostID) -> LeoSectionRulesSource
     private let prompting: any LeoSettingsPrompting
     /// The plugin system, once the app has started it (nil before).
     private let plugins: @MainActor () -> LeoPluginSystem?
@@ -65,6 +67,7 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         managedFeed: LeoManagedDaemonFeed? = nil, registry: LeoMachineRegistry, clients: any LeoMachineClientResolving, defaults: UserDefaults,
         agentBrowser: LeoAgentBrowserSetting? = nil, prompting: (any LeoSettingsPrompting)? = nil,
         agents: @escaping @MainActor (LeoHostID) -> [LeoAgentRow] = { _ in [] },
+        sections: @escaping @MainActor (LeoHostID) -> LeoSectionRulesSource = { _ in .none },
         plugins: @escaping @MainActor () -> LeoPluginSystem? = { nil },
         builtInPanes: LeoBuiltInPaneSettings? = nil
     ) {
@@ -73,6 +76,7 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         self.builtInPanes = builtInPanes ?? LeoBuiltInPaneSettings(defaults: defaults)
         self.prompting = prompting ?? LeoAlertPrompting()
         self.agents = agents
+        self.sections = sections
         self.registry = registry
         self.clients = clients
         statsStyle = LeoStatsStyleSetting(defaults: defaults)
@@ -144,7 +148,7 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         let detailHost = NSHostingController(
             rootView: LeoSettingsDetailView(
                 sidebar: sidebar, model: model, target: target, statsStyle: statsStyle, agentBrowser: agentBrowser, builtInPanes: builtInPanes,
-                chatImages: chatImages, managedFeed: managedFeed, registry: registry, agents: agents, plugins: plugins
+                chatImages: chatImages, managedFeed: managedFeed, registry: registry, agents: agents, sections: sections, plugins: plugins
             )
         )
         // The split view sizes its panes; a hosting controller must not also resize the window.

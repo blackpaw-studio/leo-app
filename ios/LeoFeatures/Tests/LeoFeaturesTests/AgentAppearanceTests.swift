@@ -35,6 +35,14 @@ struct AgentAppearanceTests {
         #expect(store.state.colorSourceText == "Teal from rule 1: environments contains homelab")
     }
 
+    @Test func theSourceLineNamesTheSectionWhenTheSourceRuleSetsOne() async {
+        let rule = LeoAppearanceRule(field: "name", op: "contains", value: "incident", color: "teal", section: "Incident")
+        let store = store(Self.fromRule, rules: { [rule] })
+        await store.send(.task)
+        await store.receive(\.rulesLoaded) { $0.rules = [rule] }
+        #expect(store.state.colorSourceText == "Teal from rule 1: name contains incident, section Incident")
+    }
+
     @Test func aRulesFailureKeepsTheShortSourceLineAndShowsNoError() async {
         let store = store(Self.fromRule, rules: { throw Refused() })
         await store.send(.task)

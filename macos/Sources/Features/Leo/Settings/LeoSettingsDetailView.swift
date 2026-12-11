@@ -14,6 +14,7 @@ struct LeoSettingsDetailView: View {
     @ObservedObject var managedFeed: LeoManagedDaemonFeed
     @ObservedObject var registry: LeoMachineRegistry
     let agents: @MainActor (LeoHostID) -> [LeoAgentRow]
+    let sections: @MainActor (LeoHostID) -> LeoSectionRulesSource
     let plugins: @MainActor () -> LeoPluginSystem?
 
     var body: some View {
@@ -53,7 +54,7 @@ struct LeoSettingsDetailView: View {
         case .tasks: LeoTasksSettingsView(target: target)
         case .environments: LeoEnvironmentsSettingsView(target: target)
         case .delegation: LeoDelegationSettingsView(target: target)
-        case .appearance: LeoAppearanceSettingsView(target: target, agents: agents)
+        case .appearance: LeoAppearanceSettingsView(target: target, agents: agents, sections: sections)
         case .defaults: LeoDefaultsSettingsView(target: target)
         case .daemon: LeoDaemonSettingsView(target: target)
         }

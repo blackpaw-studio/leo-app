@@ -51,12 +51,15 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
     struct PreviewEntry: Identifiable, Equatable {
         let name: String
         let appearance: LeoAgentAppearance?
+        /// The section a rule would file this agent under when it is created; nil when none, or when the daemon can't place by section.
+        let section: String?
         /// "Red from rule 1", "Teal, set on this agent", "No rule matches".
         let source: String
         var id: String { name }
     }
 
     static let capability = LeoDaemonFeatures.Feature.agentAppearance.rawValue
+    static let sectionRulesCapability = LeoDaemonFeatures.Feature.sectionRules.rawValue
 
     @Published private(set) var phase = Phase.loading
     @Published private(set) var rows: [Row] = [] {
@@ -72,16 +75,35 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
     /// The daemon's 400, kept while that row is unedited.
     @Published private(set) var refusal: (rowID: UUID, reason: String)?
     @Published private(set) var harnessByTemplate: [String: String] = [:]
+    /// The daemon advertises `section_rules`: rules may set a section and "Apply" is offered.
+    @Published private(set) var supportsSectionRules = false
+    /// What the last Apply did, or why it failed; nil before the first.
+    @Published private(set) var applyResultText: String?
+    @Published private(set) var isApplying = false
 
     private var client: any LeoConfigClient
     private let revisions: LeoConfigRevisionTracker
     private let agents: () -> [LeoAppearancePreviewAgent]
+    private let sectionNamesSource: () -> [String]
+    private let applyRules: () async throws -> LeoSectionRulesResult
 
-    init(client: any LeoConfigClient, revisions: LeoConfigRevisionTracker, agents: @escaping () -> [LeoAppearancePreviewAgent]) {
+    /// `sectionNames` lists the host's current sidebar sections; `applyRules` runs `POST /sidebar/layout/apply-rules`.
+    init(
+        client: any LeoConfigClient, revisions: LeoConfigRevisionTracker, agents: @escaping () -> [LeoAppearancePreviewAgent],
+        sectionNames: @escaping () -> [String] = { [] },
+        applyRules: @escaping () async throws -> LeoSectionRulesResult = { throw LeoDaemonError.hostUnavailable("This machine can't apply section rules.") }
+    ) {
         self.client = client
         self.revisions = revisions
         self.agents = agents
+        self.sectionNamesSource = sectionNames
+        self.applyRules = applyRules
     }
+
+    /// The Section field's suggestions: the host layout's section names.
+    var sectionNames: [String] { sectionNamesSource() }
+    /// The daemon applies the rules it has saved, so a draft has to be saved first.
+    var canApplySectionRules: Bool { supportsSectionRules && !isDirty && !isApplying && phase == .ready }
 
     var revision: String? { saved?.revision }
     var isDirty: Bool { saved.map { rows.map(\.rule) != $0.rules } ?? false }
@@ -111,6 +133,7 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
                 phase = .unsupported(version: info.version)
                 return
             }
+            supportsSectionRules = info.supports(Self.sectionRulesCapability)
             adopt(try await client.appearanceRules(), keepingDraft: false)
             phase = .ready
         } catch {
@@ -184,7 +207,7 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
         let sent = rows
         let base = revisions.resolve(saved.revision)
         do {
-            let document = try await client.setAppearanceRules(sent.map(\.rule), ifMatch: base)
+            let document = try await client.setAppearanceRules(sent.map { supportsSectionRules ? $0.rule : $0.rule.withoutSection }, ifMatch: base)
             revisions.recordWrite(from: base, to: document.revision)
             self.saved = document
             // Edits made while the save was in flight stay, dirty against
@@ -217,6 +240,28 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
         revert()
     }
 
+    // MARK: Section rules
+
+    /// Files every ungrouped agent a saved rule places, and says what moved.
+    func applySectionRules() async {
+        guard canApplySectionRules else { return }
+        isApplying = true
+        defer { isApplying = false }
+        do {
+            applyResultText = Self.resultText(try await applyRules())
+        } catch {
+            applyResultText = "Couldn’t apply: \(error.localizedDescription)"
+        }
+    }
+
+    /// "Placed 3 agents · created Incident", "Placed 1 agent", or that nothing matched.
+    static func resultText(_ result: LeoSectionRulesResult) -> String {
+        guard !result.placed.isEmpty else { return "No ungrouped agents match a section rule" }
+        let count = result.placed.count
+        let placed = "Placed \(count) \(count == 1 ? "agent" : "agents")"
+        return result.createdSections.isEmpty ? placed : placed + " · created " + result.createdSections.joined(separator: ", ")
+    }
+
     // MARK: Preview
 
     func matchCount(at index: Int) -> Int {
@@ -229,7 +274,8 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
         let rules = rows.map(\.rule)
         return agents().map { agent in
             let appearance = LeoAppearanceResolver.resolve(rules: rules, facts: facts(agent), manual: agent.manual)
-            return PreviewEntry(name: agent.name, appearance: appearance, source: Self.source(appearance))
+            let section = supportsSectionRules ? LeoAppearanceResolver.resolveSection(rules: rules, facts: facts(agent))?.name : nil
+            return PreviewEntry(name: agent.name, appearance: appearance, section: section, source: Self.source(appearance))
         }
     }
 
@@ -247,4 +293,9 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
         ]
         return parts.compactMap { $0 }.joined(separator: "; ")
     }
+}
+
+private extension LeoAppearanceRule {
+    /// The same rule without its section, for a daemon that doesn't know the field.
+    var withoutSection: LeoAppearanceRule { LeoAppearanceRule(when: when, color: color, emoji: emoji) }
 }

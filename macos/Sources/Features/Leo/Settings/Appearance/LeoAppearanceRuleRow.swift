@@ -1,13 +1,16 @@
 import SwiftUI
 import LeoKit
 
-/// One rule in the Appearance pane: when field op value, then a color and
-/// an emoji, the number of agents it matches, and its problem inline.
+/// One rule in the Agent Rules pane: when field op value, then a color and
+/// an emoji, optionally a section for new agents, the number of agents it
+/// matches, and its problem inline.
 struct LeoAppearanceRuleRow: View {
     let number: Int
     let rule: LeoAppearanceRule
     let problem: String?
     let matchCount: Int
+    /// Offer the Section field (the daemon advertises `section_rules`), with these names as suggestions.
+    let sectionNames: [String]?
     let update: (LeoAppearanceRule) -> Void
 
     /// The number column; the "then" line and the problem indent past it.
@@ -26,7 +29,7 @@ struct LeoAppearanceRuleRow: View {
                 fieldPicker
                 opPicker
                 TextField("Value", text: binding(\.when.value) { rule, value in
-                    LeoAppearanceRule(field: rule.when.field, op: rule.when.op, value: value, color: rule.color, emoji: rule.emoji)
+                    rule.replacing(when: .init(field: rule.when.field, op: rule.when.op, value: value))
                 })
                 .textFieldStyle(.roundedBorder)
                 .frame(minWidth: 90, maxWidth: .infinity)
@@ -35,7 +38,7 @@ struct LeoAppearanceRuleRow: View {
                 Image(systemName: "arrow.turn.down.right").foregroundStyle(.tertiary).accessibilityHidden(true)
                 colorMenu
                 TextField("Emoji", text: binding(\.emojiText) { rule, emoji in
-                    LeoAppearanceRule(field: rule.when.field, op: rule.when.op, value: rule.when.value, color: rule.color, emoji: emoji)
+                    rule.replacing(emoji: emoji)
                 })
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 52)
@@ -46,6 +49,7 @@ struct LeoAppearanceRuleRow: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.leading, Self.numberWidth + Self.spacing)
+            if let sectionNames { sectionLine(sectionNames) }
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -56,9 +60,24 @@ struct LeoAppearanceRuleRow: View {
         .padding(.vertical, 4)
     }
 
+    /// "Files new agents under [section]": a combo box of the host's sections that takes a new name.
+    private func sectionLine(_ names: [String]) -> some View {
+        HStack(spacing: Self.spacing) {
+            Image(systemName: "folder").foregroundStyle(.tertiary).accessibilityHidden(true)
+            LeoSectionComboBox(
+                text: binding(\.sectionText) { rule, section in rule.replacing(section: section) },
+                suggestions: names, placeholder: "Section (optional)"
+            )
+            .frame(maxWidth: 220)
+            .accessibilityLabel("Section")
+            .help("Applied when an agent is created. Moving the agent later is not undone.")
+        }
+        .padding(.leading, Self.numberWidth + Self.spacing)
+    }
+
     private var fieldPicker: some View {
         Picker("Field", selection: binding(\.when.field) { rule, field in
-            LeoAppearanceRule(field: field, op: rule.when.op, value: rule.when.value, color: rule.color, emoji: rule.emoji)
+            rule.replacing(when: .init(field: field, op: rule.when.op, value: rule.when.value))
         }) {
             ForEach(LeoAppearanceRule.Field.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
             if rule.field == nil { Text(rule.when.field).tag(rule.when.field) }
@@ -69,7 +88,7 @@ struct LeoAppearanceRuleRow: View {
 
     private var opPicker: some View {
         Picker("Comparison", selection: binding(\.when.op) { rule, op in
-            LeoAppearanceRule(field: rule.when.field, op: op, value: rule.when.value, color: rule.color, emoji: rule.emoji)
+            rule.replacing(when: .init(field: rule.when.field, op: op, value: rule.when.value))
         }) {
             ForEach(LeoAppearanceRule.Op.allCases, id: \.rawValue) { Text($0.phrase).tag($0.rawValue) }
             if rule.op == nil { Text(rule.when.op).tag(rule.when.op) }
@@ -98,7 +117,7 @@ struct LeoAppearanceRuleRow: View {
     }
 
     private func setColor(_ color: String?) {
-        update(LeoAppearanceRule(field: rule.when.field, op: rule.when.op, value: rule.when.value, color: color, emoji: rule.emoji))
+        update(rule.replacing(color: color))
     }
 
     private func binding(_ read: KeyPath<LeoAppearanceRule, String>, _ write: @escaping (LeoAppearanceRule, String) -> LeoAppearanceRule) -> Binding<String> {
@@ -108,6 +127,16 @@ struct LeoAppearanceRuleRow: View {
 
 private extension LeoAppearanceRule {
     var emojiText: String { emoji ?? "" }
+    var sectionText: String { section ?? "" }
+
+    /// This rule with the given parts swapped, the rest kept.
+    func replacing(
+        when newWhen: Condition? = nil, color newColor: String?? = nil, emoji newEmoji: String?? = nil, section newSection: String?? = nil
+    ) -> LeoAppearanceRule {
+        LeoAppearanceRule(
+            when: newWhen ?? when, color: newColor ?? color, emoji: newEmoji ?? emoji, section: newSection ?? section
+        )
+    }
 }
 
 /// A menu item can't draw a SwiftUI shape: a small filled circle image.
