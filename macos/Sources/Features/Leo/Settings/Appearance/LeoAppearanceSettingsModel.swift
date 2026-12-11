@@ -207,7 +207,7 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
         let sent = rows
         let base = revisions.resolve(saved.revision)
         do {
-            let document = try await client.setAppearanceRules(sent.map { supportsSectionRules ? $0.rule : $0.rule.withoutSection }, ifMatch: base)
+            let document = try await client.setAppearanceRules(sent.map(\.rule), ifMatch: base)
             revisions.recordWrite(from: base, to: document.revision)
             self.saved = document
             // Edits made while the save was in flight stay, dirty against
@@ -293,9 +293,4 @@ struct LeoAppearancePreviewAgent: Equatable, Sendable {
         ]
         return parts.compactMap { $0 }.joined(separator: "; ")
     }
-}
-
-private extension LeoAppearanceRule {
-    /// The same rule without its section, for a daemon that doesn't know the field.
-    var withoutSection: LeoAppearanceRule { LeoAppearanceRule(when: when, color: color, emoji: emoji) }
 }

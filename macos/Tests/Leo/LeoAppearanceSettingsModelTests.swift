@@ -237,18 +237,27 @@ struct LeoAppearanceSettingsModelTests {
 
     // MARK: Section rules
 
-    @Test func sectionFieldAndButtonNeedTheSectionRulesCapability() async {
+    @Test func withoutTheCapabilityTheFieldAndButtonAreHiddenButSectionsStillRoundTrip() async {
         let (older, fake) = await loaded(rules: [Self.incident, Self.prod])
         #expect(!older.supportsSectionRules && !older.canApplySectionRules)
-        older.move(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+        // PUT replaces the whole list, so editing another part must not drop a rule's section.
+        older.update(older.rows[0].id, LeoAppearanceRule(field: "name", op: "contains", value: "olymp", emoji: "🚨", section: "Incident"))
         await older.save()
         let sent = await fake.calls.compactMap { call -> [LeoAppearanceRule]? in
             if case .setAppearanceRules(let rules, _) = call { rules } else { nil }
         }.last
-        #expect(sent?.allSatisfy { $0.section == nil } == true, "an older daemon is never sent a section")
+        #expect(sent?.first?.section == "Incident")
+        #expect(sent?.first?.emoji == "🚨")
 
         let (current, _) = await loaded(capabilities: Self.withSections)
         #expect(current.supportsSectionRules && current.canApplySectionRules)
+    }
+
+    @Test func aBlankDraftSectionIsFlaggedLikeTheDaemonDoes() async {
+        let (model, _) = await loaded(capabilities: Self.withSections)
+        model.update(model.rows[0].id, LeoAppearanceRule(field: "environments", op: "contains", value: "prod", color: "red", section: "   "))
+        #expect(model.problem(at: 0) == "section must be at most 40 characters and not blank")
+        #expect(!model.canSave)
     }
 
     @Test func aSectionSurvivesSaveAndReload() async throws {
