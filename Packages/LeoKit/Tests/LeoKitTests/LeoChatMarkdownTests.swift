@@ -97,3 +97,27 @@ struct LeoChatMarkdownTests {
         #expect(linked.first.map { String(attributed[$0.range].characters) } == "the chart")
     }
 }
+
+struct LeoChatMarkdownBlankBlockTests {
+    @Test func aTextBlockNeverEndsInANewline() throws {
+        guard case .blocks(let document) = LeoChatMarkdown.content(LeoChatMarkdownFixture.allBlocks) else {
+            Issue.record("expected blocks"); return
+        }
+        for block in document.blocks {
+            if case .paragraph(let runs) = block {
+                #expect(!(runs.last?.text.hasSuffix("\n") ?? false), "trailing newline in \(runs)")
+            }
+        }
+    }
+
+    @Test func noBlockIsEmptyText() throws {
+        guard case .blocks(let document) = LeoChatMarkdown.content(LeoChatMarkdownFixture.allBlocks) else {
+            Issue.record("expected blocks"); return
+        }
+        for block in document.blocks {
+            if case .paragraph(let runs) = block {
+                #expect(!runs.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "blank paragraph \(runs)")
+            }
+        }
+    }
+}

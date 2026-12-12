@@ -60,10 +60,20 @@ public enum LeoChatMarkdown {
 
     /// Bare URLs inside plain runs become links; code and existing links are left alone.
     private static func autolinked(_ runs: [LeoMarkdownRun]) -> [LeoMarkdownRun] {
-        runs.flatMap { run -> [LeoMarkdownRun] in
+        withoutTrailingNewlines(runs).flatMap { run -> [LeoMarkdownRun] in
             guard run.link == nil, !run.traits.contains(.code), !run.traits.contains(.image) else { return [run] }
             return split(run)
         }
+    }
+
+    /// Raw HTML blocks arrive with their closing newline, which would show as a blank line.
+    private static func withoutTrailingNewlines(_ runs: [LeoMarkdownRun]) -> [LeoMarkdownRun] {
+        guard let last = runs.last, last.text.hasSuffix("\n"), last.text != "\n" || runs.count > 1 else { return runs }
+        let trimmed = String(last.text.reversed().drop { $0 == "\n" }.reversed())
+        let head = runs.dropLast()
+        return trimmed.isEmpty
+            ? withoutTrailingNewlines(Array(head))
+            : head + [LeoMarkdownRun(text: trimmed, traits: last.traits, link: last.link)]
     }
 
     private static func split(_ run: LeoMarkdownRun) -> [LeoMarkdownRun] {
