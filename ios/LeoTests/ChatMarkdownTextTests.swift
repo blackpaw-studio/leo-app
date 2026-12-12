@@ -77,4 +77,24 @@ struct ChatMarkdownTextTests {
         let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize
         #expect(try size(bubble, level: 4) == body)
     }
+
+    /// A deeper heading is never larger than a shallower one, nor smaller than body text, at any text size.
+    @Test(arguments: [
+        UIContentSizeCategory.extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge,
+        .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge, .accessibilityExtraExtraLarge,
+        .accessibilityExtraExtraExtraLarge,
+    ])
+    func headingSizesNeverIncreaseWithLevel(_ category: UIContentSizeCategory) throws {
+        let traits = UITraitCollection(preferredContentSizeCategory: category)
+        let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize
+        for appearance in [ChatMarkdownAppearance.standard, .bubble(isMine: false)] {
+            let sizes = try (1...6).map { level -> CGFloat in
+                let text = ChatMarkdownText.attributed(
+                    [LeoMarkdownRun(text: "H")], style: .heading(level), traits: traits, appearance: appearance)
+                return try #require(text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont).pointSize
+            }
+            #expect(sizes == sizes.sorted(by: >), "\(appearance) at \(category.rawValue): \(sizes)")
+            if appearance.scale == .bubble { #expect(sizes.allSatisfy { $0 >= body }, "\(sizes) vs body \(body)") }
+        }
+    }
 }

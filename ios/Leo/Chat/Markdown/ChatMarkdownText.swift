@@ -78,12 +78,13 @@ enum ChatMarkdownText {
         }
     }
 
-    /// Smaller than the document's, to suit a bubble; H4 and below are bold body text.
+    /// Smaller than the document's, to suit a bubble. Sizes never grow with the
+    /// level and never drop below body text; H3 and below differ by weight alone.
     private static func bubbleHeading(_ level: Int, traits: UITraitCollection) -> UIFont {
         switch level {
-        case ...1: weighted(.title3, .bold, traits: traits)
-        case 2: weighted(.headline, .bold, traits: traits)
-        case 3: weighted(.subheadline, .semibold, traits: traits)
+        case ...1: weighted(.title2, .bold, traits: traits)
+        case 2: weighted(.title3, .bold, traits: traits)
+        case 3: weighted(.body, .semibold, traits: traits)
         default: weighted(.body, .bold, traits: traits)
         }
     }

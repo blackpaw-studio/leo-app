@@ -54,4 +54,11 @@ import Testing
         #expect(LeoChatMarkdownStyle.headingStyle(level: 6) == four)
         #expect(LeoChatMarkdownStyle.headingStyle(level: 1).size > LeoChatMarkdownStyle.bodySize)
     }
+
+    /// A deeper heading is never bigger than a shallower one, nor smaller than body text.
+    @Test func headingSizesNeverIncreaseWithLevel() {
+        let sizes = (1...6).map { LeoChatMarkdownStyle.headingStyle(level: $0).size }
+        #expect(sizes == sizes.sorted(by: >), "\(sizes)")
+        #expect(sizes.allSatisfy { $0 >= LeoChatMarkdownStyle.bodySize })
+    }
 }
