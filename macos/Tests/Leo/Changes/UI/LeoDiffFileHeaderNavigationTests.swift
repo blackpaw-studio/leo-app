@@ -58,7 +58,10 @@ struct LeoDiffFileHeaderNavigationTests {
         for button in [header.previousFileButton, header.nextFileButton, header.fileListButton] {
             #expect(button.isHidden)
         }
-        #expect(!header.pathButton.isEnabled, "outside Changes the path is just a label")
+        var asked = false
+        header.onPickFile = { _ in asked = true }
+        header.pathButton.performClick(nil)
+        #expect(!asked, "outside Changes the path is just a label")
     }
 
     @Test func theFileListButtonReadsOnWhileTheColumnShowsChanges() {
@@ -105,4 +108,24 @@ struct LeoDiffFileHeaderNavigationTests {
 
         #expect(fired == ["previous", "next", "list"])
     }
+
+    /// The path is what a reviewer reads first: however narrow the pane gets, it keeps a readable stretch.
+    @Test func theNarrowestHeaderStillShowsAStretchOfThePath() {
+        let header = header(state(previous: true, next: true))
+        let width = Self.narrowWidth
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        header.frame = NSRect(x: 0, y: 0, width: width, height: LeoDiffFileHeaderView.height)
+        window.contentView?.addSubview(header)
+
+        header.layoutSubtreeIfNeeded()
+        header.layoutSubtreeIfNeeded()
+
+        #expect(header.pathButton.frame.width >= Self.readablePathWidth)
+        window.close()
+    }
+
+    /// The least width the Changes pane is laid out at, and the path width worth reading (a folder and the start of a name).
+    private static let narrowWidth: CGFloat = 640
+    private static let readablePathWidth: CGFloat = 60
 }

@@ -134,13 +134,20 @@ final class LeoChangedFilePickerViewController: NSViewController, NSTableViewDat
         let target = path ?? (query.trimmingCharacters(in: .whitespaces).isEmpty ? model.selectedPath : nil)
         let index = target.flatMap { target in rows.firstIndex { $0.path == target } } ?? (rows.isEmpty ? nil : 0)
         guard let index else { return table.deselectAll(nil) }
-        highlight(index)
+        highlight(index, centered: true)
     }
 
-    private func highlight(_ index: Int) {
+    /// Highlights row `index`. A row put in view from afar (the picker opening, the query cleared) is
+    /// centred; arrow keys scroll only as far as the next row needs.
+    private func highlight(_ index: Int, centered: Bool = false) {
         table.selectRowIndexes([index], byExtendingSelection: false)
         view.layoutSubtreeIfNeeded()
-        table.scrollRowToVisible(index)
+        guard centered else { return table.scrollRowToVisible(index) }
+        let clip = scroll.contentView
+        let row = table.rect(ofRow: index)
+        let target = clip.constrainBoundsRect(NSRect(x: 0, y: row.midY - clip.bounds.height / 2, width: clip.bounds.width, height: clip.bounds.height))
+        clip.scroll(to: target.origin)
+        scroll.reflectScrolledClipView(clip)
     }
 
     private func updateFooter() {

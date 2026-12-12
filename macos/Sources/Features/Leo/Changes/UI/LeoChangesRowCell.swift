@@ -207,6 +207,8 @@ final class LeoChangesRowCell: NSTableCellView {
         let row = NSStackView(views: [viewedButton, stageBox, icon, names, openButton, discardButton, comments, dot, counts, letterLabel])
         row.orientation = .horizontal
         row.alignment = .centerY
+        // The names take the slack: the counts and status letter sit at the right however wide the row is.
+        row.distribution = .fill
         row.spacing = 6
         row.setCustomSpacing(4, after: comments)
         row.translatesAutoresizingMaskIntoConstraints = false
@@ -218,7 +220,7 @@ final class LeoChangesRowCell: NSTableCellView {
             viewedButton.widthAnchor.constraint(equalToConstant: 18),
             icon.widthAnchor.constraint(equalToConstant: 14),
         ])
-        names.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        names.setContentHuggingPriority(NSLayoutConstraint.Priority(rawValue: 249), for: .horizontal)
     }
 }
 

@@ -267,6 +267,9 @@ final class LeoDiffFileHeaderView: NSView {
     /// The path was pressed; the view is what the picker anchors to.
     var onPickFile: (NSView) -> Void = { _ in }
     private var fileNavigation = LeoDiffFileNavigationState()
+    /// Under this width the mode switch and Open in Editor drop their words, so the path keeps room.
+    static let compactWidth: CGFloat = 760
+    private var isCompact = false
     var onViewed: () -> Void = {}
     var onOpen: () -> Void = {}
     /// The segment picked: 0 Side by Side, 1 Inline.
@@ -280,6 +283,7 @@ final class LeoDiffFileHeaderView: NSView {
         editedChip.textColor = .controlAccentColor
         editedChip.isHidden = true
         modeControl.selectedSegment = 0
+        modeControl.segmentDistribution = .fit
         modeControl.controlSize = .small
         modeControl.setImage(NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: nil), forSegment: 0)
         modeControl.setImage(NSImage(systemSymbolName: "rectangle.grid.1x2", accessibilityDescription: nil), forSegment: 1)
@@ -327,6 +331,22 @@ final class LeoDiffFileHeaderView: NSView {
             fileGroupDivider.heightAnchor.constraint(equalToConstant: 14),
         ])
         setFileNavigation(fileNavigation)
+    }
+
+    override func layout() {
+        super.layout()
+        let compact = bounds.width < Self.compactWidth
+        guard compact != isCompact else { return }
+        isCompact = compact
+        applyDensity()
+    }
+
+    private func applyDensity() {
+        openButton.imagePosition = isCompact ? .imageOnly : .imageLeading
+        for (segment, title) in ["Side by Side", "Inline"].enumerated() {
+            modeControl.setLabel(isCompact ? "" : title, forSegment: segment)
+            modeControl.setToolTip(title, forSegment: segment)
+        }
     }
 
     private func configurePathButton() {
@@ -401,7 +421,8 @@ final class LeoDiffFileHeaderView: NSView {
         fileListButton.isEnabled = live
         fileListButton.state = state.isFileListShown ? .on : .off
         fileListButton.toolTip = state.isFileListShown ? "Hide File List" : "Show File List"
-        pathButton.isEnabled = live
+        // Outside Changes the path is a plain label: not dimmed, and pressing it does nothing (`pickFile`).
+        pathButton.isEnabled = live || !state.isAvailable
         pathButton.image = state.isAvailable
             ? NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 8, weight: .bold))
@@ -428,7 +449,10 @@ final class LeoDiffFileHeaderView: NSView {
     @objc private func previousFile() { onPreviousFile() }
     @objc private func nextFile() { onNextFile() }
     @objc private func toggleFileList() { onToggleFileList() }
-    @objc private func pickFile() { onPickFile(pathButton) }
+    @objc private func pickFile() {
+        guard fileNavigation.isAvailable else { return }
+        onPickFile(pathButton)
+    }
     @objc private func viewed() { onViewed() }
     @objc private func open() { onOpen() }
     @objc private func modeChanged() { onMode(modeControl.selectedSegment) }
