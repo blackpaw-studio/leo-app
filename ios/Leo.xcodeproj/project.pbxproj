@@ -21,6 +21,7 @@
 		15A91201486195EC72F38990 /* TerminalViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C736E4B042BE982C20D63C /* TerminalViewController.swift */; };
 		17B64C906E62DAC38A190468 /* BrowserFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1748556E60A9506A5B900C93 /* BrowserFixture.swift */; };
 		198BEC9A8AC490B51AE10289 /* LaunchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FBCC6B1E8DD871E849B9A87 /* LaunchPolicy.swift */; };
+		1E24531B945C8FBC27AC867D /* LeoChatMarkdownBubbleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11463CFFEED86D9960B7609 /* LeoChatMarkdownBubbleTests.swift */; };
 		22CFEEF91B2AC9283F168F37 /* ConfigGolden.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D066856306A48A2C49D8EB4 /* ConfigGolden.swift */; };
 		23BA2AE75A68A78E325DA39C /* SchemaFieldEditorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8489DDAE52EDC6E8AF2BF84B /* SchemaFieldEditorViewController.swift */; };
 		252D996710E28607977F4BCE /* MachineSettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF4F1B5D3288A09E6B56CAC /* MachineSettingsViewController.swift */; };
@@ -369,6 +370,7 @@
 		DDDA7EFA213B93F69799839F /* AttachmentPickerDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentPickerDelegate.swift; sourceTree = "<group>"; };
 		DFC021149432C7906B5CD914 /* DelegationProfileViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelegationProfileViewController.swift; sourceTree = "<group>"; };
 		E0568AC98BF06D0DF33D8F39 /* LeoControls.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LeoControls.entitlements; sourceTree = "<group>"; };
+		E11463CFFEED86D9960B7609 /* LeoChatMarkdownBubbleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoChatMarkdownBubbleTests.swift; sourceTree = "<group>"; };
 		E436CDEC33A74B3075E044FE /* LeoPolling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoPolling.swift; sourceTree = "<group>"; };
 		E46D47BEF0F4ED0DB6E612C6 /* StripEmulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripEmulator.swift; sourceTree = "<group>"; };
 		E6894395151B27096F7A6C6F /* ChatMarkdownSurfacesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarkdownSurfacesTests.swift; sourceTree = "<group>"; };
@@ -663,6 +665,7 @@
 				C6AF6DEE35A5F6470895E567 /* LeoAppearanceTests.swift */,
 				3EE21802254FED46D02F52BF /* LeoBrowserE2ETests.swift */,
 				EA48314E749CAE519C24B9EC /* LeoChatImageViewerTests.swift */,
+				E11463CFFEED86D9960B7609 /* LeoChatMarkdownBubbleTests.swift */,
 				C857AD83FD8CECA32A4AB586 /* LeoChatMarkdownViewerTests.swift */,
 				C78FE255C8409BCCAE741BD7 /* LeoChatPasteTests.swift */,
 				A137BFE99804E761E4738874 /* LeoChatScrollTests.swift */,
@@ -1070,6 +1073,7 @@
 				52AF27E75BC9A3FA5D427A81 /* LeoAppearanceTests.swift in Sources */,
 				0210459E723B77A4A4B9AEB3 /* LeoBrowserE2ETests.swift in Sources */,
 				673E7F727DE3A80E546B822C /* LeoChatImageViewerTests.swift in Sources */,
+				1E24531B945C8FBC27AC867D /* LeoChatMarkdownBubbleTests.swift in Sources */,
 				C2FA0FE7C2BA197CE4F8098D /* LeoChatMarkdownViewerTests.swift in Sources */,
 				8DD991FAC8CF7D6FD29A9BEC /* LeoChatPasteTests.swift in Sources */,
 				E8EC2D2FF0414238ADF4AFE9 /* LeoChatScrollTests.swift in Sources */,

@@ -6,7 +6,9 @@ import UIKit
 
 /// `-chatMarkdownFixture`: agent-0's thread holds one message with a Markdown
 /// attachment (`sample`) and a plain-text one (`notes`), for driving the native
-/// Markdown viewer and the QuickLook fallback. Layered on `-navFixture`.
+/// Markdown viewer and the QuickLook fallback, above older bubbles that carry
+/// `LeoChatMarkdownFixture.allBlocks` from the agent and from you, and plain
+/// text from both, for the bubble snapshots. Layered on `-navFixture`.
 enum ChatMarkdownFixture {
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-chatMarkdownFixture") }
 
@@ -14,7 +16,7 @@ enum ChatMarkdownFixture {
     static let sampleID = "sample"
     static let notesID = "notes"
 
-    static let messages: [LeoChatMessage] = [
+    static let messages: [LeoChatMessage] = bubbleMessages + [
         LeoChatMessage(
             id: "md-files", agent: agent, direction: .outbound, kind: .text, text: "Notes from the run.",
             ts: Date().addingTimeInterval(-600),
@@ -23,6 +25,22 @@ enum ChatMarkdownFixture {
                 LeoChatAttachment(id: notesID, filename: "notes.txt", mime: "text/plain", bytes: 40),
             ]
         )
+    ]
+
+    /// Older than the attachment message, so the thread still opens on it.
+    private static let bubbleMessages: [LeoChatMessage] = [
+        LeoChatMessage(
+            id: "md-own", agent: agent, direction: .inbound, kind: .text, text: LeoChatMarkdownFixture.allBlocks,
+            ts: Date().addingTimeInterval(-4_000)),
+        LeoChatMessage(
+            id: "md-agent", agent: agent, direction: .outbound, kind: .text, text: LeoChatMarkdownFixture.allBlocks,
+            ts: Date().addingTimeInterval(-3_000)),
+        LeoChatMessage(
+            id: "md-plain-agent", agent: agent, direction: .outbound, kind: .text,
+            text: "Deploy finished. Logs at https://example.com/logs, **all green**.", ts: Date().addingTimeInterval(-2_000)),
+        LeoChatMessage(
+            id: "md-plain-own", agent: agent, direction: .inbound, kind: .text, text: "Thanks, ship it.",
+            ts: Date().addingTimeInterval(-1_000)),
     ]
 
     static let sample = """
