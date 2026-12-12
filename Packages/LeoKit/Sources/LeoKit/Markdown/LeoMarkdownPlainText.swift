@@ -2,14 +2,28 @@ import Foundation
 
 /// Markdown reduced to plain text for places that cannot render it: inbox
 /// rows, notification bodies, one-line previews. One line per block, list
-/// items as "• ", tables as " · "-joined rows; code blocks and rules are dropped.
+/// items as "• ", tables as " · "-joined rows; code blocks and rules are dropped
+/// unless nothing else is left.
 public enum LeoMarkdownPlainText {
     private static let options = LeoMarkdownParser.Options(softBreaksAsLineBreaks: true, imagesAsLinks: false)
 
     public static func plain(_ markdown: String) -> String {
         let document = LeoMarkdownDocument.parse(markdown, options: options)
         guard !document.exceedsBudget else { return markdown }
-        return lines(document.blocks).joined(separator: "\n")
+        let text = lines(document.blocks).joined(separator: "\n")
+        return text.isEmpty ? fallback(document, raw: markdown) : text
+    }
+
+    /// A message with nothing but code or rules still needs a preview: the
+    /// first code line, else the text as typed.
+    private static func fallback(_ document: LeoMarkdownDocument, raw: String) -> String {
+        for case .code(_, let code) in document.blocks {
+            let line = code.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .first { !$0.isEmpty }
+            if let line { return line }
+        }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func lines(_ blocks: [LeoMarkdownBlock]) -> [String] {

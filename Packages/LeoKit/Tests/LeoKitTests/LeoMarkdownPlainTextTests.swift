@@ -36,8 +36,16 @@ struct LeoMarkdownPlainTextTests {
         #expect(LeoMarkdownPlainText.plain("just words\nacross lines") == "just words\nacross lines")
     }
 
-    @Test func aMessageThatIsOnlyCodeIsEmpty() {
-        #expect(LeoMarkdownPlainText.plain("```\nx\n```") == "")
+    @Test func aMessageThatIsOnlyCodeShowsItsFirstNonEmptyLine() {
+        #expect(LeoMarkdownPlainText.plain("```\n\n  npm test\nnpm run build\n```") == "npm test")
+    }
+
+    @Test func aMessageThatIsOnlyRulesShowsItsRawText() {
+        #expect(LeoMarkdownPlainText.plain("---\n\n***") == "---\n\n***")
+    }
+
+    @Test func codeIsStillDroppedWhenThereIsOtherText() {
+        #expect(LeoMarkdownPlainText.plain("```\ncode\n```\nreal text") == "real text")
     }
 
     @Test func overBudgetInputFallsBackToTheRawText() {
