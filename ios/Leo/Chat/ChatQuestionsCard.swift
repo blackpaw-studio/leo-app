@@ -213,6 +213,10 @@ extension ChatQuestionsCard {
         var onChoice: (String) -> Void = { _ in }
         var onText: (String) -> Void = { _ in }
 
+        /// The prompt's base font, kept apart from `prompt.font`: setting
+        /// `attributedText` overwrites that with the first run's styled font.
+        private static var promptFont: UIFont { UIFont.preferredFont(forTextStyle: .body).withWeight(.semibold) }
+
         private let questionID: String
         private let header = UILabel()
         private let prompt = UILabel()
@@ -228,7 +232,7 @@ extension ChatQuestionsCard {
             spacing = 6
             header.font = .preferredFont(forTextStyle: .caption1).withWeight(.semibold)
             header.textColor = .secondaryLabel
-            prompt.font = .preferredFont(forTextStyle: .body).withWeight(.semibold)
+            prompt.font = Self.promptFont
             for label in [header, prompt, limitHint] {
                 label.numberOfLines = 0
                 label.adjustsFontForContentSizeCategory = true
@@ -285,7 +289,7 @@ extension ChatQuestionsCard {
         func configure(_ question: LeoChatQuestion, draft: LeoChatQuestionsDraft, isAnswering: Bool) {
             header.text = question.header.uppercased()
             header.isHidden = question.header.isEmpty
-            prompt.attributedText = ChatQuestionsCard.promptText(question.question, font: prompt.font)
+            prompt.attributedText = ChatQuestionsCard.promptText(question.question, font: Self.promptFont)
             prompt.isHidden = question.question.isEmpty
             let selected = Set(draft.values(for: question.id))
             options.arrangedSubviews.forEach { $0.removeFromSuperview() }

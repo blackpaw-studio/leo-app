@@ -29,4 +29,23 @@ struct ChatMarkdownSurfacesTests {
         let plain = try #require(prompt.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
         #expect(!plain.fontDescriptor.symbolicTraits.contains(.traitBold))
     }
+
+    private func promptText(in view: UIView) -> NSAttributedString? {
+        if let label = view as? UILabel, label.attributedText?.string.isEmpty == false, label.numberOfLines == 0,
+           label.attributedText?.attribute(.font, at: 0, effectiveRange: nil) != nil { return label.attributedText }
+        return view.subviews.lazy.compactMap { promptText(in: $0) }.first
+    }
+
+    /// Reconfiguring (every option tap does) must not change how the prompt is drawn.
+    @Test(arguments: ["`git push` to main?", "**bold** rest"])
+    func reconfiguringAQuestionKeepsThePromptsRendering(_ text: String) throws {
+        let question = LeoChatQuestion(id: "q1", question: text, options: [LeoChatOption(value: "yes", label: "Yes")])
+        let draft = LeoChatQuestionsDraft(questions: [question])
+        let section = ChatQuestionsCard.Section(questionID: "q1")
+        section.configure(question, draft: draft, isAnswering: false)
+        let first = try #require(promptText(in: section)).copy() as? NSAttributedString
+        section.configure(question, draft: draft, isAnswering: false)
+        let second = try #require(promptText(in: section))
+        #expect(second.isEqual(to: try #require(first)))
+    }
 }
