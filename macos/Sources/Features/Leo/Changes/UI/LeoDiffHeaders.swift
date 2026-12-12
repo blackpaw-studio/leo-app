@@ -252,7 +252,7 @@ final class LeoDiffFileHeaderView: NSView {
     let previousFileButton = NSButton()
     let nextFileButton = NSButton()
     /// Shows or hides the file list column in Changes mode.
-    let fileListButton = NSButton()
+    let fileListButton = LeoLitToggleButton()
     /// Previous and next change (hunk) in this file.
     let previousButton = NSButton()
     let nextButton = NSButton()
@@ -349,6 +349,12 @@ final class LeoDiffFileHeaderView: NSView {
         }
     }
 
+    private static func fileListImage(isLit: Bool) -> NSImage? {
+        let image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Show File List")
+        guard isLit else { return image }
+        return image?.withSymbolConfiguration(.init(paletteColors: [.controlAccentColor]))
+    }
+
     private func configurePathButton() {
         pathButton.isBordered = false
         pathButton.imagePosition = .imageTrailing
@@ -419,6 +425,10 @@ final class LeoDiffFileHeaderView: NSView {
         nextFileButton.isEnabled = live && state.hasNext
         fileListButton.isEnabled = live
         fileListButton.state = state.isFileListShown ? .on : .off
+        // On is unmistakable, as the toolbar's toggles are: an accent-coloured symbol (their pre-macOS-26 look) on an accent-tinted bezel.
+        fileListButton.isLit = state.isFileListShown
+        fileListButton.contentTintColor = state.isFileListShown ? .controlAccentColor : nil
+        fileListButton.image = Self.fileListImage(isLit: state.isFileListShown)
         fileListButton.toolTip = state.isFileListShown ? "Hide File List" : "Show File List"
         // Outside Changes the path is a plain label: not dimmed, and pressing it does nothing (`pickFile`).
         pathButton.isEnabled = live || !state.isAvailable
@@ -466,5 +476,29 @@ final class LeoDiffFileHeaderView: NSView {
         bounds.fill()
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
+    }
+}
+
+/// A toggle button whose on state shows in its bezel as well as its symbol: an accent tint behind the
+/// bezel, which the plain accessory-bar bezel does not draw for itself.
+final class LeoLitToggleButton: NSButton {
+    var isLit = false {
+        didSet {
+            guard isLit != oldValue else { return }
+            updateTint()
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateTint()
+    }
+
+    private func updateTint() {
+        wantsLayer = true
+        layer?.cornerRadius = 5
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = isLit ? NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor : nil
+        }
     }
 }

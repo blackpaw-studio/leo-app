@@ -75,7 +75,9 @@ struct LeoDiffHeaderSnapshots {
         for path in [paths[2], paths[3], paths[8]] { rig.model.toggleViewed(path) }
         let picker = LeoChangedFilePickerViewController(model: rig.model)
         _ = picker.view
-        picker.setQuery(query)
+        // Typed, as a reviewer would: the field shows the query that filters the rows.
+        picker.searchField.stringValue = query
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: picker.searchField))
         return picker
     }
 

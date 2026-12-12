@@ -119,7 +119,9 @@ final class LeoChangedFilePickerViewController: NSViewController, NSTableViewDat
         updateFooter()
     }
 
+    /// Filters by `text`. The search field shows it, so the field and the rows never disagree.
     func setQuery(_ text: String) {
+        if searchField.stringValue != text { searchField.stringValue = text }
         guard text != query else { return }
         query = text
         applyQuery(keeping: nil)

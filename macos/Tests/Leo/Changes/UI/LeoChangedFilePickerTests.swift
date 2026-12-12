@@ -52,6 +52,21 @@ struct LeoChangedFilePickerTests {
         #expect(picker.highlightedPath == "leo/changes/Model.swift")
     }
 
+    @Test func theSearchFieldAlwaysShowsTheQueryThatFiltersTheRows() async {
+        let (picker, _) = await opened(["leo/a.swift", "other/b.swift"])
+
+        picker.setQuery("leo")
+        #expect(picker.searchField.stringValue == "leo")
+        #expect(picker.shownPaths == ["leo/a.swift"])
+
+        picker.searchField.stringValue = "other"
+        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: picker.searchField))
+        #expect(picker.shownPaths == ["other/b.swift"])
+
+        picker.setQuery("")
+        #expect(picker.searchField.stringValue.isEmpty)
+    }
+
     @Test func aQueryWithNoMatchShowsNoRowsAndSaysSo() async {
         let (picker, rig) = await opened(["a.swift"], selected: "a.swift")
         var closed = 0

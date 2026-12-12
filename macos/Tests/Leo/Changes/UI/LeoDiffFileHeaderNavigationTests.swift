@@ -65,8 +65,15 @@ struct LeoDiffFileHeaderNavigationTests {
     }
 
     @Test func theFileListButtonReadsOnWhileTheColumnShowsChanges() {
-        #expect(header(state(previous: false, next: false, listShown: true)).fileListButton.state == .on)
-        #expect(header(state(previous: false, next: false, listShown: false)).fileListButton.state == .off)
+        let on = header(state(previous: false, next: false, listShown: true)).fileListButton
+        let off = header(state(previous: false, next: false, listShown: false)).fileListButton
+        #expect(on.state == .on)
+        #expect(off.state == .off)
+        // Lit like the toolbar toggles: an accent-tinted symbol, not just a slightly darker bezel.
+        #expect(on.contentTintColor == .controlAccentColor)
+        #expect(off.contentTintColor == nil)
+        #expect(on.layer?.backgroundColor != nil, "an accent tint behind the bezel")
+        #expect(off.layer?.backgroundColor == nil)
     }
 
     @Test func everyControlHasASymbolAndALabel() {
