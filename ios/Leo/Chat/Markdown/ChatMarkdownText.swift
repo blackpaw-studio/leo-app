@@ -1,6 +1,30 @@
 import LeoKit
 import UIKit
 
+/// How Markdown is drawn: the document viewer's own look (`.standard`,
+/// `.document`) or inside a chat bubble, where text sits on the accent fill
+/// (`.onAccent`: white text, translucent white fills) and headings are scaled down.
+struct ChatMarkdownAppearance: Equatable {
+    enum Palette: Equatable { case standard, onAccent }
+    enum Scale: Equatable { case document, bubble }
+
+    var palette: Palette = .standard
+    var scale: Scale = .document
+
+    static let standard = ChatMarkdownAppearance()
+
+    /// A chat bubble's look: your own bubbles are accent-filled.
+    static func bubble(isMine: Bool) -> ChatMarkdownAppearance {
+        ChatMarkdownAppearance(palette: isMine ? .onAccent : .standard, scale: .bubble)
+    }
+
+    var isOnAccent: Bool { palette == .onAccent }
+    /// Fills for code, table headers and the like: translucent white on the accent bubble.
+    static let translucentWhite = UIColor.white.withAlphaComponent(0.22)
+    static let hairlineWhite = UIColor.white.withAlphaComponent(0.4)
+    static let dimWhite = UIColor.white.withAlphaComponent(0.8)
+}
+
 /// Turns parsed inline runs into attributed text. Fonts follow Dynamic Type;
 /// colors are dynamic so light and dark switch without a refresh. The `.link`
 /// attribute comes only from `run.link`, which the parser has already
@@ -10,22 +34,26 @@ enum ChatMarkdownText {
 
     private static let codeBaseSize: CGFloat = 15
 
-    static func attributed(_ runs: [LeoMarkdownRun], style: Style, traits: UITraitCollection) -> NSAttributedString {
+    static func attributed(
+        _ runs: [LeoMarkdownRun], style: Style, traits: UITraitCollection, appearance: ChatMarkdownAppearance = .standard
+    ) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for run in runs {
-            result.append(NSAttributedString(string: run.text, attributes: attributes(for: run, style: style, traits: traits)))
+            result.append(NSAttributedString(string: run.text, attributes: attributes(for: run, style: style, traits: traits, appearance: appearance)))
         }
         return result
     }
 
     // MARK: Fonts
 
-    private static func baseFont(_ style: Style, traits: UITraitCollection) -> UIFont {
+    private static func baseFont(_ style: Style, traits: UITraitCollection, scale: ChatMarkdownAppearance.Scale) -> UIFont {
         switch style {
         case .body, .quote:
             return .preferredFont(forTextStyle: .body, compatibleWith: traits)
         case .tableHeader:
             return weighted(.body, .semibold, traits: traits)
+        case .heading(let level) where scale == .bubble:
+            return bubbleHeading(level, traits: traits)
         case .heading(let level):
             switch level {
             case 1: return weighted(.title1, .bold, traits: traits)
@@ -35,6 +63,16 @@ enum ChatMarkdownText {
             case 5: return weighted(.subheadline, .semibold, traits: traits)
             default: return weighted(.footnote, .semibold, traits: traits)
             }
+        }
+    }
+
+    /// Smaller than the document's, to suit a bubble; H4 and below are bold body text.
+    private static func bubbleHeading(_ level: Int, traits: UITraitCollection) -> UIFont {
+        switch level {
+        case ...1: weighted(.title3, .bold, traits: traits)
+        case 2: weighted(.headline, .bold, traits: traits)
+        case 3: weighted(.subheadline, .semibold, traits: traits)
+        default: weighted(.body, .bold, traits: traits)
         }
     }
 
@@ -50,8 +88,8 @@ enum ChatMarkdownText {
         )
     }
 
-    private static func font(for run: LeoMarkdownRun, style: Style, traits: UITraitCollection) -> UIFont {
-        let base = run.traits.contains(.code) ? monospacedFont(traits: traits) : baseFont(style, traits: traits)
+    private static func font(for run: LeoMarkdownRun, style: Style, traits: UITraitCollection, scale: ChatMarkdownAppearance.Scale) -> UIFont {
+        let base = run.traits.contains(.code) ? monospacedFont(traits: traits) : baseFont(style, traits: traits, scale: scale)
         var symbolic = base.fontDescriptor.symbolicTraits
         if run.traits.contains(.strong) { symbolic.insert(.traitBold) }
         if run.traits.contains(.emphasis) || run.traits.contains(.image) { symbolic.insert(.traitItalic) }
@@ -62,19 +100,28 @@ enum ChatMarkdownText {
 
     // MARK: Attributes
 
-    private static func attributes(for run: LeoMarkdownRun, style: Style, traits: UITraitCollection) -> [NSAttributedString.Key: Any] {
+    private static func attributes(
+        for run: LeoMarkdownRun, style: Style, traits: UITraitCollection, appearance: ChatMarkdownAppearance
+    ) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any] = [
-            .font: font(for: run, style: style, traits: traits),
-            .foregroundColor: foreground(for: run, style: style),
+            .font: font(for: run, style: style, traits: traits, scale: appearance.scale),
+            .foregroundColor: foreground(for: run, style: style, appearance: appearance),
         ]
-        if run.traits.contains(.code) { attributes[.backgroundColor] = UIColor.tertiarySystemFill }
+        if run.traits.contains(.code) {
+            attributes[.backgroundColor] = appearance.isOnAccent ? ChatMarkdownAppearance.translucentWhite : UIColor.tertiarySystemFill
+        }
         if run.traits.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        if let link = run.link { attributes[.link] = link }
+        if let link = run.link {
+            attributes[.link] = link
+            // Text views recolour links with `linkTextAttributes`; these cover non-UITextView drawing too.
+            if appearance.isOnAccent { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        }
         return attributes
     }
 
-    private static func foreground(for run: LeoMarkdownRun, style: Style) -> UIColor {
-        if run.traits.contains(.image) { return .secondaryLabel }
-        return style == .quote ? .secondaryLabel : .label
+    private static func foreground(for run: LeoMarkdownRun, style: Style, appearance: ChatMarkdownAppearance) -> UIColor {
+        let isDim = run.traits.contains(.image) || style == .quote
+        if appearance.isOnAccent { return isDim ? ChatMarkdownAppearance.dimWhite : .white }
+        return isDim ? .secondaryLabel : .label
     }
 }

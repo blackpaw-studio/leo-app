@@ -70,7 +70,7 @@ struct ChatMarkdownBlockViewsTests {
     }
 
     @Test func overBlockBudgetShowsRawTextFallback() throws {
-        let view = rendered([LeoMarkdownBlock](repeating: .rule, count: ChatMarkdownBlockViews.maxBlocks + 1))
+        let view = rendered([LeoMarkdownBlock](repeating: .rule, count: LeoMarkdownDocument.budget.maxBlocks + 1))
         let raw = try #require(descendants(of: view, as: UITextView.self).first { $0.accessibilityIdentifier == "markdown.fallback" })
         #expect(raw.text == "raw source")
         #expect(descendants(of: view, as: UILabel.self).compactMap(\.text) == ["Too large to format — showing raw text"])
@@ -80,7 +80,7 @@ struct ChatMarkdownBlockViewsTests {
         let cell = [LeoMarkdownRun(text: "c")]
         let table = LeoMarkdownTable(
             alignments: [.leading], header: [cell],
-            rows: [[[LeoMarkdownRun]]](repeating: [cell], count: ChatMarkdownBlockViews.maxTableCells)
+            rows: [[[LeoMarkdownRun]]](repeating: [cell], count: LeoMarkdownDocument.budget.maxTableCells)
         )
         let view = rendered([.table(table)])
         #expect(descendants(of: view, as: UITextView.self).contains { $0.accessibilityIdentifier == "markdown.fallback" })
