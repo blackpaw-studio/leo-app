@@ -66,4 +66,15 @@ struct LeoChatAttributedTextCacheTests {
         _ = cache.attributed(long)
         #expect(builds.count(long) == 2)
     }
+
+    @Test func aCacheCanHoldANonAttributedValueAndBuildsOncePerText() {
+        let builds = Builds()
+        let cache = LeoChatTextCache<Int>(countLimit: 10, totalCostLimit: 1_000) { text in
+            builds.record(text)
+            return text.count
+        }
+        #expect(cache.value("four") == 4)
+        #expect(cache.value("four") == 4)
+        #expect(builds.count("four") == 1)
+    }
 }
