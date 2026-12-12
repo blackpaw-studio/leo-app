@@ -224,23 +224,49 @@ final class LeoDiffHeaderLayer: NSView {
     }
 }
 
-/// The file's header: its path and counts, the unsaved chip, the view
-/// switch, hunk navigation, Viewed and Open in Editor.
+/// What the header's file controls show: where the shown file sits among the changed files and
+/// whether the file list column is open on them.
+struct LeoDiffFileNavigationState: Equatable {
+    var hasPrevious = false
+    var hasNext = false
+    /// There is at least one changed file: with none, every file control is disabled.
+    var hasFiles = false
+    var isFileListShown = false
+    /// The diff is hosted by Changes; elsewhere the file controls are hidden and the path is a label.
+    var isAvailable = false
+}
+
+/// The file's header: its path (a button opening the changed-file picker) and counts, the unsaved
+/// chip, the view switch, file and hunk navigation, Viewed and Open in Editor.
 final class LeoDiffFileHeaderView: NSView {
     static let height: CGFloat = 36
 
-    private let pathLabel = NSTextField(labelWithString: "")
+    /// The path, with a small chevron: pressing it asks for the changed-file picker.
+    let pathButton = NSButton()
     private let countsLabel = NSTextField(labelWithString: "")
     private let editedChip = NSTextField(labelWithString: "Edited by you · unsaved")
     /// Why the last git action didn't happen ("Can't stage this hunk on its own").
     private let noticeLabel = NSTextField(labelWithString: "")
     let modeControl = NSSegmentedControl(labels: ["Side by Side", "Inline"], trackingMode: .selectOne, target: nil, action: nil)
+    /// Previous and next changed file, in the navigator's order.
+    let previousFileButton = NSButton()
+    let nextFileButton = NSButton()
+    /// Shows or hides the file list column in Changes mode.
+    let fileListButton = NSButton()
+    /// Previous and next change (hunk) in this file.
     let previousButton = NSButton()
     let nextButton = NSButton()
+    private let fileGroupDivider = NSBox()
     let viewedButton = NSButton(checkboxWithTitle: "Viewed", target: nil, action: nil)
     let openButton = NSButton()
     var onPrevious: () -> Void = {}
     var onNext: () -> Void = {}
+    var onPreviousFile: () -> Void = {}
+    var onNextFile: () -> Void = {}
+    var onToggleFileList: () -> Void = {}
+    /// The path was pressed; the view is what the picker anchors to.
+    var onPickFile: (NSView) -> Void = { _ in }
+    private var fileNavigation = LeoDiffFileNavigationState()
     var onViewed: () -> Void = {}
     var onOpen: () -> Void = {}
     /// The segment picked: 0 Side by Side, 1 Inline.
@@ -248,8 +274,7 @@ final class LeoDiffFileHeaderView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        pathLabel.lineBreakMode = .byTruncatingHead
-        pathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        configurePathButton()
         countsLabel.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         editedChip.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         editedChip.textColor = .controlAccentColor
@@ -260,8 +285,13 @@ final class LeoDiffFileHeaderView: NSView {
         modeControl.setImage(NSImage(systemSymbolName: "rectangle.grid.1x2", accessibilityDescription: nil), forSegment: 1)
         modeControl.target = self
         modeControl.action = #selector(modeChanged)
-        configure(previousButton, symbol: "chevron.up", label: "Previous Hunk", action: #selector(previous))
-        configure(nextButton, symbol: "chevron.down", label: "Next Hunk", action: #selector(next))
+        configure(previousButton, symbol: "chevron.up", label: "Previous Change", action: #selector(previous))
+        configure(nextButton, symbol: "chevron.down", label: "Next Change", action: #selector(next))
+        configure(previousFileButton, symbol: "arrow.up.doc", label: "Previous File", action: #selector(previousFile))
+        configure(nextFileButton, symbol: "arrow.down.doc", label: "Next File", action: #selector(nextFile))
+        configure(fileListButton, symbol: "sidebar.left", label: "Show File List", action: #selector(toggleFileList))
+        fileListButton.setButtonType(.pushOnPushOff)
+        fileGroupDivider.boxType = .separator
         configure(openButton, symbol: "arrow.up.forward.square", label: "Open in Editor", action: #selector(open))
         openButton.title = "Open in Editor"
         openButton.imagePosition = .imageLeading
@@ -273,10 +303,15 @@ final class LeoDiffFileHeaderView: NSView {
         noticeLabel.lineBreakMode = .byTruncatingTail
         noticeLabel.setContentCompressionResistancePriority(.defaultLow - 1, for: .horizontal)
         noticeLabel.isHidden = true
-        let leading = NSStackView(views: [pathLabel, countsLabel, editedChip, noticeLabel])
+        let leading = NSStackView(views: [fileListButton, pathButton, countsLabel, editedChip, noticeLabel])
         leading.spacing = 8
-        let trailing = NSStackView(views: [modeControl, previousButton, nextButton, viewedButton, openButton])
+        // The file buttons read as their own group, apart from the hunk chevrons.
+        let trailing = NSStackView(views: [
+            modeControl, previousFileButton, nextFileButton, fileGroupDivider, previousButton, nextButton, viewedButton, openButton,
+        ])
         trailing.spacing = 8
+        trailing.setCustomSpacing(12, after: nextFileButton)
+        trailing.setCustomSpacing(12, after: fileGroupDivider)
         for view in [leading, trailing] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -288,7 +323,23 @@ final class LeoDiffFileHeaderView: NSView {
             trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             trailing.centerYAnchor.constraint(equalTo: centerYAnchor),
             leading.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -12),
+            fileGroupDivider.widthAnchor.constraint(equalToConstant: 1),
+            fileGroupDivider.heightAnchor.constraint(equalToConstant: 14),
         ])
+        setFileNavigation(fileNavigation)
+    }
+
+    private func configurePathButton() {
+        pathButton.isBordered = false
+        pathButton.imagePosition = .imageTrailing
+        pathButton.alignment = .left
+        pathButton.lineBreakMode = .byTruncatingHead
+        pathButton.contentTintColor = .secondaryLabelColor
+        pathButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        pathButton.setAccessibilityLabel("Changed Files")
+        pathButton.toolTip = "Changed Files"
+        pathButton.target = self
+        pathButton.action = #selector(pickFile)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -304,7 +355,7 @@ final class LeoDiffFileHeaderView: NSView {
     }
 
     /// The path as shown: "old → new" for a rename, the new name in bold.
-    var titleText: String { pathLabel.stringValue }
+    var titleText: String { pathButton.attributedTitle.string }
 
     func show(path: String, oldPath: String? = nil, additions: Int?, deletions: Int?) {
         let directory = (path as NSString).deletingLastPathComponent
@@ -323,11 +374,38 @@ final class LeoDiffFileHeaderView: NSView {
         text.append(NSAttributedString(string: name, attributes: [
             .foregroundColor: NSColor.labelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold),
         ]))
-        pathLabel.attributedStringValue = text
+        text.addAttribute(
+            .paragraphStyle, value: Self.pathParagraphStyle, range: NSRange(location: 0, length: text.length))
+        pathButton.attributedTitle = text
         let counts = NSMutableAttributedString()
         if let additions { counts.append(NSAttributedString(string: "+\(additions) ", attributes: [.foregroundColor: NSColor.systemGreen])) }
         if let deletions { counts.append(NSAttributedString(string: "−\(deletions)", attributes: [.foregroundColor: NSColor.systemRed])) }
         countsLabel.attributedStringValue = counts
+    }
+
+    private static let pathParagraphStyle: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingHead
+        style.alignment = .left
+        return style
+    }()
+
+    /// Where the shown file sits among the changed files; with none of them to move through the
+    /// controls are disabled, and outside Changes they are hidden.
+    func setFileNavigation(_ state: LeoDiffFileNavigationState) {
+        fileNavigation = state
+        let live = state.isAvailable && state.hasFiles
+        for view in [previousFileButton, nextFileButton, fileListButton, fileGroupDivider] as [NSView] { view.isHidden = !state.isAvailable }
+        previousFileButton.isEnabled = live && state.hasPrevious
+        nextFileButton.isEnabled = live && state.hasNext
+        fileListButton.isEnabled = live
+        fileListButton.state = state.isFileListShown ? .on : .off
+        fileListButton.toolTip = state.isFileListShown ? "Hide File List" : "Show File List"
+        pathButton.isEnabled = live
+        pathButton.image = state.isAvailable
+            ? NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 8, weight: .bold))
+            : nil
     }
 
     func setMode(_ segment: Int) { modeControl.selectedSegment = segment }
@@ -347,6 +425,10 @@ final class LeoDiffFileHeaderView: NSView {
 
     @objc private func previous() { onPrevious() }
     @objc private func next() { onNext() }
+    @objc private func previousFile() { onPreviousFile() }
+    @objc private func nextFile() { onNextFile() }
+    @objc private func toggleFileList() { onToggleFileList() }
+    @objc private func pickFile() { onPickFile(pathButton) }
     @objc private func viewed() { onViewed() }
     @objc private func open() { onOpen() }
     @objc private func modeChanged() { onMode(modeControl.selectedSegment) }
