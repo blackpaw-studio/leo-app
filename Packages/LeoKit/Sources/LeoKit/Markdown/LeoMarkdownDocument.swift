@@ -20,6 +20,19 @@ public struct LeoMarkdownDocument: Equatable, Sendable {
 }
 
 extension LeoMarkdownDocument {
+    /// How much a renderer will build before falling back to plain text.
+    public struct Budget: Equatable, Sendable {
+        public let maxBlocks: Int
+        public let maxTableCells: Int
+    }
+
+    public static let budget = Budget(maxBlocks: 2_000, maxTableCells: 2_000)
+
+    /// True when rendering this document would cost more views than `budget` allows.
+    public var exceedsBudget: Bool {
+        blockCount > Self.budget.maxBlocks || tableCellCount > Self.budget.maxTableCells
+    }
+
     /// Every block including nested ones; a proxy for how many views rendering costs.
     public var blockCount: Int { blocks.reduce(0) { $0 + $1.blockCount } }
 

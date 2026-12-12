@@ -5,10 +5,10 @@ import Foundation
 public enum LeoChatText {
     /// The only schemes a chat message may link to. Anything else (`file:`,
     /// `javascript:`, …) renders as plain text.
-    static let allowedSchemes: Set<String> = ["http", "https", "mailto"]
+    static var allowedSchemes: Set<String> { LeoMarkdownLinkPolicy.schemes }
 
     /// Built once: rows re-render on every pane-model change.
-    private static let linkDetector = try? NSDataDetector(
+    static let linkDetector = try? NSDataDetector(
         types: NSTextCheckingResult.CheckingType.link.rawValue)
 
     public static func attributed(_ text: String) -> AttributedString {
@@ -17,14 +17,15 @@ public enum LeoChatText {
         return autolinked(strippingDisallowedLinks(parsed))
     }
 
-    private static func isAllowed(_ url: URL) -> Bool {
-        url.scheme.map { allowedSchemes.contains($0.lowercased()) } ?? false
-    }
+    static func isAllowed(_ url: URL) -> Bool { LeoMarkdownLinkPolicy.allows(url) }
 
+    /// Disallowed links lose their target. Images are never loaded in chat:
+    /// an allowed image becomes a link on its alt text instead.
     private static func strippingDisallowedLinks(_ source: AttributedString) -> AttributedString {
         var result = source
         for run in source.runs {
             if let url = run.link, !isAllowed(url) { result[run.range].link = nil }
+            if let image = run.imageURL, run.link == nil, isAllowed(image) { result[run.range].link = image }
         }
         return result
     }
