@@ -9,6 +9,18 @@ protocol LeoChangesTabContent: AnyObject {
     func close() async
 }
 
+/// How the diff host reads and flips the file list column (the Files browser in Changes mode).
+struct LeoChangesFileListControl {
+    /// Whether the column is open on Changes; emits the new value as it changes.
+    var isShown: AnyPublisher<Bool, Never>
+    var toggle: @MainActor () -> Void
+
+    /// No column to control: the button reads off and does nothing.
+    static var none: LeoChangesFileListControl {
+        LeoChangesFileListControl(isShown: Just(false).eraseToAnyPublisher(), toggle: {})
+    }
+}
+
 /// The pinned Changes tab's content (05a): the diff of the file selected in the
 /// navigator. The first file is selected while none is; with no file to show,
 /// the summary says why.
@@ -29,17 +41,20 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
     private var loadTask: Task<Void, Never>?
     private var subscription: AnyCancellable?
     private var barSubscription: AnyCancellable?
+    private var fileListSubscription: AnyCancellable?
+    private var isFileListShown = false
     private var isClosed = false
     /// The floating review bar over the bottom of the diff (05a).
     let reviewBar = LeoReviewBarView()
 
-    init(dependencies: LeoDiffViewDependencies) {
+    init(dependencies: LeoDiffViewDependencies, fileList: LeoChangesFileListControl = .none) {
         model = dependencies.model
         diff = LeoDiffViewController(dependencies: dependencies)
         summary = LeoChangesPlaceholderViewController(model: dependencies.model)
         super.init(nibName: nil, bundle: nil)
         addChild(diff)
         addChild(summary)
+        wireFileControls(fileList)
         // A published value arrives before the model stores it; the hop reads the stored state.
         subscription = model.$selectedPath.combineLatest(model.$changeSet)
             .receive(on: DispatchQueue.main)
@@ -78,6 +93,27 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
 
     private static let reviewBarWidth: CGFloat = 720
 
+    /// The header's file controls act on the one selection the navigator shares, and read the column's state.
+    private func wireFileControls(_ fileList: LeoChangesFileListControl) {
+        let header = diff.fileHeader
+        header.onPreviousFile = { [model] in model.selectPreviousFile() }
+        header.onNextFile = { [model] in model.selectNextFile() }
+        header.onToggleFileList = fileList.toggle
+        // A published value arrives before it is stored: the hop reads the stored state.
+        fileListSubscription = fileList.isShown.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] shown in
+            self?.isFileListShown = shown
+            self?.updateFileNavigation()
+        }
+        updateFileNavigation()
+    }
+
+    private func updateFileNavigation() {
+        let navigation = model.fileNavigation
+        diff.fileHeader.setFileNavigation(LeoDiffFileNavigationState(
+            hasPrevious: navigation.previous != nil, hasNext: navigation.next != nil, hasFiles: !navigation.isEmpty,
+            isFileListShown: isFileListShown, isAvailable: true))
+    }
+
     private func wireReviewBar() {
         reviewBar.onNote = { [model] in model.setNote($0) }
         reviewBar.onSend = { [model] in Task { await model.sendReview() } }
@@ -87,7 +123,10 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
             Task { await model.discardReview { await self?.confirmDiscard($0) ?? false } }
         }
         // A published value arrives before the model stores it: the hop reads the stored state.
-        barSubscription = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateReviewBar() }
+        barSubscription = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.updateReviewBar()
+            self?.updateFileNavigation()
+        }
     }
 
     private func updateReviewBar() {
@@ -126,6 +165,7 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
         isClosed = true
         subscription = nil
         barSubscription = nil
+        fileListSubscription = nil
         loadTask?.cancel()
         await diff.close()
     }

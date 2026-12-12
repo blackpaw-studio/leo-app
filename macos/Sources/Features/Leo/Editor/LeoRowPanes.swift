@@ -245,6 +245,32 @@ enum LeoRowKey: Hashable, Sendable {
         return outcome == .opened || outcome == .alreadyOpen
     }
 
+    /// The agent's files and workspace, for opening the browser column from the diff (wired where
+    /// the Changes model is made); nil while unknown.
+    var browserContext: @MainActor () -> LeoEditorAgentContext? = { nil }
+
+    /// The browser column is open and shows Changes.
+    var isChangesFileListShown: Bool { navigatorMode == .changes && browser.isOpen }
+
+    /// Emits as the column opens, closes or switches mode (the new values, not the stored ones).
+    var changesFileListShown: AnyPublisher<Bool, Never> {
+        Publishers.CombineLatest($navigatorMode, browser.$root)
+            .map { mode, root in mode == .changes && root != nil }
+            .eraseToAnyPublisher()
+    }
+
+    /// The diff header's file list button: opens the column in Changes mode, switches an open
+    /// Files column to Changes, and closes the column when it already shows Changes.
+    func toggleChangesFileList() async {
+        if isChangesFileListShown {
+            await browser.close()
+            return
+        }
+        // Mode first, so the column opens on Changes rather than flashing Files.
+        setNavigatorMode(.changes)
+        if !browser.isOpen, let context = browserContext() { await browser.open(context) }
+    }
+
     func setNavigatorMode(_ mode: LeoNavigatorMode) {
         guard navigatorMode != mode else { return }
         navigatorMode = mode
@@ -695,10 +721,13 @@ enum LeoEditorGroup: Equatable, Sendable {
         if pane.fileWatcher == nil { pane.fileWatcher = makeFileWatcher?(key, pane) }
         pane.makeChangesContent = { [weak pane, makeAccess] model in
             guard let pane else { return LeoChangesPlaceholderViewController(model: model) }
-            return LeoChangesDiffHostViewController(dependencies: .row(
-                model: model, documents: pane.tabs.store, makeAccess: makeAccess,
-                openInEditor: { [weak pane] path, line in pane?.openChangedFile(path, line: line) },
-                keepEdits: { [weak pane] document in await pane?.keepInBackgroundTab(document) ?? false }))
+            return LeoChangesDiffHostViewController(
+                dependencies: .row(
+                    model: model, documents: pane.tabs.store, makeAccess: makeAccess,
+                    openInEditor: { [weak pane] path, line in pane?.openChangedFile(path, line: line) },
+                    keepEdits: { [weak pane] document in await pane?.keepInBackgroundTab(document) ?? false }),
+                fileList: LeoChangesFileListControl(
+                    isShown: pane.changesFileListShown, toggle: { [weak pane] in Task { await pane?.toggleChangesFileList() } }))
         }
         pane.setOnScreen(key == activeKey)
         pane.agentName = { [weak self] in

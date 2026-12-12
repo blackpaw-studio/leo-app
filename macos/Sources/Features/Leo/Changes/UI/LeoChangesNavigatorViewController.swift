@@ -119,6 +119,9 @@ final class LeoChangesNavigatorViewController: NSViewController {
     var rowStageStates: [NSControl.StateValue?] { rows.indices.map { cell(at: $0)?.stageState } }
 
     /// The rows showing Open and Discard: only the selected one, in Uncommitted.
+    /// The path of the highlighted row; nil with none.
+    var selectedRowPath: String? { rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].path : nil }
+
     var rowsOfferingDiscard: [Int] { rows.indices.filter { cell(at: $0)?.offersDiscard == true } }
 
     /// A row's Discard button, when it shows one: whether it can be pressed and what its tooltip says.
@@ -342,6 +345,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
     private func syncList() {
         let list = ShownList(rows: LeoChangesRowModel.rows(for: model), selected: model.selectedPath, isBusy: model.git.isBusy)
         guard list != shownList else { return }
+        let selectionMoved = list.selected != shownList?.selected
         shownList = list
         rows = list.rows
         isSyncing = true
@@ -349,6 +353,8 @@ final class LeoChangesNavigatorViewController: NSViewController {
         table.reloadData()
         if let selected = list.selected, let index = rows.firstIndex(where: { $0.path == selected }) {
             table.selectRowIndexes([index], byExtendingSelection: false)
+            // The file picked elsewhere (the diff header, a menu key) may be off screen.
+            if selectionMoved { table.scrollRowToVisible(index) }
         } else {
             table.deselectAll(nil)
         }

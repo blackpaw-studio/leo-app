@@ -13,6 +13,7 @@ extension LeoRuntime {
         let rowWorkspace: @MainActor () -> String? = { [weak self] in
             Self.absoluteWorkspace(self?.model.snapshot(for: host)?.rows.first { $0.name == name }?.workspace)
         }
+        pane.browserContext = { LeoEditorAgentContext(host: host, name: name, workspace: rowWorkspace()) }
         let provider = LeoChangesSourceProvider(
             scope: { [weak pane] in
                 if let root = pane?.browser.root, let path = root.path { return (root.host, path) }

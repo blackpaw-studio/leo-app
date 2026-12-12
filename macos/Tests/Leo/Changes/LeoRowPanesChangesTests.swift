@@ -9,10 +9,10 @@ import Testing
 /// A row owns one Changes model for as long as it has a pane.
 @MainActor
 struct LeoRowPanesChangesTests {
-    private let agentA = LeoRowKey.agent(LeoAgentIdentity(host: .local, name: "alpha"))
+    fileprivate let agentA = LeoRowKey.agent(LeoAgentIdentity(host: .local, name: "alpha"))
     private let agentB = LeoRowKey.agent(LeoAgentIdentity(host: .local, name: "beta"))
 
-    @MainActor private final class Factory {
+    @MainActor fileprivate final class Factory {
         var made: [LeoRowKey] = []
         var models: [LeoChangesModel] = []
         let rig = LeoChangesRig(LeoFakeChangesSource())
@@ -26,7 +26,7 @@ struct LeoRowPanesChangesTests {
         }
     }
 
-    private func makePanes(_ factory: Factory) -> LeoRowPanes {
+    fileprivate func makePanes(_ factory: Factory) -> LeoRowPanes {
         let panes = LeoRowPanes(makeAccess: { _ in LeoFileAccessor.local() }, confirm: { _, _ in .cancel })
         panes.makeChangesModel = { factory.make($0, $1) }
         return panes
@@ -101,6 +101,60 @@ struct LeoRowPanesChangesTests {
         await pane.release()
 
         #expect(content.closeCount == 1)
+    }
+}
+
+extension LeoRowPanesChangesTests {
+    private func filePane() throws -> (pane: LeoRowPane, model: LeoChangesModel, directory: URL) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("leo-filelist-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let factory = Factory()
+        let panes = makePanes(factory)
+        let pane = panes.pane(for: agentA)
+        let context = LeoEditorAgentContext(host: .local, name: "alpha", workspace: directory.path)
+        pane.browserContext = { context }
+        return (pane, try #require(pane.changes), directory)
+    }
+
+    @Test func theFileListToggleOpensTheColumnInChangesModeKeepingTheSelectedFile() async throws {
+        let (pane, model, directory) = try filePane()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        model.selectedPath = "Sources/Chosen.swift"
+        #expect(!pane.isChangesFileListShown)
+
+        await pane.toggleChangesFileList()
+
+        #expect(pane.browser.isOpen)
+        #expect(pane.navigatorMode == .changes)
+        #expect(pane.isChangesFileListShown)
+        #expect(model.selectedPath == "Sources/Chosen.swift")
+        await pane.browser.close()
+    }
+
+    @Test func aSecondToggleClosesTheColumn() async throws {
+        let (pane, _, directory) = try filePane()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        await pane.toggleChangesFileList()
+
+        await pane.toggleChangesFileList()
+
+        #expect(!pane.browser.isOpen)
+        #expect(!pane.isChangesFileListShown)
+    }
+
+    @Test func aColumnOpenInFilesModeSwitchesToChangesAndStaysOpen() async throws {
+        let (pane, _, directory) = try filePane()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        await pane.browser.open(LeoEditorAgentContext(host: .local, name: "alpha", workspace: directory.path))
+        #expect(pane.navigatorMode == .files)
+        #expect(!pane.isChangesFileListShown)
+
+        await pane.toggleChangesFileList()
+
+        #expect(pane.browser.isOpen)
+        #expect(pane.navigatorMode == .changes)
+        #expect(pane.isChangesFileListShown)
+        await pane.browser.close()
     }
 }
 

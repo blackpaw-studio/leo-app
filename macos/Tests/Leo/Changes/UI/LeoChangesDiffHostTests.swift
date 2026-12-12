@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import Testing
 
@@ -22,7 +23,7 @@ struct LeoChangesDiffHostTests {
         let navigator: LeoChangesNavigatorViewController
         let window: NSWindow
 
-        init() throws {
+        init(fileList: LeoChangesFileListControl = .none) throws {
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("leo-host-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: directory.appendingPathComponent("Sources"), withIntermediateDirectories: true)
             try LeoDiffFixtures.new.write(to: directory.appendingPathComponent(first), atomically: true, encoding: .utf8)
@@ -39,7 +40,7 @@ struct LeoChangesDiffHostTests {
             let dependencies = LeoDiffViewDependencies(
                 model: changes.model, texts: { texts },
                 documents: .store(LeoEditorDocumentStore(), makeAccess: { _ in LeoFileAccessor.local() }))
-            host = LeoChangesDiffHostViewController(dependencies: dependencies)
+            host = LeoChangesDiffHostViewController(dependencies: dependencies, fileList: fileList)
             navigator = LeoChangesNavigatorViewController(model: changes.model)
             window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -80,6 +81,96 @@ struct LeoChangesDiffHostTests {
         #expect(rig.host.diff.path == Self.second)
         #expect(rig.host.diff.newSide?.buffer.text == Self.secondText)
         #expect(rig.host.diff.messageText == nil)
+        await rig.close()
+    }
+
+    // MARK: File switching
+
+    @Test func switchingFilesKeepsTheInlineChoice() async throws {
+        let rig = try Rig()
+        await rig.changes.model.open()
+        await leoWaitUntil { rig.host.shownPath == Self.first }
+        await rig.host.settle()
+        rig.host.diff.setViewMode(.inline)
+
+        rig.changes.model.selectNextFile()
+        await leoWaitUntil { rig.host.shownPath == Self.second }
+        await rig.host.settle()
+
+        #expect(rig.host.diff.path == Self.second)
+        #expect(rig.host.diff.viewMode == .inline)
+        #expect(rig.host.diff.fileHeader.modeControl.selectedSegment == 1)
+        await rig.close()
+    }
+
+    @Test func switchingFilesStartsTheNewDiffAtTheTop() async throws {
+        let rig = try Rig()
+        await rig.changes.model.open()
+        await leoWaitUntil { rig.host.shownPath == Self.first }
+        await rig.host.settle()
+        rig.host.view.layoutSubtreeIfNeeded()
+        rig.host.diff.showHunk(rig.host.diff.hunks.count - 1)
+        let scrolled = try #require(rig.host.diff.newSide?.scrollView.contentView.bounds.minY)
+        try #require(scrolled > 0, "the first file is scrolled down before the switch")
+
+        rig.changes.model.selectNextFile()
+        await leoWaitUntil { rig.host.shownPath == Self.second }
+        await rig.host.settle()
+        rig.host.view.layoutSubtreeIfNeeded()
+
+        #expect(rig.host.diff.newSide?.scrollView.contentView.bounds.minY == 0)
+        await rig.close()
+    }
+
+    @Test func theHeaderFileControlsFollowTheSelection() async throws {
+        let rig = try Rig()
+        await rig.changes.model.open()
+        await leoWaitUntil { rig.host.shownPath == Self.first }
+        let header = rig.host.diff.fileHeader
+
+        #expect(!header.fileListButton.isHidden)
+        await leoWaitUntil { header.nextFileButton.isEnabled }
+        #expect(!header.previousFileButton.isEnabled)
+
+        rig.changes.model.selectNextFile()
+        await leoWaitUntil { header.previousFileButton.isEnabled }
+        #expect(!header.nextFileButton.isEnabled)
+        await rig.close()
+    }
+
+    @Test func theHeaderFileButtonsMoveTheSharedSelectionTheNavigatorMirrors() async throws {
+        let rig = try Rig()
+        await rig.changes.model.open()
+        await leoWaitUntil { rig.host.shownPath == Self.first }
+        let header = rig.host.diff.fileHeader
+        await leoWaitUntil { header.nextFileButton.isEnabled }
+
+        header.nextFileButton.performClick(nil)
+        await leoWaitUntil { rig.host.shownPath == Self.second }
+        #expect(rig.changes.model.selectedPath == Self.second)
+        #expect(rig.navigator.selectedRowPath == Self.second)
+
+        await leoWaitUntil { header.previousFileButton.isEnabled }
+        header.previousFileButton.performClick(nil)
+        await leoWaitUntil { rig.host.shownPath == Self.first }
+        #expect(rig.navigator.selectedRowPath == Self.first)
+        await rig.close()
+    }
+
+    @Test func theFileListButtonReflectsAndFlipsTheColumn() async throws {
+        let shown = CurrentValueSubject<Bool, Never>(false)
+        var toggles = 0
+        let rig = try Rig(fileList: LeoChangesFileListControl(isShown: shown.eraseToAnyPublisher(), toggle: { toggles += 1 }))
+        await rig.changes.model.open()
+        await leoWaitUntil { rig.host.shownPath == Self.first }
+        let button = rig.host.diff.fileHeader.fileListButton
+        #expect(button.state == .off)
+
+        shown.send(true)
+        await leoWaitUntil { button.state == .on }
+        button.performClick(nil)
+
+        #expect(toggles == 1)
         await rig.close()
     }
 }
