@@ -340,6 +340,54 @@ struct LeoChangesModelTests {
         #expect(rig.model.files.map(\.path) == ["a.swift"])
     }
 
+    // MARK: File navigation
+
+    private func openedRig(_ paths: [String]) async -> LeoChangesRig {
+        let source = source(paths.map { Fx.listed($0) }, loaded: paths.map { Fx.loaded($0) })
+        let rig = LeoChangesRig(source)
+        await rig.model.open()
+        return rig
+    }
+
+    @Test func previousAndNextFileMoveTheSelectionInListOrder() async {
+        let rig = await openedRig(["a.swift", "b.swift", "c.swift"])
+        rig.model.selectedPath = "b.swift"
+
+        rig.model.selectNextFile()
+        #expect(rig.model.selectedPath == "c.swift")
+        rig.model.selectPreviousFile()
+        rig.model.selectPreviousFile()
+        #expect(rig.model.selectedPath == "a.swift")
+    }
+
+    @Test func steppingPastTheEndsLeavesTheSelectionAlone() async {
+        let rig = await openedRig(["a.swift", "b.swift"])
+        rig.model.selectedPath = "a.swift"
+        rig.model.selectPreviousFile()
+        #expect(rig.model.selectedPath == "a.swift")
+        rig.model.selectedPath = "b.swift"
+        rig.model.selectNextFile()
+        #expect(rig.model.selectedPath == "b.swift")
+        #expect(rig.model.fileNavigation.next == nil)
+    }
+
+    @Test func selectPathSetsTheSelection() async {
+        let rig = await openedRig(["a.swift", "b.swift"])
+        rig.model.select(path: "b.swift")
+        #expect(rig.model.selectedPath == "b.swift")
+        #expect(rig.model.fileNavigation.previous == "a.swift")
+    }
+
+    @Test func fileOrderStopsAtTheListCap() async {
+        let paths = (0..<(LeoChangesFileLimit.maxFiles + 5)).map { String(format: "f%04d.swift", $0) }
+        let rig = await openedRig(paths)
+        rig.model.selectedPath = paths[LeoChangesFileLimit.maxFiles - 1]
+
+        #expect(rig.model.fileNavigation.paths.count == LeoChangesFileLimit.maxFiles)
+        rig.model.selectNextFile()
+        #expect(rig.model.selectedPath == paths[LeoChangesFileLimit.maxFiles - 1])
+    }
+
     // MARK: Refresh keeps the view state
 
     @Test func refreshKeepsSelectionScrollAndExpanded() async {

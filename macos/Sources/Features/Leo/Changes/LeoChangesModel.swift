@@ -161,6 +161,25 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// The list cut at its limit: what is shown, fetched and waited on.
     var fileLimit: LeoChangesFileLimit { LeoChangesFileLimit.apply(files, limit: showsAllFiles ? .max : LeoChangesFileLimit.maxFiles) }
 
+    // MARK: File navigation
+
+    /// Where the selected file sits in the navigator's order (the capped list).
+    var fileNavigation: LeoChangedFileNavigation {
+        LeoChangedFileNavigation(paths: visibleFiles.map(\.path), current: selectedPath)
+    }
+
+    /// The previous file in the list; nothing at the first. Only `selectedPath` changes: the diff
+    /// and the navigator both follow it.
+    func selectPreviousFile() {
+        if let previous = fileNavigation.previous { selectedPath = previous }
+    }
+
+    func selectNextFile() {
+        if let next = fileNavigation.next { selectedPath = next }
+    }
+
+    func select(path: String) { selectedPath = path }
+
     // MARK: Offline
 
     /// The machine can't be reached, by its connection state or because a command couldn't run: what
