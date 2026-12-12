@@ -100,12 +100,15 @@ struct LeoChangedFilePickerTests {
         #expect(closed == 1)
     }
 
-    @Test func clickingARowPicksIt() async {
+    @Test func clickingARowPicksIt() async throws {
         let (picker, rig) = await opened(["a.swift", "b.swift"], selected: "a.swift")
         var closed = 0
         picker.onClose = { closed += 1 }
 
-        picker.choose(path: "b.swift")
+        // What a click does: the table selects the row, then sends its action to its target.
+        picker.table.selectRowIndexes([1], byExtendingSelection: false)
+        let action = try #require(picker.table.action)
+        #expect(NSApp.sendAction(action, to: picker.table.target, from: picker.table))
 
         #expect(rig.model.selectedPath == "b.swift")
         #expect(closed == 1)

@@ -74,7 +74,7 @@ struct LeoDiffFileHeaderNavigationTests {
         let buttons: [(NSButton, String)] = [
             (header.previousFileButton, "Previous File"), (header.nextFileButton, "Next File"),
             (header.fileListButton, "Show File List"), (header.previousButton, "Previous Change"),
-            (header.nextButton, "Next Change"), (header.pathButton, "Changed Files"),
+            (header.nextButton, "Next Change"),
         ]
         for (button, label) in buttons {
             #expect(button.image != nil, "\(label) has a symbol")
@@ -82,6 +82,21 @@ struct LeoDiffFileHeaderNavigationTests {
         }
         #expect(header.previousFileButton.toolTip == "Previous File")
         #expect(header.fileListButton.toolTip == "Show File List")
+    }
+
+    @Test func voiceOverReadsThePathAndTheHintOnlyWhereItOpensThePicker() {
+        let available = header(state(previous: true, next: true))
+        #expect(available.pathButton.accessibilityLabel() == "macos/Sources/Thing.swift")
+        #expect(available.pathButton.accessibilityHelp() == "Changed Files")
+        #expect(available.pathButton.accessibilityRole() == .button)
+        #expect(!available.pathButton.refusesFirstResponder)
+
+        let outside = header(LeoDiffFileNavigationState())
+        #expect(outside.pathButton.accessibilityLabel() == "macos/Sources/Thing.swift")
+        #expect(outside.pathButton.accessibilityHelp() == nil)
+        #expect(outside.pathButton.accessibilityRole() == .staticText)
+        #expect(outside.pathButton.refusesFirstResponder)
+        #expect(outside.pathButton.action == nil)
     }
 
     @Test func thePathButtonKeepsTheTitleAndAsksForThePicker() {

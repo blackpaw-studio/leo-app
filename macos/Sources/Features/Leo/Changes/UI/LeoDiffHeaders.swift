@@ -356,10 +356,7 @@ final class LeoDiffFileHeaderView: NSView {
         pathButton.lineBreakMode = .byTruncatingHead
         pathButton.contentTintColor = .secondaryLabelColor
         pathButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        pathButton.setAccessibilityLabel("Changed Files")
-        pathButton.toolTip = "Changed Files"
         pathButton.target = self
-        pathButton.action = #selector(pickFile)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -397,6 +394,8 @@ final class LeoDiffFileHeaderView: NSView {
         text.addAttribute(
             .paragraphStyle, value: Self.pathParagraphStyle, range: NSRange(location: 0, length: text.length))
         pathButton.attributedTitle = text
+        // VoiceOver reads the path; "Changed Files" is only the hint, and only where the path opens the picker.
+        pathButton.setAccessibilityLabel(text.string)
         let counts = NSMutableAttributedString()
         if let additions { counts.append(NSAttributedString(string: "+\(additions) ", attributes: [.foregroundColor: NSColor.systemGreen])) }
         if let deletions { counts.append(NSAttributedString(string: "−\(deletions)", attributes: [.foregroundColor: NSColor.systemRed])) }
@@ -423,6 +422,11 @@ final class LeoDiffFileHeaderView: NSView {
         fileListButton.toolTip = state.isFileListShown ? "Hide File List" : "Show File List"
         // Outside Changes the path is a plain label: not dimmed, and pressing it does nothing (`pickFile`).
         pathButton.isEnabled = live || !state.isAvailable
+        pathButton.action = state.isAvailable ? #selector(pickFile) : nil
+        pathButton.refusesFirstResponder = !state.isAvailable
+        pathButton.setAccessibilityRole(state.isAvailable ? .button : .staticText)
+        pathButton.setAccessibilityHelp(state.isAvailable ? "Changed Files" : nil)
+        pathButton.toolTip = state.isAvailable ? "Changed Files" : nil
         pathButton.image = state.isAvailable
             ? NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 8, weight: .bold))

@@ -11,7 +11,7 @@ final class LeoChangedFilePickerViewController: NSViewController, NSTableViewDat
     /// Asked to dismiss the popover: after a pick, or on Esc.
     var onClose: () -> Void = {}
     let searchField = NSSearchField()
-    private let table = NSTableView()
+    let table = NSTableView()
     private let scroll = NSScrollView()
     private let emptyLabel = NSTextField(labelWithString: "No matching files")
     private let footerButton = NSButton()
@@ -177,8 +177,10 @@ final class LeoChangedFilePickerViewController: NSViewController, NSTableViewDat
     }
 
     @objc private func rowClicked(_ sender: Any?) {
-        guard rows.indices.contains(table.clickedRow) else { return }
-        choose(path: rows[table.clickedRow].path)
+        // A click selects its row before it sends the action, so the selection is the clicked row when AppKit reports none.
+        let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
+        guard rows.indices.contains(row) else { return }
+        choose(path: rows[row].path)
     }
 
     @objc private func showAllClicked(_ sender: Any?) {
