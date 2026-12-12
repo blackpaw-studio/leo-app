@@ -43,7 +43,7 @@ Both. Parsing and policy live in LeoKit. Each app keeps only its own block views
   extends to the new blocks, so code, quotes and rules stay legible on the accent bubble.
 - **Caching:** parse once per text (extend `LeoChatAttributedTextCache` on Mac;
   add an equivalent on iOS) so scrolling and pane updates don't re-parse.
-- **Copy:** copying a whole message (existing menu) copies the original Markdown source.
+- **Copy:** per-code-block Copy only. A whole-message copy menu is a follow-up (neither app has one today).
 
 ## Other surfaces
 - Ask cards: the question text renders inline Markdown on both platforms.
