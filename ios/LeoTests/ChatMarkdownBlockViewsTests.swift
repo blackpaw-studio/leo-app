@@ -8,6 +8,8 @@ import UIKit
 struct ChatMarkdownBlockViewsTests {
     private static let width: CGFloat = 390
 
+    private let traits = UITraitCollection(preferredContentSizeCategory: .large)
+
     private func laidOut(_ markdown: String) -> UIView {
         let stack = UIStackView(arrangedSubviews: LeoMarkdownDocument.parse(markdown).blocks.map {
             ChatMarkdownBlockViews.view(for: $0, traits: UITraitCollection(preferredContentSizeCategory: .large))
@@ -55,6 +57,16 @@ struct ChatMarkdownBlockViewsTests {
         #expect(markers == ["•", "◦"])
     }
 
+    @Test func aTaskItemHasNoBulletBesideItsCheckbox() throws {
+        guard case .blocks(let document) = LeoChatMarkdown.content("- [ ] open\n- [x] done\n- plain") else {
+            Issue.record("expected blocks"); return
+        }
+        let view = ChatMarkdownBlockViews.stack(for: document.blocks, traits: traits)
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: 600)
+        view.layoutIfNeeded()
+        #expect(descendants(of: view, as: UILabel.self).compactMap(\.text) == ["•"])
+    }
+
     @Test func codeBlockDoesNotWrap() throws {
         let view = laidOut("```\n" + String(repeating: "x", count: 200) + "\n```")
         let scroll = try #require(scrollView("markdown.code", in: view))
@@ -62,8 +74,6 @@ struct ChatMarkdownBlockViewsTests {
     }
 
     // MARK: Rendering budget
-
-    private let traits = UITraitCollection(preferredContentSizeCategory: .large)
 
     private func rendered(_ blocks: [LeoMarkdownBlock], source: String = "raw source") -> UIView {
         ChatMarkdownBlockViews.renderedView(for: LeoMarkdownDocument(blocks: blocks), source: source, traits: traits)

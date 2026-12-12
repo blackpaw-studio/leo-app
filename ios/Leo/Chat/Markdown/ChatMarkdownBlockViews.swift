@@ -130,6 +130,14 @@ enum ChatMarkdownBlockViews {
         inner.depth += 1
         inner.nesting += 1
         let rows = list.items.enumerated().map { index, item -> UIView in
+            let body = stack(item, context: inner, spacing: 6)
+            // A task item's checkbox glyph is its marker; no bullet beside it.
+            if LeoChatMarkdown.isTaskItem(item) {
+                let row = UIStackView(arrangedSubviews: [body])
+                row.isLayoutMarginsRelativeArrangement = true
+                row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 0)
+                return row
+            }
             let marker = UILabel()
             marker.font = .preferredFont(forTextStyle: .body, compatibleWith: context.traits)
             marker.textColor = context.appearance.isOnAccent ? .white : (context.isQuoted ? .secondaryLabel : .label)
@@ -138,7 +146,7 @@ enum ChatMarkdownBlockViews {
             marker.setContentHuggingPriority(.required, for: .horizontal)
             marker.setContentCompressionResistancePriority(.required, for: .horizontal)
             marker.widthAnchor.constraint(greaterThanOrEqualToConstant: 24).isActive = true
-            let row = UIStackView(arrangedSubviews: [marker, stack(item, context: inner, spacing: 6)])
+            let row = UIStackView(arrangedSubviews: [marker, body])
             row.axis = .horizontal
             row.alignment = .top
             row.spacing = 8
