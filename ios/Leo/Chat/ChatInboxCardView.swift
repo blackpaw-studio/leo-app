@@ -209,7 +209,7 @@ private final class ChatInboxCardContentView: UIView, UIContentView, UITextField
                 .foregroundColor: lead.1, .font: UIFont.preferredFont(forTextStyle: .subheadline).withWeight(.semibold),
             ]))
         }
-        let body = item.kind.body ?? (item.isBlocked ? "" : String(localized: "Finished"))
+        let body = item.kind.body.map(LeoMarkdownPlainText.plain) ?? (item.isBlocked ? "" : String(localized: "Finished"))
         let color: UIColor = item.isBlocked || item.isError ? .label : .secondaryLabel
         result.append(NSAttributedString(string: body, attributes: [.foregroundColor: color]))
         return result

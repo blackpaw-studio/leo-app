@@ -5,16 +5,20 @@ import UIKit
 
 /// How chat messages read in lists and cells.
 enum ChatPresentation {
+    private static let previewScanLimit = 2_000
+
     /// One line for the Chats list.
     static func preview(_ message: LeoChatMessage) -> String {
+        // Markdown shows as plain text in a list row; only the start of a long message is read.
+        let text = LeoMarkdownPlainText.plain(String(message.text.prefix(previewScanLimit)))
         let body = switch message.kind {
         case .voice: message.transcript.map { "🎤 \($0)" } ?? String(localized: "🎤 Voice note")
-        case .file: message.text.isEmpty ? "📎 \(message.attachments.first?.filename ?? String(localized: "Attachment"))" : "📎 \(message.text)"
-        case .task: "\(message.task ?? String(localized: "Task")): \(message.text)"
-        case .ask: "❓ \(message.text)"
-        case .permission: String(localized: "Permission: \(message.text)")
+        case .file: text.isEmpty ? "📎 \(message.attachments.first?.filename ?? String(localized: "Attachment"))" : "📎 \(text)"
+        case .task: "\(message.task ?? String(localized: "Task")): \(text)"
+        case .ask: "❓ \(text)"
+        case .permission: String(localized: "Permission: \(text)")
         case .system, .text, .unknown:
-            message.text.isEmpty && !message.attachments.isEmpty ? "📎 \(message.attachments[0].filename)" : message.text
+            text.isEmpty && !message.attachments.isEmpty ? "📎 \(message.attachments[0].filename)" : text
         }
         let flat = body.replacingOccurrences(of: "\n", with: " ")
         return message.direction == .inbound ? String(localized: "You: \(flat)") : flat

@@ -24,6 +24,11 @@ final class ChatQuestionsCard: UIStackView {
 
     static let minimumRowHeight: CGFloat = 44
 
+    /// A question's prompt with its inline Markdown (bold, code, links) drawn in `font`.
+    static func promptText(_ question: String, font: UIFont) -> NSAttributedString {
+        ChatBodyTextView.styled(LeoChatText.attributed(question), base: [.font: font, .foregroundColor: UIColor.label], codeBackground: nil)
+    }
+
     var onEvent: (ChatMessageCell.Event) -> Void = { _ in }
 
     private var sections: [String: Section] = [:]
@@ -280,7 +285,7 @@ extension ChatQuestionsCard {
         func configure(_ question: LeoChatQuestion, draft: LeoChatQuestionsDraft, isAnswering: Bool) {
             header.text = question.header.uppercased()
             header.isHidden = question.header.isEmpty
-            prompt.text = question.question
+            prompt.attributedText = ChatQuestionsCard.promptText(question.question, font: prompt.font)
             prompt.isHidden = question.question.isEmpty
             let selected = Set(draft.values(for: question.id))
             options.arrangedSubviews.forEach { $0.removeFromSuperview() }

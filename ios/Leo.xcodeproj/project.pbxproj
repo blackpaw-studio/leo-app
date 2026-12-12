@@ -42,6 +42,7 @@
 		36A4C7AB1EA47A1A79A10EDF /* AgentBrowserApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC2BD9546BED5ACED7E45395 /* AgentBrowserApp.swift */; };
 		377B2E9AEAA174DDF41C34A2 /* SchemaFieldHandlers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5F3AE843078FDC58DA8289 /* SchemaFieldHandlers.swift */; };
 		37AF693D97B78B606ADA8AAB /* SendMessageToAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B495B6B5CD63A0F68223648E /* SendMessageToAgent.swift */; };
+		37BAFB44EED52B556D2D8C2F /* ChatMarkdownSurfacesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6894395151B27096F7A6C6F /* ChatMarkdownSurfacesTests.swift */; };
 		380DADB3D9B64EF127F2E3F2 /* NameEntryViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79366C4E5F3E01AFDCC19AA8 /* NameEntryViewController.swift */; };
 		393EF210D8EE2A9BED1930C4 /* MoveFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1CBEB41B43F59128C3247B5 /* MoveFixture.swift */; };
 		3E8CAAD59AE015ECC9520FDD /* ChatTimeHeaderCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BDCBC134EA72C0D7D3E2A5 /* ChatTimeHeaderCell.swift */; };
@@ -370,6 +371,7 @@
 		E0568AC98BF06D0DF33D8F39 /* LeoControls.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LeoControls.entitlements; sourceTree = "<group>"; };
 		E436CDEC33A74B3075E044FE /* LeoPolling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoPolling.swift; sourceTree = "<group>"; };
 		E46D47BEF0F4ED0DB6E612C6 /* StripEmulator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripEmulator.swift; sourceTree = "<group>"; };
+		E6894395151B27096F7A6C6F /* ChatMarkdownSurfacesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarkdownSurfacesTests.swift; sourceTree = "<group>"; };
 		E7C2D8B8F6720988CD4D2F35 /* AgentPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPresentationTests.swift; sourceTree = "<group>"; };
 		E80E49AC6DF9D2AF1C449A51 /* MachinesHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachinesHost.swift; sourceTree = "<group>"; };
 		E901E6A2806E9B56B41BE780 /* LeoKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LeoKit; path = ../Packages/LeoKit; sourceTree = SOURCE_ROOT; };
@@ -533,6 +535,7 @@
 				E7C2D8B8F6720988CD4D2F35 /* AgentPresentationTests.swift */,
 				BB30022133A51871AA4727D2 /* ChatImageViewerTests.swift */,
 				498192286970F873CFB3CE09 /* ChatMarkdownBlockViewsTests.swift */,
+				E6894395151B27096F7A6C6F /* ChatMarkdownSurfacesTests.swift */,
 				B404B94541233CEE0B328AAF /* ChatMarkdownTextTests.swift */,
 				F5AA713B8C7C1978B376E206 /* ChatMarkdownViewerTests.swift */,
 				5CE8F8566E116320BF4A30C7 /* ChatMessageBodyViewTests.swift */,
@@ -1029,6 +1032,7 @@
 				EF4A0166AFD67220A7139538 /* AgentPresentationTests.swift in Sources */,
 				C6AE113DFD8099E85D7F69EA /* ChatImageViewerTests.swift in Sources */,
 				F2400C8130A073B9E7620FB1 /* ChatMarkdownBlockViewsTests.swift in Sources */,
+				37BAFB44EED52B556D2D8C2F /* ChatMarkdownSurfacesTests.swift in Sources */,
 				D42CD4F1E6C5AD0A1B8AE95E /* ChatMarkdownTextTests.swift in Sources */,
 				70A1ECB27926EC7013123D11 /* ChatMarkdownViewerTests.swift in Sources */,
 				B886CF9716C3857B45EE2E8D /* ChatMessageBodyViewTests.swift in Sources */,
