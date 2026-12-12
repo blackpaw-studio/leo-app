@@ -92,3 +92,19 @@ struct ChatMarkdownBlockViewsTests {
         #expect(descendants(of: view, as: UITextView.self).map(\.text) == ["hi"])
     }
 }
+
+@MainActor
+struct ChatMarkdownBubbleFillTests {
+    @Test func aCodeBlockInAnAgentBubbleIsNotTheBubblesOwnColor() {
+        let bubbleFill = UIColor.secondarySystemBackground
+        #expect(ChatMarkdownAppearance.bubble(isMine: false).codeFill != bubbleFill)
+        #expect(ChatMarkdownAppearance.bubble(isMine: false).tableHeaderFill != bubbleFill)
+    }
+
+    @Test func theThirdBulletLevelIsATextGlyph() {
+        let view = ChatMarkdownBlockViews.stack(
+            for: LeoMarkdownDocument.parse("- a\n  - b\n    - c").blocks, traits: UITraitCollection(preferredContentSizeCategory: .large))
+        func labels(_ view: UIView) -> [UILabel] { (view as? UILabel).map { [$0] } ?? view.subviews.flatMap(labels) }
+        #expect(labels(view).compactMap(\.text).last?.unicodeScalars.last == "\u{FE0E}")
+    }
+}

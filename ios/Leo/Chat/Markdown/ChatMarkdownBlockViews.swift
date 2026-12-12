@@ -13,7 +13,8 @@ enum ChatMarkdownBlockViews {
     static let maxNesting = 32
     private static let minColumnWidth: CGFloat = 44
     private static let cellInsets = UIEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
-    private static let bullets = ["•", "◦", "▪"]
+    /// U+FE0E keeps the small square a text glyph; iOS draws it as a black emoji tile otherwise.
+    private static let bullets = ["•", "◦", "▪\u{FE0E}"]
 
     /// Where a block sits: list depth picks the bullet, quotes dim their text.
     private struct Context {
@@ -190,7 +191,7 @@ enum ChatMarkdownBlockViews {
 
         let scroll = ChatCodeScrollView(code: code, copyCode: context.copyCode)
         scroll.accessibilityIdentifier = "markdown.code"
-        scroll.backgroundColor = context.appearance.isOnAccent ? ChatMarkdownAppearance.translucentWhite : .secondarySystemBackground
+        scroll.backgroundColor = context.appearance.codeFill
         scroll.layer.cornerRadius = 8
         scroll.clipsToBounds = true
         scroll.alwaysBounceHorizontal = false
@@ -305,8 +306,8 @@ enum ChatMarkdownBlockViews {
 
     /// On the accent bubble, body cells show the fill through; headers tint translucent white.
     private static func cellBackground(isHeader: Bool, appearance: ChatMarkdownAppearance) -> UIColor {
-        if appearance.isOnAccent { return isHeader ? ChatMarkdownAppearance.translucentWhite : .clear }
-        return isHeader ? .secondarySystemBackground : .systemBackground
+        if appearance.isOnAccent { return isHeader ? appearance.tableHeaderFill : .clear }
+        return isHeader ? appearance.tableHeaderFill : .systemBackground
     }
 }
 

@@ -19,6 +19,18 @@ struct ChatMarkdownAppearance: Equatable {
     }
 
     var isOnAccent: Bool { palette == .onAccent }
+
+    /// Code blocks and table headers. A bubble's own fill is `secondarySystemBackground`,
+    /// so inside one they need a different shade to show.
+    var codeFill: UIColor {
+        if isOnAccent { return Self.translucentWhite }
+        return scale == .bubble ? .tertiarySystemFill : .secondarySystemBackground
+    }
+
+    var tableHeaderFill: UIColor {
+        if isOnAccent { return Self.translucentWhite }
+        return scale == .bubble ? .systemGray5 : .secondarySystemBackground
+    }
     /// Fills for code, table headers and the like: translucent white on the accent bubble.
     static let translucentWhite = UIColor.white.withAlphaComponent(0.22)
     static let hairlineWhite = UIColor.white.withAlphaComponent(0.4)
