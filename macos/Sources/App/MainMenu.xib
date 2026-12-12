@@ -519,6 +519,31 @@
                                     <action selector="toggleLeoAgentPane:" target="-1" id="Leo-AgentPane-Toggle-Action"/>
                                 </connections>
                             </menuItem>
+                            <menuItem isSeparatorItem="YES" id="Leo-Changes-Navigation-Separator"/>
+                            <menuItem title="Previous File" keyEquivalent="[" id="Leo-Changes-PreviousFile">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="showPreviousLeoChangedFile:" target="-1" id="Leo-Changes-PreviousFile-Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Next File" keyEquivalent="]" id="Leo-Changes-NextFile">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="showNextLeoChangedFile:" target="-1" id="Leo-Changes-NextFile-Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Previous Change" keyEquivalent="[" id="Leo-Changes-PreviousChange">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="showPreviousLeoChange:" target="-1" id="Leo-Changes-PreviousChange-Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Next Change" keyEquivalent="]" id="Leo-Changes-NextChange">
+                                <modifierMask key="keyEquivalentModifierMask" shift="YES" option="YES" command="YES"/>
+                                <connections>
+                                    <action selector="showNextLeoChange:" target="-1" id="Leo-Changes-NextChange-Action"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="Leo-Toolbar-View-Separator"/>
                             <menuItem title="Hide Toolbar" keyEquivalent="t" id="Leo-Toolbar-Toggle">
                                 <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>

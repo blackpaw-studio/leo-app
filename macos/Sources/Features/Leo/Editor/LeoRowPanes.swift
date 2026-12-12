@@ -210,6 +210,9 @@ enum LeoRowKey: Hashable, Sendable {
         Task { await changes.open() }
     }
 
+    /// The Changes tab's diff, once it was made (menu commands reach the diff through it).
+    var changesDiffHost: LeoChangesDiffHostViewController? { changesContent as? LeoChangesDiffHostViewController }
+
     /// The Changes tab's content, made the first time it is asked for. One per row: a strip
     /// built again (the dock rearranged) shows the same diff, not a second one.
     func changesContent(for model: LeoChangesModel) -> NSViewController {

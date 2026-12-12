@@ -87,6 +87,37 @@ extension TerminalController {
         }
     }
 
+    // MARK: Changes navigation
+
+    /// What the Changes menu items read, from the window's front pane; nil while it shows no Changes diff.
+    private var leoChangesMenuState: LeoChangesMenuState? {
+        guard let pane = leoSession?.panes.active, pane.content == .changes, let model = pane.changes,
+            let host = pane.changesDiffHost
+        else { return nil }
+        return LeoChangesMenuState(isDiffShown: host.shownPath != nil, navigation: model.fileNavigation, hunkCount: host.diff.hunks.count)
+    }
+
+    /// Runs `command` on the front pane's Changes diff when its item is enabled, else beeps.
+    private func performLeoChangesCommand(_ command: LeoChangesMenuCommands.Command) {
+        guard LeoChangesMenuCommands.isEnabled(command, in: leoChangesMenuState),
+            let pane = leoSession?.panes.active, let model = pane.changes, let host = pane.changesDiffHost
+        else { return NSSound.beep() }
+        switch command {
+        case .previousFile: model.selectPreviousFile()
+        case .nextFile: model.selectNextFile()
+        case .previousChange: host.diff.showPreviousHunk()
+        case .nextChange: host.diff.showNextHunk()
+        }
+    }
+
+    /// View ▸ Previous File and Next File (⌃⌥⌘[ and ⌃⌥⌘]): the changed files in the navigator's order.
+    @IBAction func showPreviousLeoChangedFile(_ sender: Any?) { performLeoChangesCommand(.previousFile) }
+    @IBAction func showNextLeoChangedFile(_ sender: Any?) { performLeoChangesCommand(.nextFile) }
+
+    /// View ▸ Previous Change and Next Change (⇧⌥⌘[ and ⇧⌥⌘]): the hunks of the shown file.
+    @IBAction func showPreviousLeoChange(_ sender: Any?) { performLeoChangesCommand(.previousChange) }
+    @IBAction func showNextLeoChange(_ sender: Any?) { performLeoChangesCommand(.nextChange) }
+
     /// View ▸ Show/Hide Agent Browser and the Browser toggle. Hiding keeps
     /// the browser open behind the editor when files are open; otherwise it
     /// closes, as the browser's own Close does.
@@ -112,6 +143,14 @@ extension TerminalController {
             item.title = state.changesMenuTitle
             item.isHidden = !state.changes.isPresent
             return state.changes.isEnabled
+        case #selector(showPreviousLeoChangedFile(_:)):
+            return LeoChangesMenuCommands.isEnabled(.previousFile, in: leoChangesMenuState)
+        case #selector(showNextLeoChangedFile(_:)):
+            return LeoChangesMenuCommands.isEnabled(.nextFile, in: leoChangesMenuState)
+        case #selector(showPreviousLeoChange(_:)):
+            return LeoChangesMenuCommands.isEnabled(.previousChange, in: leoChangesMenuState)
+        case #selector(showNextLeoChange(_:)):
+            return LeoChangesMenuCommands.isEnabled(.nextChange, in: leoChangesMenuState)
         case #selector(toggleLeoIDELayout(_:)):
             let state = leoToolState
             item.title = state.ideLayoutMenuTitle
