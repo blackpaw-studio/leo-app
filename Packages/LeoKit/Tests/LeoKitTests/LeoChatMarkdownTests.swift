@@ -65,7 +65,7 @@ struct LeoChatMarkdownTests {
     }
 
     @Test func overBudgetFallsBackToInline() {
-        let source = Array(repeating: "---", count: LeoMarkdownDocument.budget.maxBlocks + 1).joined(separator: "\n\n")
+        let source = Array(repeating: "---", count: LeoMarkdownDocument.chatBudget.maxBlocks + 1).joined(separator: "\n\n")
         guard case .inline(let attributed) = LeoChatMarkdown.content(source) else {
             Issue.record("expected inline fallback"); return
         }
@@ -73,7 +73,7 @@ struct LeoChatMarkdownTests {
     }
 
     @Test func tablesOverTheCellBudgetFallBackToInline() {
-        let cells = LeoMarkdownDocument.budget.maxTableCells
+        let cells = LeoMarkdownDocument.chatBudget.maxTableCells
         let header = "| a | b |\n|---|---|\n"
         let source = header + Array(repeating: "| x | y |", count: cells / 2 + 1).joined(separator: "\n")
         if case .blocks = LeoChatMarkdown.content(source) { Issue.record("expected inline fallback") }
@@ -95,6 +95,35 @@ struct LeoChatMarkdownTests {
         let linked = attributed.runs.filter { $0.link != nil }
         #expect(linked.count == 1)
         #expect(linked.first.map { String(attributed[$0.range].characters) } == "the chart")
+    }
+}
+
+struct LeoChatMarkdownBudgetAndTaskTests {
+    @Test func chatBubblesHaveASmallerBudgetThanDocumentViewers() {
+        #expect(LeoMarkdownDocument.chatBudget.maxBlocks < LeoMarkdownDocument.budget.maxBlocks)
+        #expect(LeoMarkdownDocument.chatBudget.maxTableCells < LeoMarkdownDocument.budget.maxTableCells)
+        #expect(LeoMarkdownDocument.chatBudget == .init(maxBlocks: 200, maxTableCells: 400))
+    }
+
+    @Test func aDocumentBetweenTheTwoBudgetsFitsAViewerButNotABubble() {
+        let blocks = LeoMarkdownDocument.chatBudget.maxBlocks + 1
+        let document = LeoMarkdownDocument(blocks: [LeoMarkdownBlock](repeating: .rule, count: blocks))
+        #expect(!document.exceedsBudget)
+        #expect(document.exceeds(LeoMarkdownDocument.chatBudget))
+    }
+
+    @Test func aTableOverTheBubbleCellBudgetFallsBackToInline() {
+        let rows = LeoMarkdownDocument.chatBudget.maxTableCells / 2
+        let source = "| a | b |\n|---|---|\n" + Array(repeating: "| x | y |", count: rows).joined(separator: "\n")
+        if case .blocks = LeoChatMarkdown.content(source) { Issue.record("expected the inline fallback") }
+    }
+
+    @Test func aTaskItemIsRecognisedByItsGlyphAndAnythingElseIsNot() throws {
+        guard case .blocks(let document) = LeoChatMarkdown.content("- [ ] open\n- [x] done\n- plain\n- ☐ typed glyph") else {
+            Issue.record("expected blocks"); return
+        }
+        guard case .list(let list)? = document.blocks.first else { Issue.record("expected a list"); return }
+        #expect(list.items.map(LeoChatMarkdown.isTaskItem) == [true, true, false, true])
     }
 }
 

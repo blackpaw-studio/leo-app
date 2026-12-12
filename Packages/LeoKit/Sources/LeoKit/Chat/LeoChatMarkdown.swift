@@ -13,7 +13,7 @@ public enum LeoChatMarkdown {
 
     public static func content(_ text: String) -> LeoChatMarkdownContent {
         let document = LeoMarkdownDocument.parse(text, options: parseOptions)
-        guard hasBlockSyntax(document), !document.exceedsBudget else {
+        guard hasBlockSyntax(document), !document.exceeds(LeoMarkdownDocument.chatBudget) else {
             return .inline(LeoChatText.attributed(text))
         }
         return .blocks(LeoMarkdownDocument(blocks: document.blocks.map(prepared)))
@@ -50,6 +50,12 @@ public enum LeoChatMarkdown {
     private static let taskMarkers: [(prefix: String, glyph: String)] = [
         ("[ ] ", "☐ "), ("[x] ", "☑ "), ("[X] ", "☑ "),
     ]
+
+    /// Whether a list item opens with a task checkbox, which then stands in for the bullet.
+    public static func isTaskItem(_ item: [LeoMarkdownBlock]) -> Bool {
+        guard case .paragraph(let runs)? = item.first, let first = runs.first?.text else { return false }
+        return taskMarkers.contains { first.hasPrefix($0.glyph) }
+    }
 
     private static func withTaskGlyph(_ runs: [LeoMarkdownRun]) -> [LeoMarkdownRun] {
         guard let first = runs.first, first.traits.isEmpty, first.link == nil,

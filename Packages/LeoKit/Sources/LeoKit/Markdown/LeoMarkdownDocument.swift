@@ -24,13 +24,24 @@ extension LeoMarkdownDocument {
     public struct Budget: Equatable, Sendable {
         public let maxBlocks: Int
         public let maxTableCells: Int
+
+        public init(maxBlocks: Int, maxTableCells: Int) {
+            self.maxBlocks = maxBlocks
+            self.maxTableCells = maxTableCells
+        }
     }
 
+    /// For document viewers (the attachment viewer).
     public static let budget = Budget(maxBlocks: 2_000, maxTableCells: 2_000)
 
+    /// For chat bubbles, which sit in a recycled list and must stay cheap to build.
+    public static let chatBudget = Budget(maxBlocks: 200, maxTableCells: 400)
+
     /// True when rendering this document would cost more views than `budget` allows.
-    public var exceedsBudget: Bool {
-        blockCount > Self.budget.maxBlocks || tableCellCount > Self.budget.maxTableCells
+    public var exceedsBudget: Bool { exceeds(Self.budget) }
+
+    public func exceeds(_ budget: Budget) -> Bool {
+        blockCount > budget.maxBlocks || tableCellCount > budget.maxTableCells
     }
 
     /// Every block including nested ones; a proxy for how many views rendering costs.
