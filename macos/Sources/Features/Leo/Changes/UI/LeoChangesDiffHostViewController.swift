@@ -42,6 +42,8 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
     private var subscription: AnyCancellable?
     private var barSubscription: AnyCancellable?
     private var fileListSubscription: AnyCancellable?
+    /// The changed-file picker over the header's path, while it is open.
+    private(set) var filePickerPopover: NSPopover?
     private var isFileListShown = false
     private var isClosed = false
     /// The floating review bar over the bottom of the diff (05a).
@@ -99,12 +101,25 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
         header.onPreviousFile = { [model] in model.selectPreviousFile() }
         header.onNextFile = { [model] in model.selectNextFile() }
         header.onToggleFileList = fileList.toggle
+        header.onPickFile = { [weak self] anchor in self?.showFilePicker(from: anchor) }
         // A published value arrives before it is stored: the hop reads the stored state.
         fileListSubscription = fileList.isShown.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] shown in
             self?.isFileListShown = shown
             self?.updateFileNavigation()
         }
         updateFileNavigation()
+    }
+
+    /// The popover listing every changed file, below `anchor` (the header's path).
+    func showFilePicker(from anchor: NSView) {
+        filePickerPopover?.close()
+        let picker = LeoChangedFilePickerViewController(model: model)
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = picker
+        picker.onClose = { [weak popover] in popover?.close() }
+        filePickerPopover = popover
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
     }
 
     private func updateFileNavigation() {
@@ -166,6 +181,7 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
         subscription = nil
         barSubscription = nil
         fileListSubscription = nil
+        filePickerPopover?.close()
         loadTask?.cancel()
         await diff.close()
     }
