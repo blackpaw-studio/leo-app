@@ -126,4 +126,53 @@ import Testing
         // 2 header cells + 2 rows of 2.
         #expect(doc.tableCellCount == 6)
     }
+
+    // MARK: Chat options
+
+    private let chatOptions = LeoMarkdownParser.Options(softBreaksAsLineBreaks: true, imagesAsLinks: true)
+
+    @Test func softBreakIsSpaceByDefaultAndNewlineWithOption() {
+        #expect(paragraphRuns("a\nb").map(\.text).joined() == "a b")
+        let chat = LeoMarkdownDocument.parse("a\nb", options: chatOptions)
+        guard case .paragraph(let runs)? = chat.blocks.first else { Issue.record("expected paragraph"); return }
+        #expect(runs.map(\.text).joined() == "a\nb")
+    }
+
+    @Test func imageBecomesLinkOnlyWithOption() throws {
+        let md = "![alt text](https://example.com/a.png)"
+        #expect(paragraphRuns(md).first?.link == nil)
+        #expect(paragraphRuns(md).first?.traits.contains(.image) == true)
+        let chat = LeoMarkdownDocument.parse(md, options: chatOptions)
+        guard case .paragraph(let runs)? = chat.blocks.first else { Issue.record("expected paragraph"); return }
+        #expect(runs == [plain("alt text", [], link: URL(string: "https://example.com/a.png"))])
+    }
+
+    @Test func imageWithDisallowedSchemeNeverLinks() {
+        let chat = LeoMarkdownDocument.parse("![x](javascript:alert(1))", options: chatOptions)
+        guard case .paragraph(let runs)? = chat.blocks.first else { Issue.record("expected paragraph"); return }
+        #expect(runs.allSatisfy { $0.link == nil })
+    }
+
+    @Test func fixtureYieldsEveryBlockKind() {
+        let blocks = LeoMarkdownDocument.parse(LeoChatMarkdownFixture.allBlocks, options: chatOptions).blocks
+        func has(_ test: (LeoMarkdownBlock) -> Bool) -> Bool { blocks.contains(where: test) }
+        #expect(has { if case .heading(level: 1, _) = $0 { true } else { false } })
+        #expect(has { if case .heading(level: 4, _) = $0 { true } else { false } })
+        #expect(has { if case .list(let l) = $0 { l.isOrdered && l.start == 3 } else { false } })
+        #expect(has { if case .list(let l) = $0 { !l.isOrdered } else { false } })
+        #expect(has { if case .code(language: "swift", _) = $0 { true } else { false } })
+        #expect(has { if case .code(language: nil, _) = $0 { true } else { false } })
+        #expect(has { if case .quote = $0 { true } else { false } })
+        #expect(has { if case .table(let t) = $0 { t.header.count == 5 } else { false } })
+        #expect(has { $0 == .rule })
+    }
+
+    @Test func rawHTMLStaysVisibleText() {
+        let blocks = LeoMarkdownDocument.parse("<b>hi</b> there\n\n<div>block</div>", options: chatOptions).blocks
+        let text = blocks.compactMap { b -> String? in
+            if case .paragraph(let runs) = b { runs.map(\.text).joined() } else { nil }
+        }.joined(separator: "|")
+        #expect(text.contains("<b>"))
+        #expect(text.contains("<div>"))
+    }
 }

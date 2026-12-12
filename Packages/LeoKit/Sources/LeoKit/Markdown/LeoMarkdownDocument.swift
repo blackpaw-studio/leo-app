@@ -12,6 +12,11 @@ public struct LeoMarkdownDocument: Equatable, Sendable {
     public static func parse(_ markdown: String) -> LeoMarkdownDocument {
         LeoMarkdownDocument(blocks: LeoMarkdownParser.blocks(from: markdown))
     }
+
+    /// Chat flavour: soft breaks stay line breaks and images become links.
+    static func parse(_ markdown: String, options: LeoMarkdownParser.Options) -> LeoMarkdownDocument {
+        LeoMarkdownDocument(blocks: LeoMarkdownParser.blocks(from: markdown, options: options))
+    }
 }
 
 extension LeoMarkdownDocument {

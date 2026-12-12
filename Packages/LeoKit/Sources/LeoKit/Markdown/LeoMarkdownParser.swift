@@ -8,6 +8,17 @@ enum LeoMarkdownParser {
     /// `>` chain would overflow the stack) show as plain text instead.
     static let maxNestingDepth = 32
 
+    /// Chat-specific parse behaviour. The defaults keep the document viewers' output.
+    struct Options: Equatable, Sendable {
+        /// Soft line breaks become "\n" instead of a space.
+        var softBreaksAsLineBreaks = false
+        /// Images become runs labelled with their alt text that link to the
+        /// image URL (when the link policy allows it); nothing is ever loaded.
+        var imagesAsLinks = false
+
+        static let standard = Options()
+    }
+
     private typealias Kind = PresentationIntent.Kind
 
     private final class Node {
@@ -24,7 +35,7 @@ enum LeoMarkdownParser {
         }
     }
 
-    static func blocks(from markdown: String) -> [LeoMarkdownBlock] {
+    static func blocks(from markdown: String, options chatOptions: Options = .standard) -> [LeoMarkdownBlock] {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .full,
             failurePolicy: .returnPartiallyParsedIfPossible
@@ -39,7 +50,7 @@ enum LeoMarkdownParser {
         var syntheticIdentity = 0
         for run in parsed.runs {
             let leaf = descend(root, path: run.presentationIntent?.components.reversed() ?? [], syntheticIdentity: &syntheticIdentity)
-            leaf.runs.append(makeRun(text: String(parsed[run.range].characters), run: run))
+            leaf.runs.append(makeRun(text: String(parsed[run.range].characters), run: run, options: chatOptions))
         }
         return fold(children: root.children)
     }
@@ -68,16 +79,19 @@ enum LeoMarkdownParser {
         return current
     }
 
-    private static func makeRun(text: String, run: AttributedString.Runs.Run) -> LeoMarkdownRun {
+    private static func makeRun(text: String, run: AttributedString.Runs.Run, options: Options) -> LeoMarkdownRun {
         let inline = run.inlinePresentationIntent ?? []
         if inline.contains(.lineBreak) { return LeoMarkdownRun(text: "\n") }
-        if inline.contains(.softBreak) { return LeoMarkdownRun(text: " ") }
+        if inline.contains(.softBreak) { return LeoMarkdownRun(text: options.softBreaksAsLineBreaks ? "\n" : " ") }
         var traits: LeoMarkdownRun.Traits = []
         if inline.contains(.emphasized) { traits.insert(.emphasis) }
         if inline.contains(.stronglyEmphasized) { traits.insert(.strong) }
         if inline.contains(.code) { traits.insert(.code) }
         if inline.contains(.strikethrough) { traits.insert(.strikethrough) }
-        if run.imageURL != nil {
+        if let imageURL = run.imageURL {
+            if options.imagesAsLinks {
+                return LeoMarkdownRun(text: text, traits: traits, link: LeoMarkdownLinkPolicy.allows(imageURL) ? imageURL : nil)
+            }
             return LeoMarkdownRun(text: text, traits: traits.union(.image))
         }
         let link = run.link.flatMap { LeoMarkdownLinkPolicy.allows($0) ? $0 : nil }
