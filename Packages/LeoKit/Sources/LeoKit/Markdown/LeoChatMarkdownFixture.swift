@@ -46,6 +46,7 @@ public enum LeoChatMarkdownFixture {
     |:-----|:-----|:------:|------:|------|
     | a | b | c | d | e |
     | f | g | h | i | j |
+    | A long sentence in one cell that has to wrap onto several lines instead of running off the edge of the bubble | k | l | m | n |
 
     ---
 

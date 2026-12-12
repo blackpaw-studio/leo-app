@@ -101,16 +101,21 @@ private struct LeoChatMarkdownList: View {
 
     private static let bullets = ["•", "◦", "▪"]
     private static let markerWidth: CGFloat = 18
+    private static let taskIndent: CGFloat = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(list.items.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(marker(at: index))
-                        .monospacedDigit()
-                        .frame(minWidth: Self.markerWidth, alignment: .trailing)
+                    // A task item's checkbox glyph is its marker; no bullet beside it.
+                    if !LeoChatMarkdown.isTaskItem(item) {
+                        Text(marker(at: index))
+                            .monospacedDigit()
+                            .frame(minWidth: Self.markerWidth, alignment: .trailing)
+                    }
                     LeoChatMarkdownBlockStack(blocks: item, isMine: isMine, depth: depth + 1)
                 }
+                .padding(.leading, LeoChatMarkdown.isTaskItem(item) ? Self.taskIndent : 0)
             }
         }
     }
@@ -182,12 +187,22 @@ struct LeoChatCodeBlock: View {
     }
 }
 
-/// A grid with hairlines; wider than the bubble, it scrolls sideways.
-private struct LeoChatMarkdownTable: View {
+/// Each column's unwrapped text width, measured from a hidden copy of its cells.
+private struct LeoChatColumnWidthsKey: PreferenceKey {
+    static let defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { max($0, $1) }
+    }
+}
+
+/// A grid with hairlines. A column is as wide as its longest cell up to a cap;
+/// longer text wraps inside it. A table wider than the bubble scrolls sideways.
+struct LeoChatMarkdownTable: View {
     let table: LeoMarkdownTable
     let isMine: Bool
+    @State private var naturalWidths: [Int: CGFloat] = [:]
 
-    private static let maxCellWidth: CGFloat = 320
+    static let maxCellWidth: CGFloat = 320
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -198,6 +213,7 @@ private struct LeoChatMarkdownTable: View {
                 }
             }
             .overlay(Rectangle().stroke(LeoChatMarkdownStyle.hairline(isMine: isMine), lineWidth: 1))
+            .onPreferenceChange(LeoChatColumnWidthsKey.self) { naturalWidths = $0 }
         }
         .scrollIndicators(.automatic)
         .fixedSize(horizontal: false, vertical: true)
@@ -206,17 +222,28 @@ private struct LeoChatMarkdownTable: View {
     private func cells(_ row: [[LeoMarkdownRun]], isHeader: Bool) -> some View {
         ForEach(Array(row.enumerated()), id: \.offset) { column, runs in
             let alignment = Self.alignment(table.alignments[safe: column] ?? .leading)
-            Text(LeoChatMarkdownStyle.attributed(runs, isMine: isMine))
+            let text = Text(LeoChatMarkdownStyle.attributed(runs, isMine: isMine))
                 .fontWeight(isHeader ? .semibold : nil)
+            text
                 .textSelection(.enabled)
                 .multilineTextAlignment(alignment.text)
-                .frame(maxWidth: Self.maxCellWidth, alignment: alignment.frame)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: naturalWidths[column].map { min($0, Self.maxCellWidth) }, alignment: alignment.frame)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: alignment.frame)
                 .background(isHeader ? LeoChatMarkdownStyle.blockFill(isMine: isMine) : Color.clear)
                 .overlay(Rectangle().stroke(LeoChatMarkdownStyle.hairline(isMine: isMine), lineWidth: 0.5))
+                .background(alignment: .topLeading) { measure(text, column: column) }
         }
+    }
+
+    /// A hidden, unwrapped copy: it adds nothing to the layout and reports its width.
+    private func measure(_ text: some View, column: Int) -> some View {
+        text.fixedSize()
+            .hidden()
+            .background(GeometryReader { proxy in
+                Color.clear.preference(key: LeoChatColumnWidthsKey.self, value: [column: proxy.size.width])
+            })
     }
 
     private static func alignment(_ source: LeoMarkdownTable.Alignment) -> (frame: Alignment, text: TextAlignment) {
