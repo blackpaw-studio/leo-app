@@ -74,6 +74,10 @@ struct LeoDiffFileHeaderNavigationTests {
         #expect(off.contentTintColor == nil)
         #expect(on.layer?.backgroundColor != nil, "an accent tint behind the bezel")
         #expect(off.layer?.backgroundColor == nil)
+        // The system must not also fill the bezel with the accent when on (macOS 26 does), or the accent symbol vanishes into it.
+        let changeBackgroundMask: UInt = 8  // NSChangeBackgroundCellMask
+        let fills = ((on.cell as? NSButtonCell)?.showsStateBy.rawValue ?? changeBackgroundMask) & changeBackgroundMask != 0
+        #expect(!fills, "the on state is drawn by the button itself, so the symbol stays visible")
     }
 
     @Test func everyControlHasASymbolAndALabel() {

@@ -40,6 +40,12 @@ final class LeoChangesRowCell: NSTableCellView {
     var isDiscardEnabled: Bool { discardButton.isEnabled }
     var discardToolTip: String? { discardButton.toolTip }
 
+    /// Where the orange dot and the added-count label sit, in the cell's coordinates (the dot is meant to sit beside the counts).
+    var dotAndCountsFrames: (dot: NSRect, counts: NSRect) {
+        layoutSubtreeIfNeeded()
+        return (convert(dot.bounds, from: dot), convert(addedLabel.bounds, from: addedLabel))
+    }
+
     func show(_ row: LeoChangesRowModel, isSelected: Bool = false, isBusy: Bool = false) {
         path = row.path
         nameLabel.stringValue = row.name
@@ -204,23 +210,30 @@ final class LeoChangesRowCell: NSTableCellView {
         letterLabel.widthAnchor.constraint(equalToConstant: 12).isActive = true
 
         buildStageControls()
-        let row = NSStackView(views: [viewedButton, stageBox, icon, names, openButton, discardButton, comments, dot, counts, letterLabel])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        // The names take the slack: the counts and status letter sit at the right however wide the row is.
-        row.distribution = .fill
-        row.spacing = 6
-        row.setCustomSpacing(4, after: comments)
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
+        // Two groups, so no view's stretch depends on a hugging tie: the leading group is pinned left, the trailing group
+        // (buttons, comments, dot, counts, status letter) is pinned right, and only the names give way between them.
+        let leading = NSStackView(views: [viewedButton, stageBox, icon, names])
+        let trailing = NSStackView(views: [openButton, discardButton, comments, dot, counts, letterLabel])
+        for group in [leading, trailing] {
+            group.orientation = .horizontal
+            group.alignment = .centerY
+            group.spacing = 6
+            group.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(group)
+        }
+        trailing.setCustomSpacing(4, after: comments)
+        trailing.setContentHuggingPriority(.required, for: .horizontal)
+        trailing.setContentCompressionResistancePriority(.required, for: .horizontal)
+        names.setContentHuggingPriority(.defaultLow, for: .horizontal)
         NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            row.centerYAnchor.constraint(equalTo: centerYAnchor),
+            leading.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            leading.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -6),
+            leading.centerYAnchor.constraint(equalTo: centerYAnchor),
+            trailing.centerYAnchor.constraint(equalTo: centerYAnchor),
             viewedButton.widthAnchor.constraint(equalToConstant: 18),
             icon.widthAnchor.constraint(equalToConstant: 14),
         ])
-        names.setContentHuggingPriority(NSLayoutConstraint.Priority(rawValue: 249), for: .horizontal)
     }
 }
 

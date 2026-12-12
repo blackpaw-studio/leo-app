@@ -294,7 +294,9 @@ final class LeoDiffFileHeaderView: NSView {
         configure(previousFileButton, symbol: "arrow.up.doc", label: "Previous File", action: #selector(previousFile))
         configure(nextFileButton, symbol: "arrow.down.doc", label: "Next File", action: #selector(nextFile))
         configure(fileListButton, symbol: "sidebar.left", label: "Show File List", action: #selector(toggleFileList))
-        fileListButton.setButtonType(.pushOnPushOff)
+        // .toggle keeps the on/off state without the system's own on bezel: macOS 26 fills that with the accent,
+        // which swallows an accent-coloured symbol. LeoLitToggleButton draws the on state instead.
+        fileListButton.setButtonType(.toggle)
         fileGroupDivider.boxType = .separator
         configure(openButton, symbol: "arrow.up.forward.square", label: "Open in Editor", action: #selector(open))
         openButton.title = "Open in Editor"
