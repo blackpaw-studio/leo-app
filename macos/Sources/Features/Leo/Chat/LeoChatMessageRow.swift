@@ -51,7 +51,7 @@ struct LeoChatMessageRow: View {
             if message.kind == .voice {
                 LeoChatVoiceNote(message: message, chat: chat)
             } else if !message.displayText.isEmpty, !isQuestionsCard {
-                LeoChatMarkdownText(text: message.displayText, isMine: isMine)
+                LeoChatMarkdownBody(text: message.displayText, isMine: isMine)
             }
             ForEach(message.attachments.filter { message.kind != .voice || !$0.isAudio }) { attachment in
                 LeoChatAttachmentView(attachment: attachment, chat: chat, siblings: message.attachments)
@@ -89,9 +89,9 @@ struct LeoChatMessageRow: View {
     }
 }
 
-/// A message's text in full, Markdown inline styles kept and bare URLs
-/// linked (`LeoChatText`). In your own (accent-filled) bubbles, links are
-/// underlined and code sits on a translucent white.
+/// Inline-only message text: Markdown inline styles kept and bare URLs
+/// linked (`LeoChatText`). Used where block rendering does not apply (the
+/// attachment transcript); messages use `LeoChatMarkdownBody`.
 struct LeoChatMarkdownText: View {
     let text: String
     var isMine = false
@@ -102,36 +102,19 @@ struct LeoChatMarkdownText: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    static let codeBackgroundOpacity = 0.22
-
     /// App-wide, like `LeoChatThumbnailLoader.shared`: one per styling, since
     /// your own bubbles restyle links and code.
     private static let cacheCountLimit = 500
     private static let cacheCostLimit = 4_000_000  // UTF-16 units across all entries
     private static let theirs = LeoChatAttributedTextCache(countLimit: cacheCountLimit, totalCostLimit: cacheCostLimit) {
-        styled($0, isMine: false)
+        LeoChatMarkdownStyle.styleInline(LeoChatText.attributed($0), isMine: false)
     }
     private static let mine = LeoChatAttributedTextCache(countLimit: cacheCountLimit, totalCostLimit: cacheCostLimit) {
-        styled($0, isMine: true)
+        LeoChatMarkdownStyle.styleInline(LeoChatText.attributed($0), isMine: true)
     }
 
     static func attributed(_ text: String, isMine: Bool = false) -> AttributedString {
         (isMine ? mine : theirs).attributed(text)
-    }
-
-    private static func styled(_ text: String, isMine: Bool) -> AttributedString {
-        var attributed = LeoChatText.attributed(text)
-        guard isMine else { return attributed }
-        for run in attributed.runs {
-            if run.link != nil {
-                attributed[run.range].underlineStyle = .single
-                attributed[run.range].foregroundColor = .white
-            }
-            if run.inlinePresentationIntent?.contains(.code) == true {
-                attributed[run.range].backgroundColor = Color.white.opacity(codeBackgroundOpacity)
-            }
-        }
-        return attributed
     }
 }
 
@@ -152,7 +135,7 @@ struct LeoChatTaskCard: View {
                 Text(message.ts, format: .dateTime.month(.abbreviated).day().hour().minute())
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if !message.displayText.isEmpty { LeoChatMarkdownText(text: message.displayText) }
+            if !message.displayText.isEmpty { LeoChatMarkdownBody(text: message.displayText) }
             ForEach(message.attachments) { LeoChatAttachmentView(attachment: $0, chat: chat, siblings: message.attachments) }
             Button { (replyTo ?? { chat.setReply(to: $0) })(message.id) } label: { Label("Reply", systemImage: "arrowshape.turn.up.left") }
                 .buttonStyle(.link)
