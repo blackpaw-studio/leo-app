@@ -38,7 +38,7 @@ enum LeoInboxPresentation {
     static func headline(_ item: LeoInboxItem) -> String {
         switch item.kind {
         case .chatAsk(let message):
-            let text = message.displayText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = LeoMarkdownPlainText.plain(message.displayText).trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? "Waiting for your answer" : text
         case .permission(let tool, let detail, let input):
             return [tool, input ?? detail].compactMap { $0.flatMap { $0.isEmpty ? nil : $0 } }.joined(separator: " · ").nonEmpty ?? "Permission prompt"

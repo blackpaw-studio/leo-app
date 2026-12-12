@@ -36,8 +36,12 @@ enum LeoChatPresentation {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
-    /// The one line the composer's reply banner quotes.
+    /// Only the start of a long message is read for a one-line preview.
+    private static let previewScanLimit = 2_000
+
+    /// The one line the composer's reply banner quotes, Markdown stripped.
     static func firstLine(_ text: String) -> String {
-        text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        LeoMarkdownPlainText.plain(String(text.prefix(previewScanLimit)))
+            .split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? ""
     }
 }

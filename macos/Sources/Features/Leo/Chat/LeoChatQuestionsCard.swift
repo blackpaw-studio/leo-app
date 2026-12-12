@@ -117,7 +117,7 @@ private struct LeoChatQuestionSection<Host: LeoChatAnswerHost>: View {
                     .tracking(0.5)
                     .foregroundStyle(.secondary)
             }
-            Text(question.question).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            Text(LeoChatText.attributed(question.question)).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(question.options, id: \.value) { option in
                     optionRow(option)

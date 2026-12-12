@@ -32,6 +32,21 @@ struct LeoInboxPresentationTests {
         #expect(LeoInboxPresentation.headline(item) == "Bash · nomad job run x")
     }
 
+    @Test func aChatAskHeadlineStripsMarkdown() {
+        let message = LeoChatMessage(
+            id: "01", agent: "a", direction: .outbound, kind: .ask, text: "## Deploy?\n\nShip **v2** to `prod`", state: "open",
+            ts: Date(timeIntervalSince1970: 1_800_000_000)
+        )
+        let item = LeoInboxItem(id: LeoAgentID(host: .local, name: "a"), kind: .chatAsk(message), isUnread: true, agent: "a", machine: "This Mac")
+        #expect(LeoInboxPresentation.headline(item) == "Deploy?\nShip v2 to prod")
+    }
+
+    @Test func theReplyBannerQuotesTheFirstLineWithoutMarkdown() {
+        #expect(LeoChatPresentation.firstLine("# Plan\n\n- one\n- two") == "Plan")
+        #expect(LeoChatPresentation.firstLine("```\ncode\n```\nafter **bold**") == "after bold")
+        #expect(LeoChatPresentation.firstLine("plain words") == "plain words")
+    }
+
     @Test func keysMapToInboxActions() {
         #expect(LeoInboxKeyAction.action(keyCode: 126, modifiers: []) == .moveUp)
         #expect(LeoInboxKeyAction.action(keyCode: 125, modifiers: []) == .moveDown)
