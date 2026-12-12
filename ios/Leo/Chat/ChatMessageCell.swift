@@ -45,7 +45,7 @@ final class ChatMessageCell: UICollectionViewCell {
     private let bubble = ChatBubbleView()
     private let stack = UIStackView()
     private let header = UILabel()
-    private let body = ChatBodyTextView()
+    private let body = ChatMessageBodyView()
     private let footer = UILabel()
     /// A failed send's "Not delivered": under the bubble, not in it, so the
     /// red reads against the page rather than the accent fill.
@@ -154,12 +154,7 @@ final class ChatMessageCell: UICollectionViewCell {
         let text = message.displayText
         if !text.isEmpty {
             let isMine = Self.isMine(message)
-            body.show(
-                text,
-                font: .preferredFont(forTextStyle: message.kind == .system ? .footnote : .body),
-                color: message.kind == .system ? .secondaryLabel : (isMine ? Self.onTint : .label),
-                alignment: message.kind == .system ? .center : .natural,
-                isMine: isMine)
+            body.show(text, isMine: isMine, isSystem: message.kind == .system)
             views.append(body)
         }
 

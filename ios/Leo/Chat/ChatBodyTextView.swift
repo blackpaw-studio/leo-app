@@ -22,14 +22,14 @@ final class ChatBodyTextView: UITextView {
 
     /// Shows `text` in `font` and `color`. In your own (accent-filled) bubbles
     /// links are white and underlined, so they read against the fill.
-    func show(_ text: String, font: UIFont, color: UIColor, alignment: NSTextAlignment, isMine: Bool) {
+    func show(_ text: AttributedString, font: UIFont, color: UIColor, alignment: NSTextAlignment, isMine: Bool) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = alignment
         linkTextAttributes = isMine
             ? [.foregroundColor: UIColor.white, .underlineStyle: NSUnderlineStyle.single.rawValue]
             : [.foregroundColor: UIColor.tintColor, .underlineStyle: NSUnderlineStyle.single.rawValue]
         attributedText = Self.styled(
-            LeoChatText.attributed(text),
+            text,
             base: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph],
             codeBackground: isMine ? Self.codeBackground : nil)
     }
