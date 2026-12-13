@@ -186,64 +186,91 @@ struct LeoChatCodeBlock: View {
         .accessibilityIdentifier("chat.code.copy")
     }
 }
+/// Lays table cells out in columns, row-major. A column is as wide as its
+/// widest cell, up to `maxColumnWidth`; longer text wraps inside it and its
+/// row grows to fit. Everything is measured here, in one pass, so the size
+/// never depends on view state: a lazily recycled row lays out identically
+/// the first time and every time.
+private struct LeoChatTableLayout: Layout {
+    let columns: Int
+    let maxColumnWidth: CGFloat
 
-/// Each column's unwrapped text width, measured from a hidden copy of its cells.
-private struct LeoChatColumnWidthsKey: PreferenceKey {
-    static let defaultValue: [Int: CGFloat] = [:]
-    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
-        value.merge(nextValue()) { max($0, $1) }
+    private func rows(_ subviews: Subviews) -> [[LayoutSubview]] {
+        guard columns > 0 else { return [] }
+        return stride(from: 0, to: subviews.count, by: columns).map { Array(subviews[$0..<min($0 + columns, subviews.count)]) }
+    }
+
+    private func metrics(_ subviews: Subviews) -> (widths: [CGFloat], heights: [CGFloat]) {
+        let rows = rows(subviews)
+        let widths = (0..<columns).map { column in
+            let natural = rows.compactMap { $0[safe: column]?.sizeThatFits(.unspecified).width }.max() ?? 0
+            return min(natural, maxColumnWidth)
+        }
+        let heights = rows.map { row in
+            row.enumerated().map { column, cell in
+                cell.sizeThatFits(ProposedViewSize(width: widths[column], height: nil)).height
+            }.max() ?? 0
+        }
+        return (widths, heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let measured = metrics(subviews)
+        return CGSize(width: measured.widths.reduce(0, +), height: measured.heights.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let measured = metrics(subviews)
+        var y = bounds.minY
+        for (rowIndex, row) in rows(subviews).enumerated() {
+            var x = bounds.minX
+            for (column, cell) in row.enumerated() {
+                cell.place(
+                    at: CGPoint(x: x, y: y), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: measured.widths[column], height: measured.heights[rowIndex]))
+                x += measured.widths[column]
+            }
+            y += measured.heights[rowIndex]
+        }
     }
 }
 
-/// A grid with hairlines. A column is as wide as its longest cell up to a cap;
-/// longer text wraps inside it. A table wider than the bubble scrolls sideways.
+/// A grid with hairlines. A table wider than the bubble scrolls sideways.
 struct LeoChatMarkdownTable: View {
     let table: LeoMarkdownTable
     let isMine: Bool
-    @State private var naturalWidths: [Int: CGFloat] = [:]
 
+    /// The widest a column's text gets before it wraps, plus the cell padding either side.
     static let maxCellWidth: CGFloat = 320
+    private static let horizontalPadding: CGFloat = 8
 
     var body: some View {
         ScrollView(.horizontal) {
-            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow { cells(table.header, isHeader: true) }
+            LeoChatTableLayout(columns: table.header.count, maxColumnWidth: Self.maxCellWidth + 2 * Self.horizontalPadding) {
+                cells(table.header, isHeader: true)
                 ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
-                    GridRow { cells(row, isHeader: false) }
+                    cells(row, isHeader: false)
                 }
             }
             .overlay(Rectangle().stroke(LeoChatMarkdownStyle.hairline(isMine: isMine), lineWidth: 1))
-            .onPreferenceChange(LeoChatColumnWidthsKey.self) { naturalWidths = $0 }
         }
         .scrollIndicators(.automatic)
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// Exactly one cell per header column, so rows always line up.
     private func cells(_ row: [[LeoMarkdownRun]], isHeader: Bool) -> some View {
-        ForEach(Array(row.enumerated()), id: \.offset) { column, runs in
+        ForEach(0..<table.header.count, id: \.self) { column in
             let alignment = Self.alignment(table.alignments[safe: column] ?? .leading)
-            let text = Text(LeoChatMarkdownStyle.attributed(runs, isMine: isMine))
+            Text(LeoChatMarkdownStyle.attributed(row[safe: column] ?? [], isMine: isMine))
                 .fontWeight(isHeader ? .semibold : nil)
-            text
-                .textSelection(.enabled)
                 .multilineTextAlignment(alignment.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(width: naturalWidths[column].map { min($0, Self.maxCellWidth) }, alignment: alignment.frame)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Self.horizontalPadding)
                 .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment.frame)
                 .background(isHeader ? LeoChatMarkdownStyle.blockFill(isMine: isMine) : Color.clear)
                 .overlay(Rectangle().stroke(LeoChatMarkdownStyle.hairline(isMine: isMine), lineWidth: 0.5))
-                .background(alignment: .topLeading) { measure(text, column: column) }
         }
-    }
-
-    /// A hidden, unwrapped copy: it adds nothing to the layout and reports its width.
-    private func measure(_ text: some View, column: Int) -> some View {
-        text.fixedSize()
-            .hidden()
-            .background(GeometryReader { proxy in
-                Color.clear.preference(key: LeoChatColumnWidthsKey.self, value: [column: proxy.size.width])
-            })
     }
 
     private static func alignment(_ source: LeoMarkdownTable.Alignment) -> (frame: Alignment, text: TextAlignment) {

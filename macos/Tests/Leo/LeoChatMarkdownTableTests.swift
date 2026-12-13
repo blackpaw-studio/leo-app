@@ -13,21 +13,14 @@ import Testing
             rows: [[[LeoMarkdownRun(text: cell)], [LeoMarkdownRun(text: "x")]]])
     }
 
-    /// The table's laid-out size once column widths have been measured.
+    /// The table's size after exactly one layout pass: it must not need a second one to settle.
     private func size(of table: LeoMarkdownTable) -> CGSize {
         let host = NSHostingView(rootView: LeoChatMarkdownTable(table: table, isMine: false))
         host.frame = NSRect(x: 0, y: 0, width: 360, height: 600)
         let window = NSWindow(contentRect: host.frame, styleMask: [], backing: .buffered, defer: true)
         window.contentView = host
-        var previous = CGSize.zero
-        for _ in 0..<20 {
-            host.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-            let current = host.fittingSize
-            if current == previous { break }
-            previous = current
-        }
-        return previous
+        host.layoutSubtreeIfNeeded()
+        return host.fittingSize
     }
 
     private static let sentence = "A long sentence in one cell that has to wrap onto several lines instead of running off the edge of the bubble"
@@ -38,5 +31,12 @@ import Testing
         let long = size(of: table(Self.sentence))
         #expect(long.height > short.height * 1.5, "long \(long) vs short \(short)")
         #expect(long.width < 320 + 120, "the wide column is capped near 320 pt: \(long)")
+    }
+
+    /// Recycling a row (a lazy list does it constantly) must not change its height.
+    @Test func aTableLaysOutTheSameEveryTime() {
+        let first = size(of: table(Self.sentence))
+        let again = size(of: table(Self.sentence))
+        #expect(first == again)
     }
 }
