@@ -18,6 +18,7 @@ import Testing
         let host = NSHostingView(rootView: LeoChatMarkdownTable(table: table, isMine: false))
         host.frame = NSRect(x: 0, y: 0, width: 360, height: 600)
         let window = NSWindow(contentRect: host.frame, styleMask: [], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         return host.fittingSize
