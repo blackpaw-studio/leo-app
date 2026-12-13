@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import LeoKit
 import SwiftUI
@@ -7,6 +8,9 @@ import SwiftUI
 /// in on request.
 struct LeoChatThreadView: View {
     @ObservedObject var chat: LeoChatPaneModel
+    /// The scroll bar style to lay out for; nil follows the system setting.
+    var scrollerStyle: NSScroller.Style?
+    @State private var systemScrollerStyle = NSScroller.preferredScrollerStyle
     @State private var pin = LeoChatScrollPin()
     /// What "Today" means in the time headers; refreshed at midnight and on a time-zone change.
     @State private var now = Date()
@@ -26,6 +30,8 @@ struct LeoChatThreadView: View {
                         Color.clear.frame(height: 1).id(Self.bottomID)
                     }
                     .padding(12)
+                    .frame(width: Self.messagesWidth(in: viewport.size.width, scrollerStyle: scrollerStyle ?? systemScrollerStyle))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(metricsReader(viewport: viewport.size))
                 }
                 .coordinateSpace(name: Self.scrollSpace)
@@ -37,6 +43,7 @@ struct LeoChatThreadView: View {
                     if step.scrollToBottom { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                 }
                 .onReceive(Self.dayChanges) { _ in now = Date() }
+                .onReceive(Self.scrollerStyleChanges) { _ in systemScrollerStyle = NSScroller.preferredScrollerStyle }
                 .onChange(of: chat.agent) { _ in pin = pin.reset() }
                 .onChange(of: chat.timeline.taskFilter) { _ in pin = pin.reset() }
             }
@@ -46,6 +53,24 @@ struct LeoChatThreadView: View {
     private static let dayChanges = NotificationCenter.default
         .publisher(for: .NSCalendarDayChanged)
         .merge(with: NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange))
+
+    /// A mouse plugged in or out, or the "Show scroll bars" setting changed.
+    private static let scrollerStyleChanges = NotificationCenter.default
+        .publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)
+
+    /// How wide the messages lay out in a thread `viewportWidth` wide. A
+    /// legacy vertical scroller takes its width out of the scroll view and
+    /// hides itself whenever the messages fit, so following the width it
+    /// leaves would make the messages' width depend on their own height. The
+    /// LazyVStack's height at a new width is partly an estimate, and showing
+    /// the scroller could make them fit, hiding it overflow again, every
+    /// runloop turn (a 100% CPU hang). Reserving the scroller's width whether
+    /// it shows or not keeps one width. An overlay scroller floats over the
+    /// messages and takes nothing.
+    static func messagesWidth(in viewportWidth: CGFloat, scrollerStyle: NSScroller.Style) -> CGFloat {
+        let reserved = scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        return max(0, viewportWidth - reserved)
+    }
 
     @ViewBuilder private func row(for item: LeoChatTranscript.Item) -> some View {
         switch item {
