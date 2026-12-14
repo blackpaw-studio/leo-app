@@ -29,7 +29,7 @@ This is a new app-local pane in the Settings sidebar's App section, placed after
 
 **macOS permission** (status row)
 - It shows one of: Allowed, Not allowed, Not asked yet, or "Alerts turned off in System Settings" (when authorized but `alertSetting != .enabled`).
-- When the status isn't Allowed, an "Open System Settings…" button deep-links to Leo's entry in Notifications settings.
+- When the status is Not allowed or alerts are turned off, an "Open System Settings…" button deep-links to Leo's entry in Notifications settings. "Not asked yet" gets no button: macOS lists Leo there only after Leo has asked, and the toggle does the asking.
 - It is re-read whenever the app becomes active, reusing the presence controller's refresh.
 
 **Phone pushes** (live status, read-only)
