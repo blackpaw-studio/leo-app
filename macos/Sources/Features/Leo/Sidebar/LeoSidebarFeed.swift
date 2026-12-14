@@ -110,6 +110,8 @@ actor LeoSidebarFeed {
     let onAttentionTransitions: @MainActor @Sendable ([LeoAttentionTransition]) -> Void
     /// A baseline was applied for a host: the agents now waiting on input.
     let onAttentionBaseline: @MainActor @Sendable (LeoHostID, Set<String>) -> Void
+    /// The agent list for a host was fetched: the names that exist.
+    let onAgentsListed: @MainActor @Sendable (LeoHostID, Set<String>) -> Void
     /// Leo Chat: `chat.*` events and resyncs for the selected host, in
     /// stream order (the receiver must keep that order, e.g. a relay).
     let onChat: @Sendable (LeoHostID, LeoChatFeedSignal) -> Void
@@ -184,6 +186,7 @@ actor LeoSidebarFeed {
         onManualRefresh: @escaping @MainActor @Sendable () -> Void = {},
         onAttentionTransitions: @escaping @MainActor @Sendable ([LeoAttentionTransition]) -> Void = { _ in },
         onAttentionBaseline: @escaping @MainActor @Sendable (LeoHostID, Set<String>) -> Void = { _, _ in },
+        onAgentsListed: @escaping @MainActor @Sendable (LeoHostID, Set<String>) -> Void = { _, _ in },
         onChat: @escaping @Sendable (LeoHostID, LeoChatFeedSignal) -> Void = { _, _ in },
         onTaskFinishes: @escaping @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void = { _, _ in },
         onSectionLayout: @escaping @MainActor @Sendable (LeoHostID, LeoSectionLayout?) -> Void = { _, _ in },
@@ -196,6 +199,7 @@ actor LeoSidebarFeed {
         self.now = now
         self.onAttentionTransitions = onAttentionTransitions
         self.onAttentionBaseline = onAttentionBaseline
+        self.onAgentsListed = onAgentsListed
         self.onChat = onChat
         self.onTaskFinishes = onTaskFinishes
         self.onSectionLayout = onSectionLayout
@@ -473,6 +477,9 @@ actor LeoSidebarFeed {
             wasLive = true
             cancelBaselineRetry()
             retainAttention(for: rows, listedSince: membershipMark)
+            let names = Set(rows.map(\.name))
+            let onAgentsListed = onAgentsListed
+            Task { await onAgentsListed(host, names) }
             recovering = false
             drainCoalescedActivity()
             mergeIntoActivityByName(bufferedActivity.drain())

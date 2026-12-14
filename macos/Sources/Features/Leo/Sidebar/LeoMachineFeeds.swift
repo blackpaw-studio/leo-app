@@ -23,6 +23,7 @@ import LeoKit
         var onManualRefresh: @MainActor @Sendable () -> Void = {}
         var onAttentionTransitions: @MainActor @Sendable ([LeoAttentionTransition]) -> Void = { _ in }
         var onAttentionBaseline: @MainActor @Sendable (LeoHostID, Set<String>) -> Void = { _, _ in }
+        var onAgentsListed: @MainActor @Sendable (LeoHostID, Set<String>) -> Void = { _, _ in }
         /// A task finished live on a machine (agent progress).
         var onTaskFinishes: @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void = { _, _ in }
         /// Each machine's `chat.*` events and resyncs, in that machine's stream
@@ -150,6 +151,7 @@ import LeoKit
             onManualRefresh: dependencies.onManualRefresh,
             onAttentionTransitions: dependencies.onAttentionTransitions,
             onAttentionBaseline: dependencies.onAttentionBaseline,
+            onAgentsListed: dependencies.onAgentsListed,
             onChat: { from, signal in if from == host { onChat(host, signal) } },
             onTaskFinishes: { from, finishes in if from == host { dependencies.onTaskFinishes(host, finishes) } },
             onSectionLayout: { [weak self] from, layout in if from == host { self?.deliverLayout(layout, from: host, feed: id) } },

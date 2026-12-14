@@ -153,4 +153,20 @@ struct LeoToastStackTests {
             agent("other-host"),
         ])
     }
+
+    @Test("agents missing from the list lose every toast, chat included, on that host only")
+    func deletedAgentsLoseAllToasts() {
+        var stack = LeoToastStack()
+        let gone = LeoAgentID(host: .remote("mars"), name: "gone")
+        stack.push(remote("gone", kind: .needsInput), now: 0)
+        stack.push(LeoToast(target: .chat(gone), kind: .chat, title: "t", line: "l", postedAt: .distantPast), now: 0)
+        stack.push(remote("kept", kind: .finished), now: 0)
+        stack.push(toast("gone", kind: .needsInput), now: 0)  // same name, other host
+
+        stack.dismissAgents(on: .remote("mars"), exceptListed: ["kept"])
+
+        #expect(Set(stack.visible.map(\.target)) == [
+            .agent(LeoAgentID(host: .remote("mars"), name: "kept")), agent("gone"),
+        ])
+    }
 }

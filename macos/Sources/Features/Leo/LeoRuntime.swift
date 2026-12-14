@@ -542,6 +542,7 @@ import LeoKit
             onManualRefresh: { [actionsBox] in actionsBox.actions?.invalidateTemplateCache() },
             onAttentionTransitions: { transitions in weakSelf?.attentionTransitionsCommitted(transitions) },
             onAttentionBaseline: { host, waiting in weakSelf?.alerts.baselineApplied(host: host, waiting: waiting) },
+            onAgentsListed: { host, names in weakSelf?.alerts.agentsListed(host: host, names: names) },
             onTaskFinishes: { host, finishes in
                 guard let notifier = weakSelf?.progressNotifier else { return }
                 Task { await notifier.handle(host: host, finishes: finishes) }

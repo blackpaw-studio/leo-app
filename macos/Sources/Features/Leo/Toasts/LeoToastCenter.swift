@@ -72,6 +72,12 @@ import LeoKit
         rearm()
     }
 
+    /// After a list of `host`'s agents: drops every toast of an agent that no longer exists.
+    func dismissAgents(on host: LeoHostID, exceptListed listed: Set<String>) {
+        stack.dismissAgents(on: host, exceptListed: listed)
+        rearm()
+    }
+
     func setHovering(id: LeoToast.ID, _ isHovering: Bool) {
         stack.setHovering(id: id, isHovering, now: uptime())
         rearm()

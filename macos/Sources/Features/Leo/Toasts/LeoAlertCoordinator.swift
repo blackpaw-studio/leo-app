@@ -75,6 +75,12 @@ import LeoKit
         toasts.dismissNeedsInput(on: host, exceptWaiting: waiting)
     }
 
+    /// The agent list for `host` was fetched: an agent deleted or pruned
+    /// while waiting gets no transition, so its toasts go here.
+    func agentsListed(host: LeoHostID, names: Set<String>) {
+        toasts.dismissAgents(on: host, exceptListed: names)
+    }
+
     // MARK: Chat
 
     /// A new message from an agent that the daemon would also push (a `leo

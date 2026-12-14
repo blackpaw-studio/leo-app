@@ -92,6 +92,19 @@ public struct LeoToastStack: Sendable, Equatable {
         }
     }
 
+    /// After a list of `host`'s agents: removes every toast (agent or chat)
+    /// of an agent not in `listed`. A deleted or pruned agent gets no
+    /// attention transition, so nothing else would clear its toasts.
+    public mutating func dismissAgents(on host: LeoHostID, exceptListed listed: Set<String>) {
+        entries.removeAll { entry in
+            let id: LeoAgentID
+            switch entry.toast.target {
+            case .agent(let agent), .chat(let agent): id = agent
+            }
+            return id.host == host && !listed.contains(id.name)
+        }
+    }
+
     public mutating func setHovering(id: LeoToast.ID, _ isHovering: Bool, now: TimeInterval) {
         guard let index = entries.firstIndex(where: { $0.toast.id == id }), entries[index].toast.autoDismisses else { return }
         if isHovering, let deadline = entries[index].deadline {

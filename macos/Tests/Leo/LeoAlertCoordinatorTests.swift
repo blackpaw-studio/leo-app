@@ -177,6 +177,16 @@ import Testing
         #expect(toasts.visible.map(\.target) == [.agent(beta)])
     }
 
+    @Test func aDeletedAgentLosesItsAgentAndChatToasts() async {
+        let beta = LeoAgentID(host: Self.alpha.host, name: "beta")
+        await coordinator.attention([transition(.needsInput)], displayNames: [:])
+        await coordinator.chat(delivery(.event(.message(message()))))
+        await coordinator.attention(
+            [LeoAttentionTransition(id: beta, from: .working, to: .needsInput, revision: 1, shouldNotify: true)], displayNames: [:])
+        coordinator.agentsListed(host: Self.alpha.host, names: ["beta"])
+        #expect(toasts.visible.map(\.target) == [.agent(beta)])
+    }
+
     // MARK: Chat
 
     @Test func aChatMessageWhileFrontmostShowsAChatToastWithItsFirstLine() async {
