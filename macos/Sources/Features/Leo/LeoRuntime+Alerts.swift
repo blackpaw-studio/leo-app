@@ -19,22 +19,38 @@ extension LeoRuntime {
                 return session.shownAgent == agent && session.currentChatLayout.showsChat
             },
             displayName: { id in runtime()?.model.rows.first { $0.id == id }?.displayName },
-            isLive: { runtime()?.feeds.contains($0) ?? false })
+            isLive: { runtime()?.isFeedLive($0) ?? false })
     }
 
-    /// The machines whose daemon client is bound and connected: where presence is announced.
-    static func presenceHosts(machines: LeoMachineRegistry, clients: LeoRegistryMachineClients) -> AnyPublisher<Set<LeoHostID>, Never> {
-        // The registry's states publish before they change: hop a turn, then read them as they are.
-        Publishers.Merge(machines.connectionStates.map { _ in }, clients.clientChanges.map { _ in })
-            .receive(on: DispatchQueue.main)
-            .map { [weak machines, weak clients] in
-                MainActor.assumeIsolated {
-                    Set((machines?.machines ?? []).filter { clients?.daemon(for: $0) != nil })
-                }
-            }
-            .removeDuplicates()
-            .eraseToAnyPublisher()
+    /// The machines where presence is announced: a bound, connected daemon
+    /// client and a live feed (what `LeoAlertCoordinator` requires, so presence
+    /// is never claimed where alerts would be dropped).
+    static func presenceHostSet(
+        machines: [LeoHostID], hasClient: (LeoHostID) -> Bool, isLive: (LeoHostID) -> Bool
+    ) -> Set<LeoHostID> {
+        Set(machines.filter { hasClient($0) && isLive($0) })
     }
+
+    static func presenceHosts(
+        machines: LeoMachineRegistry, clients: LeoRegistryMachineClients, isLive: @escaping @MainActor (LeoHostID) -> Bool
+    ) -> AnyPublisher<Set<LeoHostID>, Never> {
+        // The registry's values publish before they change: hop a turn, then read them as they are.
+        Publishers.Merge3(
+            machines.connectionStates.map { _ in }, machines.$machines.map { _ in }, clients.clientChanges.map { _ in }
+        )
+        .receive(on: DispatchQueue.main)
+        .map { [weak machines, weak clients] in
+            MainActor.assumeIsolated {
+                presenceHostSet(
+                    machines: machines?.machines ?? [], hasClient: { clients?.daemon(for: $0) != nil }, isLive: isLive)
+            }
+        }
+        .removeDuplicates()
+        .eraseToAnyPublisher()
+    }
+
+    /// The one answer to "is this host live": it has a feed. Alerts and presence both ask it.
+    func isFeedLive(_ host: LeoHostID) -> Bool { feeds.contains(host) }
 
     static func keyLeoSession() -> LeoWindowSession? {
         (NSApp.keyWindow?.windowController as? TerminalController)?.leoSession

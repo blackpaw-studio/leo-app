@@ -306,7 +306,7 @@ import LeoKit
         }
         weak var weakSelf: LeoRuntime?
         attentionNotifications = LeoAttentionController(
-            center: notificationCenter, defaults: defaults, isLive: { weakSelf?.feeds.contains($0) ?? false },
+            center: notificationCenter, defaults: defaults, isLive: { weakSelf?.isFeedLive($0) ?? false },
             showDeniedInstructions: LeoRuntime.presentNotificationsDeniedInstructions
         )
         let toasts = LeoToastCenter(
@@ -575,7 +575,7 @@ import LeoKit
         let presence = LeoPresenceController(
             system: presenceSystem, isToggleOn: { weakSelf?.attentionNotifications.isEnabled ?? false },
             settings: notificationSettings,
-            connectedHosts: Self.presenceHosts(machines: machines, clients: clients),
+            connectedHosts: Self.presenceHosts(machines: machines, clients: clients, isLive: { weakSelf?.isFeedLive($0) ?? false }),
             client: { clients.daemon(for: $0) }, clientID: LeoPresenceClientID.load(from: defaults),
             uptime: { ProcessInfo.processInfo.systemUptime }, sleep: { try await Task.sleep(for: .seconds($0)) })
         self.presence = presence
