@@ -77,6 +77,12 @@ public struct LeoToastStack: Sendable, Equatable {
         entries.removeAll { $0.toast.target == target }
     }
 
+    /// Removes `target`'s toast only if it is of `kind`: a needs-input toast
+    /// that no longer applies, not the finished one that replaced it.
+    public mutating func dismiss(target: LeoToastTarget, kind: LeoToast.Kind) {
+        entries.removeAll { $0.toast.target == target && $0.toast.kind == kind }
+    }
+
     public mutating func setHovering(id: LeoToast.ID, _ isHovering: Bool, now: TimeInterval) {
         guard let index = entries.firstIndex(where: { $0.toast.id == id }), entries[index].toast.autoDismisses else { return }
         if isHovering, let deadline = entries[index].deadline {

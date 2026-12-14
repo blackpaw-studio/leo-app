@@ -115,4 +115,16 @@ struct LeoToastStackTests {
         stack.push(toast("b"), now: 3)
         #expect(stack.nextDeadline == 8)
     }
+
+    @Test("dismissing by target and kind leaves a toast of another kind, even past the cap")
+    func dismissByKind() {
+        var stack = LeoToastStack()
+        stack.push(toast("a", kind: .needsInput), now: 0)
+        for (index, name) in ["b", "c", "d"].enumerated() { stack.push(toast(name), now: TimeInterval(index + 1)) }
+        stack.dismiss(target: agent("a"), kind: .finished)
+        #expect(stack.overflowCount == 1)
+        stack.dismiss(target: agent("a"), kind: .needsInput)
+        #expect(stack.overflowCount == 0)
+        #expect(stack.visible.map(\.target) == [agent("d"), agent("c"), agent("b")])
+    }
 }

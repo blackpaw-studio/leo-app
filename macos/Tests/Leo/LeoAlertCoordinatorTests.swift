@@ -44,8 +44,10 @@ import Testing
 
     private func enableBanners() async { await attention.enable() }
 
-    private func transition(_ state: LeoAttentionState, revision: Int = 1, notify: Bool = true) -> LeoAttentionTransition {
-        LeoAttentionTransition(id: Self.alpha, from: .working, to: state, revision: revision, shouldNotify: notify)
+    private func transition(
+        _ state: LeoAttentionState, from: LeoAttentionState = .working, revision: Int = 1, notify: Bool = true
+    ) -> LeoAttentionTransition {
+        LeoAttentionTransition(id: Self.alpha, from: from, to: state, revision: revision, shouldNotify: notify)
     }
 
     private func message(
@@ -119,6 +121,51 @@ import Testing
         await coordinator.chat(delivery(.event(.message(message()))))
         #expect(toasts.visible.isEmpty)
         #expect(center.posted.isEmpty)
+    }
+
+    // MARK: A needs-input toast that no longer applies
+
+    @Test func aNeedsInputToastGoesWhenTheAgentResumes() async {
+        await coordinator.attention([transition(.needsInput)], displayNames: [:])
+        await coordinator.attention([transition(.working, from: .needsInput, revision: 2, notify: false)], displayNames: [:])
+        #expect(toasts.visible.isEmpty)
+    }
+
+    @Test func aNeedsInputToastIsReplacedWhenTheAgentFinishesOrErrors() async {
+        for end in [LeoAttentionState.finished, .errored] {
+            await coordinator.attention([transition(.needsInput)], displayNames: [:])
+            await coordinator.attention([transition(end, from: .needsInput, revision: 2)], displayNames: [:])
+            #expect(toasts.visible.map(\.kind) == [end == .finished ? .finished : .errored])
+            toasts.dismiss(target: .agent(Self.alpha))
+        }
+    }
+
+    @Test func theToastGoesEvenWhenTheAgentIsFocusedOrNotificationsAreOff() async {
+        await coordinator.attention([transition(.needsInput)], displayNames: [:])
+        state.isEnabled = false
+        state.focused = [Self.alpha]
+        await coordinator.attention([transition(.working, from: .needsInput, revision: 2, notify: false)], displayNames: [:])
+        #expect(toasts.visible.isEmpty)
+    }
+
+    @Test func aFinishedToastSurvivesTheAgentWorkingAgain() async {
+        await coordinator.attention([transition(.finished)], displayNames: [:])
+        await coordinator.attention([transition(.working, from: .finished, revision: 2, notify: false)], displayNames: [:])
+        #expect(toasts.visible.map(\.kind) == [.finished])
+    }
+
+    @Test func aNewRevisionOfTheSamePromptKeepsItsToast() async {
+        await coordinator.attention([transition(.needsInput)], displayNames: [:])
+        await coordinator.attention([transition(.needsInput, from: .needsInput, revision: 2, notify: false)], displayNames: [:])
+        #expect(toasts.visible.map(\.kind) == [.needsInput])
+    }
+
+    @Test func anotherAgentsNeedsInputToastStays() async {
+        let beta = LeoAgentID(host: Self.alpha.host, name: "beta")
+        await coordinator.attention([transition(.needsInput)], displayNames: [:])
+        await coordinator.attention(
+            [LeoAttentionTransition(id: beta, from: .needsInput, to: .working, revision: 2, shouldNotify: false)], displayNames: [:])
+        #expect(toasts.visible.map(\.target) == [.agent(Self.alpha)])
     }
 
     // MARK: Chat

@@ -60,6 +60,12 @@ import LeoKit
         rearm()
     }
 
+    /// `target`'s toast of `kind` no longer applies.
+    func dismiss(target: LeoToastTarget, kind: LeoToast.Kind) {
+        stack.dismiss(target: target, kind: kind)
+        rearm()
+    }
+
     func setHovering(id: LeoToast.ID, _ isHovering: Bool) {
         stack.setHovering(id: id, isHovering, now: uptime())
         rearm()

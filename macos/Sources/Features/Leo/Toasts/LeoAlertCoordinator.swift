@@ -47,6 +47,11 @@ import LeoKit
     /// Transitions the reducer marked `shouldNotify` become toasts or banners.
     /// Banners still go through `LeoAttentionController`'s dedupe.
     func attention(_ transitions: [LeoAttentionTransition], displayNames: [LeoAgentRow.ID: String]) async {
+        // A prompt that was answered (anywhere), or ended by a finish or an
+        // error, takes its toast with it, whatever the routing says about the new state.
+        for transition in transitions where transition.from == .needsInput && transition.to != .needsInput {
+            toasts.dismiss(target: .agent(transition.id), kind: .needsInput)
+        }
         guard context.isEnabled() else { return }
         var banners: [LeoAttentionTransition] = []
         for transition in transitions where transition.shouldNotify && context.isLive(transition.id.host) {
