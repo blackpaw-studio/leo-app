@@ -1,6 +1,6 @@
 # Settings ▸ Notifications + What's New (Mac)
 
-Status: draft, 2026-12-14
+Status: approved by Evan, 2026-12-14. Mockups: docs/mockups/2026-12-14-notifications-whats-new/ (the pane and What's New **layout B, compact list**, chosen by Evan).
 Platform: Mac only. iOS already has a notifications screen (`ios/Leo/Settings/SettingsViewController.swift`). An iOS What's New is a backlog idea.
 
 ## Problem
