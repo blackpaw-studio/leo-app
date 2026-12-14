@@ -49,3 +49,28 @@ extension LeoAttentionNotification {
         self.userInfo = userInfo
     }
 }
+
+/// Which of the app's notifications a delivery is, for `willPresent`.
+enum LeoNotificationKind: Equatable {
+    /// Attention and chat banners: routed to a toast or a banner when posted.
+    case routed
+    /// Leo's other banners (browser handoff, task finish): no toast path, always shown.
+    case unrouted
+    /// Not ours.
+    case other
+
+    private static let unroutedPrefixes = ["handoff.", "task."]
+
+    init(identifier: String, userInfo: [AnyHashable: Any]) {
+        if identifier.hasPrefix(LeoChatNotification.identifierPrefix) {
+            self = .routed
+        } else if identifier.hasPrefix(LeoAttentionNotification.identifierPrefix) {
+            let rest = identifier.dropFirst(LeoAttentionNotification.identifierPrefix.count)
+            self = Self.unroutedPrefixes.contains { rest.hasPrefix($0) } ? .unrouted : .routed
+        } else if LeoAttentionNotification.agent(fromUserInfo: userInfo) != nil {
+            self = .unrouted
+        } else {
+            self = .other
+        }
+    }
+}

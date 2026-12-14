@@ -236,3 +236,31 @@ import Testing
 @MainActor private final class InstructionsRecorder {
     var count = 0
 }
+
+/// `willPresent` suppresses a Leo banner only when a toast covered it: the
+/// routed attention and chat ones. Handoff and task-finish banners have no toast.
+@MainActor struct LeoNotificationKindTests {
+    private static let alpha = LeoAgentRow.ID(host: .remote("mars"), name: "alpha")
+
+    @Test func attentionAndChatBannersAreRouted() throws {
+        let attention = try #require(LeoAttentionNotification(
+            LeoAttentionTransition(id: Self.alpha, from: .working, to: .finished, revision: 1, shouldNotify: true)))
+        let chat = LeoChatNotification.make(for: Self.alpha, displayName: nil, messageID: "m1", line: "hi")
+        #expect(LeoNotificationKind(identifier: attention.identifier, userInfo: attention.userInfo) == .routed)
+        #expect(LeoNotificationKind(identifier: chat.identifier, userInfo: chat.userInfo) == .routed)
+    }
+
+    @Test func handoffAndTaskFinishBannersKeepTheirOldBehavior() {
+        let handoff = LeoAttentionNotification(handoffFrom: Self.alpha, requestID: "r1", message: "help")
+        #expect(LeoNotificationKind(identifier: handoff.identifier, userInfo: handoff.userInfo) == .unrouted)
+        let task = LeoAgentTask(
+            id: "t1", title: "Build", state: .succeeded, startedAt: Date(timeIntervalSince1970: 0),
+            endedAt: Date(timeIntervalSince1970: 60), revision: 2)
+        let finish = LeoAttentionNotification(taskFinish: LeoTaskFinish(agent: "alpha", task: task), host: .remote("mars"))
+        #expect(finish.map { LeoNotificationKind(identifier: $0.identifier, userInfo: $0.userInfo) } == .unrouted)
+    }
+
+    @Test func otherNotificationsAreNotLeos() {
+        #expect(LeoNotificationKind(identifier: "ghostty.surface.1", userInfo: ["surface": "x"]) == .other)
+    }
+}

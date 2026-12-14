@@ -1271,12 +1271,14 @@ class AppDelegate: NSObject,
         // MARK: Leo -- attention and chat banners are routed when they are
         // posted: a toast covers Leo in front, so a banner delivered to the
         // foreground app shows only when no Leo window is there for the toast.
-        let userInfo = willPresent.request.content.userInfo
-        let isLeoAlert = LeoAttentionNotification.agent(fromUserInfo: userInfo) != nil
-            || LeoChatNotification.agent(fromUserInfo: userInfo) != nil
-        let shouldPresent = isLeoAlert
-            ? MainActor.assumeIsolated { leoRuntime.shouldPresentLeoBanner() }
-            : ghostty.shouldPresentNotification(notification: willPresent)
+        // Handoff and task-finish banners have no toast: they always show.
+        let request = willPresent.request
+        let shouldPresent: Bool
+        switch LeoNotificationKind(identifier: request.identifier, userInfo: request.content.userInfo) {
+        case .routed: shouldPresent = MainActor.assumeIsolated { leoRuntime.shouldPresentLeoBanner() }
+        case .unrouted: shouldPresent = true
+        case .other: shouldPresent = ghostty.shouldPresentNotification(notification: willPresent)
+        }
         let options: UNNotificationPresentationOptions = shouldPresent ? [.banner, .sound] : []
         withCompletionHandler(options)
     }
