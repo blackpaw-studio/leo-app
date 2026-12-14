@@ -158,6 +158,21 @@ import Testing
         #expect(await failing.remote.calls == ["put", "put"])
     }
 
+    @Test func aDeleteWaitsForAPutStillInFlightOnTheSameHost() async {
+        await local.holdPuts()
+        controller.start()
+        hosts.send([.local])
+        // `settle()` would wait for the parked PUT; only let queued work run.
+        await clock.settle()
+        system.isScreenLocked = true
+        system.fire(.locked)
+        await clock.settle()
+        #expect(await local.timeline == ["put:start"], "the DELETE overtook the PUT")
+        await local.releasePuts()
+        await settle()
+        #expect(await local.timeline == ["put:start", "put:end", "delete"])
+    }
+
     @Test func relinquishWithdrawsFromEveryHostAndStopsTheHeartbeat() async {
         controller.start()
         await connect([.local, mars])

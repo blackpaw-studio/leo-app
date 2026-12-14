@@ -94,14 +94,32 @@ actor LeoFakePresenceDaemon: LeoDaemonClient {
         self.log = log
     }
 
+    /// Events in the order they began and ended, for tests that care about overlap.
+    private(set) var timeline: [String] = []
+    private var holdsPuts = false
+    private var heldPuts: [CheckedContinuation<Void, Never>] = []
+
+    /// While held, a PUT parks after it starts until `releasePuts()`.
+    func holdPuts() { holdsPuts = true }
+
+    func releasePuts() {
+        holdsPuts = false
+        heldPuts.forEach { $0.resume() }
+        heldPuts = []
+    }
+
     func putPresence(clientID: UUID, ttl: TimeInterval) async throws {
         calls.append("put")
+        timeline.append("put:start")
         log?.add("put:\(name)")
+        if holdsPuts { await withCheckedContinuation { heldPuts.append($0) } }
+        timeline.append("put:end")
         if let failure { throw failure }
     }
 
     func deletePresence(clientID: UUID) async throws {
         calls.append("delete")
+        timeline.append("delete")
         log?.add("delete:\(name)")
         if let failure { throw failure }
     }

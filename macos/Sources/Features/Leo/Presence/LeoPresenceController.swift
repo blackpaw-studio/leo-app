@@ -27,6 +27,9 @@ import OSLog
     private var systemObservation: AnyObject?
     private var scheduled: Task<Void, Never>?
     private var inFlight: [UUID: Task<Void, Never>] = [:]
+    /// The last request sent to each host. The next one waits for it, so a
+    /// DELETE can't overtake a PUT still on its way.
+    private var tails: [LeoHostID: Task<Void, Never>] = [:]
     /// Hosts whose last failure was already logged; cleared by a success.
     private var loggedFailures: Set<LeoHostID> = []
 
@@ -75,15 +78,20 @@ import OSLog
         scheduled?.cancel()
         let commands = heartbeat.step(now: uptime(), isPresent: false, connected: connected)
         let clientID = clientID
-        let daemons: [any LeoDaemonClient] = commands.compactMap { command in
-            guard case .delete(let host) = command else { return nil }
-            return client(host)
+        let targets: [(pending: Task<Void, Never>?, daemon: any LeoDaemonClient)] = commands.compactMap { command in
+            guard case .delete(let host) = command, let daemon = client(host) else { return nil }
+            return (tails[host], daemon)
         }
         return Task.detached {
             await withTaskGroup(of: Void.self) { group in
                 group.addTask {
                     await withTaskGroup(of: Void.self) { deletes in
-                        for daemon in daemons { deletes.addTask { try? await daemon.deletePresence(clientID: clientID) } }
+                        for target in targets {
+                            deletes.addTask {
+                                await target.pending?.value
+                                try? await target.daemon.deletePresence(clientID: clientID)
+                            }
+                        }
                     }
                 }
                 group.addTask { try? await Task.sleep(for: .seconds(Self.relinquishBound)) }
@@ -142,7 +150,9 @@ import OSLog
         let id = UUID()
         let clientID = clientID
         let daemon = client(host)
+        let previous = tails[host]
         let task = Task { [weak self] in
+            await previous?.value
             var failure: (any Error)?
             do {
                 switch command {
@@ -155,10 +165,12 @@ import OSLog
             self?.finished(id, host: host, failure: failure)
         }
         inFlight[id] = task
+        tails[host] = task
         return task
     }
 
     private func finished(_ id: UUID, host: LeoHostID, failure: (any Error)?) {
+        if let task = inFlight[id], tails[host] == task { tails[host] = nil }
         inFlight[id] = nil
         guard let failure else {
             loggedFailures.remove(host)
