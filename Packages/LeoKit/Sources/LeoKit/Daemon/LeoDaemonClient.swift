@@ -51,6 +51,10 @@ public protocol LeoDaemonClient: LeoMoveJobClient {
     /// routes throws `LeoPresenceError.unsupported`.
     func putPresence(clientID: UUID, ttl: TimeInterval) async throws
     func deletePresence(clientID: UUID) async throws
+    /// Asks whether the daemon has the presence routes without claiming
+    /// anything: returns normally when it does, throws `LeoPresenceError.unsupported`
+    /// when it doesn't.
+    func probePresence() async throws
 }
 
 /// B-324 (`agent_move`): start a move or copy of `name`; the daemon runs it as
@@ -86,6 +90,7 @@ extension LeoDaemonClient {
     public func credentialFetch(_ request: LeoCredentialFetchRequest) async throws -> LeoCredentialFetchReply { throw LeoDaemonError.transport("Remote accounts are unavailable") }
     public func putPresence(clientID: UUID, ttl: TimeInterval) async throws { throw LeoPresenceError.unsupported }
     public func deletePresence(clientID: UUID) async throws { throw LeoPresenceError.unsupported }
+    public func probePresence() async throws { throw LeoPresenceError.unsupported }
     public func startMove(_ name: String, _ request: LeoMoveRequest) async throws -> LeoMoveJob { throw LeoDaemonError.transport("Agent moves are unavailable") }
     public func moveJob(id: String) async throws -> LeoMoveJob { throw LeoDaemonError.transport("Agent moves are unavailable") }
 
@@ -198,6 +203,10 @@ public struct LeoSocketDaemonClient: LeoDaemonClient {
 
     public func deletePresence(clientID: UUID) async throws {
         try await presenceCall("DELETE", LeoPresenceWire.path(for: clientID))
+    }
+
+    public func probePresence() async throws {
+        try await presenceCall("GET", LeoPresenceWire.root)
     }
 
     /// 404 and 405 mean a daemon older than the presence routes.

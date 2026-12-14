@@ -214,6 +214,23 @@ extension LeoSocketDaemonClientTests {
         #expect(request.body == nil)
     }
 
+    @Test func probePresenceListsPresenceWithoutAClaim() async throws {
+        let transport = RecordingTransport()
+        let client = LeoSocketDaemonClient(socketPath: "/tmp/leo.sock", transport: transport)
+        try await client.probePresence()
+        let request = try #require(await transport.requests.first)
+        #expect(request.method == "GET")
+        #expect(request.path == "/api/v1/presence")
+        #expect(request.body == nil)
+    }
+
+    @Test(arguments: [404, 405])
+    func probePresenceOnAnOlderDaemonIsUnsupported(status: Int) async throws {
+        let reply = LeoHTTPResponse(status: status, body: Data("not found".utf8))
+        let client = LeoSocketDaemonClient(socketPath: "/tmp/leo.sock", transport: RecordingTransport(reply: reply))
+        await #expect(throws: LeoPresenceError.unsupported) { try await client.probePresence() }
+    }
+
     @Test(arguments: [404, 405])
     func olderDaemonMapsToUnsupported(status: Int) async throws {
         let reply = LeoHTTPResponse(status: status, body: Data("not found".utf8))
