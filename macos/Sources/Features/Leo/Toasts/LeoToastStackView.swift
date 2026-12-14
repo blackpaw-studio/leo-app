@@ -3,7 +3,8 @@ import SwiftUI
 /// The toast column: order, motion and hover reporting. Styling is in
 /// `LeoToastView`.
 struct LeoToastStackView: View {
-    static let width: CGFloat = 320
+    /// The card, plus room for its shadow and the hover × at the corner.
+    static let columnWidth: CGFloat = LeoToastView.cardWidth + 24
     static let spacing: CGFloat = 8
 
     @ObservedObject var center: LeoToastCenter
@@ -27,7 +28,8 @@ struct LeoToastStackView: View {
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.85), value: center.visible.map(\.id))
         .animation(.easeInOut(duration: 0.15), value: center.overflowCount)
-        .padding(.leading, 8)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 16)
     }
 }

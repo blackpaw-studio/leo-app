@@ -6,8 +6,8 @@ import SwiftUI
 /// content, so clicks outside the cards reach the terminal beneath, and it is
 /// hidden while there are no toasts.
 @MainActor final class LeoToastOverlayHost {
-    static let trailingInset: CGFloat = 12
-    static let topGap: CGFloat = 8
+    static let trailingInset: CGFloat = 2
+    static let topGap: CGFloat = 0
 
     private let center: LeoToastCenter
     private let isLeoWindow: (NSWindow) -> Bool
@@ -70,7 +70,7 @@ import SwiftUI
         content.addSubview(overlay)
         var layout = [
             overlay.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.trailingInset),
-            overlay.widthAnchor.constraint(equalToConstant: LeoToastStackView.width + 8),
+            overlay.widthAnchor.constraint(equalToConstant: LeoToastStackView.columnWidth),
         ]
         if let guide = window.contentLayoutGuide as? NSLayoutGuide {
             layout.append(overlay.topAnchor.constraint(equalTo: guide.topAnchor, constant: Self.topGap))
