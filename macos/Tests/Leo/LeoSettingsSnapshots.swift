@@ -629,6 +629,71 @@ struct LeoSettingsSnapshots {
         try Self.write(LeoSettingsSidebarView(model: sidebar, registry: registry), named: "sidebar", size: NSSize(width: 250, height: 640), to: directory)
     }
 
+    // MARK: Notifications and What's New
+
+    private static let dionysus = LeoHostID.remote("Dionysus")
+    private static let laptop = LeoHostID.remote("Laptop")
+
+    @MainActor private final class SnapshotCenter: LeoNotificationPosting {
+        func requestAlertAuthorization() async -> Bool { true }
+        func post(_ notification: LeoAttentionNotification) async {}
+    }
+
+    private static func attention(enabled: Bool) -> LeoAttentionController {
+        let defaults = LeoInMemoryDefaults()
+        defaults.set(enabled, forKey: "leo.attentionNotifications.enabled")
+        return LeoAttentionController(center: SnapshotCenter(), defaults: defaults, isLive: { _ in true })
+    }
+
+    private static func notificationsModel(
+        enabled: Bool, permission: LeoAlertPermission, away: Bool = false, claimed: Set<LeoHostID> = []
+    ) -> LeoNotificationsSettingsModel {
+        let status = LeoPresenceStatus(
+            isToggleOn: enabled, permission: permission, isAway: away, connected: [dionysus, laptop], claimed: claimed, unsupported: [laptop])
+        return LeoNotificationsSettingsModel(
+            attention: attention(enabled: enabled), status: Just(status).eraseToAnyPublisher(), refreshPermission: {}, openURL: { _ in },
+            bundleIdentifier: nil)
+    }
+
+    @Test func notificationsPaneStates() throws {
+        let directory = try #require(snapshotOutputDirectory)
+        let states: [(String, LeoNotificationsSettingsModel)] = [
+            ("off", Self.notificationsModel(enabled: false, permission: .notAsked)),
+            ("denied", Self.notificationsModel(enabled: true, permission: .notAllowed)),
+            ("alertsOff", Self.notificationsModel(enabled: true, permission: .alertsOff)),
+            ("held", Self.notificationsModel(enabled: true, permission: .allowed, claimed: [Self.dionysus])),
+            ("away", Self.notificationsModel(enabled: true, permission: .allowed, away: true)),
+        ]
+        for (name, model) in states {
+            try Self.write(Self.active(LeoNotificationsSettingsView(model: model)), named: "notifications-\(name)", size: NSSize(width: 640, height: 470), to: directory)
+        }
+    }
+
+    /// The harness window is never the active one, which would tint accent controls gray; fill the canvas too.
+    private static func active(_ view: some View) -> some View {
+        view.environment(\.controlActiveState, .key).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @Test func whatsNewSheet() throws {
+        let directory = try #require(snapshotOutputDirectory)
+        func sheet(enabled: Bool, extra: Bool) -> LeoWhatsNewSheet {
+            let attention = Self.attention(enabled: enabled)
+            var cards = LeoWhatsNewRegistry.cards(attention: attention, presence: {
+                LeoPresenceStatus(isToggleOn: enabled, permission: .allowed, isAway: false, connected: [], claimed: [], unsupported: [])
+            })
+            if extra {
+                cards.append(LeoWhatsNewCard(
+                    id: "stand-in", introducedIn: LeoAppVersion("0.41.4")!, symbol: "sparkles", title: "Placeholder card",
+                    body: "Stand-in for a later feature, to show how cards stack.", action: nil, isSatisfied: nil))
+            }
+            let model = LeoWhatsNewSheetModel(version: LeoAppVersion("0.41.4")!, cards: cards, openSystemSettings: {})
+            return LeoWhatsNewSheet(model: model, done: {})
+        }
+        try Self.write(Self.active(sheet(enabled: false, extra: false)), named: "whatsnew-idle", size: NSSize(width: 520, height: 330), to: directory)
+        try Self.write(Self.active(sheet(enabled: true, extra: false)), named: "whatsnew-done", size: NSSize(width: 520, height: 330), to: directory)
+        try Self.write(Self.active(sheet(enabled: false, extra: true)), named: "whatsnew-stacked", size: NSSize(width: 520, height: 410), to: directory)
+    }
+
     // MARK: Rendering
 
     private static func write(_ view: some View, named name: String, size: NSSize, to directory: URL) throws {
