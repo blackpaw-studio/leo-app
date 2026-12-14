@@ -46,6 +46,10 @@ extension LeoSidebarFeed {
         }
         attention.applyBaseline(baseline)
         scheduleAttentionTick()
+        let host = selectedHost
+        let waiting = attention.needsInputAgents
+        let onAttentionBaseline = onAttentionBaseline
+        Task { await onAttentionBaseline(host, waiting) }
     }
 
     /// `mark` is `attention.membershipMark` read when the list fetch

@@ -69,6 +69,12 @@ import LeoKit
         await attentionBanners.handle(banners, displayNames: displayNames)
     }
 
+    /// A baseline landed for `host` (reconnect, snapshot): a prompt answered
+    /// while the feed was down produced no transition, so its toast goes here.
+    func baselineApplied(host: LeoHostID, waiting: Set<String>) {
+        toasts.dismissNeedsInput(on: host, exceptWaiting: waiting)
+    }
+
     // MARK: Chat
 
     /// A new message from an agent that the daemon would also push (a `leo

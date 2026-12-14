@@ -168,6 +168,15 @@ import Testing
         #expect(toasts.visible.map(\.target) == [.agent(Self.alpha)])
     }
 
+    @Test func aBaselineDropsTheNeedsInputToastOfAnAgentNoLongerWaiting() async {
+        let beta = LeoAgentID(host: Self.alpha.host, name: "beta")
+        await coordinator.attention([transition(.needsInput)], displayNames: [:])
+        await coordinator.attention(
+            [LeoAttentionTransition(id: beta, from: .working, to: .needsInput, revision: 1, shouldNotify: true)], displayNames: [:])
+        coordinator.baselineApplied(host: Self.alpha.host, waiting: ["beta"])
+        #expect(toasts.visible.map(\.target) == [.agent(beta)])
+    }
+
     // MARK: Chat
 
     @Test func aChatMessageWhileFrontmostShowsAChatToastWithItsFirstLine() async {

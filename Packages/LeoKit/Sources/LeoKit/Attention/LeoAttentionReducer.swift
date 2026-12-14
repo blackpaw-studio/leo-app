@@ -272,6 +272,11 @@ public struct LeoAttentionReducer: Equatable, Sendable {
     /// True until a baseline commits for the current host (buffering live signals).
     public var isAwaitingBaseline: Bool { isRecovering }
 
+    /// Agents whose committed state is needs_input (stale ones excluded).
+    public var needsInputAgents: Set<String> {
+        Set(entries.filter { !$0.value.isStale && $0.value.committed?.state == .needsInput }.keys)
+    }
+
     /// Whether the daemon has reported semantic attention for `agent`.
     public func isSupported(_ agent: String) -> Bool { entries[agent] != nil }
 

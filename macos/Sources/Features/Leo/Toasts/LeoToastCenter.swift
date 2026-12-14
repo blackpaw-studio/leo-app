@@ -66,6 +66,12 @@ import LeoKit
         rearm()
     }
 
+    /// After a baseline for `host`: drops needs-input toasts for agents no longer waiting.
+    func dismissNeedsInput(on host: LeoHostID, exceptWaiting waiting: Set<String>) {
+        stack.dismissNeedsInput(on: host, exceptWaiting: waiting)
+        rearm()
+    }
+
     func setHovering(id: LeoToast.ID, _ isHovering: Bool) {
         stack.setHovering(id: id, isHovering, now: uptime())
         rearm()

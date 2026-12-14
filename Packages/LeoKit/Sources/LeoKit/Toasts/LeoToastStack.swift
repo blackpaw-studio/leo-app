@@ -83,6 +83,15 @@ public struct LeoToastStack: Sendable, Equatable {
         entries.removeAll { $0.toast.target == target && $0.toast.kind == kind }
     }
 
+    /// After a baseline for `host`: removes its needs-input toasts for agents
+    /// not in `waiting`, whose prompt was answered while the feed was down.
+    public mutating func dismissNeedsInput(on host: LeoHostID, exceptWaiting waiting: Set<String>) {
+        entries.removeAll { entry in
+            guard entry.toast.kind == .needsInput, case .agent(let id) = entry.toast.target else { return false }
+            return id.host == host && !waiting.contains(id.name)
+        }
+    }
+
     public mutating func setHovering(id: LeoToast.ID, _ isHovering: Bool, now: TimeInterval) {
         guard let index = entries.firstIndex(where: { $0.toast.id == id }), entries[index].toast.autoDismisses else { return }
         if isHovering, let deadline = entries[index].deadline {

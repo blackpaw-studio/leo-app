@@ -108,6 +108,8 @@ actor LeoSidebarFeed {
     /// Monotonic seconds; only the attention reducer's stability window reads it.
     let now: @Sendable () -> TimeInterval
     let onAttentionTransitions: @MainActor @Sendable ([LeoAttentionTransition]) -> Void
+    /// A baseline was applied for a host: the agents now waiting on input.
+    let onAttentionBaseline: @MainActor @Sendable (LeoHostID, Set<String>) -> Void
     /// Leo Chat: `chat.*` events and resyncs for the selected host, in
     /// stream order (the receiver must keep that order, e.g. a relay).
     let onChat: @Sendable (LeoHostID, LeoChatFeedSignal) -> Void
@@ -181,6 +183,7 @@ actor LeoSidebarFeed {
         now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         onManualRefresh: @escaping @MainActor @Sendable () -> Void = {},
         onAttentionTransitions: @escaping @MainActor @Sendable ([LeoAttentionTransition]) -> Void = { _ in },
+        onAttentionBaseline: @escaping @MainActor @Sendable (LeoHostID, Set<String>) -> Void = { _, _ in },
         onChat: @escaping @Sendable (LeoHostID, LeoChatFeedSignal) -> Void = { _, _ in },
         onTaskFinishes: @escaping @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void = { _, _ in },
         onSectionLayout: @escaping @MainActor @Sendable (LeoHostID, LeoSectionLayout?) -> Void = { _, _ in },
@@ -192,6 +195,7 @@ actor LeoSidebarFeed {
         sleeper = sleep
         self.now = now
         self.onAttentionTransitions = onAttentionTransitions
+        self.onAttentionBaseline = onAttentionBaseline
         self.onChat = onChat
         self.onTaskFinishes = onTaskFinishes
         self.onSectionLayout = onSectionLayout

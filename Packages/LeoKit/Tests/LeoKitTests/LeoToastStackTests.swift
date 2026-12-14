@@ -127,4 +127,30 @@ struct LeoToastStackTests {
         #expect(stack.overflowCount == 0)
         #expect(stack.visible.map(\.target) == [agent("d"), agent("c"), agent("b")])
     }
+
+    // MARK: Reconciling after a baseline
+
+    private func remote(_ name: String, kind: LeoToast.Kind) -> LeoToast {
+        LeoToast(
+            target: .agent(LeoAgentID(host: .remote("mars"), name: name)), kind: kind, title: "t", line: "l",
+            postedAt: Date(timeIntervalSince1970: 0))
+    }
+
+    @Test("a baseline drops needs-input toasts of agents no longer waiting, on that host only")
+    func baselineDropsAnsweredNeedsInput() {
+        var stack = LeoToastStack()
+        stack.push(remote("answered", kind: .needsInput), now: 0)
+        stack.push(remote("waiting", kind: .needsInput), now: 0)
+        stack.push(remote("done", kind: .finished), now: 0)
+        stack.push(toast("other-host", kind: .needsInput), now: 0)
+
+        stack.dismissNeedsInput(on: .remote("mars"), exceptWaiting: ["waiting"])
+
+        let remaining = Set(stack.visible.map(\.target))
+        #expect(remaining == [
+            .agent(LeoAgentID(host: .remote("mars"), name: "waiting")),
+            .agent(LeoAgentID(host: .remote("mars"), name: "done")),
+            agent("other-host"),
+        ])
+    }
 }

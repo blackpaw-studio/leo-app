@@ -76,4 +76,16 @@ struct LeoAttentionReducerScopeTests {
         _ = reducer.tick(now: 0.3)
         #expect(reducer.badge(for: "alpha", legacyActivity: .idle) == .working)
     }
+
+    // MARK: Waiting agents
+
+    @Test func waitingAgentsAreTheCommittedNeedsInputOnes() {
+        var reducer = live(["alpha": signal(.needsInput, 1), "beta": signal(.working, 1)])
+        #expect(reducer.needsInputAgents == ["alpha"])
+
+        // The prompt was answered while the feed was down.
+        reducer.beginRecovery()
+        reducer.applyBaseline(["alpha": signal(.working, 2), "beta": signal(.working, 1)])
+        #expect(reducer.needsInputAgents.isEmpty)
+    }
 }
