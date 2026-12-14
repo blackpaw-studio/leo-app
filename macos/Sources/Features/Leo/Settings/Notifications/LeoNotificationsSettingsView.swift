@@ -102,7 +102,7 @@ struct LeoPushHeadlineAppearance {
         case .held: (symbol, tone) = ("iphone.slash", .green)
         case .alertsOff: (symbol, tone) = ("iphone", .secondary)
         case .permissionMissing: (symbol, tone) = ("iphone", .red)
-        case .noSupportingMachine: (symbol, tone) = ("iphone", .orange)
+        case .noMachineConnected, .noSupportingMachine: (symbol, tone) = ("iphone", .orange)
         case .away: (symbol, tone) = ("pause.circle", .orange)
         }
     }

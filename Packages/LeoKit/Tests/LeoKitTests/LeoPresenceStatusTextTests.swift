@@ -33,9 +33,15 @@ struct LeoPresenceStatusTextTests {
         #expect(LeoPresenceStatusText.headline(s) == "Not held: no machine supports it yet (needs leo 0.97.0)")
     }
 
-    @Test func noConnectedMachineCountsAsNoSupport() {
+    @Test func noConnectedMachineSaysSoInsteadOfBlamingTheDaemonVersion() {
         let s = status(connected: [])
-        #expect(LeoPresenceStatusText.headline(s) == "Not held: no machine supports it yet (needs leo 0.97.0)")
+        #expect(LeoPresenceStatusText.headline(s) == "Not held: no machine connected")
+    }
+
+    @Test func noMachineConnectedRanksAfterPermissionAndBeforeNoSupport() {
+        #expect(LeoPresenceStatusText.reason(status(on: false, connected: [])) == .alertsOff)
+        #expect(LeoPresenceStatusText.reason(status(permission: .notAllowed, connected: [])) == .permissionMissing)
+        #expect(LeoPresenceStatusText.reason(status(away: true, connected: [])) == .noMachineConnected)
     }
 
     @Test func awayPausesHolding() {

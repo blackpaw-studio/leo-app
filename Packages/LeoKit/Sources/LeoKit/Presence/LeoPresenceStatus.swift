@@ -52,7 +52,7 @@ public struct LeoPresenceHostRow: Sendable, Equatable {
 
 /// Why phone pushes are or aren't held right now: one value per headline.
 public enum LeoPresenceReason: Sendable, Equatable {
-    case alertsOff, permissionMissing, noSupportingMachine, away, held
+    case alertsOff, permissionMissing, noMachineConnected, noSupportingMachine, away, held
 }
 
 public enum LeoPresenceStatusText {
@@ -60,6 +60,7 @@ public enum LeoPresenceStatusText {
     public static func reason(_ status: LeoPresenceStatus) -> LeoPresenceReason {
         if !status.isToggleOn { return .alertsOff }
         if status.permission != .allowed { return .permissionMissing }
+        if status.connected.isEmpty { return .noMachineConnected }
         if status.connected.allSatisfy(status.unsupported.contains) { return .noSupportingMachine }
         if status.isAway { return .away }
         return .held
@@ -69,6 +70,7 @@ public enum LeoPresenceStatusText {
         switch reason(status) {
         case .alertsOff: "Not held: Mac alerts are off"
         case .permissionMissing: "Not held: macOS isn't allowing Leo's notifications"
+        case .noMachineConnected: "Not held: no machine connected"
         case .noSupportingMachine: "Not held: no machine supports it yet (needs leo 0.97.0)"
         case .away: "Paused: you're away (idle, locked, or asleep)"
         case .held: "Held while you're at this Mac"
