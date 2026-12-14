@@ -13,6 +13,7 @@ import OSLog
 
     private let system: any LeoPresenceSystem
     private let isToggleOn: () -> Bool
+    private let settings: any LeoNotificationSettingsSource
     private let connectedHosts: AnyPublisher<Set<LeoHostID>, Never>
     private let client: (LeoHostID) -> (any LeoDaemonClient)?
     private let clientID: UUID
@@ -22,6 +23,8 @@ import OSLog
     private var heartbeat = LeoPresenceHeartbeat()
     private var connected: Set<LeoHostID> = []
     private var isAsleep = false
+    /// System notification permission; unknown (so not present) until read.
+    private var isAuthorized = false
     private var isStopped = false
     private var hostsSubscription: AnyCancellable?
     private var systemObservation: AnyObject?
@@ -34,13 +37,14 @@ import OSLog
     private var loggedFailures: Set<LeoHostID> = []
 
     init(
-        system: any LeoPresenceSystem, isToggleOn: @escaping () -> Bool,
+        system: any LeoPresenceSystem, isToggleOn: @escaping () -> Bool, settings: any LeoNotificationSettingsSource,
         connectedHosts: AnyPublisher<Set<LeoHostID>, Never>,
         client: @escaping (LeoHostID) -> (any LeoDaemonClient)?, clientID: UUID,
         uptime: @escaping () -> TimeInterval, sleep: @escaping (TimeInterval) async throws -> Void
     ) {
         self.system = system
         self.isToggleOn = isToggleOn
+        self.settings = settings
         self.connectedHosts = connectedHosts
         self.client = client
         self.clientID = clientID
@@ -61,6 +65,19 @@ import OSLog
             }
         }
         evaluate()
+        refreshAuthorization()
+    }
+
+    /// Re-reads the system's notification permission (at launch and whenever
+    /// the app becomes active, where Settings changes show up), then evaluates.
+    func refreshAuthorization() {
+        Task { @MainActor [weak self] in
+            guard let self, !self.isStopped else { return }
+            let authorized = await self.settings.isAlertAuthorized()
+            guard authorized != self.isAuthorized else { return }
+            self.isAuthorized = authorized
+            self.evaluate()
+        }
     }
 
     /// Agents ▸ Agent Notifications turned on or off.
@@ -120,7 +137,7 @@ import OSLog
     private func evaluate() {
         guard !isStopped else { return }
         let inputs = LeoPresenceInputs(
-            isToggleOn: isToggleOn(), isScreenLocked: system.isScreenLocked, isAsleep: isAsleep,
+            isToggleOn: isToggleOn() && isAuthorized, isScreenLocked: system.isScreenLocked, isAsleep: isAsleep,
             idleSeconds: system.idleSeconds())
         let now = uptime()
         let commands = heartbeat.step(now: now, isPresent: LeoPresence.isPresent(inputs), connected: connected)

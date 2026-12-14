@@ -26,7 +26,7 @@ import Testing
             machineLegacySocketDirectory: directory, machineControlSocketDirectory: directory,
             makeTunnel: tunnels.factory,
             remoteDaemon: { _, _ in LeoMachineDaemon(daemon: remote, activitySource: quiet, chat: FakeChatClient()) },
-            presenceSystem: LeoFakePresenceSystem(clock: LeoStepClock()), chatClient: FakeChatClient())
+            presenceSystem: LeoFakePresenceSystem(clock: LeoStepClock()), notificationSettings: LeoFakeNotificationSettings(), chatClient: FakeChatClient())
 
         runtime.machines.start(flavor: .socketEvents)
         runtime.presence.start()

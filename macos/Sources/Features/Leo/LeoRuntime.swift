@@ -186,6 +186,7 @@ import LeoKit
     private(set) var isShutDown = false
     /// Runs the one liveness check per wake (D-061); removed with `self`.
     private var wakeObservation: LeoNotificationObservation?
+    private var presenceActivationObservation: LeoNotificationObservation?
     /// Polls every connected machine's load for the sidebar headers (S9).
     let statsPoller: LeoMachineStatsPoller
     /// App activation and defaults changes, each re-evaluating `statsPoller`.
@@ -266,6 +267,7 @@ import LeoKit
         feedsRemoteMachines: Bool = LeoRuntime.feedsRemoteMachinesByDefault,
         notificationCenter: any LeoNotificationPosting = LeoUserNotificationCenter(),
         presenceSystem: any LeoPresenceSystem = LeoSystemPresenceSources(),
+        notificationSettings: any LeoNotificationSettingsSource = LeoUserNotificationSettings(),
         focusedAgentSink: (@Sendable (LeoAgentRow.ID?) async -> Void)? = nil,
         wakeNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter,
         appActivationNotifications: NotificationCenter = .default,
@@ -572,11 +574,16 @@ import LeoKit
         self.clients = clients
         let presence = LeoPresenceController(
             system: presenceSystem, isToggleOn: { weakSelf?.attentionNotifications.isEnabled ?? false },
+            settings: notificationSettings,
             connectedHosts: Self.presenceHosts(machines: machines, clients: clients),
             client: { clients.daemon(for: $0) }, clientID: LeoPresenceClientID.load(from: defaults),
             uptime: { ProcessInfo.processInfo.systemUptime }, sleep: { try await Task.sleep(for: .seconds($0)) })
         self.presence = presence
         attentionNotifications.onEnabledChange = { presence.toggleChanged() }
+        // Settings changes arrive while the app is in the background: look again on return.
+        presenceActivationObservation = LeoNotificationObservation(
+            center: appActivationNotifications, name: NSApplication.didBecomeActiveNotification
+        ) { Task { @MainActor in presence.refreshAuthorization() } }
         toastOverlay = LeoToastOverlayHost(
             center: toasts, isLeoWindow: { ($0.windowController as? TerminalController)?.leoSession != nil },
             fallbackWindow: { TerminalController.preferredParent?.window })

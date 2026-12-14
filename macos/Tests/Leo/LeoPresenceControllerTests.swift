@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Testing
+import UserNotifications
 
 @testable import Ghostty
 @testable import LeoKit
@@ -15,6 +16,7 @@ import Testing
     private let remote: LeoFakePresenceDaemon
     private let controller: LeoPresenceController
     private let toggle = ToggleBox()
+    private let settings = LeoFakeNotificationSettings()
     private let mars = LeoHostID.remote("mars")
 
     final class ToggleBox { var isOn = true }
@@ -29,7 +31,7 @@ import Testing
         self.system = system
         self.remote = remote
         controller = LeoPresenceController(
-            system: system, isToggleOn: { toggle.isOn }, connectedHosts: hosts.eraseToAnyPublisher(),
+            system: system, isToggleOn: { toggle.isOn }, settings: settings, connectedHosts: hosts.eraseToAnyPublisher(),
             client: { $0 == .local ? local : ($0 == mars ? remote : nil) }, clientID: UUID(),
             uptime: { clock.now }, sleep: { try await clock.sleep($0) })
     }
@@ -132,6 +134,29 @@ import Testing
         #expect(await remote.calls == ["put", "delete"])
     }
 
+    @Test func revokedNotificationPermissionWithdrawsPresence() async {
+        controller.start()
+        await connect([.local, mars])
+        settings.isAuthorized = false
+        controller.refreshAuthorization()
+        await settle()
+        #expect(await local.calls == ["put", "delete"])
+        #expect(await remote.calls == ["put", "delete"])
+        await advance(600)
+        #expect(await local.calls == ["put", "delete"])
+    }
+
+    @Test func grantingPermissionLaterBringsPresenceBack() async {
+        settings.isAuthorized = false
+        controller.start()
+        await connect([.local])
+        #expect(await local.calls.isEmpty)
+        settings.isAuthorized = true
+        controller.refreshAuthorization()
+        await settle()
+        #expect(await local.calls == ["put"])
+    }
+
     @Test func nothingIsSentWhileNotificationsAreOff() async {
         toggle.isOn = false
         controller.start()
@@ -181,5 +206,17 @@ import Testing
         #expect(await remote.calls == ["put", "delete"])
         await advance(600)
         #expect(await local.calls == ["put", "delete"])
+    }
+}
+
+struct LeoNotificationSettingsTests {
+    @Test func onlyAuthorizedWithAlertsEnabledAllowsPresence() {
+        let allows = LeoUserNotificationSettings.allowsAlerts
+        #expect(allows(.authorized, .enabled))
+        #expect(!allows(.authorized, .disabled))
+        #expect(!allows(.authorized, .notSupported))
+        #expect(!allows(.denied, .enabled))
+        #expect(!allows(.notDetermined, .enabled))
+        #expect(!allows(.provisional, .enabled))
     }
 }

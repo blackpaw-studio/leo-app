@@ -136,3 +136,17 @@ actor LeoFakePresenceDaemon: LeoDaemonClient {
     func deletePlan(_ name: String) async throws -> LeoDeletePlan { fatalError() }
     func logs(_ name: String, lines: Int?) async throws -> String { fatalError() }
 }
+
+final class LeoFakeNotificationSettings: LeoNotificationSettingsSource, @unchecked Sendable {
+    private let lock = NSLock()
+    private var authorized: Bool
+
+    init(authorized: Bool = true) { self.authorized = authorized }
+
+    var isAuthorized: Bool {
+        get { lock.withLock { authorized } }
+        set { lock.withLock { authorized = newValue } }
+    }
+
+    func isAlertAuthorized() async -> Bool { isAuthorized }
+}
