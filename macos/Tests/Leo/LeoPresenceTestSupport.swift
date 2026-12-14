@@ -5,7 +5,7 @@ import Foundation
 
 /// A clock the test advances by hand. `sleep` suspends until `advance` reaches
 /// it, and honours cancellation, like the real one.
-@MainActor final class LeoPresenceClock {
+@MainActor final class LeoStepClock {
     private struct Sleeper {
         let id: UUID
         let wake: TimeInterval
@@ -55,12 +55,12 @@ import Foundation
 }
 
 @MainActor final class LeoFakePresenceSystem: LeoPresenceSystem {
-    private let clock: LeoPresenceClock
+    private let clock: LeoStepClock
     private var lastInputAt: TimeInterval = 0
     var isScreenLocked = false
     private var handler: (@MainActor (LeoPresenceSystemEvent) -> Void)?
 
-    init(clock: LeoPresenceClock) { self.clock = clock }
+    init(clock: LeoStepClock) { self.clock = clock }
 
     func idleSeconds() -> TimeInterval { clock.now - lastInputAt }
     func userDidInput() { lastInputAt = clock.now }

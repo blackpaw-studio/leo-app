@@ -8,7 +8,7 @@ import Testing
 /// The Mac tells every connected host it is present while notifications are on,
 /// the screen is unlocked and there was input within two minutes.
 @MainActor struct LeoPresenceControllerTests {
-    private let clock = LeoPresenceClock()
+    private let clock = LeoStepClock()
     private let hosts = CurrentValueSubject<Set<LeoHostID>, Never>([])
     private let system: LeoFakePresenceSystem
     private let local = LeoFakePresenceDaemon()
