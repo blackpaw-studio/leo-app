@@ -13,6 +13,7 @@ struct LeoSettingsSidebarView: View {
         List(selection: Binding<LeoSettingsSidebarItem?>(get: { model.selection }, set: { if let item = $0 { model.select(item) } })) {
             Section("App") {
                 Label("General", systemImage: "gearshape").tag(LeoSettingsSidebarItem.general)
+                Label("Notifications", systemImage: "bell.badge").tag(LeoSettingsSidebarItem.notifications)
                 Label("Plugins", systemImage: "puzzlepiece.extension").tag(LeoSettingsSidebarItem.plugins)
             }
             Section {

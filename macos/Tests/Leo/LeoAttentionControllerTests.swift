@@ -37,7 +37,7 @@ import Testing
     }
 
     @Test func controllerPostsTheDisplayNameItWasGiven() async throws {
-        let (controller, center, _) = makeController()
+        let (controller, center) = makeController()
         await controller.enable()
         await controller.handle([transition(.finished, revision: 1)], displayNames: [Self.alpha: "Alpha Prime"])
         #expect(center.posted.map(\.title) == ["Alpha Prime · mars"])
@@ -64,7 +64,7 @@ import Testing
     }
 
     @Test func disabledByDefaultAndPostsNothing() async {
-        let (controller, center, _) = makeController()
+        let (controller, center) = makeController()
 
         await controller.handle([transition(.finished, revision: 1)])
 
@@ -74,7 +74,7 @@ import Testing
     }
 
     @Test func toggleChangesNotifyTheObserver() async {
-        let (controller, _, _) = makeController()
+        let (controller, _) = makeController()
         var changes = 0
         controller.onEnabledChange = { changes += 1 }
 
@@ -85,7 +85,7 @@ import Testing
     }
 
     @Test func enablingRequestsAlertAuthorizationThenPostsLiveTransitionsOnce() async {
-        let (controller, center, _) = makeController()
+        let (controller, center) = makeController()
 
         await controller.enable()
         await controller.handle([transition(.finished, revision: 1), transition(.working, revision: 1, notify: false)])
@@ -98,7 +98,7 @@ import Testing
     }
 
     @Test func daemonRestartPostsRevisionsThatRepeatPreRestartOnes() async {
-        let (controller, center, _) = makeController()
+        let (controller, center) = makeController()
         await controller.enable()
 
         await controller.handle([transition(.finished, revision: 1, bootID: "b1")])
@@ -108,7 +108,7 @@ import Testing
     }
 
     @Test func remembersTheLatestPostPerAgentOnEveryLiveMachine() async {
-        let (controller, _, _) = makeController()
+        let (controller, _) = makeController()
         await controller.enable()
 
         for revision in 1...50 { await controller.handle([transition(.finished, revision: revision)]) }
@@ -126,7 +126,7 @@ import Testing
     /// Inventory row 3: two machines posting in turn must not make either
     /// forget what it already posted.
     @Test func eachMachinePostsATransitionOnceWhenTheirBatchesInterleave() async {
-        let (controller, center, _) = makeController()
+        let (controller, center) = makeController()
         await controller.enable()
         machines.live.insert(.local)
         let beta = LeoAgentRow.ID(host: .local, name: "beta")
@@ -140,7 +140,7 @@ import Testing
     }
 
     @Test func aLateBatchFromAMachineThatIsNoLongerLiveIsDropped() async {
-        let (controller, center, _) = makeController()
+        let (controller, center) = makeController()
         await controller.enable()
         machines.live = [.local]
         let beta = LeoAgentRow.ID(host: .local, name: "beta")
@@ -152,23 +152,32 @@ import Testing
         #expect(center.posted.map(\.title) == ["beta · localhost"], "mars' batch posts nothing and keeps beta's record")
     }
 
-    @Test func deniedAuthorizationStaysOffAndShowsInstructionsOnce() async {
-        let (controller, center, instructions) = makeController(granted: false)
+    @Test func deniedAuthorizationStaysOffAndReportsItWithoutAnAlert() async {
+        let (controller, center) = makeController(granted: false)
 
-        await controller.enable()
-        await controller.enable()
+        let first = await controller.enable()
+        let second = await controller.enable()
         await controller.handle([transition(.finished, revision: 1)])
 
+        #expect(!first && !second, "the pane springs the toggle back from the result")
         #expect(!controller.isEnabled)
-        #expect(instructions.count == 1)
         #expect(center.posted.isEmpty)
+    }
+
+    @Test func grantedAuthorizationTurnsItOnAndReportsIt() async {
+        let (controller, _) = makeController(granted: true)
+
+        let granted = await controller.enable()
+
+        #expect(granted)
+        #expect(controller.isEnabled)
     }
 
     @Test func enabledStatePersistsAndCanBeTurnedOff() async {
         let defaults = freshDefaults()
-        let (controller, _, _) = makeController(defaults: defaults)
+        let (controller, _) = makeController(defaults: defaults)
         await controller.enable()
-        let (reloaded, center, _) = makeController(defaults: defaults)
+        let (reloaded, center) = makeController(defaults: defaults)
         #expect(reloaded.isEnabled)
 
         reloaded.disable()
@@ -206,14 +215,12 @@ import Testing
 
     private func makeController(
         granted: Bool = true, defaults: UserDefaults? = nil
-    ) -> (LeoAttentionController, FakeNotificationCenter, InstructionsRecorder) {
+    ) -> (LeoAttentionController, FakeNotificationCenter) {
         let center = FakeNotificationCenter(granted: granted)
-        let instructions = InstructionsRecorder()
         let controller = LeoAttentionController(
-            center: center, defaults: defaults ?? freshDefaults(), isLive: { [machines] in machines.live.contains($0) },
-            showDeniedInstructions: { instructions.count += 1 }
+            center: center, defaults: defaults ?? freshDefaults(), isLive: { [machines] in machines.live.contains($0) }
         )
-        return (controller, center, instructions)
+        return (controller, center)
     }
 }
 
@@ -231,10 +238,6 @@ import Testing
 
 @MainActor private final class LiveMachines {
     var live: Set<LeoHostID> = [.remote("mars")]
-}
-
-@MainActor private final class InstructionsRecorder {
-    var count = 0
 }
 
 /// `willPresent` suppresses a Leo banner only when a toast covered it: the

@@ -64,6 +64,7 @@ enum LeoSettingsMachinePane: CaseIterable, Hashable {
 /// or one of a machine's panes.
 enum LeoSettingsSidebarItem: Hashable {
     case general
+    case notifications
     case plugins
     case machine(LeoSettingsMachineRef)
     case pane(LeoSettingsMachineRef, LeoSettingsMachinePane)
@@ -71,7 +72,7 @@ enum LeoSettingsSidebarItem: Hashable {
     /// The machine this item belongs to; nil for the app-wide pages.
     var machine: LeoSettingsMachineRef? {
         switch self {
-        case .general, .plugins: nil
+        case .general, .notifications, .plugins: nil
         case .machine(let ref), .pane(let ref, _): ref
         }
     }
@@ -92,7 +93,13 @@ enum LeoSettingsSidebarItem: Hashable {
         _ item: LeoSettingsSidebarItem, configurations: [LeoHostConfiguration], draft: [LeoHostConfiguration] = []
     ) -> Resolution {
         guard let ref = item.machine else {
-            return Resolution(item: item, host: nil, tab: item == .general ? .general : .plugins)
+            let tab: LeoSettingsTab
+            switch item {
+            case .general: tab = .general
+            case .notifications: tab = .notifications
+            default: tab = .plugins
+            }
+            return Resolution(item: item, host: nil, tab: tab)
         }
         let tab: LeoSettingsTab
         if case .pane(_, let pane) = item { tab = pane.tab } else { tab = .overview }
@@ -130,6 +137,8 @@ enum LeoSettingsEntry: Equatable {
     case appearance(LeoHostID)
     /// A `leo://plugin/install` link: Settings ▸ Plugins.
     case plugins
+    /// Agents ▸ Agent Notifications…: Settings ▸ Notifications.
+    case notifications
 
     /// The item to land on. `remembered` is the last item shown; a machine
     /// that is gone falls back to This Mac.
@@ -150,6 +159,8 @@ enum LeoSettingsEntry: Equatable {
             return .pane(ref(host), .appearance)
         case .plugins:
             return .plugins
+        case .notifications:
+            return .notifications
         }
     }
 }

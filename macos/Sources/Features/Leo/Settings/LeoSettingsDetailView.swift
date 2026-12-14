@@ -16,6 +16,7 @@ struct LeoSettingsDetailView: View {
     let agents: @MainActor (LeoHostID) -> [LeoAgentRow]
     let sections: @MainActor (LeoHostID) -> LeoSectionRulesSource
     let plugins: @MainActor () -> LeoPluginSystem?
+    let notifications: LeoNotificationsSettingsModel?
 
     var body: some View {
         page
@@ -37,6 +38,8 @@ struct LeoSettingsDetailView: View {
         switch sidebar.selection {
         case .general:
             LeoGeneralSettingsView(statsStyle: statsStyle, agentBrowser: agentBrowser, builtIn: builtInPanes, chatImages: chatImages)
+        case .notifications:
+            if let notifications { LeoNotificationsSettingsView(model: notifications) }
         case .plugins:
             LeoPluginsSettingsView(system: plugins)
         case .machine(.local):

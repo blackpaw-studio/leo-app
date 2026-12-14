@@ -122,7 +122,7 @@ extension TerminalController {
     }
 
     @IBAction func showLeoAgentNotificationSettings(_ sender: Any?) {
-        leoRuntime?.presentAttentionNotificationSettings(for: window)
+        leoRuntime?.settingsWindow.show(.notifications)
     }
 
     func validateLeoJumpToAttentionMenuItem(_ item: NSMenuItem) -> Bool {

@@ -74,7 +74,11 @@ import LeoKit
                 }
             )
         },
-        plugins: { [weak self] in self?.plugins }, builtInPanes: builtInPanes
+        plugins: { [weak self] in self?.plugins }, builtInPanes: builtInPanes,
+        notifications: LeoNotificationsSettingsModel(
+            attention: attentionNotifications, status: presence.$status.eraseToAnyPublisher(),
+            refreshPermission: { [presence] in presence.refreshAuthorization() },
+            openURL: { NSWorkspace.shared.open($0) }, bundleIdentifier: Bundle.main.bundleIdentifier)
     )
     /// Each machine's daemon client, handed to actions and control per row.
     let clients: LeoRegistryMachineClients
@@ -307,8 +311,7 @@ import LeoKit
         }
         weak var weakSelf: LeoRuntime?
         attentionNotifications = LeoAttentionController(
-            center: notificationCenter, defaults: defaults, isLive: { weakSelf?.isFeedLive($0) ?? false },
-            showDeniedInstructions: LeoRuntime.presentNotificationsDeniedInstructions
+            center: notificationCenter, defaults: defaults, isLive: { weakSelf?.isFeedLive($0) ?? false }
         )
         let toasts = LeoToastCenter(
             uptime: { ProcessInfo.processInfo.systemUptime },
@@ -583,7 +586,11 @@ import LeoKit
             client: { clients.daemon(for: $0) }, clientID: LeoPresenceClientID.load(from: defaults),
             uptime: { ProcessInfo.processInfo.systemUptime }, sleep: { try await Task.sleep(for: .seconds($0)) })
         self.presence = presence
-        attentionNotifications.onEnabledChange = { presence.toggleChanged() }
+        // The Notifications pane shows the permission row: re-read it right after the prompt.
+        attentionNotifications.onEnabledChange = {
+            presence.toggleChanged()
+            presence.refreshAuthorization()
+        }
         // Settings changes arrive while the app is in the background: look again on return.
         presenceActivationObservation = LeoNotificationObservation(
             center: appActivationNotifications, name: NSApplication.didBecomeActiveNotification

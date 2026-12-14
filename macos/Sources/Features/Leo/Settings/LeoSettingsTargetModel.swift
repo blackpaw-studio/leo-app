@@ -12,12 +12,14 @@ enum LeoSettingsTab: Hashable {
     case config(String)
     /// Plugins live in this app, not on a machine, so the pane has no machine target.
     case plugins
+    /// Mac alerts live in this app too: no machine target.
+    case notifications
 
     /// Whether the page edits the selected machine.
     var usesMachineTarget: Bool {
         switch self {
         case .overview, .config: true
-        case .general, .plugins: false
+        case .general, .plugins, .notifications: false
         }
     }
 

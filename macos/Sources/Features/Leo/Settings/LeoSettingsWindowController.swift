@@ -56,6 +56,8 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
     /// The plugin system, once the app has started it (nil before).
     private let plugins: @MainActor () -> LeoPluginSystem?
     private let builtInPanes: LeoBuiltInPaneSettings
+    /// Backs Settings ▸ Notifications; nil in tests that don't open it.
+    private let notifications: LeoNotificationsSettingsModel?
     private(set) var model: LeoMachinesSettingsModel?
     private(set) var target: LeoSettingsTargetModel?
     private(set) var sidebar: LeoSettingsSidebarModel?
@@ -69,10 +71,12 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         agents: @escaping @MainActor (LeoHostID) -> [LeoAgentRow] = { _ in [] },
         sections: @escaping @MainActor (LeoHostID) -> LeoSectionRulesSource = { _ in .none },
         plugins: @escaping @MainActor () -> LeoPluginSystem? = { nil },
-        builtInPanes: LeoBuiltInPaneSettings? = nil
+        builtInPanes: LeoBuiltInPaneSettings? = nil,
+        notifications: LeoNotificationsSettingsModel? = nil
     ) {
         self.managedFeed = managedFeed ?? LeoManagedDaemonFeed()
         self.plugins = plugins
+        self.notifications = notifications
         self.builtInPanes = builtInPanes ?? LeoBuiltInPaneSettings(defaults: defaults)
         self.prompting = prompting ?? LeoAlertPrompting()
         self.agents = agents
@@ -148,7 +152,8 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         let detailHost = NSHostingController(
             rootView: LeoSettingsDetailView(
                 sidebar: sidebar, model: model, target: target, statsStyle: statsStyle, agentBrowser: agentBrowser, builtInPanes: builtInPanes,
-                chatImages: chatImages, managedFeed: managedFeed, registry: registry, agents: agents, sections: sections, plugins: plugins
+                chatImages: chatImages, managedFeed: managedFeed, registry: registry, agents: agents, sections: sections, plugins: plugins,
+                notifications: notifications
             )
         )
         // The split view sizes its panes; a hosting controller must not also resize the window.
@@ -172,6 +177,7 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         let name = { (ref: LeoSettingsMachineRef) in sidebar.rows.first { $0.ref == ref }?.name ?? "Machine" }
         switch sidebar.selection {
         case .general: (window.title, window.subtitle) = ("General", "")
+        case .notifications: (window.title, window.subtitle) = ("Notifications", "")
         case .plugins: (window.title, window.subtitle) = ("Plugins", "")
         case .machine(let ref): (window.title, window.subtitle) = (name(ref), "")
         case .pane(let ref, let pane): (window.title, window.subtitle) = (pane.title, name(ref))

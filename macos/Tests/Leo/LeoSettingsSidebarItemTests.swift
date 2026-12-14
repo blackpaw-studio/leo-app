@@ -43,6 +43,7 @@ struct LeoSettingsSidebarItemTests {
     @Test func appPagesCarryNoMachine() {
         #expect(resolve(.general) == .init(item: .general, host: nil, tab: .general))
         #expect(resolve(.plugins) == .init(item: .plugins, host: nil, tab: .plugins))
+        #expect(resolve(.notifications) == .init(item: .notifications, host: nil, tab: .notifications))
     }
 
     @Test func aRenamedRemoteResolvesToItsNewName() {
@@ -109,6 +110,10 @@ struct LeoSettingsSidebarItemTests {
         #expect(item(.machines(nil)) == .machine(.local))
         #expect(item(.machines(nil), remembered: .plugins) == .machine(.local))
         #expect(item(.machines(nil), remembered: .machine(.remote(UUID()))) == .machine(.local))
+    }
+
+    @Test func notificationsEntryLandsOnNotifications() {
+        #expect(LeoSettingsEntry.notifications.item(remembered: .machine(.local), configurations: []) == .notifications)
     }
 
     @Test func pluginsEntryLandsOnPlugins() {

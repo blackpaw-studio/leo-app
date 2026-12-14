@@ -126,6 +126,14 @@ import Testing
         #expect(rig.controller.target?.selectedHost == .local)
     }
 
+    @Test func notificationsEntryOpensThePaneAndTitlesTheWindow() throws {
+        let rig = try rig()
+        rig.controller.show(.notifications)
+        defer { rig.controller.window?.close() }
+        #expect(rig.controller.sidebar?.selection == .notifications)
+        #expect(rig.controller.window?.title == "Notifications")
+    }
+
     @Test func generalAndPluginsAreRememberedToo() throws {
         let rig = try rig()
         rig.controller.show(.settings)

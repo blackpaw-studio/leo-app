@@ -64,17 +64,15 @@ struct LeoAttentionNotification: Equatable, Sendable {
 }
 
 /// Opt-in notification policy (Agents ▸ Agent Notifications…). `.alert` is
-/// requested only from `enable()`; a denial is explained once. Posts each
+/// requested only from `enable()`; a denial is reported to the caller. Posts each
 /// (host, agent, boot, revision) at most once, and never
 /// catches up on states that existed before enabling (the reducer only
 /// emits live transitions).
 @MainActor final class LeoAttentionController {
     private static let enabledKey = "leo.attentionNotifications.enabled"
-    private static let deniedInstructionsShownKey = "leo.attentionNotifications.deniedInstructionsShown"
 
     private let center: any LeoNotificationPosting
     private let defaults: UserDefaults
-    private let showDeniedInstructions: () -> Void
     /// Whether `host` still has a live feed; a batch from any other
     /// machine is late (it was removed or disabled meanwhile).
     private let isLive: (LeoHostID) -> Bool
@@ -84,13 +82,11 @@ struct LeoAttentionNotification: Equatable, Sendable {
     private var lastPosted: [LeoAgentRow.ID: LeoAttentionTransition] = [:]
 
     init(
-        center: any LeoNotificationPosting, defaults: UserDefaults, isLive: @escaping (LeoHostID) -> Bool,
-        showDeniedInstructions: @escaping () -> Void
+        center: any LeoNotificationPosting, defaults: UserDefaults, isLive: @escaping (LeoHostID) -> Bool
     ) {
         self.center = center
         self.defaults = defaults
         self.isLive = isLive
-        self.showDeniedInstructions = showDeniedInstructions
     }
 
     /// Called after the toggle changes (granted by `enable()`, or `disable()`),
@@ -99,13 +95,15 @@ struct LeoAttentionNotification: Equatable, Sendable {
 
     var isEnabled: Bool { defaults.bool(forKey: Self.enabledKey) }
 
-    func enable() async {
+    /// Asks the system for permission and turns the toggle on only if it is
+    /// granted. Returns the grant, so Settings can spring its switch back and
+    /// show how to fix a denial.
+    @discardableResult
+    func enable() async -> Bool {
         let granted = await center.requestAlertAuthorization()
         defaults.set(granted, forKey: Self.enabledKey)
         onEnabledChange?()
-        guard !granted, !defaults.bool(forKey: Self.deniedInstructionsShownKey) else { return }
-        defaults.set(true, forKey: Self.deniedInstructionsShownKey)
-        showDeniedInstructions()
+        return granted
     }
 
     func disable() {

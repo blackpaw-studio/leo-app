@@ -33,7 +33,7 @@ import Testing
         let center = center
         let defaults = LeoInMemoryDefaults()
         attention = LeoAttentionController(
-            center: center, defaults: defaults, isLive: { state.live.contains($0) }, showDeniedInstructions: {})
+            center: center, defaults: defaults, isLive: { state.live.contains($0) })
         coordinator = LeoAlertCoordinator(
             context: .init(
                 isEnabled: { state.isEnabled }, isLeoFrontmost: { state.isFrontmost }, canShowToast: { state.hasWindow },
