@@ -160,11 +160,26 @@ import Testing
         let quiet: [LeoChatFeedSignal] = [
             .event(.updated(message())), .resync, .agentSeen(agent: "alpha", seenAt: .distantPast),
             .event(.message(message(.permission))), .event(.message(message(.system))),
-            .event(.message(message(direction: .inbound))), .event(.message(message(sender: "client:laptop"))),
+            .event(.message(message(direction: .inbound))),
         ]
         for signal in quiet { await coordinator.chat(delivery(signal)) }
         #expect(toasts.visible.isEmpty)
         #expect(center.posted.isEmpty)
+    }
+
+    @Test func aClientPostInTheBackgroundGivesABannerPrefixedWithTheClient() async throws {
+        await enableBanners()
+        state.isFrontmost = false
+        await coordinator.chat(delivery(.event(.message(message(text: "Deploy finished", sender: "client:laptop")))))
+        let banner = try #require(center.posted.first)
+        #expect(banner.body == "laptop: Deploy finished")
+        #expect(toasts.visible.isEmpty)
+    }
+
+    @Test func aClientPostWhileFrontmostShowsAPrefixedToast() async {
+        await enableBanners()
+        await coordinator.chat(delivery(.event(.message(message(text: "Deploy finished", sender: "client:laptop")))))
+        #expect(toasts.visible.first?.line == "laptop: Deploy finished")
     }
 
     @Test func aFileWithNoTextGetsAStockLine() {

@@ -66,8 +66,8 @@ import LeoKit
 
     // MARK: Chat
 
-    /// A new message from an agent that the daemon would also push: not a
-    /// permission, system or `leo client` post, and not an update or resync.
+    /// A new message from an agent that the daemon would also push (a `leo
+    /// client` post included): not a permission or system one, and not an update or resync.
     func chat(_ delivery: LeoChatFeedDelivery) async {
         guard context.isEnabled(), context.isLive(delivery.host),
               case .event(.message(let message)) = delivery.signal, LeoAlertRouting.chatAlertWorthy(message) else { return }
@@ -104,9 +104,15 @@ import LeoKit
             isTargetFocusedAndVisible: isLookingAtIt)
     }
 
-    /// The first line of the message as plain text; a file or voice note
-    /// with no text gets a stock line.
+    /// The first line of the message as plain text, prefixed "<client>: " for a
+    /// `leo client` post like the push body; a file or voice note with no text
+    /// gets a stock line.
     static func line(for message: LeoChatMessage) -> String {
+        let text = bodyLine(for: message)
+        return message.senderLabel.map { "\($0): \(text)" } ?? text
+    }
+
+    private static func bodyLine(for message: LeoChatMessage) -> String {
         let plain = LeoMarkdownPlainText.plain(message.displayText)
         let first = plain.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }

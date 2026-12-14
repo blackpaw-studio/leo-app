@@ -9,7 +9,7 @@ enum LeoChatAutoOpen {
     /// terminal can answer, unlike an ask). Seeds, resyncs and updates to existing messages don't
     /// qualify; history pages don't pass through the relay at all.
     static func agent(sending delivery: LeoChatFeedDelivery) -> LeoAgentID? {
-        guard case .event(.message(let message)) = delivery.signal, LeoAlertRouting.isAgentChatMessage(message) else { return nil }
+        guard case .event(.message(let message)) = delivery.signal, LeoAlertRouting.chatAlertWorthy(message) else { return nil }
         return LeoAgentID(host: delivery.host, name: message.agent)
     }
 

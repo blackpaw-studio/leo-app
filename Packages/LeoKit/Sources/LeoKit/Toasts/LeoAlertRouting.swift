@@ -15,16 +15,11 @@ public enum LeoAlertRouting {
         return isLeoFrontmost && hasVisibleLeoWindow ? .toast : .banner
     }
 
-    /// A live message from the agent that isn't a system notice or a permission
-    /// prompt (which mirrors a dialog the terminal can answer, unlike an ask).
-    public static func isAgentChatMessage(_ message: LeoChatMessage) -> Bool {
-        message.isFromAgent && message.kind != .system && message.kind != .permission
-    }
-
-    /// Matches the daemon's push filter: agent messages only, and not a post a
-    /// `leo client` token made (`sender` set).
+    /// Matches the daemon's push filter: a message from the agent (posts a
+    /// `leo client` token makes included), not a system notice or a permission
+    /// prompt, which mirrors a dialog the terminal can answer, unlike an ask.
     public static func chatAlertWorthy(_ message: LeoChatMessage) -> Bool {
-        isAgentChatMessage(message) && message.sender == nil
+        message.isFromAgent && message.kind != .system && message.kind != .permission
     }
 }
 

@@ -45,13 +45,9 @@ struct LeoAlertRoutingTests {
         #expect(!LeoAlertRouting.chatAlertWorthy(message(.text, direction: .inbound)))
     }
 
-    @Test func clientPostsNeverAlert() {
-        #expect(!LeoAlertRouting.chatAlertWorthy(message(.text, sender: "client:laptop")))
-    }
-
-    @Test func autoOpenIgnoresTheSenderClause() {
-        #expect(LeoAlertRouting.isAgentChatMessage(message(.text, sender: "client:laptop")))
-        #expect(!LeoAlertRouting.isAgentChatMessage(message(.system)))
+    @Test func clientPostsAlertLikeAgentMessages() {
+        #expect(LeoAlertRouting.chatAlertWorthy(message(.text, sender: "client:laptop")))
+        #expect(!LeoAlertRouting.chatAlertWorthy(message(.system, sender: "client:laptop")))
     }
 
     @Test func attentionStatesMapToToastKinds() {
