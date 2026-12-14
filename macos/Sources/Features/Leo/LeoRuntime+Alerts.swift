@@ -10,7 +10,7 @@ extension LeoRuntime {
         LeoAlertCoordinator.Context(
             isEnabled: { runtime()?.attentionNotifications.isEnabled ?? false },
             isLeoFrontmost: { NSApp.isActive },
-            hasVisibleLeoWindow: { Self.hasVisibleLeoWindow() },
+            canShowToast: { Self.canShowToastNow() },
             isAgentFocused: { agent in
                 runtime()?.attachCoordinator.focusedIdentity.map { LeoAgentID(host: $0.host, name: $0.name) } == agent
             },
@@ -40,12 +40,12 @@ extension LeoRuntime {
         (NSApp.keyWindow?.windowController as? TerminalController)?.leoSession
     }
 
-    /// A Leo agent window is on screen: Settings and other Ghostty windows don't count.
-    static func hasVisibleLeoWindow() -> Bool {
-        TerminalController.all.contains { controller in
-            guard controller.leoSession != nil, let window = controller.window else { return false }
-            return window.isVisible && !window.isMiniaturized
-        }
+    /// A toast has somewhere to appear: the key window is a Leo agent window
+    /// that is on screen (not minimized, not covered). Settings or another
+    /// Ghostty window key, or no key window, means a banner.
+    static func canShowToastNow() -> Bool {
+        LeoToastEligibility.canShowToast(
+            keyWindow: NSApp.keyWindow, isLeoWindow: { ($0.windowController as? TerminalController)?.leoSession != nil })
     }
 
     /// A click on a toast.

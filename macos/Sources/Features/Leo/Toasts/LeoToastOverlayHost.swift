@@ -92,3 +92,15 @@ import SwiftUI
         overlay.isHidden = center.visible.isEmpty
     }
 }
+
+/// Whether a toast has a window to appear in.
+enum LeoToastEligibility {
+    static func canShowToast(keyWindowIsLeo: Bool, occlusionState: NSWindow.OcclusionState) -> Bool {
+        keyWindowIsLeo && occlusionState.contains(.visible)
+    }
+
+    static func canShowToast(keyWindow: NSWindow?, isLeoWindow: (NSWindow) -> Bool) -> Bool {
+        guard let keyWindow else { return false }
+        return canShowToast(keyWindowIsLeo: isLeoWindow(keyWindow), occlusionState: keyWindow.occlusionState)
+    }
+}

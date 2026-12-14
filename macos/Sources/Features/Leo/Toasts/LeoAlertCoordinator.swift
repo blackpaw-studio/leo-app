@@ -10,8 +10,8 @@ import LeoKit
         /// Agents ▸ Agent Notifications is on.
         var isEnabled: () -> Bool
         var isLeoFrontmost: () -> Bool
-        /// A Leo agent window is on screen (not minimized, not just Settings).
-        var hasVisibleLeoWindow: () -> Bool
+        /// The key window is a Leo agent window on screen, where a toast can appear.
+        var canShowToast: () -> Bool
         /// A terminal of the agent has focus in the front window.
         var isAgentFocused: (LeoAgentID) -> Bool
         /// The agent's chat is showing in the key window.
@@ -93,14 +93,14 @@ import LeoKit
     func chatOpened(_ agent: LeoAgentID) { toasts.dismiss(target: .chat(agent)) }
 
     /// A banner delivered while Leo is in front shows only when there is no window for a toast.
-    func shouldPresentBanner() -> Bool { !context.hasVisibleLeoWindow() }
+    func shouldPresentBanner() -> Bool { !context.canShowToast() }
 
     // MARK: Routing
 
     private func route(for agent: LeoAgentID, isChatAlert: Bool) -> LeoAlertRoute {
         let isLookingAtIt = isChatAlert ? context.isChatVisible(agent) : context.isAgentFocused(agent)
         return LeoAlertRouting.route(
-            isLeoFrontmost: context.isLeoFrontmost(), hasVisibleLeoWindow: context.hasVisibleLeoWindow(),
+            isLeoFrontmost: context.isLeoFrontmost(), hasVisibleLeoWindow: context.canShowToast(),
             isTargetFocusedAndVisible: isLookingAtIt)
     }
 

@@ -36,7 +36,7 @@ import Testing
             center: center, defaults: defaults, isLive: { state.live.contains($0) }, showDeniedInstructions: {})
         coordinator = LeoAlertCoordinator(
             context: .init(
-                isEnabled: { state.isEnabled }, isLeoFrontmost: { state.isFrontmost }, hasVisibleLeoWindow: { state.hasWindow },
+                isEnabled: { state.isEnabled }, isLeoFrontmost: { state.isFrontmost }, canShowToast: { state.hasWindow },
                 isAgentFocused: { state.focused.contains($0) }, isChatVisible: { state.chatVisible.contains($0) },
                 displayName: { $0 == Self.alpha ? "Alpha Prime" : nil }, isLive: { state.live.contains($0) }),
             toasts: toasts, attentionBanners: attention, center: center)
