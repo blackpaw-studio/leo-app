@@ -1,0 +1,104 @@
+import Foundation
+
+@testable import Ghostty
+@testable import LeoKit
+
+/// A clock the test advances by hand. `sleep` suspends until `advance` reaches
+/// it, and honours cancellation, like the real one.
+@MainActor final class LeoPresenceClock {
+    private struct Sleeper {
+        let id: UUID
+        let wake: TimeInterval
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    private(set) var now: TimeInterval = 0
+    private var sleepers: [Sleeper] = []
+
+    func sleep(_ seconds: TimeInterval) async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()); return }
+                sleepers.append(Sleeper(id: id, wake: now + seconds, continuation: continuation))
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancel(id) }
+        }
+    }
+
+    private func cancel(_ id: UUID) {
+        guard let index = sleepers.firstIndex(where: { $0.id == id }) else { return }
+        sleepers.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
+    /// Moves time forward, waking each sleeper at its own moment (so a sleeper
+    /// that schedules another inside the window is honoured) and letting the
+    /// woken work run before time moves on.
+    func advance(by seconds: TimeInterval) async {
+        let target = now + seconds
+        await settle()
+        while let next = sleepers.map(\.wake).filter({ $0 <= target }).min() {
+            now = max(now, next)
+            let due = sleepers.filter { $0.wake <= now }
+            sleepers.removeAll { $0.wake <= now }
+            for sleeper in due { sleeper.continuation.resume() }
+            await settle()
+        }
+        now = target
+    }
+
+    /// Lets queued main-actor work run.
+    func settle() async {
+        for _ in 0..<30 { await Task.yield() }
+    }
+}
+
+@MainActor final class LeoFakePresenceSystem: LeoPresenceSystem {
+    private let clock: LeoPresenceClock
+    private var lastInputAt: TimeInterval = 0
+    var isScreenLocked = false
+    private var handler: (@MainActor (LeoPresenceSystemEvent) -> Void)?
+
+    init(clock: LeoPresenceClock) { self.clock = clock }
+
+    func idleSeconds() -> TimeInterval { clock.now - lastInputAt }
+    func userDidInput() { lastInputAt = clock.now }
+
+    func observe(_ changed: @escaping @MainActor (LeoPresenceSystemEvent) -> Void) -> AnyObject {
+        handler = changed
+        return NSObject()
+    }
+
+    func fire(_ event: LeoPresenceSystemEvent) { handler?(event) }
+}
+
+/// Records presence calls as "put" / "delete".
+actor LeoFakePresenceDaemon: LeoDaemonClient {
+    private(set) var calls: [String] = []
+    private let failure: (any Error)?
+
+    init(failure: (any Error)? = nil) { self.failure = failure }
+
+    func putPresence(clientID: UUID, ttl: TimeInterval) async throws {
+        calls.append("put")
+        if let failure { throw failure }
+    }
+
+    func deletePresence(clientID: UUID) async throws {
+        calls.append("delete")
+        if let failure { throw failure }
+    }
+
+    func listAgents() async throws -> [LeoAgent] { [] }
+    func spawn(_ request: LeoSpawnRequest) async throws -> LeoAgent { fatalError() }
+    func start(_ name: String) async throws { fatalError() }
+    func stop(_ name: String, wakeOnMessage: Bool?) async throws { fatalError() }
+    func restart(_ name: String) async throws -> LeoAgent { fatalError() }
+    func reset(_ name: String) async throws { fatalError() }
+    func setTemplate(_ name: String, template: String) async throws { fatalError() }
+    func rename(_ name: String, newName: String) async throws -> LeoAgent { fatalError() }
+    func delete(_ name: String, force: Bool?, deleteBranch: Bool?) async throws { fatalError() }
+    func deletePlan(_ name: String) async throws -> LeoDeletePlan { fatalError() }
+    func logs(_ name: String, lines: Int?) async throws -> String { fatalError() }
+}

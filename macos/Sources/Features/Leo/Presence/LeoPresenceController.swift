@@ -1,0 +1,161 @@
+import Combine
+import Foundation
+import LeoKit
+import OSLog
+
+/// Tells every connected daemon host that this Mac is at the keyboard, so the
+/// daemons hold their iOS pushes (see `LeoPresence`). Pure decisions live in
+/// LeoKit; this owns the system sources, the timers and the requests.
+@MainActor final class LeoPresenceController {
+    private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
+    /// How long quit waits for the DELETEs.
+    static let relinquishBound: TimeInterval = 1
+
+    private let system: any LeoPresenceSystem
+    private let isToggleOn: () -> Bool
+    private let connectedHosts: AnyPublisher<Set<LeoHostID>, Never>
+    private let client: (LeoHostID) -> (any LeoDaemonClient)?
+    private let clientID: UUID
+    private let uptime: () -> TimeInterval
+    private let sleep: (TimeInterval) async throws -> Void
+
+    private var heartbeat = LeoPresenceHeartbeat()
+    private var connected: Set<LeoHostID> = []
+    private var isAsleep = false
+    private var isStopped = false
+    private var hostsSubscription: AnyCancellable?
+    private var systemObservation: AnyObject?
+    private var scheduled: Task<Void, Never>?
+    private var inFlight: [UUID: Task<Void, Never>] = [:]
+    /// Hosts whose last failure was already logged; cleared by a success.
+    private var loggedFailures: Set<LeoHostID> = []
+
+    init(
+        system: any LeoPresenceSystem, isToggleOn: @escaping () -> Bool,
+        connectedHosts: AnyPublisher<Set<LeoHostID>, Never>,
+        client: @escaping (LeoHostID) -> (any LeoDaemonClient)?, clientID: UUID,
+        uptime: @escaping () -> TimeInterval, sleep: @escaping (TimeInterval) async throws -> Void
+    ) {
+        self.system = system
+        self.isToggleOn = isToggleOn
+        self.connectedHosts = connectedHosts
+        self.client = client
+        self.clientID = clientID
+        self.uptime = uptime
+        self.sleep = sleep
+    }
+
+    func start() {
+        guard hostsSubscription == nil else { return }
+        systemObservation = system.observe { [weak self] event in self?.handle(event) }
+        hostsSubscription = connectedHosts.sink { [weak self] hosts in
+            // The publisher fires inside the registry's state change, before
+            // the clients are bound: evaluate on the next main-actor turn.
+            Task { @MainActor in
+                guard let self else { return }
+                self.connected = hosts
+                self.evaluate()
+            }
+        }
+        evaluate()
+    }
+
+    /// Agents ▸ Agent Notifications turned on or off.
+    func toggleChanged() { evaluate() }
+
+    /// Quit: withdraws presence from every host, waiting at most
+    /// `relinquishBound`. TTL expiry covers whatever this misses.
+    func relinquish() async {
+        isStopped = true
+        scheduled?.cancel()
+        let commands = heartbeat.step(now: uptime(), isPresent: false, connected: connected)
+        await drain()
+        let sends = commands.map(send)
+        let bound = sleep
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { for task in sends { await task.value } }
+            group.addTask { try? await bound(Self.relinquishBound) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    /// Waits for the requests sent so far. Tests use it to observe them.
+    func drain() async {
+        for task in Array(inFlight.values) { await task.value }
+    }
+
+    // MARK: Evaluation
+
+    private func handle(_ event: LeoPresenceSystemEvent) {
+        switch event {
+        case .willSleep: isAsleep = true
+        case .didWake: isAsleep = false
+        case .locked, .unlocked: break
+        }
+        evaluate()
+    }
+
+    private func evaluate() {
+        guard !isStopped else { return }
+        let inputs = LeoPresenceInputs(
+            isToggleOn: isToggleOn(), isScreenLocked: system.isScreenLocked, isAsleep: isAsleep,
+            idleSeconds: system.idleSeconds())
+        let now = uptime()
+        let commands = heartbeat.step(now: now, isPresent: LeoPresence.isPresent(inputs), connected: connected)
+        for command in commands { _ = send(command) }
+        scheduleNextEvaluation(inputs: inputs, now: now)
+    }
+
+    private func scheduleNextEvaluation(inputs: LeoPresenceInputs, now: TimeInterval) {
+        scheduled?.cancel()
+        let delays = [heartbeat.nextDeadline.map { max($0 - now, 0) }, LeoPresence.nextCheck(inputs: inputs)].compactMap { $0 }
+        guard let delay = delays.min() else { return }
+        let wait = sleep
+        scheduled = Task { [weak self] in
+            do { try await wait(delay) } catch { return }
+            self?.evaluate()
+        }
+    }
+
+    // MARK: Requests
+
+    @discardableResult
+    private func send(_ command: LeoPresenceCommand) -> Task<Void, Never> {
+        let host: LeoHostID
+        switch command {
+        case .put(let target), .delete(let target): host = target
+        }
+        let id = UUID()
+        let clientID = clientID
+        let daemon = client(host)
+        let task = Task { [weak self] in
+            var failure: (any Error)?
+            do {
+                switch command {
+                case .put: try await daemon?.putPresence(clientID: clientID, ttl: LeoPresencePolicy.ttl)
+                case .delete: try await daemon?.deletePresence(clientID: clientID)
+                }
+            } catch {
+                failure = error
+            }
+            self?.finished(id, host: host, failure: failure)
+        }
+        inFlight[id] = task
+        return task
+    }
+
+    private func finished(_ id: UUID, host: LeoHostID, failure: (any Error)?) {
+        inFlight[id] = nil
+        guard let failure else {
+            loggedFailures.remove(host)
+            return
+        }
+        guard loggedFailures.insert(host).inserted else { return }
+        if failure as? LeoPresenceError == .unsupported {
+            Self.logger.info("presence: \(host.displayName, privacy: .public) has no presence routes (older daemon)")
+        } else {
+            Self.logger.error("presence: \(host.displayName, privacy: .public) failed: \(failure.localizedDescription, privacy: .public)")
+        }
+    }
+}

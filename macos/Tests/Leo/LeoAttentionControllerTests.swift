@@ -66,6 +66,17 @@ import Testing
         #expect(center.authorizationRequests == 0)
     }
 
+    @Test func toggleChangesNotifyTheObserver() async {
+        let (controller, _, _) = makeController()
+        var changes = 0
+        controller.onEnabledChange = { changes += 1 }
+
+        await controller.enable()
+        #expect(changes == 1)
+        controller.disable()
+        #expect(changes == 2)
+    }
+
     @Test func enablingRequestsAlertAuthorizationThenPostsLiveTransitionsOnce() async {
         let (controller, center, _) = makeController()
 

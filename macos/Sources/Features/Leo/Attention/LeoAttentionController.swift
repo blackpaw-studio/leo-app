@@ -92,17 +92,25 @@ struct LeoAttentionNotification: Equatable, Sendable {
         self.showDeniedInstructions = showDeniedInstructions
     }
 
+    /// Called after the toggle changes (granted by `enable()`, or `disable()`),
+    /// so presence follows it without observing defaults.
+    var onEnabledChange: (() -> Void)?
+
     var isEnabled: Bool { defaults.bool(forKey: Self.enabledKey) }
 
     func enable() async {
         let granted = await center.requestAlertAuthorization()
         defaults.set(granted, forKey: Self.enabledKey)
+        onEnabledChange?()
         guard !granted, !defaults.bool(forKey: Self.deniedInstructionsShownKey) else { return }
         defaults.set(true, forKey: Self.deniedInstructionsShownKey)
         showDeniedInstructions()
     }
 
-    func disable() { defaults.set(false, forKey: Self.enabledKey) }
+    func disable() {
+        defaults.set(false, forKey: Self.enabledKey)
+        onEnabledChange?()
+    }
 
     var rememberedPostCount: Int { lastPosted.count }
 
