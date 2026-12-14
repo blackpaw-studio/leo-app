@@ -268,6 +268,7 @@ import LeoKit
         notificationCenter: any LeoNotificationPosting = LeoUserNotificationCenter(),
         presenceSystem: any LeoPresenceSystem = LeoSystemPresenceSources(),
         notificationSettings: any LeoNotificationSettingsSource = LeoUserNotificationSettings(),
+        sleepGate: any LeoSleepGating = LeoSystemSleepGate(),
         focusedAgentSink: (@Sendable (LeoAgentRow.ID?) async -> Void)? = nil,
         wakeNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter,
         appActivationNotifications: NotificationCenter = .default,
@@ -575,6 +576,7 @@ import LeoKit
         let presence = LeoPresenceController(
             system: presenceSystem, isToggleOn: { weakSelf?.attentionNotifications.isEnabled ?? false },
             settings: notificationSettings,
+            sleepGate: sleepGate,
             connectedHosts: Self.presenceHosts(machines: machines, clients: clients, isLive: { weakSelf?.isFeedLive($0) ?? false }),
             client: { clients.daemon(for: $0) }, clientID: LeoPresenceClientID.load(from: defaults),
             uptime: { ProcessInfo.processInfo.systemUptime }, sleep: { try await Task.sleep(for: .seconds($0)) })

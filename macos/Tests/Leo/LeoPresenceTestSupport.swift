@@ -150,3 +150,23 @@ final class LeoFakeNotificationSettings: LeoNotificationSettingsSource, @uncheck
 
     func isAlertAuthorized() async -> Bool { isAuthorized }
 }
+
+/// Stands in for IOKit's sleep notification: `sleep()` delivers "the system is
+/// about to sleep" and returns once the controller acknowledges it.
+final class LeoFakeSleepGate: LeoSleepGating, @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (@Sendable (@escaping @Sendable () -> Void) -> Void)?
+
+    func start(_ willSleep: @escaping @Sendable (_ acknowledge: @escaping @Sendable () -> Void) -> Void) {
+        lock.withLock { handler = willSleep }
+    }
+
+    var isStarted: Bool { lock.withLock { handler != nil } }
+
+    func sleep() async {
+        let current = lock.withLock { handler }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            current?({ continuation.resume() })
+        }
+    }
+}

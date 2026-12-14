@@ -10,10 +10,13 @@ import OSLog
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
     /// How long quit waits for the DELETEs.
     static let relinquishBound: TimeInterval = 1
+    /// How long going to sleep waits for the DELETEs before it lets the system go.
+    static let sleepHoldBound: TimeInterval = 1
 
     private let system: any LeoPresenceSystem
     private let isToggleOn: () -> Bool
     private let settings: any LeoNotificationSettingsSource
+    private let sleepGate: (any LeoSleepGating)?
     private let connectedHosts: AnyPublisher<Set<LeoHostID>, Never>
     private let client: (LeoHostID) -> (any LeoDaemonClient)?
     private let clientID: UUID
@@ -38,6 +41,7 @@ import OSLog
 
     init(
         system: any LeoPresenceSystem, isToggleOn: @escaping () -> Bool, settings: any LeoNotificationSettingsSource,
+        sleepGate: (any LeoSleepGating)? = nil,
         connectedHosts: AnyPublisher<Set<LeoHostID>, Never>,
         client: @escaping (LeoHostID) -> (any LeoDaemonClient)?, clientID: UUID,
         uptime: @escaping () -> TimeInterval, sleep: @escaping (TimeInterval) async throws -> Void
@@ -45,6 +49,7 @@ import OSLog
         self.system = system
         self.isToggleOn = isToggleOn
         self.settings = settings
+        self.sleepGate = sleepGate
         self.connectedHosts = connectedHosts
         self.client = client
         self.clientID = clientID
@@ -64,8 +69,34 @@ import OSLog
                 self.evaluate()
             }
         }
+        sleepGate?.start { [weak self] acknowledge in
+            // Off the main thread: hop over, withdraw, then let the system sleep.
+            Task { @MainActor in
+                await self?.withdrawForSleep()
+                acknowledge()
+            }
+        }
         evaluate()
         refreshAuthorization()
+    }
+
+    /// The system is about to sleep: sends the DELETEs now and waits for them
+    /// (at most `sleepHoldBound`), because after sleep begins the network is
+    /// gone and the host would keep this Mac "present" for the rest of the TTL.
+    private func withdrawForSleep() async {
+        guard !isStopped else { return }
+        isAsleep = true
+        evaluate()
+        await Self.wait(for: Array(inFlight.values), upTo: Self.sleepHoldBound)
+    }
+
+    private nonisolated static func wait(for tasks: [Task<Void, Never>], upTo bound: TimeInterval) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { for task in tasks { await task.value } }
+            group.addTask { try? await Task.sleep(for: .seconds(bound)) }
+            await group.next()
+            group.cancelAll()
+        }
     }
 
     /// Re-reads the system's notification permission (at launch and whenever

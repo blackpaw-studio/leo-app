@@ -17,6 +17,7 @@ import UserNotifications
     private let controller: LeoPresenceController
     private let toggle = ToggleBox()
     private let settings = LeoFakeNotificationSettings()
+    private let gate = LeoFakeSleepGate()
     private let mars = LeoHostID.remote("mars")
 
     final class ToggleBox { var isOn = true }
@@ -31,7 +32,7 @@ import UserNotifications
         self.system = system
         self.remote = remote
         controller = LeoPresenceController(
-            system: system, isToggleOn: { toggle.isOn }, settings: settings, connectedHosts: hosts.eraseToAnyPublisher(),
+            system: system, isToggleOn: { toggle.isOn }, settings: settings, sleepGate: gate, connectedHosts: hosts.eraseToAnyPublisher(),
             client: { $0 == .local ? local : ($0 == mars ? remote : nil) }, clientID: UUID(),
             uptime: { clock.now }, sleep: { try await clock.sleep($0) })
     }
@@ -132,6 +133,32 @@ import UserNotifications
         await advance(600)
         #expect(await local.calls == ["put", "delete"])
         #expect(await remote.calls == ["put", "delete"])
+    }
+
+    @Test func theSystemWaitsForTheDeletesBeforeItSleeps() async {
+        controller.start()
+        await connect([.local, mars])
+        #expect(await local.calls == ["put"])
+        await gate.sleep()
+        // By the time the system is let go, every host has seen its DELETE.
+        #expect(await local.calls == ["put", "delete"])
+        #expect(await remote.calls == ["put", "delete"])
+    }
+
+    @Test func sleepIsLetThroughAtOnceWhenThereIsNothingToWithdraw() async {
+        toggle.isOn = false
+        controller.start()
+        await connect([.local])
+        await gate.sleep()
+        #expect(await local.calls.isEmpty)
+    }
+
+    @Test func sleepIsLetThroughAfterQuit() async {
+        controller.start()
+        await connect([.local])
+        await controller.relinquish()
+        await gate.sleep()
+        #expect(await local.calls == ["put", "delete"])
     }
 
     @Test func revokedNotificationPermissionWithdrawsPresence() async {
