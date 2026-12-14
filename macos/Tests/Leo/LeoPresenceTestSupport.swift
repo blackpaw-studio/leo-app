@@ -108,6 +108,15 @@ actor LeoFakePresenceDaemon: LeoDaemonClient {
         heldPuts = []
     }
 
+    /// How many support probes (`GET`) arrived. Kept out of `calls`, which
+    /// tracks claims and withdrawals.
+    private(set) var probes = 0
+
+    func probePresence() async throws {
+        probes += 1
+        if let failure { throw failure }
+    }
+
     func putPresence(clientID: UUID, ttl: TimeInterval) async throws {
         calls.append("put")
         timeline.append("put:start")
@@ -139,16 +148,21 @@ actor LeoFakePresenceDaemon: LeoDaemonClient {
 
 final class LeoFakeNotificationSettings: LeoNotificationSettingsSource, @unchecked Sendable {
     private let lock = NSLock()
-    private var authorized: Bool
+    private var current: LeoAlertPermission
 
-    init(authorized: Bool = true) { self.authorized = authorized }
+    init(authorized: Bool = true) { current = authorized ? .allowed : .notAllowed }
 
-    var isAuthorized: Bool {
-        get { lock.withLock { authorized } }
-        set { lock.withLock { authorized = newValue } }
+    var permission: LeoAlertPermission {
+        get { lock.withLock { current } }
+        set { lock.withLock { current = newValue } }
     }
 
-    func isAlertAuthorized() async -> Bool { isAuthorized }
+    var isAuthorized: Bool {
+        get { permission == .allowed }
+        set { permission = newValue ? .allowed : .notAllowed }
+    }
+
+    func alertPermission() async -> LeoAlertPermission { permission }
 }
 
 /// Stands in for IOKit's sleep notification: `sleep()` delivers "the system is

@@ -236,14 +236,31 @@ import UserNotifications
     }
 }
 
-struct LeoNotificationSettingsTests {
-    @Test func onlyAuthorizedWithAlertsEnabledAllowsPresence() {
-        let allows = LeoUserNotificationSettings.allowsAlerts
-        #expect(allows(.authorized, .enabled))
-        #expect(!allows(.authorized, .disabled))
-        #expect(!allows(.authorized, .notSupported))
-        #expect(!allows(.denied, .enabled))
-        #expect(!allows(.notDetermined, .enabled))
-        #expect(!allows(.provisional, .enabled))
+struct LeoNotificationPermissionTests {
+    private func permission(_ status: UNAuthorizationStatus, _ alert: UNNotificationSetting) -> LeoAlertPermission {
+        LeoUserNotificationSettings.permission(status: status, alert: alert)
+    }
+
+    @Test func authorizedWithAlertsEnabledIsAllowed() {
+        #expect(permission(.authorized, .enabled) == .allowed)
+    }
+
+    @Test func provisionalCountsAsAuthorized() {
+        #expect(permission(.provisional, .enabled) == .allowed)
+        #expect(permission(.provisional, .disabled) == .alertsOff)
+    }
+
+    @Test(arguments: [UNNotificationSetting.disabled, .notSupported])
+    func authorizedWithoutAlertsIsAlertsOff(alert: UNNotificationSetting) {
+        #expect(permission(.authorized, alert) == .alertsOff)
+    }
+
+    @Test func deniedIsNotAllowedWhateverTheAlertSetting() {
+        #expect(permission(.denied, .enabled) == .notAllowed)
+        #expect(permission(.denied, .disabled) == .notAllowed)
+    }
+
+    @Test func notDeterminedIsNotAsked() {
+        #expect(permission(.notDetermined, .enabled) == .notAsked)
     }
 }

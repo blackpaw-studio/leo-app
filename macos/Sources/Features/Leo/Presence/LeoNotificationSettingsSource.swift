@@ -1,18 +1,27 @@
+import LeoKit
 import UserNotifications
 
-/// Whether the system lets Leo show alerts. Presence is claimed only while it
-/// does: with alerts off the Mac shows nothing, so the phone must keep buzzing.
+/// How the system treats Leo's alerts. Presence is claimed only while it
+/// allows them: with alerts off the Mac shows nothing, so the phone must keep
+/// buzzing.
 protocol LeoNotificationSettingsSource: Sendable {
-    func isAlertAuthorized() async -> Bool
+    func alertPermission() async -> LeoAlertPermission
 }
 
 struct LeoUserNotificationSettings: LeoNotificationSettingsSource {
-    func isAlertAuthorized() async -> Bool {
+    func alertPermission() async -> LeoAlertPermission {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        return Self.allowsAlerts(status: settings.authorizationStatus, alert: settings.alertSetting)
+        return Self.permission(status: settings.authorizationStatus, alert: settings.alertSetting)
     }
 
-    static func allowsAlerts(status: UNAuthorizationStatus, alert: UNNotificationSetting) -> Bool {
-        status == .authorized && alert == .enabled
+    /// Provisional counts as authorized. An authorized app whose alert style
+    /// is off in System Settings gets its own state, because the fix differs.
+    static func permission(status: UNAuthorizationStatus, alert: UNNotificationSetting) -> LeoAlertPermission {
+        switch status {
+        case .authorized, .provisional: alert == .enabled ? .allowed : .alertsOff
+        case .denied: .notAllowed
+        case .notDetermined: .notAsked
+        @unknown default: .notAllowed
+        }
     }
 }

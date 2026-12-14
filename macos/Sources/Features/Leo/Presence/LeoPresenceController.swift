@@ -6,7 +6,7 @@ import OSLog
 /// Tells every connected daemon host that this Mac is at the keyboard, so the
 /// daemons hold their iOS pushes (see `LeoPresence`). Pure decisions live in
 /// LeoKit; this owns the system sources, the timers and the requests.
-@MainActor final class LeoPresenceController {
+@MainActor final class LeoPresenceController: ObservableObject {
     private static let logger = Logger(subsystem: "studio.blackpaw.leo.macos", category: "leo")
     /// How long quit waits for the DELETEs.
     static let relinquishBound: TimeInterval = 1
@@ -23,12 +23,19 @@ import OSLog
     private let uptime: () -> TimeInterval
     private let sleep: (TimeInterval) async throws -> Void
 
+    /// Why phone pushes are or aren't being held, for the Notifications pane.
+    @Published private(set) var status = LeoPresenceStatus.initial
+
     private var heartbeat = LeoPresenceHeartbeat()
     private var connected: Set<LeoHostID> = []
     private var isAsleep = false
     /// System notification permission; unknown (so not present) until read.
-    private var isAuthorized = false
+    private var permission = LeoAlertPermission.notAsked
     private var isStopped = false
+    /// Hosts whose last PUT succeeded (and no DELETE has gone out since).
+    private var claimed: Set<LeoHostID> = []
+    /// Hosts whose daemon answered a presence request with "no such route".
+    private var unsupported: Set<LeoHostID> = []
     private var hostsSubscription: AnyCancellable?
     private var systemObservation: AnyObject?
     private var scheduled: Task<Void, Never>?
@@ -65,8 +72,7 @@ import OSLog
             // the clients are bound: evaluate on the next main-actor turn.
             Task { @MainActor in
                 guard let self else { return }
-                self.connected = hosts
-                self.evaluate()
+                self.hostsChanged(hosts)
             }
         }
         sleepGate?.start { [weak self] acknowledge in
@@ -78,6 +84,40 @@ import OSLog
         }
         evaluate()
         refreshAuthorization()
+    }
+
+    /// New hosts are probed for presence support at once: with alerts off or
+    /// the Mac away no PUT goes out, and the pane still has to say whether the
+    /// daemon is too old. A host that left forgets what was learned about it.
+    private func hostsChanged(_ hosts: Set<LeoHostID>) {
+        let arrived = hosts.subtracting(connected)
+        connected = hosts
+        claimed.formIntersection(hosts)
+        unsupported.formIntersection(hosts)
+        for host in arrived { probe(host) }
+        evaluate()
+    }
+
+    private func probe(_ host: LeoHostID) {
+        guard let daemon = client(host) else { return }
+        let id = UUID()
+        let task = Task { [weak self] in
+            var failure: (any Error)?
+            do { try await daemon.probePresence() } catch { failure = error }
+            self?.probed(id, host: host, failure: failure)
+        }
+        inFlight[id] = task
+    }
+
+    private func probed(_ id: UUID, host: LeoHostID, failure: (any Error)?) {
+        inFlight[id] = nil
+        guard connected.contains(host) else { return }
+        if failure as? LeoPresenceError == .unsupported {
+            unsupported.insert(host)
+        } else if failure == nil {
+            unsupported.remove(host)
+        }
+        publishStatus()
     }
 
     /// The system is about to sleep: sends the DELETEs now and waits for them
@@ -104,9 +144,9 @@ import OSLog
     func refreshAuthorization() {
         Task { @MainActor [weak self] in
             guard let self, !self.isStopped else { return }
-            let authorized = await self.settings.isAlertAuthorized()
-            guard authorized != self.isAuthorized else { return }
-            self.isAuthorized = authorized
+            let permission = await self.settings.alertPermission()
+            guard permission != self.permission else { return }
+            self.permission = permission
             self.evaluate()
         }
     }
@@ -165,15 +205,28 @@ import OSLog
         evaluate()
     }
 
+    private func currentInputs() -> LeoPresenceInputs {
+        LeoPresenceInputs(
+            isToggleOn: isToggleOn() && permission == .allowed, isScreenLocked: system.isScreenLocked, isAsleep: isAsleep,
+            idleSeconds: system.idleSeconds())
+    }
+
+    private func publishStatus() {
+        let next = LeoPresenceStatus(
+            isToggleOn: isToggleOn(), permission: permission,
+            isAway: isToggleOn() && permission == .allowed && !LeoPresence.isPresent(currentInputs()),
+            connected: Array(connected), claimed: claimed, unsupported: unsupported)
+        if next != status { status = next }
+    }
+
     private func evaluate() {
         guard !isStopped else { return }
-        let inputs = LeoPresenceInputs(
-            isToggleOn: isToggleOn() && isAuthorized, isScreenLocked: system.isScreenLocked, isAsleep: isAsleep,
-            idleSeconds: system.idleSeconds())
+        let inputs = currentInputs()
         let now = uptime()
         let commands = heartbeat.step(now: now, isPresent: LeoPresence.isPresent(inputs), connected: connected)
         for command in commands { _ = send(command) }
         scheduleNextEvaluation(inputs: inputs, now: now)
+        publishStatus()
     }
 
     private func scheduleNextEvaluation(inputs: LeoPresenceInputs, now: TimeInterval) {
@@ -210,16 +263,17 @@ import OSLog
             } catch {
                 failure = error
             }
-            self?.finished(id, host: host, failure: failure)
+            self?.finished(id, host: host, command: command, failure: failure)
         }
         inFlight[id] = task
         tails[host] = task
         return task
     }
 
-    private func finished(_ id: UUID, host: LeoHostID, failure: (any Error)?) {
+    private func finished(_ id: UUID, host: LeoHostID, command: LeoPresenceCommand, failure: (any Error)?) {
         if let task = inFlight[id], tails[host] == task { tails[host] = nil }
         inFlight[id] = nil
+        recordOutcome(host: host, command: command, failure: failure)
         guard let failure else {
             loggedFailures.remove(host)
             return
@@ -230,5 +284,18 @@ import OSLog
         } else {
             Self.logger.error("presence: \(host.displayName, privacy: .public) failed: \(failure.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// A PUT that landed claims the host; a DELETE, or any failure, releases it.
+    private func recordOutcome(host: LeoHostID, command: LeoPresenceCommand, failure: (any Error)?) {
+        guard connected.contains(host) else { return }
+        if case .put = command, failure == nil {
+            claimed.insert(host)
+            unsupported.remove(host)
+        } else {
+            claimed.remove(host)
+        }
+        if failure as? LeoPresenceError == .unsupported { unsupported.insert(host) }
+        publishStatus()
     }
 }
