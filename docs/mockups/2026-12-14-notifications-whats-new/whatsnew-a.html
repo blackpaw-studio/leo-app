@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What's New · A · hero cards</title>
+<link rel="stylesheet" href="mac.css">
+<style>
+  .sheet { top: 46px; width: 540px; padding: 24px 24px 20px; }
+  .wn-title { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; margin: 0 2px 16px; }
+  .cards { display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--card); border-radius: 14px; box-shadow: 0 0 0 0.5px var(--card-edge), 0 1px 3px rgba(0,0,0,0.05); padding: 16px; display: grid; grid-template-columns: 48px 1fr; column-gap: 14px; }
+  .tile { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .tile .ic { width: 26px; height: 26px; }
+  .tile.blue { background: linear-gradient(160deg, #3aa0ff, #0a6cff); }
+  .tile.gray { background: var(--fill); color: var(--label-2); }
+  .card h3 { margin: 2px 0 4px; font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .card p { margin: 0; color: var(--label-2); line-height: 1.45; }
+  .card .act { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 12px; }
+  .btn.tint { background: var(--accent-soft); color: var(--accent); box-shadow: none; height: 28px; padding: 0 14px; }
+  .card.ph { box-shadow: 0 0 0 1px var(--card-edge); background: transparent; border: 1px dashed var(--label-3); }
+  .sheet-foot { margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="window" style="width:1180px;height:760px" id="backdrop"></div>
+</div>
+<script src="mainwindow.js"></script>
+<script>
+  document.getElementById('backdrop').insertAdjacentHTML('beforeend', `
+  <div class="sheet" role="dialog" aria-label="What’s new in Leo">
+    <div class="wn-title">What’s new in Leo 0.41.4</div>
+    <div class="cards">
+      <div class="card">
+        <div class="tile blue"><i class="ic" data-i="iphoneSlash" data-w="1.4"></i></div>
+        <div>
+          <h3>Your phone stays quiet while you’re at your Mac</h3>
+          <p>When you’re active here, Leo holds pushes to the iPhone app and shows alerts on the Mac instead. Needs Mac alerts on.</p>
+        </div>
+        <div class="act"><span class="btn tint">Turn On Mac Alerts</span></div>
+      </div>
+      <div class="card ph">
+        <div class="tile gray"><i class="ic" data-i="sparkles" data-w="1.3"></i></div>
+        <div>
+          <h3>Placeholder card</h3>
+          <p>Stand-in for a later feature, to show how cards stack.</p>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-foot"><span class="btn pri lg" style="min-width:84px">Done</span></div>
+  </div>`);
+</script>
+<script src="icons.js"></script>
+</body>
+</html>

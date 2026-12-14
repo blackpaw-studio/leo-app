@@ -1,0 +1,153 @@
+/* Notifications pane + What's New mockups: macOS 26 chrome, Settings grouped
+   Form (matches real/ screenshots of LeoGeneralSettingsView), Leo main window.
+   Semantic tokens only; ?theme=dark (icons.js) flips them. */
+:root {
+  --desk-a: #d9e2ec; --desk-b: #e8e1ee;
+  --win-bg: #ffffff;
+  --side-bg: #ecebee;
+  --form-bg: #ffffff;
+  --group: #f4f4f6;
+  --card: #ffffff;
+  --card-edge: rgba(0, 0, 0, 0.08);
+  --sep: rgba(0, 0, 0, 0.085);
+  --label: rgba(0, 0, 0, 0.86);
+  --label-2: rgba(0, 0, 0, 0.52);
+  --label-3: rgba(0, 0, 0, 0.28);
+  --accent: #0088ff;
+  --accent-soft: rgba(0, 136, 255, 0.12);
+  --green: #28b44c; --orange: #f08a1c; --red: #ff383c; --indigo: #5e5ce6;
+  --orange-soft: rgba(255, 141, 40, 0.14);
+  --green-soft: rgba(52, 199, 89, 0.14);
+  --red-soft: rgba(255, 56, 60, 0.12);
+  --control: #ffffff;
+  --control-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.07);
+  --fill: rgba(0, 0, 0, 0.055);
+  --code-bg: rgba(0, 0, 0, 0.055);
+  --switch-off: rgba(0, 0, 0, 0.11);
+  --win-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18), 0 22px 60px rgba(0, 0, 0, 0.22);
+  --sheet-bg: rgba(250, 250, 252, 0.94);
+  --sheet-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 18px 50px rgba(0, 0, 0, 0.26);
+  --term-bg: #fbfbfc;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  --sys: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --desk-a: #1a2130; --desk-b: #2a2134;
+  --win-bg: #252527;
+  --side-bg: #2b2a2e;
+  --form-bg: #262628;
+  --group: #2f2f31;
+  --card: #333336;
+  --card-edge: rgba(255, 255, 255, 0.08);
+  --sep: rgba(255, 255, 255, 0.08);
+  --label: rgba(255, 255, 255, 0.9);
+  --label-2: rgba(255, 255, 255, 0.55);
+  --label-3: rgba(255, 255, 255, 0.28);
+  --accent: #0091ff;
+  --accent-soft: rgba(0, 145, 255, 0.2);
+  --green: #30d158; --orange: #ff9f0a; --red: #ff453a; --indigo: #7d7aff;
+  --orange-soft: rgba(255, 159, 10, 0.17);
+  --green-soft: rgba(48, 209, 88, 0.16);
+  --red-soft: rgba(255, 69, 58, 0.17);
+  --control: rgba(255, 255, 255, 0.12);
+  --control-edge: 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --fill: rgba(255, 255, 255, 0.08);
+  --code-bg: rgba(255, 255, 255, 0.08);
+  --switch-off: rgba(255, 255, 255, 0.16);
+  --win-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 22px 60px rgba(0, 0, 0, 0.55);
+  --sheet-bg: rgba(44, 44, 47, 0.95);
+  --sheet-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 18px 50px rgba(0, 0, 0, 0.6);
+  --term-bg: #1c1c1e;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: var(--sys); font-size: 13px; color: var(--label); background: linear-gradient(135deg, var(--desk-a), var(--desk-b)); -webkit-font-smoothing: antialiased; }
+.stage { padding: 36px; width: max-content; }
+.ic { display: inline-flex; width: 16px; height: 16px; flex: none; }
+.ic svg { width: 100%; height: 100%; }
+code { font-family: var(--mono); font-size: 0.92em; background: var(--code-bg); border-radius: 4px; padding: 0 4px; }
+
+/* ---------- Window chrome ---------- */
+.window { border-radius: 16px; overflow: hidden; display: flex; background: var(--win-bg); box-shadow: var(--win-shadow); position: relative; }
+.lights { display: flex; gap: 8px; padding: 10px 0 0 10px; height: 34px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+
+/* ---------- Settings sidebar (LeoSettingsSidebarView) ---------- */
+.ss { width: 230px; flex: none; background: var(--side-bg); padding: 0 10px; display: flex; flex-direction: column; }
+.ss-h { font-size: 11px; font-weight: 600; color: var(--label-2); padding: 12px 4px 4px; display: flex; justify-content: space-between; align-items: center; }
+.ss-h .ic { width: 12px; height: 12px; color: var(--label-2); }
+.si { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 13px; }
+.si .ic { color: var(--accent); width: 17px; height: 17px; }
+.si.sel { background: var(--accent); color: #fff; font-weight: 600; }
+.si.sel .ic { color: #fff; }
+.si .chev { width: 10px; height: 10px; color: var(--label-2); margin-left: -2px; }
+.si .dot { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.si .off { margin-left: auto; font-size: 12px; color: var(--label-3); }
+.si.dim { color: var(--label-2); }
+.si.dim .ic:not(.chev) { color: var(--label-3); }
+
+/* ---------- Settings content (grouped Form) ---------- */
+.pane { flex: 1; background: var(--form-bg); display: flex; flex-direction: column; min-width: 0; }
+.pane-title { height: 34px; display: flex; align-items: center; padding: 0 16px; font-weight: 600; color: var(--label-2); font-size: 13px; }
+.form { padding: 6px 24px 24px; }
+.sec-h { font-weight: 600; font-size: 13px; padding: 16px 10px 8px; }
+.group { background: var(--group); border-radius: 10px; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 37px; padding: 8px 10px; position: relative; }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 10px; right: 10px; height: 0.5px; background: var(--sep); }
+.row.ind + .row.ind::before, .status + div > .row.ind:first-child::before { left: 36px; }
+.status + div > .row.ind:first-child::before { content: ""; position: absolute; top: 0; right: 10px; height: 0.5px; background: var(--sep); }
+.row .lbl { flex: 1; min-width: 0; }
+.row .val { color: var(--label-2); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.row .lead { width: 16px; height: 16px; color: var(--label-2); }
+.foot { font-size: 11px; color: var(--label-2); line-height: 1.4; padding: 8px 10px 0; }
+.switch { width: 38px; height: 22px; border-radius: 11px; background: var(--switch-off); position: relative; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 26px; height: 18px; border-radius: 9px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22); }
+.switch.on { background: var(--accent); }
+.switch.on::after { left: 10px; }
+.sdot { width: 8px; height: 8px; border-radius: 50%; background: var(--label-3); flex: none; }
+.sdot.ok { background: var(--green); } .sdot.warn { background: var(--orange); } .sdot.bad { background: var(--red); }
+.status { display: flex; align-items: flex-start; gap: 10px; padding: 11px 10px; }
+.status .badge { width: 28px; height: 28px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.status .badge .ic { width: 17px; height: 17px; }
+.status .badge.off { background: var(--fill); color: var(--label-2); }
+.status .badge.ok { background: var(--green-soft); color: var(--green); }
+.status .badge.bad { background: var(--red-soft); color: var(--red); }
+.status b { display: block; font-weight: 600; line-height: 1.3; }
+.status small { display: block; font-size: 11px; color: var(--label-2); line-height: 1.35; margin-top: 2px; }
+.t-ok { color: var(--green); } .t-warn { color: var(--orange); } .t-bad { color: var(--red); }
+
+/* ---------- Controls ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; padding: 0 11px; border-radius: 999px; font-size: 13px; background: var(--control); box-shadow: var(--control-edge); color: var(--label); white-space: nowrap; font-weight: 500; }
+.btn .ic { width: 12px; height: 12px; }
+.btn.pri { background: var(--accent); color: #fff; box-shadow: none; }
+.btn.lg { height: 30px; padding: 0 16px; }
+.btn.sm { height: 22px; font-size: 12px; padding: 0 10px; }
+.btn.done-state { background: none; box-shadow: none; color: var(--green); padding: 0; }
+
+/* ---------- Leo main window (backdrop for the sheet) ---------- */
+.lside { width: 256px; flex: none; background: var(--side-bg); padding: 0 10px; display: flex; flex-direction: column; border-right: 0.5px solid var(--sep); }
+.lside-h { display: flex; justify-content: space-between; align-items: center; padding: 6px 2px 8px; font-weight: 700; }
+.lside-h .ic { color: var(--label-2); }
+.search { display: flex; align-items: center; gap: 6px; height: 26px; border-radius: 7px; background: var(--fill); padding: 0 8px; color: var(--label-3); }
+.search .ic { width: 13px; height: 13px; }
+.mach { display: flex; align-items: center; gap: 6px; padding: 12px 2px 4px; font-weight: 700; }
+.mach .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.mach .chev { color: var(--label-3); width: 10px; height: 10px; }
+.arow { display: grid; grid-template-columns: 16px 1fr auto; column-gap: 8px; align-items: center; padding: 5px 6px 5px 14px; border-radius: 7px; }
+.arow .ic { width: 14px; height: 14px; color: var(--label-3); }
+.arow .t { font-size: 11px; color: var(--label-3); }
+.arow.sel { background: var(--fill); }
+.lmain { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--term-bg); }
+.ltb { height: 52px; flex: none; display: flex; align-items: center; padding: 0 18px; border-bottom: 0.5px solid var(--sep); font-weight: 700; font-size: 15px; gap: 8px; }
+.ltb small { font-weight: 400; font-size: 11px; color: var(--label-2); }
+.term { padding: 16px 20px; font-family: var(--mono); font-size: 12px; line-height: 1.65; color: var(--label-2); white-space: pre; }
+.scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.06); }
+[data-theme="dark"] .scrim { background: rgba(0, 0, 0, 0.18); }
+
+/* ---------- Sheet ---------- */
+.sheet { position: absolute; left: 50%; transform: translateX(-50%); background: var(--sheet-bg); box-shadow: var(--sheet-shadow); border-radius: 18px; backdrop-filter: blur(30px); }
+.sheet-foot { display: flex; justify-content: flex-end; gap: 8px; }

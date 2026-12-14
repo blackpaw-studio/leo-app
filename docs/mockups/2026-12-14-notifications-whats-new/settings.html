@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings ▸ Notifications</title>
+<link rel="stylesheet" href="mac.css">
+</head>
+<body>
+<!-- One artboard, three states: ?state=off | denied | held (plus ?theme=dark). -->
+<div class="stage">
+<div class="window" style="width:980px;height:720px">
+  <nav class="ss" aria-label="Settings">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="ss-h" style="padding-top:8px">App</div>
+    <div class="si"><i class="ic" data-i="gear"></i>General</div>
+    <div class="si sel"><i class="ic" data-i="bell"></i>Notifications</div>
+    <div class="si"><i class="ic" data-i="puzzle"></i>Plugins</div>
+    <div class="ss-h" style="padding-top:18px">Machines<i class="ic" data-i="plus"></i></div>
+    <div class="si dim"><i class="ic chev" data-i="chevR" data-w="2"></i><i class="ic" data-i="laptop"></i>This Mac<span class="off">Off</span></div>
+    <div class="si"><i class="ic chev" data-i="chevR" data-w="2"></i><i class="ic" data-i="server"></i>Dionysus<span class="dot"></span></div>
+    <div class="si"><i class="ic chev" data-i="chevR" data-w="2"></i><i class="ic" data-i="server"></i>Laptop<span class="dot"></span></div>
+  </nav>
+
+  <main class="pane">
+    <div class="pane-title">Notifications</div>
+    <div class="form">
+      <div class="sec-h" style="padding-top:8px">Alerts</div>
+      <div class="group">
+        <div class="row"><div class="lbl">Mac alerts</div><span class="switch" id="toggle"></span></div>
+      </div>
+      <div class="foot">Banners and in-app toasts for agents that need you, chat messages, finished tasks, and handoffs. While on, Leo also holds phone pushes when you’re at this Mac.</div>
+
+      <div class="sec-h">macOS permission</div>
+      <div class="group">
+        <div class="row">
+          <div class="lbl">Notifications for Leo</div>
+          <span class="val" id="perm"></span>
+          <span class="btn" id="openSettings" style="margin-left:6px">Open System Settings…</span>
+        </div>
+      </div>
+
+      <div class="sec-h">Phone pushes</div>
+      <div class="group">
+        <div class="status" id="status"></div>
+        <div id="machines"></div>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+<script>
+(() => {
+  const STATES = {
+    off: {
+      toggle: false,
+      perm: { dot: '', text: 'Not asked yet', button: false },
+      status: { tone: 'off', icon: 'iphone', text: 'Not held: Mac alerts are off' },
+      machines: { Dionysus: 'ready' },
+    },
+    denied: {
+      toggle: true,
+      perm: { dot: 'bad', text: 'Not allowed', button: true },
+      status: { tone: 'bad', icon: 'iphone', text: 'Not held: macOS isn’t allowing Leo’s notifications' },
+      machines: { Dionysus: 'ready' },
+    },
+    held: {
+      toggle: true,
+      perm: { dot: 'ok', text: 'Allowed', button: false },
+      status: { tone: 'ok', icon: 'iphoneSlash', text: 'Held while you’re at this Mac' },
+      machines: { Dionysus: 'holding' },
+    },
+  };
+  const MACHINE_TEXT = {
+    holding: '<span class="sdot ok"></span><span class="t-ok">holding</span>',
+    ready: '<span class="sdot"></span>ready',
+    tooOld: '<span class="sdot warn"></span><span>daemon too old, run <code>leo update</code></span>',
+  };
+  const name = new URLSearchParams(location.search).get('state') || 'held';
+  const s = STATES[name];
+  const machines = Object.assign({}, s.machines, { Laptop: 'tooOld' });
+
+  document.getElementById('toggle').classList.toggle('on', s.toggle);
+  document.getElementById('perm').innerHTML =
+    '<span class="sdot ' + s.perm.dot + '"></span>' + s.perm.text;
+  document.getElementById('openSettings').style.display = s.perm.button ? '' : 'none';
+  document.getElementById('status').innerHTML =
+    '<span class="badge ' + s.status.tone + '"><i class="ic" data-i="' + s.status.icon + '"></i></span>' +
+    '<div style="padding-top:5px"><b>' + s.status.text + '</b></div>';
+  document.getElementById('machines').innerHTML = Object.entries(machines).map(([host, state]) =>
+    '<div class="row ind"><i class="ic lead" data-i="server"></i><div class="lbl">' + host + '</div>' +
+    '<span class="val">' + MACHINE_TEXT[state] + '</span></div>').join('');
+})();
+</script>
+<script src="icons.js"></script>
+</body>
+</html>

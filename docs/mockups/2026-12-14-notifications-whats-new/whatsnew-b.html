@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What's New · B · compact list</title>
+<link rel="stylesheet" href="mac.css">
+<style>
+  .sheet { top: 46px; width: 520px; padding: 30px 36px 24px; }
+  .wn-title { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; text-align: center; margin: 0 0 24px; }
+  .items { display: flex; flex-direction: column; gap: 20px; }
+  .item { display: grid; grid-template-columns: 34px 1fr; column-gap: 14px; align-items: start; }
+  .item > .ic { width: 30px; height: 30px; margin-top: 1px; }
+  .item h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; line-height: 1.35; }
+  .item p { margin: 0; color: var(--label-2); line-height: 1.42; }
+  .item .act { margin-top: 8px; }
+  .sym-blue { color: var(--accent); }
+  .sym-gray { color: var(--label-3); }
+  .sheet-foot { justify-content: center; margin-top: 28px; }
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="window" style="width:1180px;height:760px" id="backdrop"></div>
+</div>
+<script src="mainwindow.js"></script>
+<script>
+  document.getElementById('backdrop').insertAdjacentHTML('beforeend', `
+  <div class="sheet" role="dialog" aria-label="What’s new in Leo">
+    <div class="wn-title">What’s new in Leo 0.41.4</div>
+    <div class="items">
+      <div class="item">
+        <i class="ic sym-blue" data-i="iphoneSlash" data-w="1.25"></i>
+        <div>
+          <h3>Your phone stays quiet while you’re at your Mac</h3>
+          <p>When you’re active here, Leo holds pushes to the iPhone app and shows alerts on the Mac instead. Needs Mac alerts on.</p>
+          <div class="act"><span class="btn sm">Turn On Mac Alerts</span></div>
+        </div>
+      </div>
+      <div class="item">
+        <i class="ic sym-gray" data-i="sparkles" data-w="1.2"></i>
+        <div>
+          <h3>Placeholder card</h3>
+          <p>Stand-in for a later feature, to show how cards stack.</p>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-foot"><span class="btn pri lg" style="min-width:200px">Done</span></div>
+  </div>`);
+</script>
+<script src="icons.js"></script>
+</body>
+</html>
