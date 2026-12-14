@@ -24,7 +24,7 @@ The daemon side (PUT/DELETE `/api/v1/presence` and the Notifier gate) is built s
 - **One toast per target.** A new toast for the same `LeoAgentID` (or the same chat thread) replaces the older one. Focusing that agent or opening that chat thread dismisses its toasts, including needs-input.
 - **"+N more" row.** Clicking it opens the needs-you Inbox.
 - **Host label for local agents.** Use the sidebar's existing machine display name.
-- **`leo client` token posts** (`sender = "client:…"`) do not raise chat alerts. This is pending confirmation from the `leo` agent that the daemon push filter excludes them too.
+- **`leo client` token posts** (`sender = "client:…"`) DO raise chat alerts, because the daemon's push includes them (leo agent, notifier.go:256-267). Show them with the title "<client name>: …", matching the push body.
 - **Toast visual direction.** Pending Evan's mockup pick (`docs/mockups/2026-12-13-toasts/`, commit 25730d71c on the mockup branch). Step 8 isolates all styling in `LeoToastView.swift`.
 
 ## Conventions
@@ -151,11 +151,11 @@ New file `Toasts/LeoAlertRouting.swift`:
 
 - `enum LeoAlertRoute { case toast, banner, none }`.
 - `static func LeoAlertRouting.route(isLeoFrontmost:hasVisibleLeoWindow:isTargetFocusedAndVisible:) -> LeoAlertRoute`.
-- `static func LeoAlertRouting.chatAlertWorthy(_ message: LeoChatMessage) -> Bool`. A message is worthy when it is from an agent, its kind is not `.system`, `.permission` or `.unknown`, and `sender == nil`.
+- `static func LeoAlertRouting.chatAlertWorthy(_ message: LeoChatMessage) -> Bool`. A message is worthy when it is from an agent and its kind is not `.system`, `.permission` or `.unknown`. Client-token posts are included.
 
 Also in this step:
 
-- Move the predicate at `macos/Sources/Features/Leo/Chat/LeoChatAutoOpen.swift:12` onto `chatAlertWorthy`, minus the sender clause, so auto-open behavior is unchanged.
+- Do not change `LeoChatAutoOpen.swift:12`; its behavior stays as is.
 - Add `LeoAttentionTransition.toastKind: LeoToast.Kind?`.
 
 Failing tests: `LeoAlertRoutingTests`.
@@ -304,7 +304,7 @@ Failing tests: `LeoAlertCoordinatorTests`, using a `FakeNotificationCenter` and 
 - A focused agent gets nothing.
 - A chat ask whose thread is visible gets nothing.
 - A chat ask in the background gets a chat banner with the right userInfo.
-- `.updated`, resync, permission, system and client posts get nothing.
+- `.updated`, resync, permission and system posts get nothing. A client post in the background gets a banner.
 - Toggle off: nothing.
 - Errored shows an "Error" toast.
 - `openChatNotification` round-trips the userInfo.
