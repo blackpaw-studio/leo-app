@@ -50,16 +50,29 @@ public struct LeoPresenceHostRow: Sendable, Equatable {
     public let state: LeoPresenceHostState
 }
 
+/// Why phone pushes are or aren't held right now: one value per headline.
+public enum LeoPresenceReason: Sendable, Equatable {
+    case alertsOff, permissionMissing, noSupportingMachine, away, held
+}
+
 public enum LeoPresenceStatusText {
     /// The first reason that applies, in the order the spec lists them.
+    public static func reason(_ status: LeoPresenceStatus) -> LeoPresenceReason {
+        if !status.isToggleOn { return .alertsOff }
+        if status.permission != .allowed { return .permissionMissing }
+        if status.connected.allSatisfy(status.unsupported.contains) { return .noSupportingMachine }
+        if status.isAway { return .away }
+        return .held
+    }
+
     public static func headline(_ status: LeoPresenceStatus) -> String {
-        if !status.isToggleOn { return "Not held: Mac alerts are off" }
-        if status.permission != .allowed { return "Not held: macOS isn't allowing Leo's notifications" }
-        if status.connected.allSatisfy(status.unsupported.contains) {
-            return "Not held: no machine supports it yet (needs leo 0.97.0)"
+        switch reason(status) {
+        case .alertsOff: "Not held: Mac alerts are off"
+        case .permissionMissing: "Not held: macOS isn't allowing Leo's notifications"
+        case .noSupportingMachine: "Not held: no machine supports it yet (needs leo 0.97.0)"
+        case .away: "Paused: you're away (idle, locked, or asleep)"
+        case .held: "Held while you're at this Mac"
         }
-        if status.isAway { return "Paused: you're away (idle, locked, or asleep)" }
-        return "Held while you're at this Mac"
     }
 
     /// One row per connected machine, This Mac first, then by name.

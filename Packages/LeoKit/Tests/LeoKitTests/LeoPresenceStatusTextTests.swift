@@ -48,6 +48,14 @@ struct LeoPresenceStatusTextTests {
         #expect(LeoPresenceStatusText.headline(s) == "Held while you're at this Mac")
     }
 
+    @Test func reasonFollowsTheSameOrderAsTheHeadline() {
+        #expect(LeoPresenceStatusText.reason(status(on: false)) == .alertsOff)
+        #expect(LeoPresenceStatusText.reason(status(permission: .notAllowed)) == .permissionMissing)
+        #expect(LeoPresenceStatusText.reason(status(unsupported: [.local, dionysus])) == .noSupportingMachine)
+        #expect(LeoPresenceStatusText.reason(status(away: true)) == .away)
+        #expect(LeoPresenceStatusText.reason(status()) == .held)
+    }
+
     // MARK: Per-host rows
 
     @Test func rowsSayHoldingReadyOrTooOld() {
