@@ -80,6 +80,10 @@ import LeoKit
     let clients: LeoRegistryMachineClients
     /// Agents ▸ Agent Notifications… policy for background transitions.
     let attentionNotifications: LeoAttentionController
+    /// Alerts that are toasts while Leo is in front (the overlay host shows them).
+    let toasts: LeoToastCenter
+    /// Routes attention and chat alerts to a toast, a banner or nothing.
+    let alerts: LeoAlertCoordinator
     /// Notifications for agent tasks that finish; same opt-in.
     let progressNotifier: LeoProgressNotifier
     /// Agents' browsers, and each machine's client tools that drive them.
@@ -298,6 +302,18 @@ import LeoKit
             center: notificationCenter, defaults: defaults, isLive: { weakSelf?.feeds.contains($0) ?? false },
             showDeniedInstructions: LeoRuntime.presentNotificationsDeniedInstructions
         )
+        let toasts = LeoToastCenter(
+            uptime: { ProcessInfo.processInfo.systemUptime },
+            sleep: { try await Task.sleep(for: .seconds($0)) },
+            announce: LeoToastCenter.accessibilityAnnouncer(),
+            open: { weakSelf?.openToastTarget($0) },
+            openInbox: { weakSelf?.openInboxFromToast() }
+        )
+        self.toasts = toasts
+        let alerts = LeoAlertCoordinator(
+            context: LeoRuntime.alertContext { weakSelf }, toasts: toasts, attentionBanners: attentionNotifications,
+            center: notificationCenter)
+        self.alerts = alerts
         progressNotifier = LeoProgressNotifier(
             center: notificationCenter,
             isEnabled: { weakSelf?.attentionNotifications.isEnabled ?? false },
@@ -473,13 +489,14 @@ import LeoKit
         let chat = LeoChatPaneModel(
             clients: [:], recorder: LeoChatVoiceRecorder(),
             attachmentDirectory: LeoChatPaneModel.defaultAttachmentDirectory,
-            onRead: { [weak unread, weak inbox] in
+            onRead: { [weak unread, weak inbox, alerts] in
                 unread?.clear($0)
                 inbox?.agentOpened($0)
+                alerts.chatOpened($0)
             }
         )
         self.chat = chat
-        let chatRelay = LeoOrderedRelay<LeoChatFeedDelivery> { [weak chat, weak unread, weak inbox, weak registry] delivery in
+        let chatRelay = LeoOrderedRelay<LeoChatFeedDelivery> { [weak chat, weak unread, weak inbox, weak registry, alerts] delivery in
             // Count first (a shown, read agent doesn't count), then let a
             // window showing the sending agent's terminal open Chat, then the
             // pane merges the message and marks it read.
@@ -490,6 +507,7 @@ import LeoKit
                     registry?.sessions.forEach { $0.openChatIfSent(by: agent) }
                 }
             }
+            await alerts.chat(delivery)
             await chat?.handle(delivery)
         }
         self.chatRelay = chatRelay

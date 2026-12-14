@@ -12,7 +12,10 @@ extension LeoRuntime {
         let id = identity.map { LeoAgentRow.ID(host: $0.host, name: $0.name) }
         focusedAgentRelay.send(id)
         // Looking at an agent's terminal counts as seeing what it finished.
-        if let id { inbox.agentOpened(id) }
+        if let id {
+            inbox.agentOpened(id)
+            alerts.agentFocused(id)
+        }
     }
 
     /// The row Jump would attach to: unfiltered sidebar order (pinned
@@ -56,7 +59,7 @@ extension LeoRuntime {
     func attentionTransitionsCommitted(_ transitions: [LeoAttentionTransition]) {
         inbox.transitionsCommitted(transitions)
         let displayNames = Dictionary(model.rows.map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first })
-        Task { [attentionNotifications] in await attentionNotifications.handle(transitions, displayNames: displayNames) }
+        Task { [alerts] in await alerts.attention(transitions, displayNames: displayNames) }
     }
 
     /// Handles a click on one of our notifications (attach or focus the

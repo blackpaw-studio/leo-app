@@ -45,7 +45,14 @@ import Testing
 
     @Test func onlyTransitionsMarkedShouldNotifyBecomeNotifications() {
         #expect(LeoAttentionNotification(transition(.finished, revision: 1, notify: false)) == nil)
-        #expect(LeoAttentionNotification(transition(.errored, revision: 1, notify: true)) == nil)
+        #expect(LeoAttentionNotification(transition(.errored, revision: 1, notify: false)) == nil)
+        #expect(LeoAttentionNotification(transition(.working, revision: 1, notify: true)) == nil)
+    }
+
+    @Test func anErroredAgentNotifiesWithAnErrorBody() throws {
+        let errored = try #require(LeoAttentionNotification(transition(.errored, revision: 2)))
+        #expect(errored.title == "alpha · mars")
+        #expect(errored.body == "Error")
     }
 
     @Test func userInfoRoundTripsTheAgent() throws {

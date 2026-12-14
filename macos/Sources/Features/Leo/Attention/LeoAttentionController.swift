@@ -5,7 +5,7 @@ import LeoKit
 
 /// The content of one background-agent notification: agent + host title,
 /// a body from the state (and reason kind/tool), never terminal text. Only transitions the reducer marked
-/// `shouldNotify` (live, into needs_input/finished, not focused) qualify.
+/// `shouldNotify` (live, into needs_input/finished/errored, not focused) qualify.
 struct LeoAttentionNotification: Equatable, Sendable {
     static let identifierPrefix = "studio.blackpaw.leo.attention."
     private static let hostKey = "leoAttentionHost"
@@ -25,7 +25,8 @@ struct LeoAttentionNotification: Equatable, Sendable {
             // Kind and tool only; `detail` (a path, a command) never leaves the app.
             body = transition.reason.map { LeoStatusPresentation.attentionReason($0).notificationBody } ?? "Needs your input"
         case .finished: body = "Finished"
-        case .working, .errored, .unknown: return nil
+        case .errored: body = "Error"
+        case .working, .unknown: return nil
         }
         let id = transition.id
         identifier = "\(Self.identifierPrefix)\(Self.identifierHostKey(id.host)).\(id.name).\(transition.bootID ?? "-").\(transition.revision)"

@@ -1252,8 +1252,10 @@ class AppDelegate: NSObject,
         // MARK: Leo
         let userInfo = didReceive.notification.request.content.userInfo
         let isLeoAttention = didReceive.actionIdentifier == UNNotificationDefaultActionIdentifier
-            ? MainActor.assumeIsolated { leoRuntime.openAttentionNotification(userInfo: userInfo) }
-            : LeoAttentionNotification.agent(fromUserInfo: userInfo) != nil
+            ? MainActor.assumeIsolated {
+                leoRuntime.openAttentionNotification(userInfo: userInfo) || leoRuntime.openChatNotification(userInfo: userInfo)
+            }
+            : LeoAttentionNotification.agent(fromUserInfo: userInfo) != nil || LeoChatNotification.agent(fromUserInfo: userInfo) != nil
         let isLeoRetry = MainActor.assumeIsolated {
             leoSendFailedRetry.handle(actionIdentifier: didReceive.actionIdentifier, userInfo: userInfo)
         }
@@ -1266,10 +1268,15 @@ class AppDelegate: NSObject,
         willPresent: UNNotification,
         withCompletionHandler: (UNNotificationPresentationOptions) -> Void
     ) {
-        // MARK: Leo -- attention notifications are only posted for agents
-        // that aren't focused, so they always present.
-        let isLeoAttention = LeoAttentionNotification.agent(fromUserInfo: willPresent.request.content.userInfo) != nil
-        let shouldPresent = isLeoAttention || ghostty.shouldPresentNotification(notification: willPresent)
+        // MARK: Leo -- attention and chat banners are routed when they are
+        // posted: a toast covers Leo in front, so a banner delivered to the
+        // foreground app shows only when no Leo window is there for the toast.
+        let userInfo = willPresent.request.content.userInfo
+        let isLeoAlert = LeoAttentionNotification.agent(fromUserInfo: userInfo) != nil
+            || LeoChatNotification.agent(fromUserInfo: userInfo) != nil
+        let shouldPresent = isLeoAlert
+            ? MainActor.assumeIsolated { leoRuntime.shouldPresentLeoBanner() }
+            : ghostty.shouldPresentNotification(notification: willPresent)
         let options: UNNotificationPresentationOptions = shouldPresent ? [.banner, .sound] : []
         withCompletionHandler(options)
     }
