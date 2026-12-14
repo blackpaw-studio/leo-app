@@ -73,20 +73,36 @@ import Foundation
     func fire(_ event: LeoPresenceSystemEvent) { handler?(event) }
 }
 
+/// Events from several fakes in the order they happened.
+final class LeoOrderLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [String] = []
+    var events: [String] { lock.withLock { recorded } }
+    func add(_ event: String) { lock.withLock { recorded.append(event) } }
+}
+
 /// Records presence calls as "put" / "delete".
 actor LeoFakePresenceDaemon: LeoDaemonClient {
     private(set) var calls: [String] = []
     private let failure: (any Error)?
+    private let name: String
+    private let log: LeoOrderLog?
 
-    init(failure: (any Error)? = nil) { self.failure = failure }
+    init(failure: (any Error)? = nil, name: String = "", log: LeoOrderLog? = nil) {
+        self.failure = failure
+        self.name = name
+        self.log = log
+    }
 
     func putPresence(clientID: UUID, ttl: TimeInterval) async throws {
         calls.append("put")
+        log?.add("put:\(name)")
         if let failure { throw failure }
     }
 
     func deletePresence(clientID: UUID) async throws {
         calls.append("delete")
+        log?.add("delete:\(name)")
         if let failure { throw failure }
     }
 

@@ -84,6 +84,10 @@ import LeoKit
     let toasts: LeoToastCenter
     /// Routes attention and chat alerts to a toast, a banner or nothing.
     let alerts: LeoAlertCoordinator
+    /// Tells every connected daemon this Mac is at the keyboard, so iOS pushes are held.
+    let presence: LeoPresenceController
+    /// Keeps the toasts in the key Leo window.
+    let toastOverlay: LeoToastOverlayHost
     /// Notifications for agent tasks that finish; same opt-in.
     let progressNotifier: LeoProgressNotifier
     /// Agents' browsers, and each machine's client tools that drive them.
@@ -261,6 +265,7 @@ import LeoKit
         streamRedialSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         feedsRemoteMachines: Bool = LeoRuntime.feedsRemoteMachinesByDefault,
         notificationCenter: any LeoNotificationPosting = LeoUserNotificationCenter(),
+        presenceSystem: any LeoPresenceSystem = LeoSystemPresenceSources(),
         focusedAgentSink: (@Sendable (LeoAgentRow.ID?) async -> Void)? = nil,
         wakeNotifications: NotificationCenter = NSWorkspace.shared.notificationCenter,
         appActivationNotifications: NotificationCenter = .default,
@@ -565,6 +570,16 @@ import LeoKit
         focusedAgentRelay = LeoOrderedRelay(sink: focusedAgentSink ?? { [weak feeds] id in await feeds?.setFocusedAgent(id) })
         let clients = LeoRegistryMachineClients(registry: machines)
         self.clients = clients
+        let presence = LeoPresenceController(
+            system: presenceSystem, isToggleOn: { weakSelf?.attentionNotifications.isEnabled ?? false },
+            connectedHosts: Self.presenceHosts(machines: machines, clients: clients),
+            client: { clients.daemon(for: $0) }, clientID: LeoPresenceClientID.load(from: defaults),
+            uptime: { ProcessInfo.processInfo.systemUptime }, sleep: { try await Task.sleep(for: .seconds($0)) })
+        self.presence = presence
+        attentionNotifications.onEnabledChange = { presence.toggleChanged() }
+        toastOverlay = LeoToastOverlayHost(
+            center: toasts, isLeoWindow: { ($0.windowController as? TerminalController)?.leoSession != nil },
+            fallbackWindow: { TerminalController.preferredParent?.window })
         let statsPoller = Self.makeStatsPoller(clients: clients, model: model, defaults: defaults)
         self.statsPoller = statsPoller
         var actionClients: any LeoMachineClientResolving = clients
@@ -729,6 +744,7 @@ import LeoKit
 
     func start() {
         Self.logger.log("start() called")
+        toastOverlay.start()
         let orphanStore = orphanStore
         Task {
             // Must run before any tunnel this launch might start, so a
@@ -745,6 +761,7 @@ import LeoKit
             statsPoller.setSidebarPollable(registry.hasPollableSidebar)
             statsPoller.setAppActive(NSApp?.isActive ?? false)
             machines.start(flavor: flavor)
+            presence.start()
             queuedReviews.restore()
             startPlugins()
         }
@@ -772,6 +789,10 @@ import LeoKit
     func shutdown() {
         isShutDown = true
         cancelTerminalFileDrops()
+        toastOverlay.stop()
+        // Withdraw presence before the tunnels go: a remote host is reached through its tunnel.
+        let relinquishing = presence.relinquishWork()
+        _ = LeoMachineRegistry.blockingWait(for: relinquishing, upTo: .seconds(LeoPresenceController.relinquishBound + 0.5))
         machines.shutdown(alsoAwaiting: [agentBrowsers.shutdown()])
         feeds.stop()
         statsPoller.stop()

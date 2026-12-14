@@ -29,7 +29,8 @@ final class LeoSystemPresenceSources: LeoPresenceSystem {
     /// the distributed notifications keep it right afterwards.
     private(set) var isScreenLocked: Bool
 
-    init() {
+    /// Stateless to build, so usable as a default argument anywhere.
+    nonisolated init() {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         isScreenLocked = (session?[Self.lockedKey] as? Bool) ?? false
     }

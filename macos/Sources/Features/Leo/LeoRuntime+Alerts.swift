@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import LeoKit
 
@@ -19,6 +20,20 @@ extension LeoRuntime {
             },
             displayName: { id in runtime()?.model.rows.first { $0.id == id }?.displayName },
             isLive: { runtime()?.feeds.contains($0) ?? false })
+    }
+
+    /// The machines whose daemon client is bound and connected: where presence is announced.
+    static func presenceHosts(machines: LeoMachineRegistry, clients: LeoRegistryMachineClients) -> AnyPublisher<Set<LeoHostID>, Never> {
+        // The registry's states publish before they change: hop a turn, then read them as they are.
+        Publishers.Merge(machines.connectionStates.map { _ in }, clients.clientChanges.map { _ in })
+            .receive(on: DispatchQueue.main)
+            .map { [weak machines, weak clients] in
+                MainActor.assumeIsolated {
+                    Set((machines?.machines ?? []).filter { clients?.daemon(for: $0) != nil })
+                }
+            }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
     }
 
     static func keyLeoSession() -> LeoWindowSession? {

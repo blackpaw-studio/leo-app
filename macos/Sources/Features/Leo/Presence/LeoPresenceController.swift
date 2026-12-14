@@ -65,18 +65,31 @@ import OSLog
 
     /// Quit: withdraws presence from every host, waiting at most
     /// `relinquishBound`. TTL expiry covers whatever this misses.
-    func relinquish() async {
+    func relinquish() async { await relinquishWork().value }
+
+    /// Stops presence and starts the DELETEs. The returned task does not need
+    /// the main actor, so the quit path can block the main thread on it before
+    /// it tears the tunnels down.
+    func relinquishWork() -> Task<Void, Never> {
         isStopped = true
         scheduled?.cancel()
         let commands = heartbeat.step(now: uptime(), isPresent: false, connected: connected)
-        await drain()
-        let sends = commands.map(send)
-        let bound = sleep
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { for task in sends { await task.value } }
-            group.addTask { try? await bound(Self.relinquishBound) }
-            await group.next()
-            group.cancelAll()
+        let clientID = clientID
+        let daemons: [any LeoDaemonClient] = commands.compactMap { command in
+            guard case .delete(let host) = command else { return nil }
+            return client(host)
+        }
+        return Task.detached {
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    await withTaskGroup(of: Void.self) { deletes in
+                        for daemon in daemons { deletes.addTask { try? await daemon.deletePresence(clientID: clientID) } }
+                    }
+                }
+                group.addTask { try? await Task.sleep(for: .seconds(Self.relinquishBound)) }
+                await group.next()
+                group.cancelAll()
+            }
         }
     }
 
