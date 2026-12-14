@@ -241,6 +241,14 @@ class AppDelegate: NSObject,
             openAgent: { [unowned self] agent in self.leoRuntime.openSpawnedAgent(agent) },
             leoHome: "~/.leo"),
         store: LeoSetupStore(defaults: .ghostty), tips: .shared)
+    /// What's New: introduces features once, on the first launch after the update that ships them.
+    @MainActor private lazy var leoWhatsNew = LeoWhatsNewController(
+        store: LeoWhatsNewStore(defaults: .ghostty),
+        current: LeoWhatsNewVersion.current(info: Bundle.main.infoDictionary, environment: ProcessInfo.processInfo.environment),
+        cards: LeoWhatsNewRegistry.cards(
+            attention: leoRuntime.attentionNotifications, presence: { [unowned self] in self.leoRuntime.presence.status }),
+        presenter: LeoWhatsNewSheetPresenter(),
+        openSystemSettings: { [unowned self] in self.leoRuntime.notificationsSettings.openSystemSettings() })
     /// Agents ▸ Install ‘leo’ Command… (A14): links `~/.local/bin/leo` at the app's stable helper link.
     @MainActor private lazy var leoCommandInstaller = LeoCommandInstallerController(
         installer: LeoCommandInstaller(paths: .live(), fileSystem: LeoDiskFileSystem())
@@ -597,6 +605,7 @@ class AppDelegate: NSObject,
         // A test host must not leave a status item in the real menu bar.
         if !LeoSingleInstance.isRunningAsTestHost() {
             leoMenuBar.syncVisibility()
+            leoSetup.onInstallKind = { [unowned self] in self.leoWhatsNew.installDecided($0) }
             leoSetup.start(model: leoRuntime.model)
             leoClaudeOnboarding.start(model: leoRuntime.model)
             addLeoHelpMenuItems()
@@ -639,18 +648,25 @@ class AppDelegate: NSObject,
         leoSetup.presentManually()
     }
 
+    /// Help ▸ What's New…: every introduced feature, newest first.
+    @IBAction func showLeoWhatsNew(_ sender: Any?) {
+        leoWhatsNew.showAll()
+    }
+
     /// Help ▸ Reset Tips: the first-use tips show again.
     @IBAction func resetLeoTips(_ sender: Any?) {
         leoSetup.resetTips()
     }
 
-    /// Adds Set Up Leo… and Reset Tips under Leo Help, in code so the xib stays untouched.
+    /// Adds What's New…, Set Up Leo… and Reset Tips under Leo Help, in code so the xib stays untouched.
     @MainActor private func addLeoHelpMenuItems() {
         guard let help = NSApp.helpMenu, !help.items.contains(where: { $0.action == #selector(showLeoSetup(_:)) }) else { return }
         let setUp = NSMenuItem(title: "Set Up Leo…", action: #selector(showLeoSetup(_:)), keyEquivalent: "")
+        let whatsNew = NSMenuItem(title: "What's New…", action: #selector(showLeoWhatsNew(_:)), keyEquivalent: "")
         let resetTips = NSMenuItem(title: "Reset Tips", action: #selector(resetLeoTips(_:)), keyEquivalent: "")
-        for item in [setUp, resetTips] { item.target = self }
+        for item in [whatsNew, setUp, resetTips] { item.target = self }
         help.addItem(.separator())
+        help.addItem(whatsNew)
         help.addItem(setUp)
         help.addItem(resetTips)
     }

@@ -75,10 +75,13 @@ import LeoKit
             )
         },
         plugins: { [weak self] in self?.plugins }, builtInPanes: builtInPanes,
-        notifications: LeoNotificationsSettingsModel(
-            attention: attentionNotifications, status: presence.$status.eraseToAnyPublisher(),
-            refreshPermission: { [presence] in presence.refreshAuthorization() },
-            openURL: { NSWorkspace.shared.open($0) }, bundleIdentifier: Bundle.main.bundleIdentifier)
+        notifications: notificationsSettings
+    )
+    /// Backs Settings ▸ Notifications; What's New reuses its System Settings link.
+    private(set) lazy var notificationsSettings = LeoNotificationsSettingsModel(
+        attention: attentionNotifications, status: presence.$status.eraseToAnyPublisher(),
+        refreshPermission: { [presence] in presence.refreshAuthorization() },
+        openURL: { NSWorkspace.shared.open($0) }, bundleIdentifier: Bundle.main.bundleIdentifier
     )
     /// Each machine's daemon client, handed to actions and control per row.
     let clients: LeoRegistryMachineClients

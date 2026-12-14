@@ -19,7 +19,7 @@ struct LeoNotificationsSettingsView: View {
             } footer: {
                 Text(
                     "Banners and in-app toasts for agents that need you, chat messages, finished tasks, and handoffs. "
-                        + "While on, Leo also holds phone pushes when you’re at this Mac.")
+                        + "While on, Leo also holds phone pushes when you're at this Mac.")
             }
             Section("macOS permission") { permissionRow }
             Section("Phone pushes") {

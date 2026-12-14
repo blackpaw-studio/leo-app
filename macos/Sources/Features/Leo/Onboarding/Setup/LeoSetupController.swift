@@ -27,6 +27,8 @@ import LeoKit
     private var wasLive = false
     /// One answer per live episode, shared by the trigger and the Claude offer.
     private let decisions = LeoSetupDecisionCache()
+    /// Told what kind of install this is once the daemon's config has been read: What's New waits for it.
+    var onInstallKind: (@MainActor (LeoInstallKind) -> Void)?
 
     init(
         services: Services, store: LeoSetupStore, tips: LeoTipCenter,
@@ -87,10 +89,15 @@ import LeoKit
         guard let daemon = services.localDaemon(), let config = daemon.configClient(),
               let templates = try? await config.collection("templates"), let agents = try? await daemon.listAgents()
         else { return nil }
-        return LeoOnboardingTrigger.shouldShow(
-            daemonLive: true, agentCount: agents.count, templateNames: Set(templates.items.map(\.name)), state: store.state,
+        let templateNames = Set(templates.items.map(\.name))
+        let shouldShow = LeoOnboardingTrigger.shouldShow(
+            daemonLive: true, agentCount: agents.count, templateNames: templateNames, state: store.state,
             isDevLaunch: LeoSetupLaunchPolicy.isDevLaunch(environment: environment, isDebugBuild: isDebugBuild),
             forced: LeoSetupLaunchPolicy.isForced(environment: environment))
+        onInstallKind?(LeoInstallKind.derive(
+            stateAtLaunch: store.state, setupWillShow: shouldShow, agentCount: agents.count,
+            customTemplateCount: templateNames.subtracting(["assistant"]).count))
+        return shouldShow
     }
 
     // MARK: window
