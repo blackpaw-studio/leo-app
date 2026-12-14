@@ -18,6 +18,8 @@ import OSLog
     private let settings: any LeoNotificationSettingsSource
     private let sleepGate: (any LeoSleepGating)?
     private let connectedHosts: AnyPublisher<Set<LeoHostID>, Never>
+    /// A host got a new client (reconnect, restart): its daemon may be another version now.
+    private let reboundHosts: AnyPublisher<LeoHostID, Never>
     private let client: (LeoHostID) -> (any LeoDaemonClient)?
     private let clientID: UUID
     private let uptime: () -> TimeInterval
@@ -36,7 +38,12 @@ import OSLog
     private var claimed: Set<LeoHostID> = []
     /// Hosts whose daemon answered a presence request with "no such route".
     private var unsupported: Set<LeoHostID> = []
+    /// Hosts whose last probe failed for a reason that says nothing about the daemon (a dropped tunnel).
+    private var probeFailed: Set<LeoHostID> = []
+    /// Hosts with a probe on the wire, so a burst of activations asks each once.
+    private var probing: Set<LeoHostID> = []
     private var hostsSubscription: AnyCancellable?
+    private var reboundSubscription: AnyCancellable?
     private var systemObservation: AnyObject?
     private var scheduled: Task<Void, Never>?
     private var inFlight: [UUID: Task<Void, Never>] = [:]
@@ -50,6 +57,7 @@ import OSLog
         system: any LeoPresenceSystem, isToggleOn: @escaping () -> Bool, settings: any LeoNotificationSettingsSource,
         sleepGate: (any LeoSleepGating)? = nil,
         connectedHosts: AnyPublisher<Set<LeoHostID>, Never>,
+        reboundHosts: AnyPublisher<LeoHostID, Never> = Empty().eraseToAnyPublisher(),
         client: @escaping (LeoHostID) -> (any LeoDaemonClient)?, clientID: UUID,
         uptime: @escaping () -> TimeInterval, sleep: @escaping (TimeInterval) async throws -> Void
     ) {
@@ -58,6 +66,7 @@ import OSLog
         self.settings = settings
         self.sleepGate = sleepGate
         self.connectedHosts = connectedHosts
+        self.reboundHosts = reboundHosts
         self.client = client
         self.clientID = clientID
         self.uptime = uptime
@@ -74,6 +83,10 @@ import OSLog
                 guard let self else { return }
                 self.hostsChanged(hosts)
             }
+        }
+        reboundSubscription = reboundHosts.sink { [weak self] host in
+            guard let self, self.connected.contains(host) else { return }
+            self.probe(host)
         }
         sleepGate?.start { [weak self] acknowledge in
             // Off the main thread: hop over, withdraw, then let the system sleep.
@@ -94,12 +107,21 @@ import OSLog
         connected = hosts
         claimed.formIntersection(hosts)
         unsupported.formIntersection(hosts)
+        probeFailed.formIntersection(hosts)
         for host in arrived { probe(host) }
         evaluate()
     }
 
+    /// The app became active or the Notifications pane opened: ask again the
+    /// hosts last seen as too old (they may have been updated since) or whose
+    /// probe never got an answer. Hosts known to support presence are left alone.
+    func reprobe() {
+        for host in unsupported.union(probeFailed) where connected.contains(host) && !probing.contains(host) { probe(host) }
+    }
+
     private func probe(_ host: LeoHostID) {
         guard let daemon = client(host) else { return }
+        probing.insert(host)
         let id = UUID()
         let task = Task { [weak self] in
             var failure: (any Error)?
@@ -111,11 +133,16 @@ import OSLog
 
     private func probed(_ id: UUID, host: LeoHostID, failure: (any Error)?) {
         inFlight[id] = nil
+        probing.remove(host)
         guard connected.contains(host) else { return }
         if failure as? LeoPresenceError == .unsupported {
             unsupported.insert(host)
+            probeFailed.remove(host)
         } else if failure == nil {
             unsupported.remove(host)
+            probeFailed.remove(host)
+        } else {
+            probeFailed.insert(host)
         }
         publishStatus()
     }

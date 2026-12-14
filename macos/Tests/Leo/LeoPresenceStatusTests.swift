@@ -7,36 +7,37 @@ import Testing
 
 /// The controller publishes why phone pushes are or aren't being held.
 @MainActor struct LeoPresenceStatusTests {
-    private let clock = LeoStepClock()
+    let clock = LeoStepClock()
     private let hosts = CurrentValueSubject<Set<LeoHostID>, Never>([])
+    private let rebound = PassthroughSubject<LeoHostID, Never>()
     private let system: LeoFakePresenceSystem
     private let local = LeoFakePresenceDaemon()
-    private let old: LeoFakePresenceDaemon
-    private let controller: LeoPresenceController
+    let old: LeoFakePresenceDaemon
+    let controller: LeoPresenceController
     private let toggle = ToggleBox()
     private let settings = LeoFakeNotificationSettings()
-    private let mars = LeoHostID.remote("mars")
+    let mars = LeoHostID.remote("mars")
 
     final class ToggleBox { var isOn = true }
 
     /// `mars` is a daemon that predates presence unless it is given no failure.
-    init(marsIsOld: Bool = true) {
+    init(marsIsOld: Bool = true, marsFailure: (any Error)? = nil) {
         let clock = clock
         let system = LeoFakePresenceSystem(clock: clock)
         let local = local
-        let old = LeoFakePresenceDaemon(failure: marsIsOld ? LeoPresenceError.unsupported : nil)
+        let old = LeoFakePresenceDaemon(failure: marsFailure ?? (marsIsOld ? LeoPresenceError.unsupported : nil))
         let toggle = toggle
         let mars = mars
         self.system = system
         self.old = old
         controller = LeoPresenceController(
             system: system, isToggleOn: { toggle.isOn }, settings: settings, sleepGate: nil,
-            connectedHosts: hosts.eraseToAnyPublisher(),
+            connectedHosts: hosts.eraseToAnyPublisher(), reboundHosts: rebound.eraseToAnyPublisher(),
             client: { $0 == .local ? local : ($0 == mars ? old : nil) }, clientID: UUID(),
             uptime: { clock.now }, sleep: { try await clock.sleep($0) })
     }
 
-    private func connect(_ connected: Set<LeoHostID>) async {
+    func connect(_ connected: Set<LeoHostID>) async {
         hosts.send(connected)
         await clock.settle()
         await controller.drain()
@@ -94,6 +95,65 @@ import Testing
         await connect([.local, mars])
         #expect(await old.probes == 2)
         #expect(controller.status.unsupported == [mars])
+    }
+
+    @Test func anUpdatedDaemonShowsAsReadyOnTheNextActivation() async {
+        controller.start()
+        await connect([mars])
+        #expect(LeoPresenceStatusText.headline(controller.status) == "Not held: no machine supports it yet (needs leo 0.97.0)")
+
+        await old.setFailure(nil)
+        controller.reprobe()
+        await clock.settle()
+        await controller.drain()
+
+        #expect(controller.status.unsupported.isEmpty)
+        #expect(LeoPresenceStatusText.headline(controller.status) == "Held while you're at this Mac")
+        #expect(LeoPresenceStatusText.hostRows(controller.status).map(\.state) == [.ready])
+    }
+
+    @Test func aProbeThatFailedOnTransportIsRetriedOnActivation() async {
+        let flaky = LeoPresenceStatusTests(marsFailure: LeoDaemonError.transport("tunnel down"))
+        flaky.controller.start()
+        await flaky.connect([flaky.mars])
+        #expect(await flaky.old.probes == 1)
+        #expect(flaky.controller.status.unsupported.isEmpty, "a transport error says nothing about the daemon's version")
+
+        await flaky.old.setFailure(nil)
+        flaky.controller.reprobe()
+        await flaky.clock.settle()
+        await flaky.controller.drain()
+        #expect(await flaky.old.probes == 2)
+    }
+
+    @Test func activationLeavesHealthyHostsAlone() async {
+        controller.start()
+        await connect([.local, mars])
+        controller.reprobe()
+        await clock.settle()
+        await controller.drain()
+        #expect(await local.probes == 1)
+        #expect(await old.probes == 2)
+    }
+
+    @Test func aReboundClientIsProbedEvenThoughTheHostSetDidNotChange() async {
+        controller.start()
+        await connect([mars])
+        await old.setFailure(nil)
+        rebound.send(mars)
+        await clock.settle()
+        await controller.drain()
+        #expect(await old.probes == 2)
+        #expect(controller.status.unsupported.isEmpty)
+    }
+
+    @Test func aReboundHostThatIsNotConnectedIsNotProbed() async {
+        controller.start()
+        await connect([.local])
+        rebound.send(mars)
+        await clock.settle()
+        await controller.drain()
+        #expect(await old.probes == 0)
     }
 
     @Test func goingIdleMarksAwayAndEmptiesClaimed() async {

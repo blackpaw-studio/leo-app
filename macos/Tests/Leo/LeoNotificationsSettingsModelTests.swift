@@ -42,6 +42,15 @@ import Testing
             openURL: { opened.urls.append($0) }, bundleIdentifier: bundleID)
     }
 
+    @Test func theModelAsksForAFreshLookWhenThePaneAppears() {
+        var looks = 0
+        let model = LeoNotificationsSettingsModel(
+            attention: attention, status: statuses.eraseToAnyPublisher(), refreshPermission: { looks += 1 },
+            reprobe: { looks += 10 }, openURL: { _ in }, bundleIdentifier: nil)
+        model.paneAppeared()
+        #expect(looks == 11)
+    }
+
     @Test func turningOnWhenGrantedSticksAndShowsAllowed() async {
         await model.setEnabled(true)
         #expect(model.isOn)

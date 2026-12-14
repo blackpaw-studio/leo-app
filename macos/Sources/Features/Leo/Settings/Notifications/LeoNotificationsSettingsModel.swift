@@ -13,16 +13,18 @@ import LeoKit
 
     private let attention: LeoAttentionController
     private let refreshPermission: () -> Void
+    private let reprobe: () -> Void
     private let openURL: (URL) -> Void
     private let bundleIdentifier: String?
     private var subscription: AnyCancellable?
 
     init(
         attention: LeoAttentionController, status: AnyPublisher<LeoPresenceStatus, Never>,
-        refreshPermission: @escaping () -> Void, openURL: @escaping (URL) -> Void, bundleIdentifier: String?
+        refreshPermission: @escaping () -> Void, reprobe: @escaping () -> Void = {}, openURL: @escaping (URL) -> Void, bundleIdentifier: String?
     ) {
         self.attention = attention
         self.refreshPermission = refreshPermission
+        self.reprobe = reprobe
         self.openURL = openURL
         self.bundleIdentifier = bundleIdentifier
         isOn = attention.isEnabled
@@ -38,6 +40,12 @@ import LeoKit
     var hostRows: [LeoPresenceHostRow] { LeoPresenceStatusText.hostRows(status) }
     var permissionText: String { LeoPresenceStatusText.permissionText(status.permission) }
     var showsOpenSettings: Bool { LeoPresenceStatusText.showsOpenSettings(status.permission) }
+
+    /// The pane came on screen: re-read what System Settings and the daemons may have changed meanwhile.
+    func paneAppeared() {
+        refreshPermission()
+        reprobe()
+    }
 
     /// On asks macOS for permission and sticks only if it is granted; a denial
     /// springs the switch back and the permission row shows the fix.

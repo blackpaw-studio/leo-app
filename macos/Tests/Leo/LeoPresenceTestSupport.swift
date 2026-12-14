@@ -84,7 +84,7 @@ final class LeoOrderLog: @unchecked Sendable {
 /// Records presence calls as "put" / "delete".
 actor LeoFakePresenceDaemon: LeoDaemonClient {
     private(set) var calls: [String] = []
-    private let failure: (any Error)?
+    private var failure: (any Error)?
     private let name: String
     private let log: LeoOrderLog?
 
@@ -107,6 +107,9 @@ actor LeoFakePresenceDaemon: LeoDaemonClient {
         heldPuts.forEach { $0.resume() }
         heldPuts = []
     }
+
+    /// Changes what every later request answers: nil makes the daemon support presence, as after `leo update`.
+    func setFailure(_ next: (any Error)?) { failure = next }
 
     /// How many support probes (`GET`) arrived. Kept out of `calls`, which
     /// tracks claims and withdrawals.

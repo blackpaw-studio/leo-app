@@ -28,6 +28,7 @@ struct LeoNotificationsSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { model.paneAppeared() }
     }
 
     // MARK: permission

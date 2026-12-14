@@ -2,20 +2,36 @@ import AppKit
 import SwiftUI
 
 /// Shows the What's New sheet on the frontmost Leo window, waiting for one if
-/// the app is still starting up.
+/// the app is still starting up. Its state follows the parent window: when the
+/// window closes or the sheet ends, a later request can show it again.
 @MainActor final class LeoWhatsNewSheetPresenter: LeoWhatsNewPresenting {
+    private let parentWindow: @MainActor () -> NSWindow?
     private var sheet: NSWindow?
     private weak var parent: NSWindow?
     private var pending: LeoWhatsNewSheetModel?
     private var windowObservation: NSObjectProtocol?
+    private var closeObservation: NSObjectProtocol?
+
+    init(parentWindow: @escaping @MainActor () -> NSWindow? = { TerminalController.preferredParent?.window }) {
+        self.parentWindow = parentWindow
+    }
 
     func present(_ model: LeoWhatsNewSheetModel) {
+        // A sheet that lost its parent without telling us must not block the next one.
+        if let sheet, sheet.sheetParent == nil { clear() }
         guard sheet == nil else { return }
-        if let window = TerminalController.preferredParent?.window {
+        if let window = parentWindow() {
             show(model, on: window)
         } else {
             wait(for: model)
         }
+    }
+
+    /// Ends the sheet (the Done button).
+    func dismiss() {
+        guard let sheet else { return }
+        parent?.endSheet(sheet)
+        clear()
     }
 
     private func wait(for model: LeoWhatsNewSheetModel) {
@@ -29,7 +45,7 @@ import SwiftUI
     }
 
     private func retry() {
-        guard let model = pending, let window = TerminalController.preferredParent?.window else { return }
+        guard let model = pending, let window = parentWindow() else { return }
         stopWaiting()
         show(model, on: window)
     }
@@ -46,12 +62,25 @@ import SwiftUI
         sheet.styleMask = [.titled]
         self.sheet = sheet
         parent = window
-        window.beginSheet(sheet)
+        closeObservation = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.parentWillClose() }
+        }
+        window.beginSheet(sheet) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.sheet === sheet { self?.clear() } }
+        }
     }
 
-    private func dismiss() {
-        guard let sheet else { return }
-        parent?.endSheet(sheet)
-        self.sheet = nil
+    private func parentWillClose() {
+        if let sheet { parent?.endSheet(sheet) }
+        clear()
+    }
+
+    private func clear() {
+        sheet = nil
+        parent = nil
+        if let closeObservation { NotificationCenter.default.removeObserver(closeObservation) }
+        closeObservation = nil
     }
 }

@@ -81,6 +81,7 @@ import LeoKit
     private(set) lazy var notificationsSettings = LeoNotificationsSettingsModel(
         attention: attentionNotifications, status: presence.$status.eraseToAnyPublisher(),
         refreshPermission: { [presence] in presence.refreshAuthorization() },
+        reprobe: { [presence] in presence.reprobe() },
         openURL: { NSWorkspace.shared.open($0) }, bundleIdentifier: Bundle.main.bundleIdentifier
     )
     /// Each machine's daemon client, handed to actions and control per row.
@@ -586,6 +587,8 @@ import LeoKit
             settings: notificationSettings,
             sleepGate: sleepGate,
             connectedHosts: Self.presenceHosts(machines: machines, clients: clients, isLive: { weakSelf?.isFeedLive($0) ?? false }),
+            // The registry publishes before it settles: hop a turn, as the host set does.
+            reboundHosts: clients.clientChanges.receive(on: DispatchQueue.main).eraseToAnyPublisher(),
             client: { clients.daemon(for: $0) }, clientID: LeoPresenceClientID.load(from: defaults),
             uptime: { ProcessInfo.processInfo.systemUptime }, sleep: { try await Task.sleep(for: .seconds($0)) })
         self.presence = presence
@@ -597,7 +600,12 @@ import LeoKit
         // Settings changes arrive while the app is in the background: look again on return.
         presenceActivationObservation = LeoNotificationObservation(
             center: appActivationNotifications, name: NSApplication.didBecomeActiveNotification
-        ) { Task { @MainActor in presence.refreshAuthorization() } }
+        ) {
+            Task { @MainActor in
+                presence.refreshAuthorization()
+                presence.reprobe()
+            }
+        }
         toastOverlay = LeoToastOverlayHost(
             center: toasts, isLeoWindow: { ($0.windowController as? TerminalController)?.leoSession != nil },
             fallbackWindow: { TerminalController.preferredParent?.window })
