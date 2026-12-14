@@ -46,6 +46,11 @@ public protocol LeoDaemonClient: LeoMoveJobClient {
     func credentialAccounts(kind: LeoPluginCredentialKind?) async throws -> [LeoCredentialAccount]
     func credentialCheck(kind: LeoPluginCredentialKind, dir: String) async throws
     func credentialFetch(_ request: LeoCredentialFetchRequest) async throws -> LeoCredentialFetchReply
+    /// Tells the daemon the Mac is at the keyboard, so it holds iOS pushes for
+    /// `ttl` seconds; `deletePresence` withdraws it. A daemon without the
+    /// routes throws `LeoPresenceError.unsupported`.
+    func putPresence(clientID: UUID, ttl: TimeInterval) async throws
+    func deletePresence(clientID: UUID) async throws
 }
 
 /// B-324 (`agent_move`): start a move or copy of `name`; the daemon runs it as
@@ -79,6 +84,8 @@ extension LeoDaemonClient {
     public func credentialAccounts(kind: LeoPluginCredentialKind?) async throws -> [LeoCredentialAccount] { throw LeoDaemonError.transport("Remote accounts are unavailable") }
     public func credentialCheck(kind: LeoPluginCredentialKind, dir: String) async throws { throw LeoDaemonError.transport("Remote accounts are unavailable") }
     public func credentialFetch(_ request: LeoCredentialFetchRequest) async throws -> LeoCredentialFetchReply { throw LeoDaemonError.transport("Remote accounts are unavailable") }
+    public func putPresence(clientID: UUID, ttl: TimeInterval) async throws { throw LeoPresenceError.unsupported }
+    public func deletePresence(clientID: UUID) async throws { throw LeoPresenceError.unsupported }
     public func startMove(_ name: String, _ request: LeoMoveRequest) async throws -> LeoMoveJob { throw LeoDaemonError.transport("Agent moves are unavailable") }
     public func moveJob(id: String) async throws -> LeoMoveJob { throw LeoDaemonError.transport("Agent moves are unavailable") }
 
@@ -183,6 +190,23 @@ public struct LeoSocketDaemonClient: LeoDaemonClient {
             throw Self.controlError(response)
         }
         do { return try JSONDecoder().decode(LeoMoveJob.self, from: response.body) } catch { throw LeoDaemonError.decoding(String(describing: error)) }
+    }
+
+    public func putPresence(clientID: UUID, ttl: TimeInterval) async throws {
+        try await presenceCall("PUT", LeoPresenceWire.root, body: LeoPresenceWire.putBody(clientID: clientID, ttl: ttl))
+    }
+
+    public func deletePresence(clientID: UUID) async throws {
+        try await presenceCall("DELETE", LeoPresenceWire.path(for: clientID))
+    }
+
+    /// 404 and 405 mean a daemon older than the presence routes.
+    private func presenceCall(_ method: String, _ path: String, body: Data? = nil) async throws {
+        let response = try await transport.send(
+            LeoHTTPRequest(method: method, path: path, body: body), socketPath: socketPath, timeout: defaultTimeout
+        )
+        if response.status == 404 || response.status == 405 { throw LeoPresenceError.unsupported }
+        guard (200..<300).contains(response.status) else { throw Self.controlError(response) }
     }
 
     public func templates() async throws -> [LeoTemplate] { try await value("GET", "/templates") }

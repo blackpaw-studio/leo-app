@@ -186,6 +186,49 @@ struct LeoSocketDaemonClientTests {
     }
 }
 
+extension LeoSocketDaemonClientTests {
+    private static let clientID = UUID(uuidString: "A1B2C3D4-0000-4000-8000-ABCDEF012345")!
+
+    @Test func putPresenceSendsClientIDPlatformAndTTL() async throws {
+        let transport = RecordingTransport()
+        let client = LeoSocketDaemonClient(socketPath: "/tmp/leo.sock", transport: transport)
+        try await client.putPresence(clientID: Self.clientID, ttl: 150)
+        let request = try #require(await transport.requests.first)
+        #expect(request.method == "PUT")
+        #expect(request.path == "/api/v1/presence")
+        let body = try #require(request.body)
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["client_id"] as? String == "a1b2c3d4-0000-4000-8000-abcdef012345")
+        #expect(json["platform"] as? String == "mac")
+        #expect(json["ttl_s"] as? Int == 150)
+        #expect(Set(json.keys) == ["client_id", "platform", "ttl_s"])
+    }
+
+    @Test func deletePresenceTargetsTheLowercaseClientID() async throws {
+        let transport = RecordingTransport()
+        let client = LeoSocketDaemonClient(socketPath: "/tmp/leo.sock", transport: transport)
+        try await client.deletePresence(clientID: Self.clientID)
+        let request = try #require(await transport.requests.first)
+        #expect(request.method == "DELETE")
+        #expect(request.path == "/api/v1/presence/a1b2c3d4-0000-4000-8000-abcdef012345")
+        #expect(request.body == nil)
+    }
+
+    @Test(arguments: [404, 405])
+    func olderDaemonMapsToUnsupported(status: Int) async throws {
+        let reply = LeoHTTPResponse(status: status, body: Data("not found".utf8))
+        let client = LeoSocketDaemonClient(socketPath: "/tmp/leo.sock", transport: RecordingTransport(reply: reply))
+        await #expect(throws: LeoPresenceError.unsupported) { try await client.putPresence(clientID: Self.clientID, ttl: 150) }
+        await #expect(throws: LeoPresenceError.unsupported) { try await client.deletePresence(clientID: Self.clientID) }
+    }
+
+    @Test func serverErrorSurfacesAsDaemonError() async throws {
+        let reply = LeoHTTPResponse(status: 500, body: Data(#"{"ok":false,"error":"boom"}"#.utf8))
+        let client = LeoSocketDaemonClient(socketPath: "/tmp/leo.sock", transport: RecordingTransport(reply: reply))
+        await #expect(throws: LeoDaemonError.self) { try await client.putPresence(clientID: Self.clientID, ttl: 150) }
+    }
+}
+
 private actor RecordingTransport: LeoDaemonTransport {
     var requests: [LeoHTTPRequest] = []
     private let reply: LeoHTTPResponse?
