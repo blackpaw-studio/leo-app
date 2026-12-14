@@ -69,6 +69,14 @@ struct LeoAttentionMembershipTests {
         #expect(reducer.badge(for: "beta", legacyActivity: .working) == nil, "no invented legacy Working")
     }
 
+    @Test func spawnedSinceNamesOnlyAgentsSpawnedAfterTheMark() {
+        var reducer = live()
+        reducer.resetAgent("early")
+        let mark = reducer.membershipMark
+        reducer.resetAgent("late")
+        #expect(reducer.spawnedSince(mark) == ["late"])
+    }
+
     @Test func aListFetchedAfterTheSpawnStillDropsADeletedAgent() {
         var reducer = live()
         reducer.resetAgent("beta")

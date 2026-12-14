@@ -477,7 +477,8 @@ actor LeoSidebarFeed {
             wasLive = true
             cancelBaselineRetry()
             retainAttention(for: rows, listedSince: membershipMark)
-            let names = Set(rows.map(\.name))
+            // Agents spawned while the fetch was out are newer than the list.
+            let names = Set(rows.map(\.name)).union(attention.spawnedSince(membershipMark))
             let onAgentsListed = onAgentsListed
             Task { await onAgentsListed(host, names) }
             recovering = false

@@ -131,6 +131,26 @@ struct LeoSidebarFeedAttentionTests {
         await harness.stop()
     }
 
+    @Test func aSpawnDuringAnInFlightListFetchIsNotReportedAsMissing() async throws {
+        let gate = AttentionGate()
+        let listed = AttentionRecorder<Set<String>>()
+        let harness = AttentionHarness(agents: ["alpha"], state: [observed("alpha")], gate: gate, onAgentsListed: { names in
+            Task { await listed.append(names) }
+        })
+        await harness.start()
+        try await until { await gate.isWaiting }
+        let beta = LeoAgent(
+            name: "beta", template: nil, repo: nil, workspace: nil, branch: nil, canonicalPath: nil, status: .running,
+            startedAt: nil, restarts: nil, stoppedReason: nil, wakeOnMessage: nil)
+        await harness.activity.send(.agentSpawned(seq: 1, at: nil, agent: beta, attention: nil))
+        // The spawn event reaches the reducer while the older list is still out.
+        try await until { await harness.feed.attention.spawnedSince(0).contains("beta") }
+        await gate.open()
+        try await until { await listed.last != nil }
+        #expect(await listed.last?.contains("beta") == true)
+        await harness.stop()
+    }
+
     private func badges(_ snapshot: LeoSidebarSnapshot) -> [String: LeoAttentionBadge?] {
         Dictionary(uniqueKeysWithValues: snapshot.rows.map { ($0.name, $0.attention) })
     }
@@ -147,10 +167,13 @@ private struct AttentionHarness {
     let transitions = AttentionRecorder<[LeoAttentionTransition]>()
     let feed: LeoSidebarFeed
 
-    init(agents: [String], state: [LeoObservedAgent]) {
+    init(
+        agents: [String], state: [LeoObservedAgent], gate: AttentionGate? = nil,
+        onAgentsListed: @escaping @MainActor @Sendable (Set<String>) -> Void = { _ in }
+    ) {
         let activity = AttentionActivity(state: state)
         self.activity = activity
-        let daemon = AttentionDaemon(agents: agents.map {
+        let daemon = AttentionDaemon(gate: gate, agents: agents.map {
             LeoAgent(name: $0, template: nil, repo: nil, workspace: nil, branch: nil, canonicalPath: nil, status: .running, startedAt: nil, restarts: nil, stoppedReason: nil, wakeOnMessage: nil)
         })
         let clock = clock
@@ -162,6 +185,7 @@ private struct AttentionHarness {
             sleep: { try await clock.sleep($0) },
             now: { 0 },
             onAttentionTransitions: { value in Task { await transitions.append(value) } },
+            onAgentsListed: { _, names in onAgentsListed(names) },
             sink: { snapshot in Task { await recorder.append(snapshot) } }
         )
     }
@@ -213,6 +237,25 @@ private actor AttentionActivity {
     func send(_ event: LeoObserveEvent) { continuation.yield(event) }
 }
 
+/// Holds a list fetch in flight until opened.
+private actor AttentionGate {
+    private(set) var isWaiting = false
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var isOpen = false
+
+    func wait() async {
+        guard !isOpen else { return }
+        isWaiting = true
+        await withCheckedContinuation { continuation = $0 }
+    }
+
+    func open() {
+        isOpen = true
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
 private actor AttentionRecorder<Value: Sendable> {
     private(set) var values: [Value] = []
     var last: Value? { values.last }
@@ -221,8 +264,15 @@ private actor AttentionRecorder<Value: Sendable> {
 
 private actor AttentionDaemon: LeoDaemonClient {
     private let agents: [LeoAgent]
-    init(agents: [LeoAgent]) { self.agents = agents }
-    func listAgents() async throws -> [LeoAgent] { agents }
+    private let gate: AttentionGate?
+    init(gate: AttentionGate? = nil, agents: [LeoAgent]) {
+        self.gate = gate
+        self.agents = agents
+    }
+    func listAgents() async throws -> [LeoAgent] {
+        await gate?.wait()
+        return agents
+    }
     func spawn(_ request: LeoSpawnRequest) async throws -> LeoAgent { fatalError() }
     func start(_ name: String) async throws { fatalError() }
     func stop(_ name: String, wakeOnMessage: Bool?) async throws { fatalError() }

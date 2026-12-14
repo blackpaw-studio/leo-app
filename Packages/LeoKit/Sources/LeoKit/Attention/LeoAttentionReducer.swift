@@ -255,11 +255,17 @@ public struct LeoAttentionReducer: Equatable, Sendable {
     /// list can't drop an agent spawned (reset) after it was fetched.
     public var membershipMark: Int { spawnCount }
 
+    /// Agents spawned after `mark` (a `membershipMark` read earlier): newer
+    /// than a list fetched since, so that list says nothing about them.
+    public func spawnedSince(_ mark: Int) -> Set<String> {
+        Set(spawnMarks.filter { $0.value > mark }.keys)
+    }
+
     /// Drops the display state of agents no longer in the agent list; their
     /// floors stay. Agents spawned after `mark` are newer than the list and
     /// stay.
     public mutating func retain(agents: Set<String>, listedSince mark: Int? = nil) {
-        let newer = mark.map { mark in Set(spawnMarks.filter { $0.value > mark }.keys) } ?? []
+        let newer = mark.map(spawnedSince) ?? []
         let listed = agents.union(newer).contains
         entries = entries.filter { listed($0.key) }
         buffered = buffered.filter { listed($0.key) }
