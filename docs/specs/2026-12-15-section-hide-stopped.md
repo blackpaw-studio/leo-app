@@ -10,7 +10,7 @@ A per-section option that hides that section's stopped agents from the sidebar, 
 ## Daemon (leo repo, separate PR, reviewed and merged by the `leo` agent)
 
 - `sidebar_layout` sections gain an optional `hide_stopped: bool`. When it's absent, the value is false.
-- `GET` returns the field and `PUT` accepts it. A daemon that predates the field ignores nothing; it rejects unknown fields with a 400. The app therefore follows the `style` pattern described under LeoKit below.
+- `GET` returns the field and `PUT` accepts it. A daemon that predates the field rejects it with a 400, so the app follows the `style` pattern described under LeoKit below.
 - The app side can't ship until a daemon with the field is released.
 
 ## LeoKit
