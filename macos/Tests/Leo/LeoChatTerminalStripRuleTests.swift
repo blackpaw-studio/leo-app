@@ -49,11 +49,11 @@ struct LeoChatTerminalStripRuleTests {
         }
         #expect(offered())
         #expect(!offered(hidden: false))
-        #expect(!offered(mode: .off))
+        #expect(!offered(.off))
         #expect(!offered(terminal: true))
         #expect(!offered(surface: false))
         #expect(!offered(chat: false))
-        #expect(offered(mode: .always, terminal: true))
+        #expect(offered(.always, terminal: true))
     }
 
     @Test(arguments: [

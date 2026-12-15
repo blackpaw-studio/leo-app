@@ -20,6 +20,8 @@ struct LeoLiveTerminalInChatSettingTests {
     func aWrittenModeRoundTrips(mode: LeoLiveTerminalMode) {
         let defaults = LeoInMemoryDefaults()
         let setting = LeoLiveTerminalInChatSetting(defaults: defaults)
+        // Writing the mode already in force is a no-op (the next test), so move off it first.
+        setting.mode = LeoLiveTerminalMode.allCases.first { $0 != mode } ?? mode
         setting.mode = mode
         #expect(defaults.string(forKey: Self.key) == mode.rawValue)
         #expect(LeoLiveTerminalInChatSetting(defaults: defaults).mode == mode)
