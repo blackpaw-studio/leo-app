@@ -155,6 +155,10 @@ struct AttachExitReport: Equatable, Sendable {
     /// B-110: the open handle of surface `surfaceID`, in whichever window
     /// holds it now -- moved there before its `.moved` is received.
     func openHandle(ofSurface surfaceID: UUID) -> AttachmentHandle?
+    /// What `handle`'s terminal shows right now (Ghostty's cached visible
+    /// contents, up to half a second old); `nil` when its surface is gone or its
+    /// process has exited. Read-only: no tmux client, no resize.
+    func visibleText(for handle: AttachmentHandle) -> String?
     /// On screen: in its window's content area (not hidden in its pool).
     func isShown(_ handle: AttachmentHandle) -> Bool
     /// B-056: shows the hidden content holding `handle` in its window's

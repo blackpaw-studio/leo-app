@@ -99,6 +99,13 @@ struct LeoWindowVisibilityState: Equatable {
     /// Terminals rows and their layouts (wired by `LeoRuntime` to the
     /// attach host); `nil` until wired.
     var savedTerminals: () -> LeoTerminalsRestorableState? = { nil }
+    /// Whether this window shows `agent`'s own live terminal (not a dispatch's,
+    /// not one pooled out of sight); wired by `LeoRuntime` to the attach
+    /// coordinator. `false` until wired.
+    var hasShownTerminal: (LeoAgentID) -> Bool = { _ in false }
+    /// What that terminal reads as right now, for the chat's live strip; `nil`
+    /// when it is not shown. Wired like `hasShownTerminal`.
+    var shownTerminalText: (LeoAgentID) -> String? = { _ in nil }
     @Published private(set) var placeholderSurfaceIDs: Set<UUID> = []
     /// Fired once, synchronously, from `NSWindow.willCloseNotification` --
     /// lets `LeoRuntime` tear down this window's router state and palette

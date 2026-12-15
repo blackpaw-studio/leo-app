@@ -878,6 +878,11 @@ import OSLog
         return controller.surfaceTree.contains(surface)
     }
 
+    func visibleText(for handle: AttachmentHandle) -> String? {
+        guard let surface = attachments[handle]?.surface, surface.childExitedMessage == nil else { return nil }
+        return surface.cachedVisibleContents.get()
+    }
+
     func shownHandle(in window: LeoWindowID) -> AttachmentHandle? {
         guard let controller = registry.controller(for: window) else { return nil }
         let shown = controller.surfaceTree.compactMap { surface in

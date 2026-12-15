@@ -625,6 +625,17 @@ private enum LeoAttachCoordinatorError: Error, LocalizedError {
         host.discardEmptyPlaceholder(origin: origin)
     }
 
+    /// The attach of `identity` that `window` shows right now, if any: live (its
+    /// process has not exited) and in the content area, not pooled.
+    func shownHandle(of identity: LeoAgentIdentity, in window: LeoWindowID) -> AttachmentHandle? {
+        handlesByIdentity[identity]?.last { !inactive.contains($0) && $0.windowID == window && host.isShown($0) }
+    }
+
+    /// What that attach's terminal reads as, for the chat's live strip.
+    func shownTerminalText(of identity: LeoAgentIdentity, in window: LeoWindowID) -> String? {
+        shownHandle(of: identity, in: window).flatMap(host.visibleText(for:))
+    }
+
     /// B-273: the window holding `identity`'s live surface -- the one on
     /// screen if any, else one hidden in a live pool -- or nil. Read-only:
     /// nothing is shown, focused or reordered.

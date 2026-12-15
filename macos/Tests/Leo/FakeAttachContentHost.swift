@@ -272,6 +272,9 @@ struct FakeOpenCall {
 
     func focus(_ handle: AttachmentHandle) { focused.append(handle) }
     func isOpen(_ handle: AttachmentHandle) -> Bool { openHandles.contains(handle) }
+    /// What each handle's surface reads as (set by a test), for `visibleText`.
+    var visibleTexts: [AttachmentHandle: String] = [:]
+    func visibleText(for handle: AttachmentHandle) -> String? { visibleTexts[handle] }
     func openHandle(ofSurface surfaceID: UUID) -> AttachmentHandle? { openHandles.first { $0.surfaceID == surfaceID } }
     func setAgentName(_ handle: AttachmentHandle, name: String) { agentNames.append((handle, name)) }
     var dispatchMarks: [(handle: AttachmentHandle, readOnly: Bool)] = []

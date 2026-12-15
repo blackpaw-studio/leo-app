@@ -900,6 +900,12 @@ import LeoKit
         session.splitsIntoShell = { [weak attachHost] in attachHost?.splitsIntoShell(in: sessionID) ?? false }
         session.registerSplitShell = { [weak attachHost] in attachHost?.registerSplitShell($0, in: sessionID) }
         session.savedTerminals = { [weak attachHost] in attachHost?.savedTerminals(in: sessionID) }
+        session.hasShownTerminal = { [weak attachCoordinator] agent in
+            attachCoordinator?.shownHandle(of: LeoAgentIdentity(host: agent.host, name: agent.name), in: sessionID) != nil
+        }
+        session.shownTerminalText = { [weak attachCoordinator] agent in
+            attachCoordinator?.shownTerminalText(of: LeoAgentIdentity(host: agent.host, name: agent.name), in: sessionID)
+        }
         session.terminals.changed = { [weak controller] in controller?.leoTerminalsDidChange() }
         session.selectedAgent = { [weak self] in self?.model.actionableSelection?.id }
         session.unreadCount = { [weak unread] in unread?.count(for: $0) ?? 0 }
