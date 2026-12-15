@@ -19,6 +19,12 @@ enum LeoChatTerminalStripRule {
         userHidden && isWanted(mode: mode, chatOnScreen: chatOnScreen, terminalOnScreen: terminalOnScreen, hasSurface: hasSurface)
     }
 
+    /// Whether the feed reads the terminal: only while the strip is up, the
+    /// window is visible, and no file viewer covers the thread.
+    static func shouldPoll(stripVisible: Bool, isWindowVisible: Bool, isFileViewerOpen: Bool) -> Bool {
+        stripVisible && isWindowVisible && !isFileViewerOpen
+    }
+
     /// Whether the agent's terminal-and-chat column is on screen at all. In the
     /// classic layout it always is; in an IDE layout the column is the pane's
     /// Agent tab, which counts only while the pane is open on that tab.

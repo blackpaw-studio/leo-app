@@ -16,18 +16,27 @@ struct LeoChatLayoutHost<Terminal: View>: View {
     @ObservedObject var session: LeoWindowSession
     @ObservedObject var control: LeoAgentControlModel
     @ObservedObject var liveTerminal: LeoLiveTerminalInChatSetting
+    /// Observed so opening or closing a file re-evaluates polling. It never
+    /// decides whether the strip (and so the thread's inset) shows: a file
+    /// opening would move the thread under a reader who scrolled up.
+    @ObservedObject var viewer: LeoChatViewerModel
     let contentWidth: CGFloat
     @ViewBuilder let terminal: () -> Terminal
     /// The width under the pointer mid-drag; the session stores it on release.
     @State private var dragWidth: CGFloat?
-    /// One feed per window: it follows whichever agent the window shows.
-    @StateObject private var stripFeed = LeoTerminalStripFeed()
+    /// One feed per window: it follows whichever agent the window shows. Not
+    /// observed here: the strip view observes it, so a publish redraws only the
+    /// strip and not this host (and every row under it).
+    @State private var stripFeed = LeoTerminalStripFeed()
 
     var body: some View {
         let row = LeoSidebarSelection.shownRow(model: model, terminals: terminals)
         let layout = session.chatLayout(for: row, contentWidth: contentWidth)
         let stripKind = stripKind(for: row, layout: layout)
-        let pollAgent = stripKind == .strip && session.isWindowVisible ? row?.id : nil
+        let isFileViewerOpen = viewer.document(for: row?.id) != nil || viewer.isFullWindow
+        let shouldPoll = LeoChatTerminalStripRule.shouldPoll(
+            stripVisible: stripKind == .strip, isWindowVisible: session.isWindowVisible, isFileViewerOpen: isFileViewerOpen)
+        let pollAgent = shouldPoll ? row?.id : nil
         let preferred = dragWidth ?? session.preferredChatWidth
         let sideBySideChatWidth = layout == .sideBySide ? layout.chatWidth(in: contentWidth, preferred: preferred) : 0
         ZStack(alignment: .topLeading) {
@@ -89,8 +98,7 @@ struct LeoChatLayoutHost<Terminal: View>: View {
     private func stripKind(for row: LeoAgentRow?, layout: LeoChatLayout) -> LeoChatStrip.Kind? {
         guard let agent = row?.id else { return nil }
         let isColumnOnScreen = session.isAgentColumnOnScreen
-        let viewer = session.chatViewer
-        let isChatOnScreen = layout.showsChat && isColumnOnScreen && viewer.document(for: agent) == nil && !viewer.isFullWindow
+        let isChatOnScreen = layout.showsChat && isColumnOnScreen
         let isTerminalOnScreen = layout.isTerminalVisible && isColumnOnScreen
         let hasSurface = session.hasShownTerminal(agent)
         let isHidden = session.hiddenStripAgents.contains(agent)

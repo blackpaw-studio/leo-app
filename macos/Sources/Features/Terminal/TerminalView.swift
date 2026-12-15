@@ -141,6 +141,7 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
                                 LeoChatLayoutHost(
                                     model: runtime.model, chat: runtime.chat, terminals: leoSession.terminals,
                                     session: leoSession, control: runtime.control, liveTerminal: runtime.liveTerminalInChat,
+                                    viewer: leoSession.chatViewer,
                                     contentWidth: geometry.size.width
                                 ) {
                                     ZStack {

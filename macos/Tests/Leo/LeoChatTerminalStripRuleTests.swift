@@ -56,6 +56,20 @@ struct LeoChatTerminalStripRuleTests {
         #expect(offered(.always, terminal: true))
     }
 
+    @Test(arguments: [
+        (true, true, false, true),
+        (false, true, false, false),
+        (true, false, false, false),
+        (true, true, true, false),
+    ])
+    func pollsOnlyWhileTheStripIsUpTheWindowIsVisibleAndNoFileViewerIsOpen(
+        stripVisible: Bool, windowVisible: Bool, viewerOpen: Bool, expected: Bool
+    ) {
+        #expect(
+            LeoChatTerminalStripRule.shouldPoll(
+                stripVisible: stripVisible, isWindowVisible: windowVisible, isFileViewerOpen: viewerOpen) == expected)
+    }
+
     private struct ColumnCase {
         let placement: LeoIDEPlacement
         let isPaneShown: Bool
