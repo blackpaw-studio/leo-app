@@ -88,11 +88,16 @@ struct LeoSectionHideStoppedTests {
         .makeFocus(id: idA, agent: "a3"),
         .reorderSorted(id: idA, agent: "a3", toIndex: 0, shown: ["a1", "a2", "a3"]),
         .moveSection(id: idB, toIndex: 0),
+        .create(id: "5C1E0000-0000-4000-8000-0000000000FE", name: "N", density: .rows, agents: ["a1"], index: nil),
+        .delete(id: idA),
     ])
     func otherOperationsKeepTheFlag(op: LeoSectionOperation) throws {
         let before = Self.layout(hideStopped: true)
         let changed = try before.applying(op)
-        #expect(changed.sections.map(\.hideStopped) == [true, true])
+        // A created section starts false; every pre-existing section that is left keeps true.
+        let kept = changed.sections.filter { $0.id == Self.idA || $0.id == Self.idB }
+        #expect(!kept.isEmpty && kept.allSatisfy { $0.hideStopped == true })
+        #expect(changed.sections.allSatisfy { $0.supportsHideStopped })
     }
 
     @Test func aNewSectionInheritsFalseWhenTheDaemonSupportsTheField() throws {

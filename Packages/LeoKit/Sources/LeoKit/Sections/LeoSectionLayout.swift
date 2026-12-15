@@ -52,6 +52,21 @@ public struct LeoAgentSection: Codable, Equatable, Sendable, Identifiable {
         LeoSectionDensity(rawValue: densityRaw) ?? .rows
     }
 
+    /// This section with each optional field's presence taken from `daemon`'s
+    /// copy: absent there clears it (an older daemon rejects the field), newly
+    /// present takes the daemon's value, present on both keeps this one's.
+    func reconcilingPresence(with daemon: LeoAgentSection) -> LeoAgentSection {
+        LeoAgentSection(
+            id: id, name: name, densityRaw: densityRaw, styleRaw: Self.reconciled(styleRaw, daemon: daemon.styleRaw),
+            sort: sort, hideStopped: Self.reconciled(hideStopped, daemon: daemon.hideStopped), agents: agents
+        )
+    }
+
+    private static func reconciled<Value>(_ held: Value?, daemon: Value?) -> Value? {
+        guard held != nil, daemon != nil else { return daemon }
+        return held
+    }
+
     /// True when the daemon stores `style`, so a PUT may carry it.
     public var supportsStyle: Bool { styleRaw != nil }
 
@@ -126,8 +141,20 @@ public struct LeoSectionLayout: Codable, Equatable, Sendable {
     /// incoming one only when its `rev` is higher, else this one. Both apps
     /// route every received layout through this so a late or replayed event
     /// never regresses an optimistic or newer state.
+    ///
+    /// One exception, at an equal `rev`: the daemon bumps `rev` only when it
+    /// stores something, so a leo upgrade or rollback answers the same `rev`
+    /// with `style` or `hide_stopped` now present or now absent. This layout's
+    /// content stays (an optimistic edit shares the `rev`), but each section's
+    /// field *presence* follows the daemon, matched by id.
     public func adopting(_ incoming: LeoSectionLayout) -> LeoSectionLayout {
-        incoming.rev > rev ? incoming : self
+        if incoming.rev > rev { return incoming }
+        guard incoming.rev == rev else { return self }
+        let daemonSections = Dictionary(incoming.sections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let reconciled = sections.map { held in
+            daemonSections[held.id].map(held.reconcilingPresence(with:)) ?? held
+        }
+        return LeoSectionLayout(rev: rev, sections: reconciled)
     }
 
     public func section(containing name: String) -> LeoAgentSection? {

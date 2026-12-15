@@ -42,10 +42,10 @@ public struct AppFeature {
         /// agent then message id. A thread's state is replaced when another
         /// opens, so its drafts wait here; they leave when their thread
         /// reopens and the card turns out settled (`ChatThread.State.merge`).
+        public var parkedQuestionsDrafts: [AgentRef: [String: LeoChatQuestionsDraft]] = [:]
         /// Agents-tab blocks whose hidden stopped agents the user revealed.
         /// In memory only: a relaunch hides them again.
         public var revealedStopped: Set<AgentsListSection.ID> = []
-        public var parkedQuestionsDrafts: [AgentRef: [String: LeoChatQuestionsDraft]] = [:]
 
         public init() {}
     }
