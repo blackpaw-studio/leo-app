@@ -13,7 +13,16 @@ enum LeoWhatsNewRegistry {
                 title: "Your phone stays quiet while you're at your Mac",
                 body: "When you're active here, Leo holds pushes to the iPhone app and shows alerts on the Mac instead. Needs Mac alerts on.",
                 action: LeoWhatsNewCard.Action(label: "Turn On Mac Alerts", run: { await attention.enable() }),
-                isSatisfied: { attention.isEnabled && presence().permission == .allowed })
+                isSatisfied: { attention.isEnabled && presence().permission == .allowed }),
+            LeoWhatsNewCard(
+                id: "section-hide-stopped",
+                // swiftlint:disable:next force_unwrapping
+                introducedIn: LeoAppVersion("0.41.5")!,
+                symbol: "eye.slash",
+                title: "Hide stopped agents per section",
+                body: "Right-click a section header and turn on Hide Stopped. A dim \"N stopped\" row at the bottom brings them back. Needs leo 0.98 or newer on the machine.",
+                action: nil,
+                isSatisfied: nil)
         ]
     }
 }
