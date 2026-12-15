@@ -53,6 +53,14 @@ struct LeoWindowVisibilityState: Equatable {
     /// separator can bind to it.
     var onSplitViewReady: (NSSplitView) -> Void = { _ in }
     @Published private(set) var viewChoices = LeoAgentViewChoices()
+    /// The agents whose live terminal strip the user hid in this window.
+    /// Per window and not persisted; switching an agent to its terminal clears it.
+    @Published private(set) var hiddenStripAgents: Set<LeoAgentID> = []
+    /// Whether the agent's terminal-and-chat column is on screen: always in the
+    /// classic layout, and in an IDE layout only while the pane is open on its
+    /// Agent tab. Follows the current `agentPane`.
+    @Published private(set) var isAgentColumnOnScreen = true
+    private var agentColumnSubscription: AnyCancellable?
     /// Bumped when the switch asks for the chat composer to take focus; the
     /// pending flag covers a composer that only appears with the request.
     @Published private(set) var chatFocusRequest = 0
@@ -207,7 +215,9 @@ struct LeoWindowVisibilityState: Equatable {
     /// The pane under the agent's terminal or chat: the built-in Terminal and
     /// the plugins' summaries and bodies. Always there; empty of plugins
     /// without a plugin system.
-    @Published private(set) var agentPane: LeoAgentPaneModel?
+    @Published private(set) var agentPane: LeoAgentPaneModel? {
+        didSet { trackAgentColumn(of: agentPane) }
+    }
 
     /// What the pane's Terminal tab runs on (its shells, launch rule and focus
     /// hand-back); wired by the runtime once the window has a controller.
@@ -222,6 +232,27 @@ struct LeoWindowVisibilityState: Equatable {
     /// surfaces are in no `surfaceTree`, so the controller's checks add this.
     var hasBusyDrawerShell: Bool {
         drawerEnvironment?.pool.runningSurfaces.contains { $0.needsConfirmQuit } ?? false
+    }
+
+    /// Keeps `isAgentColumnOnScreen` in step with `pane`. The pane's pieces are
+    /// `@Published`, which send before they store, so the column is computed
+    /// from the values sent, never from a re-read of the pane.
+    private func trackAgentColumn(of pane: LeoAgentPaneModel?) {
+        guard let pane else {
+            agentColumnSubscription = nil
+            isAgentColumnOnScreen = true
+            return
+        }
+        agentColumnSubscription = Publishers.CombineLatest4(pane.$placement, pane.$state, pane.$tabs, pane.$agent)
+            .map { placement, state, tabs, agent in
+                LeoChatTerminalStripRule.isAgentColumnOnScreen(
+                    placement: placement,
+                    isPaneShown: LeoAgentPaneModel.isShown(agent: agent, tabs: tabs),
+                    isExpanded: LeoAgentPaneModel.isShown(agent: agent, tabs: tabs) && state.isExpanded,
+                    selectedTabID: state.resolvedSelection(available: tabs.map(\.id)))
+            }
+            .removeDuplicates()
+            .sink { [weak self] onScreen in MainActor.assumeIsolated { self?.isAgentColumnOnScreen = onScreen } }
     }
 
     private func makeAgentPane() -> LeoAgentPaneModel {
@@ -320,6 +351,8 @@ struct LeoWindowVisibilityState: Equatable {
         }
         chatViewer.opensImagesFullWindow = { LeoChatImageOpenSetting.isOn(in: defaults) }
         agentPane = makeAgentPane()
+        // A property observer does not run inside `init`.
+        trackAgentColumn(of: agentPane)
         observeWindow()
         // Leaving a shell row for the agent row is a selection too. A turn
         // later, so the row's selection reads the new value.
@@ -408,6 +441,11 @@ struct LeoWindowVisibilityState: Equatable {
         choose(currentChatLayout.choice(afterClicking: clicked), for: agent)
     }
 
+    /// The strip's hide chevron (or the "Live" pill that brings it back).
+    func setStripHidden(_ hidden: Bool, for agent: LeoAgentID) {
+        hiddenStripAgents = hidden ? hiddenStripAgents.union([agent]) : hiddenStripAgents.subtracting([agent])
+    }
+
     /// The switch was clicked: show `choice` and move focus to it.
     func choose(_ choice: LeoAgentViewChoice, for agent: LeoAgentID) {
         isAwaitingUnreadCheck = false
@@ -415,6 +453,7 @@ struct LeoWindowVisibilityState: Equatable {
         switch choice {
         case .chat: requestChatFocus()
         case .terminal:
+            setStripHidden(false, for: agent)
             chatViewer.close()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
