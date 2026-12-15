@@ -15,14 +15,19 @@ struct LeoChatLayoutHost<Terminal: View>: View {
     @ObservedObject var terminals: LeoWindowTerminals
     @ObservedObject var session: LeoWindowSession
     @ObservedObject var control: LeoAgentControlModel
+    @ObservedObject var liveTerminal: LeoLiveTerminalInChatSetting
     let contentWidth: CGFloat
     @ViewBuilder let terminal: () -> Terminal
     /// The width under the pointer mid-drag; the session stores it on release.
     @State private var dragWidth: CGFloat?
+    /// One feed per window: it follows whichever agent the window shows.
+    @StateObject private var stripFeed = LeoTerminalStripFeed()
 
     var body: some View {
         let row = LeoSidebarSelection.shownRow(model: model, terminals: terminals)
         let layout = session.chatLayout(for: row, contentWidth: contentWidth)
+        let stripKind = stripKind(for: row, layout: layout)
+        let pollAgent = stripKind == .strip && session.isWindowVisible ? row?.id : nil
         let preferred = dragWidth ?? session.preferredChatWidth
         let sideBySideChatWidth = layout == .sideBySide ? layout.chatWidth(in: contentWidth, preferred: preferred) : 0
         ZStack(alignment: .topLeading) {
@@ -45,6 +50,7 @@ struct LeoChatLayoutHost<Terminal: View>: View {
                         row: row, chat: chat, session: session, viewer: session.chatViewer,
                         feedbackControl: LeoControlFeedbackPlacement(layout: layout) == .aboveComposer ? control : nil,
                         close: { session.choose(.terminal, for: row.id) },
+                        strip: stripKind.map { strip($0, for: row) },
                         start: { model.startRequested(row) { _ in } }
                     )
                     // The detail column starts at the toolbar's bottom edge (the real
@@ -58,6 +64,11 @@ struct LeoChatLayoutHost<Terminal: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             }
         }
+        // Polls only while the strip is on screen and the window is visible.
+        .task(id: pollAgent) {
+            guard let agent = pollAgent else { return }
+            await stripFeed.run(agent: agent, read: { session.shownTerminalText(agent) })
+        }
         .onAppear {
             session.setObservedContentWidth(contentWidth)
             session.setSideBySideChatWidth(sideBySideChatWidth)
@@ -69,6 +80,39 @@ struct LeoChatLayoutHost<Terminal: View>: View {
             session.chatViewer.agentChanged(to: $0)
             handBackHiddenTerminalFocus(layout)
         }
+    }
+
+    /// What the chat draws over its top edge: the live terminal strip, the
+    /// pill that brings a hidden one back, or nothing. Reading `model` here
+    /// (observed) re-runs this when an attach appears or goes, which is what
+    /// `hasShownTerminal` depends on.
+    private func stripKind(for row: LeoAgentRow?, layout: LeoChatLayout) -> LeoChatStrip.Kind? {
+        guard let agent = row?.id else { return nil }
+        let isColumnOnScreen = session.isAgentColumnOnScreen
+        let viewer = session.chatViewer
+        let isChatOnScreen = layout.showsChat && isColumnOnScreen && viewer.document(for: agent) == nil && !viewer.isFullWindow
+        let isTerminalOnScreen = layout.isTerminalVisible && isColumnOnScreen
+        let hasSurface = session.hasShownTerminal(agent)
+        let isHidden = session.hiddenStripAgents.contains(agent)
+        typealias Rule = LeoChatTerminalStripRule
+        if Rule.stripVisible(
+            mode: liveTerminal.mode, chatOnScreen: isChatOnScreen, terminalOnScreen: isTerminalOnScreen,
+            hasSurface: hasSurface, userHidden: isHidden
+        ) { return .strip }
+        if Rule.offersLiveButton(
+            mode: liveTerminal.mode, chatOnScreen: isChatOnScreen, terminalOnScreen: isTerminalOnScreen,
+            hasSurface: hasSurface, userHidden: isHidden
+        ) { return .pill }
+        return nil
+    }
+
+    private func strip(_ kind: LeoChatStrip.Kind, for row: LeoAgentRow?) -> LeoChatStrip {
+        let agent = row?.id ?? LeoAgentID(host: .local, name: "")
+        return LeoChatStrip(
+            kind: kind, agent: agent, feed: stripFeed,
+            showTerminal: { session.choose(.terminal, for: agent) },
+            hide: { session.setStripHidden(true, for: agent) },
+            reveal: { session.setStripHidden(false, for: agent) })
     }
 
     /// The thin line between terminal and chat, with a wider grab area over it.
@@ -110,6 +154,8 @@ struct LeoChatPane: View {
     /// above the composer.
     var feedbackControl: LeoAgentControlModel?
     let close: () -> Void
+    /// The live terminal strip drawn over the thread's top edge, when it shows.
+    var strip: LeoChatStrip?
     /// Starts the agent when it isn't running (B-369: its history is
     /// readable meanwhile; starting is this one explicit action).
     let start: () -> Void
@@ -128,10 +174,14 @@ struct LeoChatPane: View {
             // The thread stays mounted under the viewer, so Back finds it
             // at the same scroll position.
             ZStack {
-                LeoChatThreadView(chat: chat)
+                LeoChatThreadView(chat: chat, topInset: strip?.topInset ?? 0)
                     .opacity(document == nil ? 1 : 0)
                     .disabled(document != nil)
                     .accessibilityHidden(document != nil)
+                if let strip, document == nil {
+                    LeoChatStripOverlay(strip: strip)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
                 // One viewer view per window: while the file is full window the
                 // overlay holds it, so there is a single Escape monitor.
                 if let document, !viewer.isFullWindow { fileViewer(document) }

@@ -92,6 +92,15 @@ struct LeoTerminalStripFeedTests {
         #expect(recorder.values == [["same"], [], ["same"]])
     }
 
+    @Test func rowsAreOnlyHandedToTheAgentTheyWereReadFor() async {
+        let script = Script(["a\nstatus"])
+        let feed = feed(sleeping: script)
+        #expect(feed.lines(for: Self.alpha).isEmpty)
+        await feed.run(agent: Self.alpha, read: script.read)
+        #expect(feed.lines(for: Self.alpha) == ["a"])
+        #expect(feed.lines(for: Self.beta).isEmpty)
+    }
+
     @Test func cancellingStopsTheReads() async {
         let script = Script(["a\nstatus", "b\nstatus", "c\nstatus"])
         let feed = LeoTerminalStripFeed(sleep: { _ in try await Task.sleep(for: .seconds(3600)) })

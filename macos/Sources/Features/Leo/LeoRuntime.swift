@@ -19,6 +19,8 @@ import LeoKit
     let pluginSurfaces: LeoPluginSurfaces
     /// The agent pane's built-in tabs' switches, shared by every window's pane and Settings.
     let builtInPanes: LeoBuiltInPaneSettings
+    /// "Live terminal in chat": one choice shared by every window's chat and Settings.
+    let liveTerminalInChat: LeoLiveTerminalInChatSetting
     /// Where Browser and Files dock, shared by every window (B-439).
     let paneDock: LeoPaneDockStore
     /// The IDE layout (1a dock / 1b split), shared by every window.
@@ -307,6 +309,7 @@ import LeoKit
             model?.rows.filter { $0.movedTo == nil }.map { LeoPluginAgentRef(machine: $0.host.displayName, name: $0.name) } ?? []
         })
         builtInPanes = LeoBuiltInPaneSettings(defaults: defaults)
+        liveTerminalInChat = LeoLiveTerminalInChatSetting(defaults: defaults)
         paneDock = LeoPaneDockStore(defaults: defaults)
         ideLayout = LeoIDELayoutStore(defaults: defaults)
         self.registry = registry

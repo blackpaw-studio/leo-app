@@ -9,7 +9,7 @@ import LeoKit
     static let pollInterval = Duration.milliseconds(500)
 
     @Published private(set) var lines: [String] = []
-    private var agent: LeoAgentID?
+    private(set) var agent: LeoAgentID?
     private let sleep: (Duration) async throws -> Void
 
     init(sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
@@ -37,6 +37,12 @@ import LeoKit
         var screen = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         if text.hasSuffix("\n") { screen.removeLast() }
         return TerminalStripLines.rows(screen)
+    }
+
+    /// The rows for `agent`: none until the feed has switched to it, so a strip
+    /// that mounts for a new agent before its poll starts never shows the last one's.
+    func lines(for agent: LeoAgentID) -> [String] {
+        self.agent == agent ? lines : []
     }
 
     private func publish(_ next: [String]) {

@@ -82,3 +82,68 @@ import Testing
         #expect(try Self.codeBlockWidth(in: thread) == widthWithoutScroller)
     }
 }
+
+/// The strip the pane draws over the thread's top edge takes room from the
+/// thread, not from the messages' layout: the content grows by exactly the
+/// inset, and a reader who was on the newest message still is.
+@MainActor struct LeoChatThreadTopInsetTests {
+    private static let alpha = LeoAgentID(host: .local, name: "alpha")
+    private static let base = Date(timeIntervalSince1970: 1_800_000_000)
+    private static let paneSize = NSSize(width: 470, height: 400)
+    private static let inset: CGFloat = 60
+    /// The bottom scroll aims at the thread's 1 pt anchor row, which sits above
+    /// the content's own 12 pt padding: "at the bottom" leaves that much below.
+    private static let bottomClearance: CGFloat = 1 + 12
+
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
+
+    private static func settle() async {
+        for _ in 0..<20 {
+            await Task.yield()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+    }
+
+    private static func isAtBottom(_ thread: NSScrollView) -> Bool {
+        guard let document = thread.documentView else { return false }
+        return thread.contentView.bounds.maxY >= document.frame.height - bottomClearance
+    }
+
+    @Test func aTopInsetGrowsTheContentByExactlyThatAndKeepsABottomReaderAtTheBottom() async throws {
+        let client = FakeChatClient()
+        await client.enqueuePage((0 ..< 14).map {
+            LeoChatMessage(
+                id: "m\($0)", agent: "alpha", direction: .outbound, kind: .text, text: "Message number \($0), long enough to take a line.",
+                ts: Self.base.addingTimeInterval(Double($0) * 60))
+        })
+        let model = LeoChatPaneModel(
+            clients: [.local: client], recorder: FakeVoiceRecorder(),
+            attachmentDirectory: FileManager.default.temporaryDirectory.appending(path: "leo-thread-inset-\(UUID().uuidString)")
+        )
+        let view = NSHostingView(rootView: LeoChatThreadView(chat: model, scrollerStyle: .overlay))
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -6000, y: -6000), size: Self.paneSize), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderBack(nil)
+        defer { window.close() }
+        view.frame = NSRect(origin: .zero, size: Self.paneSize)
+        view.layoutSubtreeIfNeeded()
+        await model.show(Self.alpha)
+        await Self.settle()
+        let thread = try #require(Self.scrollView(in: view))
+        let document = try #require(thread.documentView)
+        try #require(document.frame.height > Self.paneSize.height, "the thread should overflow the pane")
+        let before = document.frame.height
+        try #require(Self.isAtBottom(thread), "a fresh thread opens on its newest message")
+
+        view.rootView = LeoChatThreadView(chat: model, scrollerStyle: .overlay, topInset: Self.inset)
+        await Self.settle()
+
+        #expect(document.frame.height - before == Self.inset)
+        #expect(Self.isAtBottom(thread))
+    }
+}

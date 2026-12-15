@@ -140,7 +140,8 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
                                 // terminal reaches the window's bottom edge.
                                 LeoChatLayoutHost(
                                     model: runtime.model, chat: runtime.chat, terminals: leoSession.terminals,
-                                    session: leoSession, control: runtime.control, contentWidth: geometry.size.width
+                                    session: leoSession, control: runtime.control, liveTerminal: runtime.liveTerminalInChat,
+                                    contentWidth: geometry.size.width
                                 ) {
                                     ZStack {
                                         terminalContent

@@ -10,11 +10,15 @@ struct LeoChatThreadView: View {
     @ObservedObject var chat: LeoChatPaneModel
     /// The scroll bar style to lay out for; nil follows the system setting.
     var scrollerStyle: NSScroller.Style?
+    /// Space kept clear above the first message, for what the pane draws over
+    /// the thread's top edge (the live terminal strip).
+    var topInset: CGFloat = 0
     @State private var systemScrollerStyle = NSScroller.preferredScrollerStyle
     @State private var pin = LeoChatScrollPin()
     /// What "Today" means in the time headers; refreshed at midnight and on a time-zone change.
     @State private var now = Date()
 
+    private static let contentPadding: CGFloat = 12
     private static let bottomID = "leo-chat-bottom"
     private static let scrollSpace = "leo-chat-scroll"
 
@@ -29,7 +33,7 @@ struct LeoChatThreadView: View {
                         }
                         Color.clear.frame(height: 1).id(Self.bottomID)
                     }
-                    .padding(12)
+                    .padding(EdgeInsets(top: Self.contentPadding + topInset, leading: Self.contentPadding, bottom: Self.contentPadding, trailing: Self.contentPadding))
                     .frame(width: Self.messagesWidth(in: viewport.size.width, scrollerStyle: scrollerStyle ?? systemScrollerStyle))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(metricsReader(viewport: viewport.size))
