@@ -11,6 +11,7 @@ struct LeoGeneralSettingsView: View {
     @ObservedObject var agentBrowser: LeoAgentBrowserSetting
     @ObservedObject var builtIn: LeoBuiltInPaneSettings
     @ObservedObject var chatImages: LeoChatImageOpenSetting
+    @ObservedObject var liveTerminal: LeoLiveTerminalInChatSetting
 
     var body: some View {
         Form {
@@ -36,10 +37,17 @@ struct LeoGeneralSettingsView: View {
             }
             Section {
                 Toggle("Open images in full window", isOn: $chatImages.opensFullWindow)
+                Picker("Live terminal in chat", selection: $liveTerminal.mode) {
+                    ForEach(LeoLiveTerminalMode.allCases) { Text($0.settingsTitle).tag($0) }
+                }
+                .pickerStyle(.menu)
             } header: {
                 Text("Chat")
             } footer: {
-                Text("Clicking an image in chat opens it over the whole window instead of in the chat pane. Esc or Back returns to the chat.")
+                Text(
+                    "Clicking an image in chat opens it over the whole window instead of in the chat pane. Esc or Back returns to the chat. "
+                        + "Live terminal shows the last few lines of what an agent is doing at the top of its chat; click it to open the terminal."
+                )
             }
         }
         .formStyle(.grouped)

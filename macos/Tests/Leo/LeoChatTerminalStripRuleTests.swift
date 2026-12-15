@@ -56,22 +56,29 @@ struct LeoChatTerminalStripRuleTests {
         #expect(offered(.always, terminal: true))
     }
 
+    private struct ColumnCase {
+        let placement: LeoIDEPlacement
+        let isPaneShown: Bool
+        let isExpanded: Bool
+        let tab: String?
+        let isOnScreen: Bool
+    }
+
     @Test(arguments: [
-        (LeoIDEPlacement.classic, false, false, nil, true),
-        (.classic, true, true, LeoAgentPaneTab.terminalID, true),
-        (.dock, true, true, LeoAgentPaneTab.agentID, true),
-        (.split, true, true, LeoAgentPaneTab.agentID, true),
-        (.dock, true, false, LeoAgentPaneTab.agentID, false),
-        (.dock, true, true, LeoAgentPaneTab.terminalID, false),
-        (.dock, true, true, "plugin.other", false),
-        (.dock, true, true, nil, false),
-        (.dock, false, true, LeoAgentPaneTab.agentID, false),
-    ] as [(LeoIDEPlacement, Bool, Bool, String?, Bool)])
-    func agentColumnIsOnScreenAccordingToPlacement(
-        placement: LeoIDEPlacement, shown: Bool, expanded: Bool, tab: String?, expected: Bool
-    ) {
+        ColumnCase(placement: .classic, isPaneShown: false, isExpanded: false, tab: nil, isOnScreen: true),
+        ColumnCase(placement: .classic, isPaneShown: true, isExpanded: true, tab: LeoAgentPaneTab.terminalID, isOnScreen: true),
+        ColumnCase(placement: .dock, isPaneShown: true, isExpanded: true, tab: LeoAgentPaneTab.agentID, isOnScreen: true),
+        ColumnCase(placement: .split, isPaneShown: true, isExpanded: true, tab: LeoAgentPaneTab.agentID, isOnScreen: true),
+        ColumnCase(placement: .dock, isPaneShown: true, isExpanded: false, tab: LeoAgentPaneTab.agentID, isOnScreen: false),
+        ColumnCase(placement: .dock, isPaneShown: true, isExpanded: true, tab: LeoAgentPaneTab.terminalID, isOnScreen: false),
+        ColumnCase(placement: .dock, isPaneShown: true, isExpanded: true, tab: "plugin.other", isOnScreen: false),
+        ColumnCase(placement: .dock, isPaneShown: true, isExpanded: true, tab: nil, isOnScreen: false),
+        ColumnCase(placement: .dock, isPaneShown: false, isExpanded: true, tab: LeoAgentPaneTab.agentID, isOnScreen: false),
+    ])
+    private func agentColumnIsOnScreenAccordingToPlacement(_ column: ColumnCase) {
         #expect(
             LeoChatTerminalStripRule.isAgentColumnOnScreen(
-                placement: placement, isPaneShown: shown, isExpanded: expanded, selectedTabID: tab) == expected)
+                placement: column.placement, isPaneShown: column.isPaneShown, isExpanded: column.isExpanded,
+                selectedTabID: column.tab) == column.isOnScreen)
     }
 }

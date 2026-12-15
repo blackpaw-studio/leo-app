@@ -77,7 +77,7 @@ import LeoKit
             )
         },
         plugins: { [weak self] in self?.plugins }, builtInPanes: builtInPanes,
-        notifications: notificationsSettings
+        liveTerminal: liveTerminalInChat, notifications: notificationsSettings
     )
     /// Backs Settings ▸ Notifications; What's New reuses its System Settings link.
     private(set) lazy var notificationsSettings = LeoNotificationsSettingsModel(

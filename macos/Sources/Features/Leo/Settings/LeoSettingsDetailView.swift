@@ -11,6 +11,7 @@ struct LeoSettingsDetailView: View {
     @ObservedObject var agentBrowser: LeoAgentBrowserSetting
     @ObservedObject var builtInPanes: LeoBuiltInPaneSettings
     @ObservedObject var chatImages: LeoChatImageOpenSetting
+    @ObservedObject var liveTerminal: LeoLiveTerminalInChatSetting
     @ObservedObject var managedFeed: LeoManagedDaemonFeed
     @ObservedObject var registry: LeoMachineRegistry
     let agents: @MainActor (LeoHostID) -> [LeoAgentRow]
@@ -37,7 +38,8 @@ struct LeoSettingsDetailView: View {
     @ViewBuilder private var page: some View {
         switch sidebar.selection {
         case .general:
-            LeoGeneralSettingsView(statsStyle: statsStyle, agentBrowser: agentBrowser, builtIn: builtInPanes, chatImages: chatImages)
+            LeoGeneralSettingsView(
+                statsStyle: statsStyle, agentBrowser: agentBrowser, builtIn: builtInPanes, chatImages: chatImages, liveTerminal: liveTerminal)
         case .notifications:
             if let notifications { LeoNotificationsSettingsView(model: notifications) }
         case .plugins:

@@ -48,6 +48,8 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
     private let statsStyle: LeoStatsStyleSetting
     private let agentBrowser: LeoAgentBrowserSetting
     private let chatImages: LeoChatImageOpenSetting
+    /// Shared with the chats (the runtime owns it); a bare controller reads its own.
+    private let liveTerminal: LeoLiveTerminalInChatSetting
     /// A machine's agents as the sidebar shows them, for the Appearance preview and This Mac's count.
     private let agents: @MainActor (LeoHostID) -> [LeoAgentRow]
     /// A machine's section names and apply-rules call, for the Agent Rules pane's Section field.
@@ -72,6 +74,7 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         sections: @escaping @MainActor (LeoHostID) -> LeoSectionRulesSource = { _ in .none },
         plugins: @escaping @MainActor () -> LeoPluginSystem? = { nil },
         builtInPanes: LeoBuiltInPaneSettings? = nil,
+        liveTerminal: LeoLiveTerminalInChatSetting? = nil,
         notifications: LeoNotificationsSettingsModel? = nil
     ) {
         self.managedFeed = managedFeed ?? LeoManagedDaemonFeed()
@@ -85,6 +88,7 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         self.clients = clients
         statsStyle = LeoStatsStyleSetting(defaults: defaults)
         chatImages = LeoChatImageOpenSetting(defaults: defaults)
+        self.liveTerminal = liveTerminal ?? LeoLiveTerminalInChatSetting(defaults: defaults)
         self.agentBrowser = agentBrowser ?? LeoAgentBrowserSetting(defaults: defaults)
         super.init(window: nil)
     }
@@ -152,7 +156,7 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         let detailHost = NSHostingController(
             rootView: LeoSettingsDetailView(
                 sidebar: sidebar, model: model, target: target, statsStyle: statsStyle, agentBrowser: agentBrowser, builtInPanes: builtInPanes,
-                chatImages: chatImages, managedFeed: managedFeed, registry: registry, agents: agents, sections: sections, plugins: plugins,
+                chatImages: chatImages, liveTerminal: liveTerminal, managedFeed: managedFeed, registry: registry, agents: agents, sections: sections, plugins: plugins,
                 notifications: notifications
             )
         )

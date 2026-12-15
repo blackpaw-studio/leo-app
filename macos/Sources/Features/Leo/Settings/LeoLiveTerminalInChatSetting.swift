@@ -9,6 +9,15 @@ enum LeoLiveTerminalMode: String, CaseIterable, Identifiable {
     case off
 
     var id: String { rawValue }
+
+    /// The picker's label for the choice.
+    var settingsTitle: String {
+        switch self {
+        case .whenHidden: "When the terminal is hidden"
+        case .always: "Always"
+        case .off: "Off"
+        }
+    }
 }
 
 /// The app-wide "Live terminal in chat" choice (Settings ▸ General ▸ Chat).
