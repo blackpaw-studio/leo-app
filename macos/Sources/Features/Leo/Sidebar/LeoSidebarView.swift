@@ -23,6 +23,8 @@ struct LeoSidebarSection: Identifiable, Equatable {
     /// The daemon's section this is, for a user section; nil for Needs You,
     /// Pinned and the automatic groups.
     let user: LeoAgentSection?
+    /// The "N stopped" row that ends a section hiding its stopped agents; nil when it hides none.
+    var stoppedRow: LeoStoppedRow?
 
     /// How the section draws its rows; only a user section has a style.
     var style: LeoSectionStyle { user?.style ?? .rows }
@@ -51,9 +53,11 @@ struct LeoSidebarSection: Identifiable, Equatable {
 
     init(
         id: String, title: String, rows: [LeoAgentRow], isCollapsed: Bool = false,
-        isCollapsible: Bool = true, showsCount: Bool = false, isAlert: Bool = false, user: LeoAgentSection? = nil
+        isCollapsible: Bool = true, showsCount: Bool = false, isAlert: Bool = false, user: LeoAgentSection? = nil,
+        stoppedRow: LeoStoppedRow? = nil
     ) {
         self.user = user
+        self.stoppedRow = stoppedRow
         self.id = id
         self.title = title
         self.rows = rows
@@ -506,6 +510,17 @@ struct LeoSidebarView: View {
         switch section.style.layoutKind {
         case .grid: gridRows(section, host: host)
         case .list: memberRows(section, host: host)
+        }
+        stoppedRow(section, host: host)
+    }
+
+    /// The "N stopped" row under an open section that hides stopped agents.
+    /// Untagged, so the arrow keys and the list's selection skip it.
+    @ViewBuilder private func stoppedRow(_ section: LeoSidebarSection, host: LeoHostID) -> some View {
+        if let row = section.stoppedRow, !section.isCollapsed {
+            LeoStoppedRowView(row: row) { model.toggleStoppedRevealed(LeoSectionKey(host: host, sectionID: section.id)) }
+                .listRowInsets(LeoDispatchRowMetrics.agentRowInsets)
+                .leoSelectionDisabled()
         }
     }
 

@@ -47,6 +47,8 @@ enum LeoSidebarListRows {
         /// A tiles section: one table row holds every agent (a wrapping grid),
         /// so each maps to that row and none has dispatch rows.
         var isTiles = false
+        /// Rows after the agents that the section lists itself: the "N stopped" row.
+        var trailingRows = 0
     }
 
     struct Machine: Equatable {
@@ -81,15 +83,17 @@ enum LeoSidebarListRows {
                     next += 1 // The group's title row.
                     guard !group.isCollapsed else { continue }
                     if group.isTiles {
-                        guard !group.agents.isEmpty else { continue }
-                        agentRows.append(contentsOf: group.agents.map { ($0.id, next) })
-                        next += 1 // The grid's one row.
-                        continue
+                        if !group.agents.isEmpty {
+                            agentRows.append(contentsOf: group.agents.map { ($0.id, next) })
+                            next += 1 // The grid's one row.
+                        }
+                    } else {
+                        for agent in group.agents {
+                            agentRows.append((agent.id, next))
+                            next += 1 + agent.dispatchRows
+                        }
                     }
-                    for agent in group.agents {
-                        agentRows.append((agent.id, next))
-                        next += 1 + agent.dispatchRows
-                    }
+                    next += group.trailingRows
                 }
             }
         }

@@ -28,7 +28,7 @@ extension LeoSidebarLayout {
     }
 
     /// The row's place in the Status order, from the state it draws.
-    private static func sortStatus(of row: LeoAgentRow) -> LeoAgentSortStatus {
+    static func sortStatus(of row: LeoAgentRow) -> LeoAgentSortStatus {
         switch LeoAgentRowState(row: row, error: nil).state {
         case .needsYou, .error: .needsYou
         case .working, .compacting: .working

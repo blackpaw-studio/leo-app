@@ -20,10 +20,13 @@ import LeoKit
         // A dispatch selection rides on its parent agent: any other
         // selection ends it for good, so it can't revive later.
         didSet {
+            pruneRevealedStopped()
             guard let dispatch = dispatchSelection, dispatch.parent != selection else { return }
             dispatchSelection = nil
         }
     }
+    /// Sections whose hidden stopped agents the user revealed; see `+HideStopped`.
+    @Published var revealedStopped: Set<LeoSectionKey> = []
     /// The dispatch row the user selected (B-266); see `+Dispatches`.
     @Published var dispatchSelection: LeoDispatchSelection?
     /// Dispatch rows whose children the user collapsed, by id (B-266).
@@ -146,7 +149,8 @@ import LeoKit
             .filter { isFiltering || !isMachineCollapsed($0) }
             .flatMap { host in
                 LeoSidebarLayout.visibleRows(
-                    rows: snapshots[host]?.rows ?? [], query: query, preferences: preferences, host: host, layout: layouts[host]
+                    rows: snapshots[host]?.rows ?? [], query: query, preferences: preferences, host: host, layout: layouts[host],
+                    stopped: stoppedVisibility
                 )
             }
     }
@@ -158,7 +162,9 @@ import LeoKit
     /// Every row in unfiltered display order, collapsed ones included.
     var orderedRows: [LeoAgentRow] {
         machineHosts.flatMap {
-            LeoSidebarLayout.orderedRows(snapshots[$0]?.rows ?? [], preferences: preferences, layout: layouts[$0])
+            LeoSidebarLayout.orderedRows(
+                snapshots[$0]?.rows ?? [], preferences: preferences, host: $0, layout: layouts[$0], stopped: stoppedVisibility
+            )
         }
     }
 
