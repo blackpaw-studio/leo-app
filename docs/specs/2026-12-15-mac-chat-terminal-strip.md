@@ -28,7 +28,7 @@ A new setting, **Settings ▸ General ▸ Chat ▸ "Live terminal in chat"**:
 
 "The terminal is hidden" means either:
 1. `LeoChatLayout == .chatReplacingTerminal` (chat chosen and the content is under 801 pt wide), or
-2. an IDE layout (`LeoDetailColumnController.placement` is `.dock` or `.split`) where the agent's terminal body sits in the bottom pane, and that pane is collapsed or showing a tab other than Agent.
+2. (Amended during planning.) In the IDE layouts (`.dock` / `.split`), the whole terminal-and-chat column moves into the pane's Agent tab, so rule 1 applies inside that tab. When the pane is collapsed or showing another tab, the chat is off screen as well: no strip, and no polling.
 
 Both cases go into one pure function, `stripVisible(mode:, chatOnScreen:, terminalOnScreen:, hasSurface:, userHidden:) -> Bool`, which gets unit tests.
 
@@ -52,7 +52,7 @@ A one-line entry in the next What's New sheet: "Live terminal in chat: see what 
 - Unit tests: `stripVisible` for every mode × terminal-hidden case, IDE pane states, no surface, user-hidden.
 - Setting model: round-trips the value, defaults to the hidden-terminal mode.
 - Snapshot: the strip in live state, on its own and at the top of a narrow chat.
-- Manual check: narrow window plus Chat shows the strip and it updates as Claude works; widen to side by side and it disappears (default mode); click switches to the terminal; IDE dock with the Browser tab selected shows the strip.
+- Manual check: narrow window plus Chat shows the strip and it updates as Claude works; widen to side by side and it disappears (default mode); click switches to the terminal; IDE dock on a narrow Agent tab shows the strip.
 
 ## Out of scope
 
