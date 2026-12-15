@@ -20,6 +20,9 @@ public enum LeoSectionOperation: Equatable, Sendable {
     /// Changes how the section orders its members. `agents` (the manual
     /// order) is untouched, so switching back to Manual restores it.
     case setSort(id: String, LeoSectionSort)
+    /// Hides (or shows) the section's stopped agents. Needs a daemon that
+    /// stores `hide_stopped` (`hideStoppedUnsupported` otherwise).
+    case setHideStopped(id: String, Bool)
     /// Makes `agent` the section's focus agent: first in its stored order,
     /// taken from its current section if another. `sort` is untouched.
     case makeFocus(id: String, agent: String)
@@ -57,7 +60,8 @@ extension LeoSectionLayout {
             let taken = Set(members)
             // A new section inherits style support so its menu works before the round-trip.
             let inheritedStyle = sections.contains { $0.supportsStyle } ? "" : nil
-            let created = LeoAgentSection(id: id, name: name.trimmed, density: density, styleRaw: inheritedStyle, agents: members)
+            let inheritedHide: Bool? = sections.contains { $0.supportsHideStopped } ? false : nil
+            let created = LeoAgentSection(id: id, name: name.trimmed, density: density, styleRaw: inheritedStyle, hideStopped: inheritedHide, agents: members)
             next = sections.map { $0.with(agents: $0.agents.filter { !taken.contains($0) }) }.inserting(created, at: index)
         case .rename(let id, let name):
             next = try replacing(id) { $0.with(name: name.trimmed) }
@@ -65,6 +69,10 @@ extension LeoSectionLayout {
             guard let target = sections.first(where: { $0.id == id }) else { throw .sectionMissing(id) }
             guard target.supportsStyle || !style.needsDaemonSupport else { throw .styleUnsupported }
             next = try replacing(id) { $0.with(style: style) }
+        case .setHideStopped(let id, let hide):
+            guard let target = sections.first(where: { $0.id == id }) else { throw .sectionMissing(id) }
+            guard target.supportsHideStopped else { throw .hideStoppedUnsupported }
+            next = try replacing(id) { $0.with(hideStopped: hide) }
         case .makeFocus(let id, let agent):
             guard sections.contains(where: { $0.id == id }) else { throw .sectionMissing(id) }
             next = sections.map { section in
@@ -134,16 +142,22 @@ extension LeoSectionLayout {
 }
 
 extension LeoAgentSection {
-    /// A copy with the given fields replaced. Raw density and style carry over
-    /// untouched so an edit never rewrites what another client stored.
+    /// A copy with the given fields replaced. Raw density, style and
+    /// hide-stopped carry over untouched so an edit never rewrites what
+    /// another client stored.
     func with(name: String? = nil, sort: LeoSectionSort? = nil, agents: [String]? = nil) -> LeoAgentSection {
-        LeoAgentSection(id: id, name: name ?? self.name, densityRaw: densityRaw, styleRaw: styleRaw, sort: sort ?? self.sort, agents: agents ?? self.agents)
+        LeoAgentSection(id: id, name: name ?? self.name, densityRaw: densityRaw, styleRaw: styleRaw, sort: sort ?? self.sort, hideStopped: hideStopped, agents: agents ?? self.agents)
+    }
+
+    /// A copy with the hide-stopped flag set; the caller checked support.
+    func with(hideStopped: Bool) -> LeoAgentSection {
+        LeoAgentSection(id: id, name: name, densityRaw: densityRaw, styleRaw: styleRaw, sort: sort, hideStopped: hideStopped, agents: agents)
     }
 
     /// A copy showing `style`: writes the fallback density, and the stored
     /// style only when the daemon sent the field (nil stays nil).
     func with(style: LeoSectionStyle) -> LeoAgentSection {
-        LeoAgentSection(id: id, name: name, densityRaw: style.fallbackDensity.rawValue, styleRaw: supportsStyle ? style.storedValue : nil, sort: sort, agents: agents)
+        LeoAgentSection(id: id, name: name, densityRaw: style.fallbackDensity.rawValue, styleRaw: supportsStyle ? style.storedValue : nil, sort: sort, hideStopped: hideStopped, agents: agents)
     }
 }
 

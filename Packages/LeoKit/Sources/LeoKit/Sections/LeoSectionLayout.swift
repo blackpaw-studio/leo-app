@@ -30,17 +30,20 @@ public struct LeoAgentSection: Codable, Equatable, Sendable, Identifiable {
     /// How the section orders its members; `agents` stays the manual order.
     public let sort: LeoSectionSort
     public let agents: [String]
+    /// The `hide_stopped` field as the daemon sent it; nil when it sent none.
+    let hideStopped: Bool?
 
-    public init(id: String, name: String, density: LeoSectionDensity, styleRaw: String? = nil, sort: LeoSectionSort = .manual, agents: [String] = []) {
-        self.init(id: id, name: name, densityRaw: density.rawValue, styleRaw: styleRaw, sort: sort, agents: agents)
+    public init(id: String, name: String, density: LeoSectionDensity, styleRaw: String? = nil, sort: LeoSectionSort = .manual, hideStopped: Bool? = nil, agents: [String] = []) {
+        self.init(id: id, name: name, densityRaw: density.rawValue, styleRaw: styleRaw, sort: sort, hideStopped: hideStopped, agents: agents)
     }
 
-    init(id: String, name: String, densityRaw: String, styleRaw: String?, sort: LeoSectionSort, agents: [String]) {
+    init(id: String, name: String, densityRaw: String, styleRaw: String?, sort: LeoSectionSort, hideStopped: Bool? = nil, agents: [String]) {
         self.id = id
         self.name = name
         self.densityRaw = densityRaw
         self.styleRaw = styleRaw
         self.sort = sort
+        self.hideStopped = hideStopped
         self.agents = agents
     }
 
@@ -51,6 +54,12 @@ public struct LeoAgentSection: Codable, Equatable, Sendable, Identifiable {
 
     /// True when the daemon stores `style`, so a PUT may carry it.
     public var supportsStyle: Bool { styleRaw != nil }
+
+    /// True when the daemon stores `hide_stopped`, so a PUT may carry it.
+    public var supportsHideStopped: Bool { hideStopped != nil }
+
+    /// True when the section hides its stopped agents.
+    public var hidesStopped: Bool { hideStopped == true }
 
     /// What the section draws: a style this build knows wins; an empty or
     /// unknown one follows `density`.
@@ -63,6 +72,7 @@ public struct LeoAgentSection: Codable, Equatable, Sendable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, density, style, sort, agents
+        case hideStopped = "hide_stopped"
     }
 
     /// A daemon older than the sort field sends none: that reads as Manual.
@@ -75,12 +85,13 @@ public struct LeoAgentSection: Codable, Equatable, Sendable, Identifiable {
             densityRaw: c.decode(String.self, forKey: .density),
             styleRaw: c.decodeIfPresent(String.self, forKey: .style),
             sort: c.decodeIfPresent(LeoSectionSort.self, forKey: .sort) ?? .manual,
+            hideStopped: c.decodeIfPresent(Bool.self, forKey: .hideStopped),
             agents: c.decode([String].self, forKey: .agents)
         )
     }
 
-    /// `style` is written only when the daemon sent one: an older daemon
-    /// rejects the field.
+    /// `style` and `hide_stopped` are written only when the daemon sent them:
+    /// an older daemon rejects the fields.
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
@@ -88,6 +99,7 @@ public struct LeoAgentSection: Codable, Equatable, Sendable, Identifiable {
         try c.encode(densityRaw, forKey: .density)
         try c.encodeIfPresent(styleRaw, forKey: .style)
         try c.encode(sort, forKey: .sort)
+        try c.encodeIfPresent(hideStopped, forKey: .hideStopped)
         try c.encode(agents, forKey: .agents)
     }
 }
