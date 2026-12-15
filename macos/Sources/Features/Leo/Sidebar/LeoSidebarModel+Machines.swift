@@ -40,7 +40,8 @@ extension LeoSidebarModel {
                 host: host,
                 connectivity: snapshot?.connectivity ?? .loading,
                 sections: LeoSidebarLayout.sections(
-                    rows: snapshot?.rows ?? [], query: query, preferences: preferences, host: host, layout: layouts[host]
+                    rows: snapshot?.rows ?? [], query: query, preferences: preferences, host: host, layout: layouts[host],
+                    stopped: stoppedVisibility
                 ),
                 isCollapsed: isMachineCollapsed(host),
                 attentionCount: snapshot?.attentionCount ?? 0,

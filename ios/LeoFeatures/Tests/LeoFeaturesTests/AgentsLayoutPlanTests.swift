@@ -46,7 +46,7 @@ struct AgentsLayoutPlanTests {
         #expect(result[0].showsHeader)
         #expect(!result[1].showsHeader)
         #expect(result[1].id != result[0].id)
-        #expect(result[1].id.isHelpers)
+        #expect(result[1].id.part == .helpers)
     }
 
     @Test func aFocusSectionWithNoHelpersHasOnlyTheHero() {

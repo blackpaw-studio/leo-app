@@ -72,7 +72,7 @@ import Testing
         let sections = LeoSidebarLayout.sections(rows: [row("a")], query: "", preferences: collapsed, host: .local, layout: layout)
         #expect(sections[0].isCollapsed)
         #expect(LeoSidebarLayout.visibleRows(rows: [row("a")], query: "", preferences: collapsed, host: .local, layout: layout).isEmpty)
-        #expect(LeoSidebarLayout.orderedRows([row("a")], preferences: collapsed, layout: layout).map(\.name) == ["a"])
+        #expect(LeoSidebarLayout.orderedRows([row("a")], preferences: collapsed, host: .local, layout: layout).map(\.name) == ["a"])
     }
 
     private func row(_ name: String, status: LeoAgentStatus = .running, attention: LeoAttentionBadge? = nil) -> LeoAgentRow {

@@ -61,7 +61,8 @@ enum LeoSidebarLayout {
     /// order, shown even when empty so it can take a drop), then the
     /// automatic groups for agents in no section.
     static func sections(
-        rows: [LeoAgentRow], query: String, preferences: LeoSidebarPreferences, host: LeoHostID, layout: LeoSectionLayout? = nil
+        rows: [LeoAgentRow], query: String, preferences: LeoSidebarPreferences, host: LeoHostID, layout: LeoSectionLayout? = nil,
+        stopped: LeoStoppedVisibility = .none
     ) -> [LeoSidebarSection] {
         if isFiltering(query) { return LeoSidebarSectioning.sections(for: filtered(rows, query: query, order: preferences.sortOrder)) }
         guard let layout else { return legacySections(rows: rows, preferences: preferences, host: host) }
@@ -70,9 +71,10 @@ enum LeoSidebarLayout {
         let byName = Dictionary(rows.map { ($0.name, $0) }) { first, _ in first }
         let users = grouping.sections.map { group in
             let id = userSectionID(group.section.id)
+            let members = hidingStopped(group.members.compactMap { byName[$0] }, in: group.section, host: host, visibility: stopped)
             return LeoSidebarSection(
-                id: id, title: group.section.name, rows: sortedMembers(group.members.compactMap { byName[$0] }, by: group.section.sort),
-                isCollapsed: preferences.isCollapsed(id, host: host), user: group.section
+                id: id, title: group.section.name, rows: sortedMembers(members.rows, by: group.section.sort),
+                isCollapsed: preferences.isCollapsed(id, host: host), user: group.section, stoppedRow: members.stoppedRow
             )
         }
         let ungrouped = Set(grouping.ungrouped)
@@ -113,17 +115,21 @@ enum LeoSidebarLayout {
     /// Rows a person can see, top to bottom: with a filter, the ranked
     /// matches (B-009); without, every row outside a collapsed section.
     static func visibleRows(
-        rows: [LeoAgentRow], query: String, preferences: LeoSidebarPreferences, host: LeoHostID, layout: LeoSectionLayout? = nil
+        rows: [LeoAgentRow], query: String, preferences: LeoSidebarPreferences, host: LeoHostID, layout: LeoSectionLayout? = nil,
+        stopped: LeoStoppedVisibility = .none
     ) -> [LeoAgentRow] {
         if isFiltering(query) { return filtered(rows, query: query, order: preferences.sortOrder) }
-        return sections(rows: rows, query: "", preferences: preferences, host: host, layout: layout)
+        return sections(rows: rows, query: "", preferences: preferences, host: host, layout: layout, stopped: stopped)
             .filter { !$0.isCollapsed }
             .flatMap(\.rows)
     }
 
     /// The unfiltered display order, collapsed sections included (Jump).
-    static func orderedRows(_ rows: [LeoAgentRow], preferences: LeoSidebarPreferences, layout: LeoSectionLayout? = nil) -> [LeoAgentRow] {
-        sections(rows: rows, query: "", preferences: preferences, host: .local, layout: layout).flatMap(\.rows)
+    static func orderedRows(
+        _ rows: [LeoAgentRow], preferences: LeoSidebarPreferences, host: LeoHostID, layout: LeoSectionLayout? = nil,
+        stopped: LeoStoppedVisibility = .none
+    ) -> [LeoAgentRow] {
+        sections(rows: rows, query: "", preferences: preferences, host: host, layout: layout, stopped: stopped).flatMap(\.rows)
     }
 
     /// The section a row is shown in when nothing is filtered: Needs You

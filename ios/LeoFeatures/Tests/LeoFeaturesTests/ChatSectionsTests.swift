@@ -62,6 +62,13 @@ struct ChatSectionsTests {
         #expect(result.map(Self.names) == [["c"], ["a", "b"]])
     }
 
+    @Test func hideStoppedDoesNotAffectChats() {
+        let rows = [Self.row("a"), Self.row("b", stopped: true)]
+        let hiding = LeoAgentSection(id: "A", name: "First", density: .rows, hideStopped: true, agents: ["a", "b"])
+        let result = Self.build(rows, [Self.daemon(agents: ["a", "b"], sections: [hiding])])
+        #expect(result.flatMap(Self.names) == ["a", "b"])
+    }
+
     @Test func ungroupedRowsGoUnderOther() {
         let rows = [Self.row("a"), Self.row("z"), Self.row("y")]
         let result = Self.build(rows, [Self.daemon(agents: ["a", "z", "y"], sections: [Self.section("A", "First", ["a"])])])

@@ -121,6 +121,30 @@ import Testing
         #expect(model.layouts[.local]?.sections.first?.name == "A")
     }
 
+    // MARK: Hide Stopped
+
+    @Test(arguments: [true, false])
+    func theMenusToggleWritesTheFlagToTheDaemon(hide: Bool) async {
+        let (model, client, _) = makeModel(prefs: .init(sectionsMigratedHosts: [.local]))
+        let before = LeoAgentSection(id: Self.s1, name: "A", density: .rows, hideStopped: !hide, agents: ["x"])
+        model.receiveSectionLayout(layout(1, [before]), for: .local)
+        client.puts = [.success(layout(2, [LeoAgentSection(id: Self.s1, name: "A", density: .rows, hideStopped: hide, agents: ["x"])]))]
+
+        await model.setHideStopped(hide, sectionID: Self.s1, host: .local)
+
+        #expect(client.putBaseRevs == [1])
+        #expect(client.lastPut?.first?.hideStopped == hide)
+        #expect(model.layouts[.local]?.sections.first?.hidesStopped == hide)
+    }
+
+    @Test func theMenusToggleOnADaemonWithoutTheFieldWritesNothing() async {
+        let (model, client, _) = makeModel(prefs: .init(sectionsMigratedHosts: [.local]))
+        model.receiveSectionLayout(layout(1, [makeSection(Self.s1, "A")]), for: .local)
+        await model.setHideStopped(true, sectionID: Self.s1, host: .local)
+        #expect(client.putBaseRevs.isEmpty)
+        #expect(model.panelError != nil)
+    }
+
     // MARK: Section dialogs
 
     @Test func renameTrimsAndNameValidationMirrorsTheDaemon() async {

@@ -44,7 +44,7 @@ struct LeoAssistantSuggestionRow: View {
 }
 
 /// A subsection header's section menu and drop targets: a user section's
-/// Rename / Style / Sort By / Delete, and a drop of an agent or another section's
+/// Rename / Style / Sort By / Hide Stopped / Delete, and a drop of an agent or another section's
 /// header; an automatic group takes an agent out of its section.
 struct LeoSectionHeaderModifier: ViewModifier {
     let model: LeoSidebarModel
@@ -87,6 +87,13 @@ struct LeoSectionHeaderModifier: ViewModifier {
                 ))
             }
         }
+        let hideStopped = LeoSectionHideStoppedPresentation.menuItem(for: user)
+        Toggle(hideStopped.title, isOn: Binding(
+            get: { hideStopped.isChecked },
+            set: { hide in Task { await model.setHideStopped(hide, sectionID: user.id, host: host) } }
+        ))
+        .disabled(!hideStopped.isEnabled)
+        .help(hideStopped.help ?? "")
         Divider()
         Button("Delete…", role: .destructive) { model.requestDeleteSection(user.id, host: host) }
     }

@@ -22,6 +22,15 @@ enum LeoWhatsNewRegistry {
                 title: "Live terminal in chat",
                 body: "See what an agent is doing while the chat covers its terminal. Settings ▸ General.",
                 action: nil,
+                isSatisfied: nil),
+            LeoWhatsNewCard(
+                id: "section-hide-stopped",
+                // swiftlint:disable:next force_unwrapping
+                introducedIn: LeoAppVersion("0.41.5")!,
+                symbol: "eye.slash",
+                title: "Hide stopped agents per section",
+                body: "Right-click a section header and turn on Hide Stopped. A dim \"N stopped\" row at the bottom brings them back. Needs leo 0.98 or newer on the machine.",
+                action: nil,
                 isSatisfied: nil)
         ]
     }

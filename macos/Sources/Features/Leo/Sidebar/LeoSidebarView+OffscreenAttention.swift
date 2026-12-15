@@ -14,7 +14,8 @@ extension LeoSidebarView {
                         agents: section.rows.map {
                             .init(id: $0.id, dispatchRows: section.isGrid ? 0 : model.visibleDispatchRows(for: $0).count)
                         },
-                        isTiles: section.isGrid
+                        isTiles: section.isGrid,
+                        trailingRows: section.stoppedRow == nil ? 0 : 1
                     )
                 },
                 leadingRows: showsAssistantSuggestion(machine.host) ? 1 : 0

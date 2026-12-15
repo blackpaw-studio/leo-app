@@ -43,6 +43,9 @@ public struct AppFeature {
         /// opens, so its drafts wait here; they leave when their thread
         /// reopens and the card turns out settled (`ChatThread.State.merge`).
         public var parkedQuestionsDrafts: [AgentRef: [String: LeoChatQuestionsDraft]] = [:]
+        /// Agents-tab blocks whose hidden stopped agents the user revealed.
+        /// In memory only: a relaunch hides them again.
+        public var revealedStopped: Set<AgentsListSection.ID> = []
 
         public init() {}
     }
@@ -51,6 +54,8 @@ public struct AppFeature {
         /// Settings > Agent browser on this iPhone.
         case agentBrowserToggled(Bool)
         case agentTapped(AgentRef)
+        /// The "N stopped" row of a block (named by its own ID): reveals or hides its stopped agents.
+        case stoppedRowTapped(AgentsListSection.ID)
         case appearance(PresentationAction<AgentAppearance.Action>)
         /// Long press > Appearance. Ignored for a daemon that doesn't
         /// advertise `agent_appearance`.
@@ -119,6 +124,10 @@ public struct AppFeature {
                           let agent = session.agents[id: ref.name] else { return .none }
                     state.selectAgent(ref, session: session, agent: agent)
                     return markSeen(ref, state: &state)
+
+                case .stoppedRowTapped(let id):
+                    if !state.revealedStopped.insert(id).inserted { state.revealedStopped.remove(id) }
+                    return .none
 
                 case .appearanceRequested(let ref):
                     guard let session = state.fleet.sessions[id: ref.daemonID], session.supportsAppearance,

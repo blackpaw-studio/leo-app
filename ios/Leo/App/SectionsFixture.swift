@@ -97,16 +97,20 @@ enum SectionsFixture {
     /// `-sectionsFocusFirst`: the style sections in reverse, so Focus sits at the top of the screen.
     private static var focusFirst: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsFocusFirst") }
 
+    /// `-sectionsHideStopped` (with `-sectionsAllStyles`): every style section hides its stopped agents.
+    private static var hidesStopped: Bool { ProcessInfo.processInfo.arguments.contains("-sectionsHideStopped") }
+
     private static let styled = LeoSectionLayout(rev: 3, sections: styleSections)
 
     private static var styleSections: [LeoAgentSection] {
+        let hiding: Bool? = hidesStopped ? true : nil
         let sections = [
-            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000001", name: "Rows", density: .rows, styleRaw: "", agents: ["scratch", "notes"]),
-            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000002", name: "Compact", density: .rows, styleRaw: "compact", agents: ["athena", "ajax"]),
-            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000003", name: "Tiles", density: .tiles, styleRaw: "", agents: ["health", "radio"]),
-            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000004", name: "Chips", density: .tiles, styleRaw: "chips", agents: ["trader", "notes2", "scratch2"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000001", name: "Rows", density: .rows, styleRaw: "", hideStopped: hiding, agents: ["scratch", "notes"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000002", name: "Compact", density: .rows, styleRaw: "compact", hideStopped: hiding, agents: ["athena", "ajax"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000003", name: "Tiles", density: .tiles, styleRaw: "", hideStopped: hiding, agents: ["health", "radio"]),
+            LeoAgentSection(id: "A0000000-0000-4000-8000-000000000004", name: "Chips", density: .tiles, styleRaw: "chips", hideStopped: hiding, agents: ["trader", "notes2", "scratch2"]),
             LeoAgentSection(
-                id: "A0000000-0000-4000-8000-000000000005", name: "Focus", density: .tiles, styleRaw: "focus", sort: .activity,
+                id: "A0000000-0000-4000-8000-000000000005", name: "Focus", density: .tiles, styleRaw: "focus", sort: .activity, hideStopped: hiding,
                 agents: ["home", "leo-app", "alpha", "beta", "gamma", "delta"]
             ),
         ]

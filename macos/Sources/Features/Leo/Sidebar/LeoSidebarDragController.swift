@@ -30,6 +30,8 @@ import AppKit
     /// The handle and item the held press went down on, captured then: rows
     /// re-sort live, so the view may back another agent by the time it moves.
     private var press: Press?
+    /// Every left press's item, to tell a repeat click from one the list shifted under.
+    private var repeatGuard = LeoSidebarRepeatClickGuard()
     /// Each live session's drag, to end exactly that drag.
     private var sessions: [ObjectIdentifier: (item: LeoSidebarDragItem, payload: String)] = [:]
 
@@ -77,6 +79,7 @@ import AppKit
     private func pressDown(_ event: NSEvent) -> NSEvent? {
         let candidates = handles.allObjects.filter { $0.takesPress(event) }
         let handle = LeoSidebarDragGesture.innermost(candidates) { $0.frameInWindow }
+        repeatGuard.pressed(on: handle?.item)
         let owns = gesture.down(at: event.locationInWindow, button: .primary, modifiers: event.modifierFlags, isOnRow: handle != nil)
         press = owns ? handle.flatMap { handle in handle.item.map { Press(handle: handle, item: $0) } } : nil
         return owns ? nil : event
@@ -99,7 +102,7 @@ import AppKit
         // agent, or a release elsewhere, is no click.
         let handle = pressed?.handle.flatMap { $0.item == pressed?.item && $0.takesPress(event) ? $0 : nil }
         let output = gesture.up(isOnRow: handle != nil, modifiers: event.modifierFlags, clickCount: event.clickCount)
-        if case .click(let click) = output { handle?.performClick(click) }
+        if case .click(let click) = output, !repeatGuard.dropsRelease(clickCount: click.count) { handle?.performClick(click) }
         return nil
     }
 
