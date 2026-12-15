@@ -6,8 +6,8 @@ import Testing
 @testable import LeoFeatures
 
 extension LeoAgentSection {
-    static func make(_ id: String, _ name: String = "S", _ density: LeoSectionDensity = .rows, agents: [String] = []) -> LeoAgentSection {
-        LeoAgentSection(id: id, name: name, density: density, agents: agents)
+    static func make(_ id: String, _ name: String = "S", _ density: LeoSectionDensity = .rows, hideStopped: Bool? = nil, agents: [String] = []) -> LeoAgentSection {
+        LeoAgentSection(id: id, name: name, density: density, hideStopped: hideStopped, agents: agents)
     }
 }
 

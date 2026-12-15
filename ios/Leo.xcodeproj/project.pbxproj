@@ -164,6 +164,7 @@
 		EF23AE9D457358AE773C13E6 /* AgentCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 508ECCA73E1C97C7A6700F77 /* AgentCell.swift */; };
 		EF4A0166AFD67220A7139538 /* AgentPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7C2D8B8F6720988CD4D2F35 /* AgentPresentationTests.swift */; };
 		EFCBE9EFD21DF679F0B34923 /* LeoIOSBrowserPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85312DEFDA5F0131BB647E0E /* LeoIOSBrowserPage.swift */; };
+		F00B2EFF3AF963F9AA0DB751 /* StoppedAgentsCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 736C2E413AB44A792BCF6F86 /* StoppedAgentsCell.swift */; };
 		F0277EE768ABDF3A4910CCB3 /* AgentsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE39999ECDA1982AB15718A /* AgentsViewController.swift */; };
 		F0B815629FCB55A000635CFD /* ControlSendMessageToAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61273F681D28C4CA1BD8C798 /* ControlSendMessageToAgent.swift */; };
 		F2400C8130A073B9E7620FB1 /* ChatMarkdownBlockViewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 498192286970F873CFB3CE09 /* ChatMarkdownBlockViewsTests.swift */; };
@@ -294,6 +295,7 @@
 		6F09BFB52133194442B3039B /* ChatMarkdownBlockViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarkdownBlockViews.swift; sourceTree = "<group>"; };
 		6FE85C9DD0A3B8FC29B35A3E /* MachinesListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachinesListTests.swift; sourceTree = "<group>"; };
 		71B44191ECF376EEECB29058 /* DialogAnchors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogAnchors.swift; sourceTree = "<group>"; };
+		736C2E413AB44A792BCF6F86 /* StoppedAgentsCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoppedAgentsCell.swift; sourceTree = "<group>"; };
 		79366C4E5F3E01AFDCC19AA8 /* NameEntryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NameEntryViewController.swift; sourceTree = "<group>"; };
 		7C05504ADCDC7565C373DF7F /* NoHistoryBackBarButtonItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoHistoryBackBarButtonItem.swift; sourceTree = "<group>"; };
 		7C7F37949F1B736D10A486E4 /* progress_fixture.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = progress_fixture.json; sourceTree = "<group>"; };
@@ -582,6 +584,7 @@
 				0FE39999ECDA1982AB15718A /* AgentsViewController.swift */,
 				83AB841136FA89ACDA7102F9 /* AgentTileCell.swift */,
 				A4081841A7C0C1970593F348 /* AppearanceCells.swift */,
+				736C2E413AB44A792BCF6F86 /* StoppedAgentsCell.swift */,
 			);
 			path = Agents;
 			sourceTree = "<group>";
@@ -1204,6 +1207,7 @@
 				54AACE07CCCE7DDA96ABD6F8 /* SettingsFixture.swift in Sources */,
 				47162225220BCD9DBE4CD6B6 /* SettingsViewController.swift in Sources */,
 				D3BAB2D4681490832C6470C8 /* StatsStyleViewController.swift in Sources */,
+				F00B2EFF3AF963F9AA0DB751 /* StoppedAgentsCell.swift in Sources */,
 				AB9A6A79ABD69284F11A2294 /* StripEmulator.swift in Sources */,
 				C46512C51916FB8B13731D9F /* TaskBarView.swift in Sources */,
 				691FAB10CBE4FEDE4BF0FF85 /* TaskHistoryViewController.swift in Sources */,

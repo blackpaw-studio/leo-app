@@ -22,7 +22,7 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
     private var clock = Date()
     private var lastRenderedClock: Date?
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
-    private var dataSource: UICollectionViewDiffableDataSource<AgentsListSection.ID, AgentRef>!
+    private var dataSource: UICollectionViewDiffableDataSource<AgentsListSection.ID, AgentsListItem>!
 
     init(store: StoreOf<AppFeature>) {
         self.store = store
@@ -55,7 +55,8 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             clock = store.fleet.progressClock
             let daemons = store.fleet.sections
             hasDaemons = !daemons.isEmpty
-            render(sections: AgentsSnapshotBuilder.build(daemons), selection: store.detail?.ref)
+            let selection = store.detail?.ref
+            render(sections: AgentsSnapshotBuilder.build(daemons, selected: selection, revealed: store.revealedStopped), selection: selection)
         }
     }
 
@@ -79,6 +80,7 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             case .chips: chipsSection(section, environment: environment)
             case .focusHero: focusHeroSection(section)
             case .focusHelpers: focusHelpersSection()
+            case .stoppedRow: stoppedRowSection(environment)
             }
         }
     }
@@ -128,6 +130,14 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
         layoutSection.contentInsets = .init(top: 4, leading: 0, bottom: 8, trailing: 0)
         addHeader(to: layoutSection, if: section.showsHeader)
         return layoutSection
+    }
+
+    /// The "N stopped" row: a plain, borderless line under its block.
+    private func stoppedRowSection(_ environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+        var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
+        configuration.showsSeparators = false
+        configuration.backgroundColor = .clear
+        return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
     }
 
     /// The helpers scroll sideways under the card.
@@ -180,11 +190,20 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             guard let self, let agent = agent(ref) else { return }
             cell.configure(agent: agent, now: clock)
         }
-        dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, ref in
-            switch self?.cellKinds[ref] {
-            case .tile: collectionView.dequeueConfiguredReusableCell(using: tile, for: indexPath, item: ref)
-            case .chip, .helper: collectionView.dequeueConfiguredReusableCell(using: chip, for: indexPath, item: ref)
-            default: collectionView.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: ref)
+        let stopped = UICollectionView.CellRegistration<StoppedAgentsCell, AgentsListSection.ID> { [weak self] cell, _, id in
+            guard let block = self?.sections.first(where: { $0.id == id }) else { return }
+            cell.configure(count: block.stoppedCount, isRevealed: block.isStoppedRevealed)
+        }
+        dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, item in
+            switch item {
+            case .stopped(let id):
+                return collectionView.dequeueConfiguredReusableCell(using: stopped, for: indexPath, item: id)
+            case .agent(let ref):
+                switch self?.cellKinds[ref] {
+                case .tile: return collectionView.dequeueConfiguredReusableCell(using: tile, for: indexPath, item: ref)
+                case .chip, .helper: return collectionView.dequeueConfiguredReusableCell(using: chip, for: indexPath, item: ref)
+                default: return collectionView.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: ref)
+                }
             }
         }
         dataSource.supplementaryViewProvider = { collectionView, _, indexPath in
@@ -213,10 +232,10 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             newSections.flatMap { section in section.agents.map { (AgentRef(daemonID: section.id.daemonID, name: $0.name), $0) } },
             uniquingKeysWith: { first, _ in first }
         )
-        var snapshot = NSDiffableDataSourceSnapshot<AgentsListSection.ID, AgentRef>()
+        var snapshot = NSDiffableDataSourceSnapshot<AgentsListSection.ID, AgentsListItem>()
         for section in layoutSections {
             snapshot.appendSections([section.id])
-            snapshot.appendItems(section.refs, toSection: section.id)
+            snapshot.appendItems(section.items, toSection: section.id)
         }
         let ticked = lastRenderedClock != nil && lastRenderedClock != clock
         lastRenderedClock = clock
@@ -234,17 +253,31 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             alsoReloaded: Set(layoutSections.filter { reloadedSections.contains($0.id) }.flatMap(\.refs))
         )
         // An item is reloaded or reconfigured, never both: its cell kind may differ between the two.
-        snapshot.reconfigureItems(plan.reconfigure.filter(snapshot.itemIdentifiers.contains))
-        if !plan.reload.isEmpty { snapshot.reloadItems(Array(plan.reload)) }
+        let stoppedRows = Self.changedStoppedRows(previous: previous, current: newSections, reloaded: reloadedSections)
+        snapshot.reconfigureItems((plan.reconfigure.map(AgentsListItem.agent) + stoppedRows).filter(snapshot.itemIdentifiers.contains))
+        if !plan.reload.isEmpty { snapshot.reloadItems(plan.reload.map(AgentsListItem.agent)) }
         snapshot.reloadSections(reloadedSections)
         dataSource.apply(snapshot, animatingDifferences: !previous.isEmpty)
         let shape = { (sections: [AgentsLayoutPlan.Section]) in sections.map { [$0.kind == .list ? 0 : 1, $0.showsHeader ? 1 : 0, $0.cell == .compactRow ? 1 : 0] } }
         if shape(previousLayout) != shape(layoutSections) || !restyled.isEmpty { collectionView.collectionViewLayout.invalidateLayout() }
 
-        if let selection, splitViewController?.isCollapsed == false, let indexPath = dataSource.indexPath(for: selection) {
+        if let selection, splitViewController?.isCollapsed == false, let indexPath = dataSource.indexPath(for: .agent(selection)) {
             collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
         }
         updateEmptyState()
+    }
+
+    /// The "N stopped" rows whose count or direction changed: redrawn in place
+    /// unless their whole section reloads.
+    private static func changedStoppedRows(
+        previous: [AgentsListSection], current: [AgentsListSection], reloaded: [AgentsListSection.ID]
+    ) -> [AgentsListItem] {
+        let before = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return current.compactMap { block in
+            guard let old = before[block.id], block.stoppedCount > 0, !reloaded.contains(block.id.stopped),
+                  old.stoppedCount != block.stoppedCount || old.isStoppedRevealed != block.isStoppedRevealed else { return nil }
+            return .stopped(block.id)
+        }
     }
 
     private func updateEmptyState() {
@@ -258,7 +291,7 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             configuration.button = button
             configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.store.send(.pairButtonTapped) }
             contentUnavailableConfiguration = configuration
-        } else if sections.allSatisfy(\.agents.isEmpty) {
+        } else if sections.allSatisfy({ $0.agents.isEmpty && $0.stoppedCount == 0 }) {
             var configuration = UIContentUnavailableConfiguration.empty()
             configuration.image = UIImage(systemName: "person.2.slash")
             configuration.text = String(localized: "No Agents")
@@ -271,7 +304,7 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
 
     /// Long press: the shared agent menu (Move/Copy/Duplicate, Appearance).
     func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
-        guard let indexPath = indexPaths.first, let ref = dataSource.itemIdentifier(for: indexPath) else { return nil }
+        guard let indexPath = indexPaths.first, let ref = dataSource.itemIdentifier(for: indexPath)?.agentRef else { return nil }
         return AgentContextMenu.configuration(for: ref, store: store)
     }
 
@@ -282,7 +315,7 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
 
     /// Trailing swipe: Move opens the same choices as a sheet.
     private func swipeActions(at indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard let ref = dataSource.itemIdentifier(for: indexPath), offersMove(for: ref) else { return nil }
+        guard let ref = dataSource.itemIdentifier(for: indexPath)?.agentRef, offersMove(for: ref) else { return nil }
         let action = UIContextualAction(style: .normal, title: String(localized: "Move")) { [weak self] _, _, done in
             self?.presentMoveSheet(for: ref, at: indexPath)
             done(true)
@@ -317,7 +350,13 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        guard let ref = dataSource.itemIdentifier(for: indexPath) else { return }
-        store.send(.agentTapped(ref))
+        switch dataSource.itemIdentifier(for: indexPath) {
+        case .agent(let ref): store.send(.agentTapped(ref))
+        case .stopped(let id):
+            // A row that acts, not a selection: it must not stay highlighted.
+            collectionView.deselectItem(at: indexPath, animated: true)
+            store.send(.stoppedRowTapped(id))
+        case nil: break
+        }
     }
 }
