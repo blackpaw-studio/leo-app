@@ -1,6 +1,6 @@
 import Testing
 
-@testable import LeoFeatures
+@testable import LeoKit
 
 struct TerminalStripLinesTests {
     private static let status = "[leo] 0:claude*                                 \"leoterm\" 07:58 31-Oct"

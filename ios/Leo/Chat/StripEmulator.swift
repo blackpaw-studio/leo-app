@@ -1,5 +1,6 @@
 import Foundation
 import LeoFeatures
+import LeoKit
 import SwiftTerm
 
 /// A headless emulator behind the chat's terminal strip: sized like the full

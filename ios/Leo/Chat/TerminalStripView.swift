@@ -1,4 +1,5 @@
 import LeoFeatures
+import LeoKit
 import UIKit
 
 /// The live strip under a chat thread's header: the last few rows of the
