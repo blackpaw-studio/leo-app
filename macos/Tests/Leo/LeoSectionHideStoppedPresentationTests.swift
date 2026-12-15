@@ -23,11 +23,6 @@ struct LeoSectionHideStoppedPresentationTests {
         #expect(item.help == LeoSectionStylePresentation.updateHint)
     }
 
-    @Test(arguments: [true, false])
-    func choosingTheItemSendsTheOpposite(hide: Bool) {
-        #expect(LeoSectionHideStoppedPresentation.operation(toggling: section(hide: hide)) == .setHideStopped(id: "s", !hide))
-    }
-
     @Test func theRowReadsAsACountOrAnOfferToHide() {
         #expect(LeoSectionHideStoppedPresentation.rowTitle(LeoStoppedRow(count: 3, isRevealed: false)) == "3 stopped")
         #expect(LeoSectionHideStoppedPresentation.rowTitle(LeoStoppedRow(count: 3, isRevealed: true)) == "Hide 3 stopped")

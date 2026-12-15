@@ -126,7 +126,7 @@ enum LeoSidebarLayout {
 
     /// The unfiltered display order, collapsed sections included (Jump).
     static func orderedRows(
-        _ rows: [LeoAgentRow], preferences: LeoSidebarPreferences, host: LeoHostID = .local, layout: LeoSectionLayout? = nil,
+        _ rows: [LeoAgentRow], preferences: LeoSidebarPreferences, host: LeoHostID, layout: LeoSectionLayout? = nil,
         stopped: LeoStoppedVisibility = .none
     ) -> [LeoAgentRow] {
         sections(rows: rows, query: "", preferences: preferences, host: host, layout: layout, stopped: stopped).flatMap(\.rows)

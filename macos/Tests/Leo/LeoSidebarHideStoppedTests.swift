@@ -118,69 +118,77 @@ import Testing
 
     // MARK: model
 
-    private func makeModel(_ rows: [LeoAgentRow], layout: [LeoAgentSection]) -> LeoSidebarModel {
+    private static let hosts: [LeoHostID] = [.local, .remote("box")]
+
+    private func makeModel(host: LeoHostID) -> LeoSidebarModel {
+        let rows = ["a", "c"].map { LeoAgentRow(host: host, name: $0, template: nil, status: .running, activity: .idle, actionDetail: nil) }
+            + ["b", "d"].map { LeoAgentRow(host: host, name: $0, template: nil, status: .stopped, activity: .idle, actionDetail: nil) }
         let model = LeoSidebarModel(snapshot: LeoSidebarSnapshot(rows: rows, connectivity: .connected, generation: 1))
-        model.layouts[.local] = LeoSectionLayout(rev: 1, sections: layout)
+        model.layouts[host] = LeoSectionLayout(rev: 1, sections: [
+            LeoAgentSection(id: Self.s1, name: "One", density: .rows, hideStopped: true, agents: ["a", "b"]),
+            LeoAgentSection(id: Self.s2, name: "Two", density: .rows, hideStopped: true, agents: ["c", "d"]),
+        ])
         return model
     }
 
-    private func id(_ name: String) -> LeoAgentRow.ID { LeoAgentRow.ID(host: .local, name: name) }
+    private func id(_ name: String, _ host: LeoHostID) -> LeoAgentRow.ID { LeoAgentRow.ID(host: host, name: name) }
 
-    private static let twoSections = [
-        LeoAgentSection(id: s1, name: "One", density: .rows, hideStopped: true, agents: ["a", "b"]),
-        LeoAgentSection(id: s2, name: "Two", density: .rows, hideStopped: true, agents: ["c", "d"]),
-    ]
+    private func key(_ sectionID: String, _ host: LeoHostID) -> LeoSectionKey {
+        LeoSectionKey(host: host, sectionID: LeoSidebarLayout.userSectionID(sectionID))
+    }
 
-    private static let rows = ["a", "c"].map { LeoAgentRow(host: .local, name: $0, template: nil, status: .running, activity: .idle, actionDetail: nil) }
-        + ["b", "d"].map { LeoAgentRow(host: .local, name: $0, template: nil, status: .stopped, activity: .idle, actionDetail: nil) }
-
-    @Test func machineSectionsVisibleRowsOrderedRowsAndNavigationAgree() {
-        let model = makeModel(Self.rows, layout: Self.twoSections)
+    @Test(arguments: hosts)
+    func machineSectionsVisibleRowsOrderedRowsAndNavigationAgree(host: LeoHostID) {
+        let model = makeModel(host: host)
         let shown = ["a", "c"]
         #expect(model.machineSections.flatMap(\.sections).flatMap(\.rows).map(\.name) == shown)
         #expect(model.visibleRows.map(\.name) == shown)
         #expect(model.orderedRows.map(\.name) == shown)
-        #expect(model.navigableItems(terminalIDs: []) == shown.map { .agent(id($0)) })
+        #expect(model.navigableItems(terminalIDs: []) == shown.map { .agent(id($0, host)) })
 
-        model.toggleStoppedRevealed(key(Self.s1))
+        model.toggleStoppedRevealed(key(Self.s1, host))
         let revealed = ["a", "b", "c"]
         #expect(model.machineSections.flatMap(\.sections).flatMap(\.rows).map(\.name) == revealed)
         #expect(model.visibleRows.map(\.name) == revealed)
         #expect(model.orderedRows.map(\.name) == revealed)
-        #expect(model.navigableItems(terminalIDs: []) == revealed.map { .agent(id($0)) })
+        #expect(model.navigableItems(terminalIDs: []) == revealed.map { .agent(id($0, host)) })
     }
 
-    @Test func aRevealSurvivesSelectingInsideItsSectionAndEndsOutside() {
-        let model = makeModel(Self.rows, layout: Self.twoSections)
-        model.toggleStoppedRevealed(key(Self.s1))
+    @Test(arguments: hosts)
+    func aRevealSurvivesSelectingInsideItsSectionAndEndsOutside(host: LeoHostID) {
+        let model = makeModel(host: host)
+        model.toggleStoppedRevealed(key(Self.s1, host))
 
-        model.selection = id("b")
-        #expect(model.revealedStopped == [key(Self.s1)])
-        model.selection = id("a")
-        #expect(model.revealedStopped == [key(Self.s1)])
-        model.selection = id("c")
+        model.selection = id("b", host)
+        #expect(model.revealedStopped == [key(Self.s1, host)])
+        model.selection = id("a", host)
+        #expect(model.revealedStopped == [key(Self.s1, host)])
+        model.selection = id("c", host)
         #expect(model.revealedStopped.isEmpty)
     }
 
-    @Test func clearingTheSelectionLeavesRevealsAlone() {
-        let model = makeModel(Self.rows, layout: Self.twoSections)
-        model.selection = id("a")
-        model.toggleStoppedRevealed(key(Self.s1))
+    @Test(arguments: hosts)
+    func clearingTheSelectionLeavesRevealsAlone(host: LeoHostID) {
+        let model = makeModel(host: host)
+        model.selection = id("a", host)
+        model.toggleStoppedRevealed(key(Self.s1, host))
         model.selection = nil
-        #expect(model.revealedStopped == [key(Self.s1)])
+        #expect(model.revealedStopped == [key(Self.s1, host)])
     }
 
-    @Test func tappingTheRowTwiceHidesThemAgain() {
-        let model = makeModel(Self.rows, layout: Self.twoSections)
-        model.toggleStoppedRevealed(key(Self.s1))
-        model.toggleStoppedRevealed(key(Self.s1))
+    @Test(arguments: hosts)
+    func tappingTheRowTwiceHidesThemAgain(host: LeoHostID) {
+        let model = makeModel(host: host)
+        model.toggleStoppedRevealed(key(Self.s1, host))
+        model.toggleStoppedRevealed(key(Self.s1, host))
         #expect(model.revealedStopped.isEmpty)
     }
 
-    @Test func turningTheFlagOnStartsTheSectionClosed() {
-        let model = makeModel(Self.rows, layout: Self.twoSections)
-        model.toggleStoppedRevealed(key(Self.s1))
-        model.setHideStopped(true, sectionID: Self.s1, host: .local)
+    @Test(arguments: hosts)
+    func turningTheFlagOnStartsTheSectionClosed(host: LeoHostID) async {
+        let model = makeModel(host: host)
+        model.toggleStoppedRevealed(key(Self.s1, host))
+        await model.setHideStopped(true, sectionID: Self.s1, host: host)
         #expect(model.revealedStopped.isEmpty)
     }
 
@@ -190,7 +198,7 @@ import Testing
         let layout = LeoSectionLayout(rev: 1, sections: [section(Self.s1, hide: true, ["a", "gone", "b", "c"])])
         // The row for "b" sits at its stored offset (2), as `LeoSectionMemberModifier` reports it.
         let op = try #require(LeoSectionDrop.operation(
-            dragged: .agent(id("c")), target: .member(host: .local, sectionID: Self.s1, index: 2), layout: layout
+            dragged: .agent(id("c", .local)), target: .member(host: .local, sectionID: Self.s1, index: 2), layout: layout
         ))
         let result = try layout.applying(op)
         #expect(result.sections[0].agents == ["a", "gone", "c", "b"])
@@ -199,7 +207,7 @@ import Testing
     @Test func aSortedDropKeepsHiddenMembersAfterTheReorderedOnes() throws {
         let layout = LeoSectionLayout(rev: 1, sections: [section(Self.s1, hide: true, ["gone", "x", "y"], sort: .name)])
         let op = try #require(LeoSectionDrop.operation(
-            dragged: .agent(id("y")), target: .member(host: .local, sectionID: Self.s1, index: 0), layout: layout, shown: { _ in ["x", "y"] }
+            dragged: .agent(id("y", .local)), target: .member(host: .local, sectionID: Self.s1, index: 0), layout: layout, shown: { _ in ["x", "y"] }
         ))
         let result = try layout.applying(op)
         #expect(result.sections[0].agents == ["y", "x", "gone"])

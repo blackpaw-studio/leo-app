@@ -90,7 +90,7 @@ struct LeoSectionHeaderModifier: ViewModifier {
         let hideStopped = LeoSectionHideStoppedPresentation.menuItem(for: user)
         Toggle(hideStopped.title, isOn: Binding(
             get: { hideStopped.isChecked },
-            set: { model.setHideStopped($0, sectionID: user.id, host: host) }
+            set: { hide in Task { await model.setHideStopped(hide, sectionID: user.id, host: host) } }
         ))
         .disabled(!hideStopped.isEnabled)
         .help(hideStopped.help ?? "")

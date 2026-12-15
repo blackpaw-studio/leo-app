@@ -14,9 +14,9 @@ extension LeoSidebarModel {
     }
 
     /// The menu's toggle. A section that starts hiding starts closed, however it was left.
-    func setHideStopped(_ hide: Bool, sectionID: String, host: LeoHostID) {
+    func setHideStopped(_ hide: Bool, sectionID: String, host: LeoHostID) async {
         revealedStopped.remove(LeoSectionKey(host: host, sectionID: LeoSidebarLayout.userSectionID(sectionID)))
-        performSectionOperation(.setHideStopped(id: sectionID, hide), host: host)
+        await applySectionOperation(.setHideStopped(id: sectionID, hide), host: host)
     }
 
     /// Selecting an agent outside a revealed section ends its reveal. No

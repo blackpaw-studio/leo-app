@@ -22,11 +22,6 @@ enum LeoSectionHideStoppedPresentation {
         )
     }
 
-    /// What choosing the item sends: the opposite of what's stored.
-    static func operation(toggling section: LeoAgentSection) -> LeoSectionOperation {
-        .setHideStopped(id: section.id, !section.hidesStopped)
-    }
-
     /// "3 stopped", or "Hide 3 stopped" while they are showing.
     static func rowTitle(_ row: LeoStoppedRow) -> String {
         row.isRevealed ? "Hide \(row.count) stopped" : "\(row.count) stopped"

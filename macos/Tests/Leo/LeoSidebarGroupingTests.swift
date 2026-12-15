@@ -118,7 +118,7 @@ import Testing
         let rows = [row("work", attention: .working), row("idle")]
         let visible = LeoSidebarLayout.visibleRows(rows: rows, query: "", preferences: byAttention, host: .local)
         #expect(visible.map(\.name) == ["work"])
-        #expect(LeoSidebarLayout.orderedRows(rows, preferences: byAttention).map(\.name) == ["work", "idle"])
+        #expect(LeoSidebarLayout.orderedRows(rows, preferences: byAttention, host: .local).map(\.name) == ["work", "idle"])
     }
 
     @Test func sectionIDOfARowFollowsTheMode() {
