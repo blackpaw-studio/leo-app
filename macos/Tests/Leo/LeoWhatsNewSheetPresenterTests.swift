@@ -63,6 +63,20 @@ import Testing
         #expect(parent.attachedSheet != nil)
     }
 
+    /// AppKit refuses `terminate:` while a sheet is attached, before the app
+    /// delegate is asked: quitting first has to end the sheet.
+    @Test func endingForQuitReportsWhetherASheetWasUp() {
+        let parent = makeWindow()
+        defer { parent.close() }
+        current.window = parent
+        #expect(!presenter.dismiss(), "nothing to end")
+
+        presenter.present(model())
+        #expect(presenter.dismiss())
+        #expect(parent.attachedSheet == nil)
+        #expect(!presenter.dismiss(), "already ended")
+    }
+
     @Test func presentingWhileTheSheetIsUpDoesNotStackAnother() {
         let parent = makeWindow()
         defer { parent.close() }

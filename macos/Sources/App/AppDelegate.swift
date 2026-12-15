@@ -606,6 +606,7 @@ class AppDelegate: NSObject,
         if !LeoSingleInstance.isRunningAsTestHost() {
             leoMenuBar.syncVisibility()
             leoSetup.onInstallKind = { [unowned self] in self.leoWhatsNew.installDecided($0) }
+            (NSApp as? LeoApplication)?.endSheetsForQuit = { [unowned self] in self.leoWhatsNew.endSheetForQuit() }
             leoSetup.start(model: leoRuntime.model)
             leoClaudeOnboarding.start(model: leoRuntime.model)
             addLeoHelpMenuItems()

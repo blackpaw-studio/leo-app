@@ -15,7 +15,16 @@ import Testing
 
     @MainActor final class SpyPresenter: LeoWhatsNewPresenting {
         private(set) var presented: [LeoWhatsNewSheetModel] = []
-        func present(_ model: LeoWhatsNewSheetModel) { presented.append(model) }
+        var isShowing = false
+        func present(_ model: LeoWhatsNewSheetModel) {
+            presented.append(model)
+            isShowing = true
+        }
+
+        func dismiss() -> Bool {
+            defer { isShowing = false }
+            return isShowing
+        }
     }
 
     private func card(
@@ -99,5 +108,17 @@ import Testing
     @Test func versionComesFromTheBundle() {
         #expect(LeoWhatsNewVersion.current(info: ["CFBundleShortVersionString": "0.41.4"], environment: [:]) == LeoAppVersion("0.41.4"))
         #expect(LeoWhatsNewVersion.current(info: [:], environment: [:]) == nil)
+    }
+
+    @Test func quittingEndsTheSheetOnlyWhileItIsUp() {
+        let presenter = SpyPresenter()
+        let controller = LeoWhatsNewController(
+            store: LeoWhatsNewStore(defaults: LeoInMemoryDefaults()), current: LeoAppVersion("0.41.4"),
+            cards: [card("a")], presenter: presenter, openSystemSettings: {})
+        #expect(!controller.endSheetForQuit())
+
+        controller.showAll()
+        #expect(controller.endSheetForQuit())
+        #expect(!controller.endSheetForQuit())
     }
 }

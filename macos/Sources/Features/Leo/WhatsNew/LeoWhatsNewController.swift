@@ -3,6 +3,8 @@ import LeoKit
 
 @MainActor protocol LeoWhatsNewPresenting: AnyObject {
     func present(_ model: LeoWhatsNewSheetModel)
+    /// Ends the sheet if one is up; true when it was.
+    @discardableResult func dismiss() -> Bool
 }
 
 /// Decides when What's New shows and builds the sheet's model. At launch it
@@ -46,6 +48,11 @@ import LeoKit
         let order = LeoWhatsNewSelection.all(cards.map(\.candidate)).map(\.id)
         presenter.present(makeModel(for: order.compactMap { id in cards.first { $0.id == id } }, current: current))
     }
+
+    /// A quit is on its way. AppKit refuses `terminate:` while a sheet is
+    /// attached, before the app delegate is asked, so the sheet goes first.
+    /// True when one was up, so the quit has to look again once it is gone.
+    func endSheetForQuit() -> Bool { presenter.dismiss() }
 
     private func makeModel(for cards: [LeoWhatsNewCard], current: LeoAppVersion) -> LeoWhatsNewSheetModel {
         LeoWhatsNewSheetModel(version: current, cards: cards, openSystemSettings: openSystemSettings)

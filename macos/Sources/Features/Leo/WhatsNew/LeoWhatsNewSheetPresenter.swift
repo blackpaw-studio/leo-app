@@ -27,11 +27,12 @@ import SwiftUI
         }
     }
 
-    /// Ends the sheet (the Done button).
-    func dismiss() {
-        guard let sheet else { return }
+    /// Ends the sheet (the Done button, or a quit). True when one was up.
+    @discardableResult func dismiss() -> Bool {
+        guard let sheet else { return false }
         parent?.endSheet(sheet)
         clear()
+        return true
     }
 
     private func wait(for model: LeoWhatsNewSheetModel) {

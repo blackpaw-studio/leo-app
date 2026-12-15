@@ -13,6 +13,20 @@ import AppKit
         syntheticInputs.add(input)
     }
 
+    /// Ends app-owned sheets before a quit; true when one was up. AppKit's
+    /// `terminate:` refuses while a sheet is attached to a window -- it
+    /// brings the sheet forward and never asks the app delegate -- which
+    /// would also stall Sparkle's install-on-quit relaunch.
+    var endSheetsForQuit: (@MainActor () -> Bool)?
+
+    override func terminate(_ sender: Any?) {
+        guard endSheetsForQuit?() == true else { return super.terminate(sender) }
+        // The sheet is detaching: ask AppKit again once it has.
+        DispatchQueue.main.async { [weak self] in self?.quitNow(sender) }
+    }
+
+    private func quitNow(_ sender: Any?) { super.terminate(sender) }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, syntheticInputs.allObjects.contains(where: { $0.absorbResent(event) }) { return }
         super.sendEvent(event)
