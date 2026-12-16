@@ -779,17 +779,21 @@
             "constraints": {},
             "default": null,
             "group": "Advanced",
-            "help": "worktree runs dispatches of this template from a throwaway Git worktree at committed HEAD",
-            "key": "isolation",
-            "label": "Isolation",
+            "help": "Delegation profile this template's agents (and their dispatches) route roles through; empty = use the active profile",
+            "key": "delegation_profile",
+            "label": "Delegation profile",
             "options": [
               {
-                "label": "none",
+                "label": "None (use active profile)",
                 "value": ""
               },
               {
-                "label": "worktree",
-                "value": "worktree"
+                "label": "research",
+                "value": "research"
+              },
+              {
+                "label": "ship",
+                "value": "ship"
               }
             ],
             "restart": "agents",
@@ -801,21 +805,17 @@
             "constraints": {},
             "default": null,
             "group": "Advanced",
-            "help": "Delegation profile agents and dispatches from this template resolve roles through; empty uses the active profile",
-            "key": "delegation_profile",
-            "label": "Delegation profile",
+            "help": "worktree runs dispatches of this template from a throwaway Git worktree at committed HEAD",
+            "key": "isolation",
+            "label": "Isolation",
             "options": [
               {
-                "label": "global default",
+                "label": "none",
                 "value": ""
               },
               {
-                "label": "research",
-                "value": "research"
-              },
-              {
-                "label": "ship",
-                "value": "ship"
+                "label": "worktree",
+                "value": "worktree"
               }
             ],
             "restart": "agents",
