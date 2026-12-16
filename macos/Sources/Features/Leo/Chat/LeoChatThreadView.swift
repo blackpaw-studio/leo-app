@@ -15,6 +15,14 @@ struct LeoChatThreadView: View {
     var topInset: CGFloat = 0
     @State private var systemScrollerStyle = NSScroller.preferredScrollerStyle
     @State private var pin = LeoChatScrollPin()
+    /// Bumped to scroll to the newest message a second time, after layout.
+    /// The scroll from inside the preference callback runs mid-layout: it
+    /// opens a thread on its newest message, but on macOS 26.2 it can land on
+    /// the previous layout's geometry and do nothing when the LazyVStack
+    /// re-estimates its height after a change (the strip opening), leaving a
+    /// reader who was at the bottom a screenful short. `onChange` runs in the
+    /// next update, after layout.
+    @State private var bottomRequests = 0
     /// What "Today" means in the time headers; refreshed at midnight and on a time-zone change.
     @State private var now = Date()
 
@@ -44,8 +52,12 @@ struct LeoChatThreadView: View {
                     guard let metrics else { return }
                     let step = pin.measured(metrics)
                     pin = step.pin
-                    if step.scrollToBottom { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                    if step.scrollToBottom {
+                        proxy.scrollTo(Self.bottomID, anchor: .bottom)
+                        bottomRequests += 1
+                    }
                 }
+                .onChange(of: bottomRequests) { _ in proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                 .onReceive(Self.dayChanges) { _ in now = Date() }
                 .onReceive(Self.scrollerStyleChanges) { _ in systemScrollerStyle = NSScroller.preferredScrollerStyle }
                 .onChange(of: chat.agent) { _ in pin = pin.reset() }
