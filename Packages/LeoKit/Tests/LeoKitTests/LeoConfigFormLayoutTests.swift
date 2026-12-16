@@ -187,9 +187,18 @@ struct LeoConfigFormLayoutTests {
 
         #expect(advanced.kind == .advanced)
         #expect(advanced.rows.map(\.path) == [
-            "mcp_config", "add_dirs", "environments", "env", "idle_suspend_after", "isolation",
+            "mcp_config", "add_dirs", "environments", "env", "idle_suspend_after", "delegation_profile", "isolation",
             "permissions.deny_tools", "permissions.can_message", "permissions.can_spawn", "permissions.can_consult", "share.readable_by",
         ])
+    }
+
+    @Test func theDelegationProfileIsAnAdvancedPickerThatIncludesTheEmptyOption() throws {
+        let sections = try Self.layout("templates", "template_coder")
+        let row = try #require(sections.last?.rows.first { $0.path == "delegation_profile" })
+
+        guard case .picker(let options) = row.control else { Issue.record("not a picker: \(row.control)"); return }
+        #expect(sections.last?.kind == .advanced)
+        #expect(options.map(\.value) == ["", "research", "ship"])
     }
 
     @Test func aHarnessOptionMarkedAdvancedGathersWithTheAdvancedFieldsAndFollowsTheHarness() throws {

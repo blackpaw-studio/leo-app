@@ -501,3 +501,37 @@ struct LeoConfigDraftTests {
         #expect(rebased.value(at: "ssh_args") == Self.strings(["-p", "2222"]))
     }
 }
+
+/// A template's `delegation_profile`: an enum whose first option is the empty "global default".
+struct LeoConfigEmptyOptionEnumTests {
+    private static let field = "delegation_profile"
+
+    private static func draft(base: LeoConfigValue?) -> LeoConfigDraft {
+        let values = base.map { [field: $0] } ?? [:]
+        return LeoConfigDraft(document: LeoConfigDocument(revision: "r", values: values, inherited: [:], effectiveHarness: "claude"))
+    }
+
+    @Test(arguments: [nil, LeoConfigValue.null])
+    func choosingTheEmptyOptionOverAnUnsetFieldChangesNothing(base: LeoConfigValue?) {
+        var draft = Self.draft(base: base)
+        draft.set(Self.field, .string(""))
+
+        #expect(!draft.isDirty)
+        #expect(draft.patch.isEmpty)
+    }
+
+    @Test func choosingAProfileSendsItsName() {
+        var draft = Self.draft(base: nil)
+        draft.set(Self.field, .string("research"))
+
+        #expect(draft.patch == [Self.field: .string("research")])
+    }
+
+    @Test func clearingASetProfileSendsAnEmptyString() {
+        var draft = Self.draft(base: .string("research"))
+        draft.set(Self.field, .string(""))
+
+        #expect(draft.isDirty)
+        #expect(draft.patch == [Self.field: .string("")])
+    }
+}

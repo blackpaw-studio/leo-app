@@ -84,8 +84,10 @@ import Testing
 }
 
 /// The strip the pane draws over the thread's top edge takes room from the
-/// thread, not from the messages' layout: the content grows by exactly the
-/// inset, and a reader who was on the newest message still is.
+/// thread, not from the messages' layout: the content grows by the inset
+/// (once, not twice), and a reader who was on the newest message still is.
+/// The height is not exactly the inset plus the old height: the LazyVStack
+/// estimates the rows it hasn't built, and a scroll rebuilds some of them.
 @MainActor struct LeoChatThreadTopInsetTests {
     private static let alpha = LeoAgentID(host: .local, name: "alpha")
     private static let base = Date(timeIntervalSince1970: 1_800_000_000)
@@ -143,7 +145,9 @@ import Testing
         view.rootView = LeoChatThreadView(chat: model, scrollerStyle: .overlay, topInset: Self.inset)
         await Self.settle()
 
-        #expect(document.frame.height - before == Self.inset)
+        let growth = document.frame.height - before
+        #expect(growth >= Self.inset, "the content makes room for the strip")
+        #expect(growth < 2 * Self.inset, "the inset is applied once")
         #expect(Self.isAtBottom(thread))
     }
 }
