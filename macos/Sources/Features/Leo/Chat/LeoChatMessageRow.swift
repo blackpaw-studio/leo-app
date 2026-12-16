@@ -245,7 +245,7 @@ private struct LeoChatOpenAsk<Host: LeoChatAnswerHost>: View {
             .textFieldStyle(.roundedBorder)
             .lineLimit(1...6)
             .focused($isTextFocused)
-            // Return submits under the Submit button's rule; modified Return is left to the field.
+            // Return and Shift+Return submit under the Submit button's rule; Option+Return inserts a newline (as in the chat composer).
             .onSubmit {
                 guard !isAnswering, chat.askAnswer(for: message.id) != nil else { return }
                 Task { await chat.submitAsk(messageID: message.id) }

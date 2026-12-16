@@ -2,6 +2,40 @@ import LeoFeatures
 import LeoKit
 import UIKit
 
+/// Text view that sends hardware-keyboard Return to `onReturn`; Shift or
+/// Option+Return still inserts a newline, Return that confirms IME
+/// composition goes to the text view, and the software keyboard (which
+/// sends no key presses) is unaffected.
+private final class ReturnSubmittingTextView: UITextView {
+    var onReturn: () -> Void = {}
+    /// Presses `pressesBegan` swallowed, so their end/cancel is swallowed too.
+    private var swallowed = Set<UIPress>()
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard markedTextRange == nil else { return super.pressesBegan(presses, with: event) }
+        let returns = presses.filter {
+            $0.key?.keyCode == .keyboardReturnOrEnter
+                && $0.key?.modifierFlags.isDisjoint(with: [.shift, .alternate]) == true
+        }
+        swallowed.formUnion(returns)
+        let rest = presses.subtracting(returns)
+        if !rest.isEmpty { super.pressesBegan(rest, with: event) }
+        if !returns.isEmpty { onReturn() }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = presses.subtracting(swallowed)
+        swallowed.subtract(presses)
+        if !rest.isEmpty { super.pressesEnded(rest, with: event) }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = presses.subtracting(swallowed)
+        swallowed.subtract(presses)
+        if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
+    }
+}
+
 /// An open prompt's answer controls, by input type: buttons that answer
 /// at once, a radio or checkbox list with Submit, a free-text field (alone,
 /// or under the choices with `allow_text`) with a character counter.
@@ -9,27 +43,6 @@ import UIKit
 /// The text view outlives reconfiguration: the thread reconfigures every
 /// cell on each state change, and rebuilding a focused text view would drop
 /// the keyboard on every keystroke.
-/// Text view that sends hardware-keyboard Return to `onReturn`; Shift or
-/// Option+Return still inserts a newline, and the software keyboard (which
-/// sends no key presses) is unaffected.
-private final class ReturnSubmittingTextView: UITextView {
-    var onReturn: () -> Void = {}
-
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        let returns = presses.filter {
-            $0.key?.keyCode == .keyboardReturnOrEnter
-                && $0.key?.modifierFlags.isDisjoint(with: [.shift, .alternate]) == true
-        }
-        if returns.isEmpty { super.pressesBegan(presses, with: event) } else { onReturn() }
-    }
-
-    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if !presses.contains(where: { $0.key?.keyCode == .keyboardReturnOrEnter && $0.key?.modifierFlags.isDisjoint(with: [.shift, .alternate]) == true }) {
-            super.pressesEnded(presses, with: event)
-        }
-    }
-}
-
 final class ChatAskControls: UIStackView, UITextViewDelegate {
     struct Model {
         let message: LeoChatMessage
