@@ -795,6 +795,32 @@
             "restart": "agents",
             "type": "enum",
             "warning": ""
+          },
+          {
+            "advanced": true,
+            "constraints": {},
+            "default": null,
+            "group": "Advanced",
+            "help": "Delegation profile agents and dispatches from this template resolve roles through; empty uses the active profile",
+            "key": "delegation_profile",
+            "label": "Delegation profile",
+            "options": [
+              {
+                "label": "global default",
+                "value": ""
+              },
+              {
+                "label": "research",
+                "value": "research"
+              },
+              {
+                "label": "ship",
+                "value": "ship"
+              }
+            ],
+            "restart": "agents",
+            "type": "enum",
+            "warning": ""
           }
         ],
         "harness_options": true,
