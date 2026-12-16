@@ -4,5 +4,5 @@
 # version: bare X.Y.Z (the "v" belongs to the tag only).
 # sha256: the tarball's hash, as listed in that release's checksums.txt.
 # leo 0.56.0 is the first release with a darwin_universal asset; 0.56.1 adds markerless --to-cli recovery (required).
-version=0.97.0
-sha256=4df8fff27ba1dad4fa9c92676754a731c23d5692cf32706f6e9e8e7aa513f0cf
+version=0.99.1
+sha256=3391bae1616e242bef38999200c3367e4f36a0a4e8af371733c845811793c9a9
