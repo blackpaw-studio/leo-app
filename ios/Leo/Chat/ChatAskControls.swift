@@ -9,6 +9,27 @@ import UIKit
 /// The text view outlives reconfiguration: the thread reconfigures every
 /// cell on each state change, and rebuilding a focused text view would drop
 /// the keyboard on every keystroke.
+/// Text view that sends hardware-keyboard Return to `onReturn`; Shift or
+/// Option+Return still inserts a newline, and the software keyboard (which
+/// sends no key presses) is unaffected.
+private final class ReturnSubmittingTextView: UITextView {
+    var onReturn: () -> Void = {}
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let returns = presses.filter {
+            $0.key?.keyCode == .keyboardReturnOrEnter
+                && $0.key?.modifierFlags.isDisjoint(with: [.shift, .alternate]) == true
+        }
+        if returns.isEmpty { super.pressesBegan(presses, with: event) } else { onReturn() }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if !presses.contains(where: { $0.key?.keyCode == .keyboardReturnOrEnter && $0.key?.modifierFlags.isDisjoint(with: [.shift, .alternate]) == true }) {
+            super.pressesEnded(presses, with: event)
+        }
+    }
+}
+
 final class ChatAskControls: UIStackView, UITextViewDelegate {
     struct Model {
         let message: LeoChatMessage
@@ -22,7 +43,8 @@ final class ChatAskControls: UIStackView, UITextViewDelegate {
     var onEvent: (ChatMessageCell.Event) -> Void = { _ in }
 
     private let textBox = UIView()
-    private let textView = UITextView()
+    private let textView = ReturnSubmittingTextView()
+    private var canSubmit = false
     private let placeholder = UILabel()
     private var messageID: String?
 
@@ -38,6 +60,7 @@ final class ChatAskControls: UIStackView, UITextViewDelegate {
         textView.textContainerInset = UIEdgeInsets(top: 8, left: 6, bottom: 8, right: 6)
         textView.isScrollEnabled = false
         textView.delegate = self
+        textView.onReturn = { [weak self] in self?.submitFromKeyboard() }
         textView.accessibilityIdentifier = "chat.ask.text"
         placeholder.font = .preferredFont(forTextStyle: .body)
         placeholder.adjustsFontForContentSizeCategory = true
@@ -64,6 +87,7 @@ final class ChatAskControls: UIStackView, UITextViewDelegate {
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(_ model: Model) {
+        canSubmit = !model.isAnswering && model.draft.answer(for: model.input) != nil
         syncText(model)
         arrangedSubviews.filter { $0 !== textBox }.forEach { $0.removeFromSuperview() }
         let input = model.input
@@ -107,6 +131,12 @@ final class ChatAskControls: UIStackView, UITextViewDelegate {
     /// it isn't being edited.
     func focusedTextFrame(in view: UIView) -> CGRect? {
         textView.isFirstResponder ? textBox.convert(textBox.bounds, to: view) : nil
+    }
+
+    private func submitFromKeyboard() {
+        guard canSubmit else { return }
+        textView.resignFirstResponder()
+        onEvent(.submit)
     }
 
     func textViewDidChange(_ textView: UITextView) {

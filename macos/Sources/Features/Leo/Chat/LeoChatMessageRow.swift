@@ -245,6 +245,13 @@ private struct LeoChatOpenAsk<Host: LeoChatAnswerHost>: View {
             .textFieldStyle(.roundedBorder)
             .lineLimit(1...6)
             .focused($isTextFocused)
+            // Return submits (same rule as the button); Shift/Option+Return fall through to a newline.
+            .onKeyPress(.return, phases: .down) { press in
+                guard press.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
+                guard !isAnswering, chat.askAnswer(for: message.id) != nil else { return .handled }
+                Task { await chat.submitAsk(messageID: message.id) }
+                return .handled
+            }
             .accessibilityIdentifier("chat.ask.text")
     }
 
