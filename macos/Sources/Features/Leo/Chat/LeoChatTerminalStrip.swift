@@ -36,7 +36,7 @@ private struct LeoStripPalette {
     let colorScheme: ColorScheme
 
     var background: Color {
-        colorScheme == .dark ? Color(red: 0.07, green: 0.07, blue: 0.09) : Color(nsColor: .quaternaryLabelColor).opacity(0.5)
+        colorScheme == .dark ? Color(red: 0.07, green: 0.07, blue: 0.09) : Color(nsColor: .labelColor).opacity(0.07)
     }
 
     var foreground: Color {
@@ -107,6 +107,8 @@ struct LeoChatTerminalStrip: View {
             .accessibilityLabel("Hide Live Terminal")
         }
         .frame(height: Self.height)
+        // Opaque underneath: the strip overlays the scrolling thread, and a tint alone lets messages show through.
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .background(palette.background, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .padding(.horizontal, Self.margin)
         .padding(.top, Self.margin)

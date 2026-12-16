@@ -46,9 +46,15 @@ struct LeoChatTerminalStripSnapshots {
         LeoChatStrip(kind: kind, agent: Self.alpha, feed: feed, showTerminal: {}, hide: {}, reveal: {})
     }
 
-    private func model() async -> LeoChatPaneModel {
+    private func model(extraMessages: Int = 0) async -> LeoChatPaneModel {
         let client = FakeChatClient()
-        await client.enqueuePage([
+        let filler = (0 ..< extraMessages).map { index in
+            LeoChatMessage(
+                id: "f\(index)", agent: "alpha", direction: index.isMultiple(of: 2) ? .inbound : .outbound, kind: .text,
+                text: "Filler message \(index) with enough words to be clearly readable behind the strip.",
+                ts: Self.base.addingTimeInterval(Double(index - extraMessages) * 60))
+        }
+        await client.enqueuePage(filler + [
             LeoChatMessage(id: "1", agent: "alpha", direction: .inbound, kind: .text, text: "Can you tidy up the thread view?", ts: Self.base),
             LeoChatMessage(
                 id: "2", agent: "alpha", direction: .outbound, kind: .text, text: "Done: the thread keeps clear of the strip now.",
@@ -96,6 +102,21 @@ struct LeoChatTerminalStripSnapshots {
             .background(Color(nsColor: .textBackgroundColor))
             try Self.write(view, named: name, to: directory)
         }
+    }
+
+    /// A long thread scrolled to the bottom: older messages sit under the strip and must not show through.
+    @Test func overALongThread() async throws {
+        let directory = try #require(snapshotOutputDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let model = await model(extraMessages: 30)
+        let strip = strip(.strip, feed: await feed(Self.fiveRows))
+        let view = ZStack {
+            LeoChatThreadView(chat: model, topInset: strip.topInset)
+            LeoChatStripOverlay(strip: strip).frame(maxHeight: .infinity, alignment: .top)
+        }
+        .frame(width: Self.narrowWidth, height: Self.chatHeight)
+        .background(Color(nsColor: .textBackgroundColor))
+        try Self.write(view, named: "chat-long-thread", to: directory)
     }
 
     // MARK: Rendering
