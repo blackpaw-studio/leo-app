@@ -7,10 +7,11 @@ struct LeoSectionKey: Hashable {
     let sectionID: String
 }
 
-/// What per-section Hide Stopped keeps shown: the selected agent, and the
-/// sections whose stopped agents the user revealed.
+/// What per-section Hide Stopped keeps shown: the selected agent, agents with
+/// unread chat, and the sections whose stopped agents the user revealed.
 struct LeoStoppedVisibility: Equatable {
     var selected: LeoAgentRow.ID?
+    var unread: Set<LeoAgentRow.ID> = []
     var revealed: Set<LeoSectionKey> = []
 
     static let none = LeoStoppedVisibility(selected: nil)
@@ -34,9 +35,9 @@ extension LeoSidebarLayout {
         guard section.hidesStopped else { return (members, nil) }
         let ids = members.map(\.id)
         let stopped = Set(members.filter { sortStatus(of: $0) == .stopped }.map(\.id))
-        let selected = visibility.selected.map { Set([$0]) } ?? []
-        // The count is what the row names: every stopped agent but the selected one.
-        let hiding = LeoSectionStoppedFilter.split(members: ids, isStopped: stopped.contains, keep: selected)
+        let kept = visibility.unread.union(visibility.selected.map { [$0] } ?? [])
+        // The count is what the row names: every stopped agent but the selected or unread ones.
+        let hiding = LeoSectionStoppedFilter.split(members: ids, isStopped: stopped.contains, keep: kept)
         guard hiding.hiddenCount > 0 else { return (members, nil) }
         let isRevealed = visibility.revealed.contains(LeoSectionKey(host: host, sectionID: userSectionID(section.id)))
         let shown = Set(isRevealed ? ids : hiding.shown)

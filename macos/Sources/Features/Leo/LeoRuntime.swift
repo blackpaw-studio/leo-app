@@ -539,6 +539,9 @@ import LeoKit
                 }
             }
             .store(in: &unreadOpenSubscriptions)
+        unread.$counts.map(\.unreadAgents).removeDuplicates()
+            .sink { [weak model] agents in MainActor.assumeIsolated { model?.unreadAgents = agents } }
+            .store(in: &unreadOpenSubscriptions)
         unread.$counts.receive(on: DispatchQueue.main)
             .sink { [weak registry, weak unread] _ in
                 MainActor.assumeIsolated {

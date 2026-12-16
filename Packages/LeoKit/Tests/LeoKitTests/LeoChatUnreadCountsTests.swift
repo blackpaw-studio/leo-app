@@ -18,6 +18,12 @@ struct LeoChatUnreadCountsTests {
         [LeoChatThread(agent: "zeus", unread: 3), LeoChatThread(agent: "hera", unread: 1)], host: .local
     )
 
+    @Test func unreadAgentsNamesEveryAgentWithAnUnreadCount() {
+        #expect(Self.seeded.unreadAgents == [Self.zeus, Self.hera])
+        #expect(Self.seeded.clearing(Self.zeus).unreadAgents == [Self.hera])
+        #expect(LeoChatUnreadCounts().unreadAgents.isEmpty)
+    }
+
     @Test func seedSetsEachAgentsCount() {
         #expect(Self.seeded[Self.zeus] == 3)
         #expect(Self.seeded[Self.hera] == 1)

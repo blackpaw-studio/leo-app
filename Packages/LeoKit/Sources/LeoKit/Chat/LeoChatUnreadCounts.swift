@@ -13,6 +13,9 @@ public struct LeoChatUnreadCounts: Equatable, Sendable {
 
     public subscript(agent: LeoAgentID) -> Int { counts[agent] ?? 0 }
 
+    /// Every agent with unread chat.
+    public var unreadAgents: Set<LeoAgentID> { Set(counts.filter { $0.value > 0 }.keys) }
+
     /// Replaces every count on `host` with the daemon's `unread` per thread.
     public func seeding(_ threads: [LeoChatThread], host: LeoHostID) -> Self {
         var next = self

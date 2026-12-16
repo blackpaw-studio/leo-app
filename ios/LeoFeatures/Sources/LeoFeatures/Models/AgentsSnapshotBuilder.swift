@@ -98,11 +98,12 @@ public enum AgentsSnapshotBuilder {
     /// is excluded from a section. A daemon with no agents keeps one empty block
     /// so its header shows.
     public static func build(
-        _ daemons: [AgentSection], selected: AgentRef? = nil, revealed: Set<AgentsListSection.ID> = []
+        _ daemons: [AgentSection], selected: AgentRef? = nil, revealed: Set<AgentsListSection.ID> = [],
+        unread: Set<AgentRef> = []
     ) -> [AgentsListSection] {
         let showsDaemonHeaders = daemons.count > 1
         return daemons.flatMap { daemon in
-            let blocks = blocks(of: daemon, selected: selected, revealed: revealed)
+            let blocks = blocks(of: daemon, selected: selected, revealed: revealed, unread: unread)
             return blocks.enumerated().map { index, block in
                 AgentsListSection(
                     id: .init(daemonID: daemon.id, key: block.key),
@@ -128,7 +129,7 @@ public enum AgentsSnapshotBuilder {
         var isStoppedRevealed = false
     }
 
-    private static func blocks(of daemon: AgentSection, selected: AgentRef?, revealed: Set<AgentsListSection.ID>) -> [Block] {
+    private static func blocks(of daemon: AgentSection, selected: AgentRef?, revealed: Set<AgentsListSection.ID>, unread: Set<AgentRef>) -> [Block] {
         guard let layout = daemon.layout else { return [ungrouped(daemon.agents, heading: nil)] }
         let byName = Dictionary(daemon.agents.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         let grouping = LeoSectionGrouping.groups(agentNames: daemon.agents.map(\.name), layout: layout, excluded: [])
@@ -136,7 +137,7 @@ public enum AgentsSnapshotBuilder {
             let id = AgentsListSection.ID(daemonID: daemon.id, key: key(of: group.section))
             return block(
                 of: group.section, members: group.members.compactMap { byName[$0] },
-                kept: selected.flatMap { $0.daemonID == daemon.id ? $0.name : nil }, isRevealed: revealed.contains(id)
+                kept: Set((unread.union(selected.map { [$0] } ?? [])).filter { $0.daemonID == daemon.id }.map(\.name)), isRevealed: revealed.contains(id)
             )
         }
         let rest = grouping.ungrouped.compactMap { byName[$0] }
@@ -146,9 +147,9 @@ public enum AgentsSnapshotBuilder {
 
     private static func key(of section: LeoAgentSection) -> String { "section:\(section.id)" }
 
-    /// - `kept`: the selected agent of this daemon, which stays shown even when stopped.
+    /// - `kept`: the selected and unread agents of this daemon, which stay shown even when stopped.
     /// - `isRevealed`: the user revealed this section's stopped agents.
-    private static func block(of section: LeoAgentSection, members: [Agent], kept: String?, isRevealed: Bool) -> Block {
+    private static func block(of section: LeoAgentSection, members: [Agent], kept: Set<String>, isRevealed: Bool) -> Block {
         let visibility = section.hidesStopped ? stoppedVisibility(of: members, kept: kept, isRevealed: isRevealed) : nil
         let visible = visibility?.shown ?? members
         let shown = LeoAgentOrdering.ordered(visible, key: \.sortKey, by: section.sort)
@@ -165,11 +166,10 @@ public enum AgentsSnapshotBuilder {
 
     /// What a hiding section shows. The count is what the row names: the
     /// stopped agents that aren't the selected one, whether or not revealed.
-    private static func stoppedVisibility(of members: [Agent], kept: String?, isRevealed: Bool) -> (shown: [Agent], hiddenCount: Int) {
+    private static func stoppedVisibility(of members: [Agent], kept: Set<String>, isRevealed: Bool) -> (shown: [Agent], hiddenCount: Int) {
         let names = members.map(\.name)
         let stopped = Set(members.filter(\.hidesWhenStopped).map(\.name))
-        let selected = kept.map { Set([$0]) } ?? []
-        let hiding = LeoSectionStoppedFilter.split(members: names, isStopped: stopped.contains, keep: selected)
+        let hiding = LeoSectionStoppedFilter.split(members: names, isStopped: stopped.contains, keep: kept)
         let shown = isRevealed ? names : hiding.shown
         let visible = Set(shown)
         return (members.filter { visible.contains($0.name) }, hiding.hiddenCount)

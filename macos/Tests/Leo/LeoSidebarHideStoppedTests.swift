@@ -88,6 +88,21 @@ import Testing
         #expect(result[0].stoppedRow?.count == 1)
     }
 
+    @Test func anUnreadStoppedAgentStaysShownAndIsNotCounted() {
+        let rows = [row("a"), stopped("b"), stopped("c")]
+        let visibility = LeoStoppedVisibility(selected: nil, unread: [LeoAgentRow.ID(host: .local, name: "b")])
+        let result = sections(rows, [section(Self.s1, hide: true, ["a", "b", "c"])], stopped: visibility)
+        #expect(result[0].rows.map(\.name) == ["a", "b"])
+        #expect(result[0].stoppedRow?.count == 1)
+    }
+
+    @Test func onceReadAnUnreadStoppedAgentHidesAgain() {
+        let rows = [row("a"), stopped("b")]
+        let result = sections(rows, [section(Self.s1, hide: true, ["a", "b"])], stopped: LeoStoppedVisibility(selected: nil, unread: []))
+        #expect(result[0].rows.map(\.name) == ["a"])
+        #expect(result[0].stoppedRow?.count == 1)
+    }
+
     @Test func aRevealShowsThemAndTheRowOffersToHideThem() {
         let visibility = LeoStoppedVisibility(selected: nil, revealed: [key(Self.s1)])
         let result = sections([row("a"), stopped("b")], [section(Self.s1, hide: true, ["a", "b"])], stopped: visibility)

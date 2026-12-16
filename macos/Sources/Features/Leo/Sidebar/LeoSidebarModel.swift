@@ -27,6 +27,8 @@ import LeoKit
     }
     /// Sections whose hidden stopped agents the user revealed; see `+HideStopped`.
     @Published var revealedStopped: Set<LeoSectionKey> = []
+    /// Agents with unread chat; Hide Stopped keeps them shown. Fed from the unread store.
+    @Published var unreadAgents: Set<LeoAgentRow.ID> = []
     /// The dispatch row the user selected (B-266); see `+Dispatches`.
     @Published var dispatchSelection: LeoDispatchSelection?
     /// Dispatch rows whose children the user collapsed, by id (B-266).

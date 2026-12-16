@@ -5,7 +5,7 @@ import LeoKit
 extension LeoSidebarModel {
     /// What the layout keeps shown right now.
     var stoppedVisibility: LeoStoppedVisibility {
-        LeoStoppedVisibility(selected: selection, revealed: revealedStopped)
+        LeoStoppedVisibility(selected: selection, unread: unreadAgents, revealed: revealedStopped)
     }
 
     /// The "N stopped" row's click: reveal the section's stopped agents, or hide them again.

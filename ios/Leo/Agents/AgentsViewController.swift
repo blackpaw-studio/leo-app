@@ -56,7 +56,11 @@ final class AgentsViewController: UIViewController, UICollectionViewDelegate {
             let daemons = store.fleet.sections
             hasDaemons = !daemons.isEmpty
             let selection = store.detail?.ref
-            render(sections: AgentsSnapshotBuilder.build(daemons, selected: selection, revealed: store.revealedStopped), selection: selection)
+            let unreadRefs = Set(store.chats.unreadCounts.unreadAgents.compactMap { id -> AgentRef? in
+                guard case .remote(let daemonID) = id.host else { return nil }
+                return AgentRef(daemonID: daemonID, name: id.name)
+            })
+            render(sections: AgentsSnapshotBuilder.build(daemons, selected: selection, revealed: store.revealedStopped, unread: unreadRefs), selection: selection)
         }
     }
 

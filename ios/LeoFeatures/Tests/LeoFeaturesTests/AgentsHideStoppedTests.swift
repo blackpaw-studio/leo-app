@@ -19,7 +19,7 @@ struct AgentsHideStoppedTests {
 
     private static func build(
         _ agents: [Agent], hide: Bool? = true, style: LeoSectionDensity = .rows, styleRaw: String? = nil,
-        stored: [String]? = nil, selected: String? = nil, revealed: Set<AgentsListSection.ID> = []
+        stored: [String]? = nil, selected: String? = nil, revealed: Set<AgentsListSection.ID> = [], unread: Set<String> = []
     ) -> [AgentsListSection] {
         let section = LeoAgentSection(
             id: "s", name: "S", density: style, styleRaw: styleRaw, hideStopped: hide, agents: stored ?? agents.map(\.name)
@@ -28,7 +28,8 @@ struct AgentsHideStoppedTests {
             daemon: .dionysus, connection: .connected, agents: agents, layout: LeoSectionLayout(rev: 1, sections: [section])
         )
         return AgentsSnapshotBuilder.build(
-            [daemon], selected: selected.map { AgentRef(daemonID: dionysus, name: $0) }, revealed: revealed
+            [daemon], selected: selected.map { AgentRef(daemonID: dionysus, name: $0) }, revealed: revealed,
+            unread: Set(unread.map { AgentRef(daemonID: dionysus, name: $0) })
         )
     }
 
@@ -72,6 +73,12 @@ struct AgentsHideStoppedTests {
         let block = try #require(Self.build([Self.running("a"), Self.stopped("b", attention: state)]).first)
         #expect(block.agents.map(\.name) == ["a", "b"])
         #expect(block.stoppedCount == 0)
+    }
+
+    @Test func anUnreadStoppedAgentStaysShownAndIsNotCounted() throws {
+        let block = try #require(Self.build([Self.running("a"), Self.stopped("b"), Self.stopped("c")], unread: ["b"]).first)
+        #expect(block.agents.map(\.name) == ["a", "b"])
+        #expect(block.stoppedCount == 1)
     }
 
     @Test func aSectionOfOnlyStoppedAgentsKeepsItsBlock() throws {
