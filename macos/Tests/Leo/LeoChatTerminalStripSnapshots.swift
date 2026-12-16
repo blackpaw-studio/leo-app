@@ -116,12 +116,24 @@ struct LeoChatTerminalStripSnapshots {
         }
         .frame(width: Self.narrowWidth, height: Self.chatHeight)
         .background(Color(nsColor: .textBackgroundColor))
-        try Self.write(view, named: "chat-long-thread", to: directory)
+        try Self.write(view, named: "chat-long-thread", to: directory) { host in
+            let thread = Self.scrollView(in: host)
+            #expect(thread != nil, "the thread scrolls")
+            guard let thread, let document = thread.documentView else { return }
+            // The newest message sits at the bottom, with the content's own 12 pt padding and 1 pt of slack below it.
+            #expect(thread.contentView.bounds.maxY >= document.frame.height - 13, "the long thread is pinned to its newest message")
+        }
     }
 
     // MARK: Rendering
 
-    private static func write<V: View>(_ view: V, named name: String, to directory: URL) throws {
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
+
+    private static func write<V: View>(
+        _ view: V, named name: String, to directory: URL, check: (NSView) -> Void = { _ in }
+    ) throws {
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
             let size = host.fittingSize
@@ -134,6 +146,7 @@ struct LeoChatTerminalStripSnapshots {
             host.frame = NSRect(origin: .zero, size: size)
             host.layoutSubtreeIfNeeded()
             host.displayIfNeeded()
+            check(host)
             let data = try #require(png(of: host))
             try data.write(to: directory.appending(path: "\(name)-\(mode).png"))
             window.close()

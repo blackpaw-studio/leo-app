@@ -107,9 +107,10 @@ struct LeoChatTerminalStrip: View {
             .accessibilityLabel("Hide Live Terminal")
         }
         .frame(height: Self.height)
+        // The later .background draws behind the earlier: the tint over an opaque base.
         // Opaque underneath: the strip overlays the scrolling thread, and a tint alone lets messages show through.
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .background(palette.background, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .padding(.horizontal, Self.margin)
         .padding(.top, Self.margin)
     }
