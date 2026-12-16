@@ -29,12 +29,23 @@ struct LeoChatStrip {
     }
 }
 
-/// The terminal's palette for the strip: fixed dark values (as on iOS), not
-/// the user's Ghostty theme.
-private enum LeoStripPalette {
-    static let background = Color(red: 0.07, green: 0.07, blue: 0.09)
-    static let foreground = Color(red: 0.88, green: 0.89, blue: 0.91)
-    static let secondary = Color(white: 0.6)
+/// The strip's colours. Dark keeps the iOS terminal palette's fixed values; light
+/// is a subtle system fill with label colours, so the strip follows the window's
+/// appearance rather than the user's Ghostty theme.
+private struct LeoStripPalette {
+    let colorScheme: ColorScheme
+
+    var background: Color {
+        colorScheme == .dark ? Color(red: 0.07, green: 0.07, blue: 0.09) : Color(nsColor: .quaternaryLabelColor).opacity(0.5)
+    }
+
+    var foreground: Color {
+        colorScheme == .dark ? Color(red: 0.88, green: 0.89, blue: 0.91) : Color(nsColor: .labelColor)
+    }
+
+    var secondary: Color {
+        colorScheme == .dark ? Color(white: 0.6) : Color(nsColor: .secondaryLabelColor)
+    }
 }
 
 /// A read-only preview of what the agent's terminal is doing: the last few
@@ -42,6 +53,7 @@ private enum LeoStripPalette {
 /// the strip never changes size as output arrives (the thread's scroller has
 /// hung on layout that depended on content before).
 struct LeoChatTerminalStrip: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var feed: LeoTerminalStripFeed
     let agent: LeoAgentID
     let showTerminal: () -> Void
@@ -58,6 +70,8 @@ struct LeoChatTerminalStrip: View {
     static let height = titleHeight + CGFloat(rowCount) * rowHeight + 2 * verticalPadding
     static let inset = height + 2 * margin
 
+    private var palette: LeoStripPalette { LeoStripPalette(colorScheme: colorScheme) }
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Button(action: showTerminal) {
@@ -66,7 +80,7 @@ struct LeoChatTerminalStrip: View {
                     ForEach(0 ..< Self.rowCount, id: \.self) { index in
                         Text(row(index))
                             .font(Self.font)
-                            .foregroundStyle(LeoStripPalette.foreground)
+                            .foregroundStyle(palette.foreground)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .frame(height: Self.rowHeight, alignment: .leading)
@@ -82,7 +96,7 @@ struct LeoChatTerminalStrip: View {
             Button(action: hide) {
                 Image(systemName: "chevron.up")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(LeoStripPalette.secondary)
+                    .foregroundStyle(palette.secondary)
                     .frame(width: 28, height: Self.titleHeight)
                     .contentShape(Rectangle())
             }
@@ -93,16 +107,15 @@ struct LeoChatTerminalStrip: View {
             .accessibilityLabel("Hide Live Terminal")
         }
         .frame(height: Self.height)
-        .background(LeoStripPalette.background, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .background(palette.background, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .padding(.horizontal, Self.margin)
         .padding(.top, Self.margin)
-        .environment(\.colorScheme, .dark)
     }
 
     private var title: some View {
         HStack(spacing: 6) {
             Circle().fill(Color.green).frame(width: 8, height: 8)
-            Text("Live").font(.system(size: 11, weight: .semibold)).foregroundStyle(LeoStripPalette.secondary)
+            Text("Live").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.secondary)
             Spacer(minLength: 0)
         }
         .frame(height: Self.titleHeight)

@@ -7,7 +7,7 @@ Spec: `docs/specs/2026-12-15-mac-chat-terminal-strip.md`. The spec wins any conf
 - **D1 IDE case.** In `.dock` and `.split`, `LeoDetailColumnController.applyPlacement` (:149) moves the whole terminal column into the Agent tab, and the chat moves with it. The strip therefore follows the normal rule inside the Agent tab: it shows when that tab is narrower than 801 pt and the chat is replacing the terminal. When the pane is collapsed or showing another tab, the strip is off and polling stops. The spec has been amended to match.
 - **D2 Hidden-strip affordance.** The Mac chat has no header. When the strip is hidden, a small trailing "Live" pill takes the strip's place and uses a smaller top inset.
 - **D3 Hide scope.** Hiding applies to one agent in one window. It is cleared by clicking "Live" or by switching that agent to its terminal.
-- **D4 Colours.** Use the fixed dark values from iOS `TerminalPalette`. Ignore the user's Ghostty theme.
+- **D4 Colours.** (Revised 2026-12-15) Follow the window's light/dark appearance: dark uses the iOS `TerminalPalette` values, light uses semantic system colours. Ignore the user's Ghostty theme.
 - **D5 What's New.** `introducedIn` is the version that will ship the feature, `0.41.5` unless the release says otherwise. Check before merging.
 
 ## Commands
