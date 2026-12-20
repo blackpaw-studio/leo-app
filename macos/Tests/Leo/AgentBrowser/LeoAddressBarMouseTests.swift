@@ -43,7 +43,7 @@ struct LeoAddressBarMouseTests {
         let point = NSPoint(x: 20, y: field.bounds.midY)
         // Drop anything already queued (a stray mouse event from an earlier test or the host), so
         // the tracking loop's first event is this test's own mouse-up.
-        NSApp.discardEvents(matching: .any, before: nil)
+        NSApp.discardEvents(matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .mouseMoved], before: nil)
         // The mouse-up is already queued, so super's drag tracking ends at once.
         NSApp.postEvent(Self.mouse(.leftMouseUp, at: point, in: field, window: window), atStart: false)
 
@@ -57,7 +57,7 @@ struct LeoAddressBarMouseTests {
         let (field, window) = try await unfocusedAddressField()
         let start = NSPoint(x: 20, y: field.bounds.midY)
         let end = NSPoint(x: 60, y: field.bounds.midY)
-        NSApp.discardEvents(matching: .any, before: nil)
+        NSApp.discardEvents(matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .mouseMoved], before: nil)
         NSApp.postEvent(Self.mouse(.leftMouseDragged, at: end, in: field, window: window), atStart: false)
         NSApp.postEvent(Self.mouse(.leftMouseUp, at: end, in: field, window: window), atStart: false)
 
