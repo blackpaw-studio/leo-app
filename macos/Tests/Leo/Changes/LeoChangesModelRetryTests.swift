@@ -34,6 +34,7 @@ struct LeoChangesModelRetryTests {
             state.diffFailures[["b.swift"]] = LeoGitError.command(.disconnected)
         }
         rig.sleeper.fire()
+        await leoWaitUntil { rig.model.isStale }
         await rig.model.settle()
         #expect(rig.model.isStale)
         // A stale model parks two sleeps on the sleeper: its age ticker's, and the poll's once the
@@ -46,6 +47,9 @@ struct LeoChangesModelRetryTests {
         source.update { $0.diffFailures = [:] }
         source.clearCalls()
         rig.sleeper.fire()
+        // Wait on the outcome: the poll needs several main-actor hops before it has a load for
+        // `settle()` to see.
+        await leoWaitUntil { !rig.model.isStale && !source.diffCalls.isEmpty }
         await rig.model.settle()
         #expect(!rig.model.isStale)
 

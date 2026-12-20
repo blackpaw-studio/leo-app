@@ -132,7 +132,12 @@ final class LeoFakeChangesSource: LeoChangesSource, @unchecked Sendable {
 /// A sleeper the test fires by hand and a way to wait for a task to park in it.
 @MainActor
 func leoWaitUntil(_ condition: @MainActor () -> Bool) async {
-    for _ in 0..<2_000 where !condition() { await Task.yield() }
+    // Each round also takes a turn of the main run loop, so a starved host that delays the work's
+    // main-actor hops can't run the budget out before the work gets a chance to run.
+    for _ in 0..<2_000 where !condition() {
+        await Task.yield()
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+    }
 }
 
 @MainActor
