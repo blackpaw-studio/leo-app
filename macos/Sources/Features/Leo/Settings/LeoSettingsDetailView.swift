@@ -18,6 +18,7 @@ struct LeoSettingsDetailView: View {
     let sections: @MainActor (LeoHostID) -> LeoSectionRulesSource
     let plugins: @MainActor () -> LeoPluginSystem?
     let notifications: LeoNotificationsSettingsModel?
+    var pairing: LeoDevicePairingCoordinator?
 
     var body: some View {
         page
@@ -45,9 +46,9 @@ struct LeoSettingsDetailView: View {
         case .plugins:
             LeoPluginsSettingsView(system: plugins)
         case .machine(.local):
-            LeoThisMacOverviewView(target: target, feed: managedFeed, registry: registry, agentCount: { agents(.local).count })
+            LeoThisMacOverviewView(target: target, feed: managedFeed, registry: registry, agentCount: { agents(.local).count }, pairing: pairing)
         case .machine(.remote):
-            LeoRemoteOverviewView(model: model, target: target, registry: registry)
+            LeoRemoteOverviewView(model: model, target: target, registry: registry, pairing: pairing)
         case .pane(_, let pane):
             paneView(pane)
         }

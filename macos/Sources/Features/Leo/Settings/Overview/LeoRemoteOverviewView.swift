@@ -10,6 +10,8 @@ struct LeoRemoteOverviewView: View {
     @ObservedObject var target: LeoSettingsTargetModel
     /// Observed so the badge follows the live connection.
     @ObservedObject var registry: LeoMachineRegistry
+    /// For the Approvals row; nil in tests.
+    var pairing: LeoDevicePairingCoordinator?
 
     var body: some View {
         if let host = model.selectedHost {
@@ -85,6 +87,10 @@ struct LeoRemoteOverviewView: View {
                         Text("Leo connects to it over SSH. Updates happen on \(overview.name).").font(.callout).foregroundStyle(.secondary)
                     }
                 }
+            }
+            // The registry knows the machine by its saved name; an unsaved draft has no daemon to pair with yet.
+            if let pairing, let saved = registry.configurations.first(where: { $0.id == host.id }) {
+                LeoApprovalsSection(host: .remote(saved.name), pairing: pairing).id(saved.name)
             }
         }
         .formStyle(.grouped)

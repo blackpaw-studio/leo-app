@@ -11,6 +11,8 @@ struct LeoThisMacOverviewView: View {
     /// Observed so the badge and socket follow the live connection.
     @ObservedObject var registry: LeoMachineRegistry
     let agentCount: () -> Int
+    /// This Mac's pairing with its own daemon, for the Approvals row; nil in tests.
+    var pairing: LeoDevicePairingCoordinator?
     /// Reveals the config file; the live one asks Finder.
     var revealInFinder: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
 
@@ -28,7 +30,8 @@ struct LeoThisMacOverviewView: View {
             status: registry.status(for: .local), service: status, agentCount: agentCount(), daemonVersion: target.daemonVersion
         )
         return LeoThisMacOverviewContent(
-            overview: overview, service: service, perform: { feed.perform($0) }, reveal: { revealInFinder(URL(fileURLWithPath: $0)) }
+            overview: overview, service: service, perform: { feed.perform($0) }, reveal: { revealInFinder(URL(fileURLWithPath: $0)) },
+            pairing: pairing
         )
     }
 }
@@ -50,6 +53,7 @@ struct LeoThisMacOverviewContent: View {
     let service: LeoServiceSettingsModel?
     let perform: (LeoManagedSettingsAction) -> Void
     let reveal: (String) -> Void
+    var pairing: LeoDevicePairingCoordinator?
 
     var body: some View {
         Form {
@@ -87,6 +91,7 @@ struct LeoThisMacOverviewContent: View {
             } header: {
                 Text("Connection")
             }
+            if let pairing { LeoApprovalsSection(host: .local, pairing: pairing) }
         }
         .formStyle(.grouped)
         .modifier(LeoOptionalServiceConfirmations(model: service))

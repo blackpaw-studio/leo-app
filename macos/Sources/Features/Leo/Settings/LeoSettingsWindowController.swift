@@ -60,6 +60,8 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
     private let builtInPanes: LeoBuiltInPaneSettings
     /// Backs Settings ▸ Notifications; nil in tests that don't open it.
     private let notifications: LeoNotificationsSettingsModel?
+    /// Backs the Approvals rows; nil in tests that don't open them.
+    private let pairing: LeoDevicePairingCoordinator?
     private(set) var model: LeoMachinesSettingsModel?
     private(set) var target: LeoSettingsTargetModel?
     private(set) var sidebar: LeoSettingsSidebarModel?
@@ -75,8 +77,10 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
         plugins: @escaping @MainActor () -> LeoPluginSystem? = { nil },
         builtInPanes: LeoBuiltInPaneSettings? = nil,
         liveTerminal: LeoLiveTerminalInChatSetting? = nil,
-        notifications: LeoNotificationsSettingsModel? = nil
+        notifications: LeoNotificationsSettingsModel? = nil,
+        pairing: LeoDevicePairingCoordinator? = nil
     ) {
+        self.pairing = pairing
         self.managedFeed = managedFeed ?? LeoManagedDaemonFeed()
         self.plugins = plugins
         self.notifications = notifications
@@ -157,7 +161,7 @@ struct LeoAlertPrompting: LeoSettingsPrompting {
             rootView: LeoSettingsDetailView(
                 sidebar: sidebar, model: model, target: target, statsStyle: statsStyle, agentBrowser: agentBrowser, builtInPanes: builtInPanes,
                 chatImages: chatImages, liveTerminal: liveTerminal, managedFeed: managedFeed, registry: registry, agents: agents, sections: sections, plugins: plugins,
-                notifications: notifications
+                notifications: notifications, pairing: pairing
             )
         )
         // The split view sizes its panes; a hosting controller must not also resize the window.
