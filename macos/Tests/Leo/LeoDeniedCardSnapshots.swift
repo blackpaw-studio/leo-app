@@ -63,7 +63,7 @@ struct LeoDeniedCardSnapshots {
     @Test(arguments: [true, false]) func approvalsRow(isPaired: Bool) async throws {
         let directory = try #require(snapshotOutputDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let model = LeoApprovalsSettingsModel(host: .local, pairing: Self.pairing(isPaired: isPaired))
+        let model = LeoApprovalsSettingsModel(host: .local, pairing: await Self.pairing(isPaired: isPaired))
         await model.load()
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let view = Form { Section("Approvals") { LeoApprovalsRow(model: model) } }.formStyle(.grouped)
@@ -71,17 +71,20 @@ struct LeoDeniedCardSnapshots {
         }
     }
 
-    private static func pairing(isPaired: Bool) -> LeoDevicePairingCoordinator {
+    private static func pairing(isPaired: Bool) async -> LeoDevicePairingCoordinator {
         let secrets = SnapshotSecrets()
         let identities = LeoDaemonIdentityStore(defaults: LeoInMemoryDefaults())
         if isPaired {
             identities.setDaemonID("daemon-1", for: .local)
+            identities.setConnection("snapshot", for: .local)
             let credential = (try? JSONEncoder().encode(LeoDeviceCredential(deviceID: "dev_8f3a21", token: "tok"))) ?? Data()
             try? secrets.set(credential, account: "daemon-1")
         }
-        return LeoDevicePairingCoordinator(
+        let pairing = LeoDevicePairingCoordinator(
             codes: NoCodes(), redeemer: NoRedeemer(), secrets: secrets, identities: identities, deviceName: "Leo for Mac (Snapshot)"
         )
+        await pairing.bind(.local, to: "snapshot")
+        return pairing
     }
 
     private struct NoCodes: LeoPairCodeSource {

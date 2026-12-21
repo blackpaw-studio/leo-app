@@ -41,6 +41,7 @@ struct LeoApprovalsSettingsModelTests {
             codes: Codes(), redeemer: Redeemer(script: script), secrets: Secrets(),
             identities: LeoDaemonIdentityStore(defaults: LeoInMemoryDefaults()), deviceName: "n"
         )
+        await pairing.bind(.local, to: "test-connection")
         if paired { _ = try await pairing.ensureCredential(for: .local) }
         let model = LeoApprovalsSettingsModel(host: .local, pairing: pairing)
         await model.load()

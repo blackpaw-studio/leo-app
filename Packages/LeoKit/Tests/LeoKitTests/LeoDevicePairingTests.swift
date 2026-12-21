@@ -9,12 +9,12 @@ actor PairingScript {
     private(set) var tickets = 0
     private(set) var redemptions: [(ticket: LeoPairingTicket, name: String, host: LeoHostID)] = []
     private var failure: (any Error)?
-    private var gate: CheckedContinuation<Void, Never>?
+    private var gates: [CheckedContinuation<Void, Never>] = []
     private var gated = false
 
     func fail(with error: any Error) { failure = error }
     func holdRedemptions() { gated = true }
-    func release() { gate?.resume(); gate = nil; gated = false }
+    func release() { gates.forEach { $0.resume() }; gates = []; gated = false }
 
     func nextTicket(daemonID: String) -> LeoPairingTicket {
         tickets += 1
@@ -23,9 +23,10 @@ actor PairingScript {
 
     func redeem(_ ticket: LeoPairingTicket, name: String, host: LeoHostID) async throws -> LeoPairingGrant {
         redemptions.append((ticket, name, host))
-        if gated { await withCheckedContinuation { gate = $0 } }
+        let number = redemptions.count
+        if gated { await withCheckedContinuation { gates.append($0) } }
         if let failure { throw failure }
-        return LeoPairingGrant(deviceID: "dev-\(redemptions.count)", token: "tok-\(redemptions.count)")
+        return LeoPairingGrant(deviceID: "dev-\(number)", token: "tok-\(number)")
     }
 }
 
@@ -54,8 +55,12 @@ final class FakeSecrets: LeoSecretStoring, @unchecked Sendable {
 final class FakeIdentities: LeoDaemonIdentityStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var ids: [LeoHostID: String] = [:]
+    private var connections: [LeoHostID: String] = [:]
     func daemonID(for host: LeoHostID) -> String? { lock.withLock { ids[host] } }
     func setDaemonID(_ id: String, for host: LeoHostID) { lock.withLock { ids[host] = id } }
+    func connection(for host: LeoHostID) -> String? { lock.withLock { connections[host] } }
+    func setConnection(_ connection: String, for host: LeoHostID) { lock.withLock { connections[host] = connection } }
+    func remove(_ host: LeoHostID) { lock.withLock { ids[host] = nil; connections[host] = nil } }
 }
 
 struct PairingHarness {
@@ -64,6 +69,9 @@ struct PairingHarness {
     let identities = FakeIdentities()
     let coordinator: LeoDevicePairingCoordinator
 
+    static let connection = "conn-1"
+    static let hosts: [LeoHostID] = [.local, .remote("studio")]
+
     init(daemonID: String = "daemon-A") {
         let script = script
         coordinator = LeoDevicePairingCoordinator(
@@ -71,15 +79,24 @@ struct PairingHarness {
             secrets: secrets, identities: identities, deviceName: "Leo for Mac (Test)"
         )
     }
+
+    /// A harness whose hosts are connected, as in the app once a machine is up.
+    static func ready(daemonID: String = "daemon-A") async -> PairingHarness {
+        let harness = PairingHarness(daemonID: daemonID)
+        for host in hosts { await harness.coordinator.bind(host, to: connection) }
+        return harness
+    }
 }
 
 extension PairingHarness {
     /// A second coordinator over the same Keychain and identity stores, as after an app restart.
-    func restarted() -> LeoDevicePairingCoordinator {
-        LeoDevicePairingCoordinator(
+    func restarted() async -> LeoDevicePairingCoordinator {
+        let coordinator = LeoDevicePairingCoordinator(
             codes: FakeCodeSource(script: script), redeemer: FakeRedeemer(script: script),
             secrets: secrets, identities: identities, deviceName: "x"
         )
+        for host in Self.hosts { await coordinator.bind(host, to: Self.connection) }
+        return coordinator
     }
 }
 
@@ -87,7 +104,7 @@ extension PairingHarness {
 
 struct LeoDevicePairingCoordinatorTests {
     @Test func noTokenPairsThenProvidesABearer() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         let bearer = harness.coordinator.bearer(for: .local)
         #expect(await bearer() == nil)
 
@@ -99,7 +116,7 @@ struct LeoDevicePairingCoordinatorTests {
     }
 
     @Test func theKeychainAccountIsTheTicketsDaemonIDNotTheHostID() async throws {
-        let harness = PairingHarness(daemonID: "01DAEMON")
+        let harness = await PairingHarness.ready(daemonID: "01DAEMON")
         _ = try await harness.coordinator.ensureCredential(for: .remote("studio"))
 
         #expect(harness.secrets.accounts == ["01DAEMON"])
@@ -107,7 +124,7 @@ struct LeoDevicePairingCoordinatorTests {
     }
 
     @Test func aStoredTokenIsUsedWithoutPairingAgain() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         _ = try await harness.coordinator.ensureCredential(for: .local)
         let credential = try await harness.restarted().ensureCredential(for: .local)
 
@@ -116,7 +133,7 @@ struct LeoDevicePairingCoordinatorTests {
     }
 
     @Test func twoConcurrentEnsuresRedeemOnce() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         await harness.script.holdRedemptions()
         async let first = harness.coordinator.ensureCredential(for: .local)
         async let second = harness.coordinator.ensureCredential(for: .local)
@@ -128,26 +145,26 @@ struct LeoDevicePairingCoordinatorTests {
         #expect(await harness.script.redemptions.count == 1)
     }
 
-    @Test func forgetClearsTheBearerAndTheKeychainItemButNotTheDaemonID() async throws {
-        let harness = PairingHarness()
+    @Test func forgetClearsTheBearerTheKeychainItemAndTheDaemonID() async throws {
+        let harness = await PairingHarness.ready()
         _ = try await harness.coordinator.ensureCredential(for: .local)
 
         await harness.coordinator.forget(host: .local)
 
         #expect(await harness.coordinator.bearer(for: .local)() == nil)
         #expect(harness.secrets.accounts.isEmpty)
-        #expect(harness.identities.daemonID(for: .local) == "daemon-A")
+        #expect(harness.identities.daemonID(for: .local) == nil)
     }
 
     @Test func repairReplacesTheCredential() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         _ = try await harness.coordinator.ensureCredential(for: .local)
         let fresh = try await harness.coordinator.repair(for: .local)
         #expect(fresh.token == "tok-2")
     }
 
     @Test func repairIsSkippedWhenAnotherCallerAlreadyRefreshedThePastToken() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         _ = try await harness.coordinator.ensureCredential(for: .local)
         _ = try await harness.coordinator.repair(for: .local, rejecting: "tok-1")
         let again = try await harness.coordinator.repair(for: .local, rejecting: "tok-1")
@@ -157,7 +174,7 @@ struct LeoDevicePairingCoordinatorTests {
     }
 
     @Test func aFailedPairLeavesNoCredentialAndSurfacesTheError() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         await harness.script.fail(with: LeoDevicePairingError.rateLimited)
         await #expect(throws: LeoDevicePairingError.rateLimited) { try await harness.coordinator.ensureCredential(for: .local) }
         #expect(harness.secrets.accounts.isEmpty)
@@ -165,9 +182,70 @@ struct LeoDevicePairingCoordinatorTests {
     }
 
     @Test func anUnknownErrorIsWrappedAsFailed() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         await harness.script.fail(with: LeoDaemonError.transport("boom"))
         await #expect(throws: LeoDevicePairingError.self) { try await harness.coordinator.ensureCredential(for: .local) }
+    }
+
+    // MARK: Connection binding
+
+    @Test func noBearerIsOfferedUntilTheHostIsConnected() async throws {
+        // A token paired earlier is in the Keychain, but nothing has connected yet.
+        let earlier = await PairingHarness.ready()
+        _ = try await earlier.coordinator.ensureCredential(for: .remote("studio"))
+        let fresh = LeoDevicePairingCoordinator(
+            codes: FakeCodeSource(script: earlier.script), redeemer: FakeRedeemer(script: earlier.script),
+            secrets: earlier.secrets, identities: earlier.identities, deviceName: "x"
+        )
+
+        #expect(await fresh.bearer(for: .remote("studio"))() == nil)
+        #expect(await fresh.credential(for: .remote("studio")) == nil)
+        await #expect(throws: LeoDevicePairingError.self) { try await fresh.ensureCredential(for: .remote("studio")) }
+        #expect(await earlier.script.tickets == 1, "an unconnected host must not pair")
+    }
+
+    @Test func droppingTheConnectionWithdrawsTheBearerAndReconnectingTheSameOneRestoresIt() async throws {
+        let harness = await PairingHarness.ready()
+        _ = try await harness.coordinator.ensureCredential(for: .remote("studio"))
+
+        harness.coordinator.unbind(.remote("studio"))
+        #expect(await harness.coordinator.bearer(for: .remote("studio"))() == nil)
+
+        await harness.coordinator.bind(.remote("studio"), to: PairingHarness.connection)
+        #expect(await harness.coordinator.bearer(for: .remote("studio"))() == "tok-1")
+    }
+
+    @Test func aChangedConnectionDropsTheTokenTheCacheAndTheIdentity() async throws {
+        let harness = await PairingHarness.ready()
+        let studio = LeoHostID.remote("studio")
+        _ = try await harness.coordinator.ensureCredential(for: studio)
+        let bearer = harness.coordinator.bearer(for: studio)
+        #expect(await bearer() == "tok-1")
+
+        harness.coordinator.unbind(studio)
+        await harness.coordinator.bind(studio, to: "conn-2")
+
+        #expect(await bearer() == nil, "the old daemon's token must never reach the new connection")
+        #expect(harness.secrets.accounts.isEmpty)
+        #expect(harness.identities.daemonID(for: studio) == nil)
+        #expect(harness.identities.connection(for: studio) == "conn-2")
+    }
+
+    @Test func aStoredTokenWithNoRecordedConnectionIsDroppedOnFirstConnect() async throws {
+        let harness = PairingHarness()
+        try harness.secrets.set(JSONEncoder().encode(LeoDeviceCredential(deviceID: "old", token: "stale")), account: "daemon-X")
+        harness.identities.setDaemonID("daemon-X", for: .remote("studio"))
+
+        await harness.coordinator.bind(.remote("studio"), to: "conn-1")
+
+        #expect(await harness.coordinator.bearer(for: .remote("studio"))() == nil)
+        #expect(harness.secrets.accounts.isEmpty)
+    }
+
+    @Test func aPairingRecordsTheConnectionItWasMadeOver() async throws {
+        let harness = await PairingHarness.ready()
+        _ = try await harness.coordinator.ensureCredential(for: .remote("studio"))
+        #expect(harness.identities.connection(for: .remote("studio")) == PairingHarness.connection)
     }
 
     @Test func pairingErrorsReadAsTheSpecSays() {
@@ -192,7 +270,7 @@ struct LeoOperatorAnswerTests {
     }
 
     @Test func a401RepairsOnceAndRetriesOnce() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         let attempts = Attempts(unauthorizedFirst: 1)
         let result = try await LeoOperatorAnswer.run(host: .local, needsCredential: true, pairing: harness.coordinator) { try await attempts.next() }
 
@@ -202,7 +280,7 @@ struct LeoOperatorAnswerTests {
     }
 
     @Test func aSecond401IsThrownAfterExactlyTwoPairings() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         let attempts = Attempts(unauthorizedFirst: 5)
         await #expect(throws: LeoChatAnswerError.unauthorized) {
             try await LeoOperatorAnswer.run(host: .local, needsCredential: true, pairing: harness.coordinator) { try await attempts.next() }
@@ -212,14 +290,14 @@ struct LeoOperatorAnswerTests {
     }
 
     @Test func anOrdinaryAnswerWithNoTokenIsSentWithoutPairing() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         let attempts = Attempts(unauthorizedFirst: 0)
         _ = try await LeoOperatorAnswer.run(host: .local, needsCredential: false, pairing: harness.coordinator) { try await attempts.next() }
         #expect(await harness.script.tickets == 0)
     }
 
     @Test func anOrdinaryAnswerThatGets401IsNotRepaired() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         let attempts = Attempts(unauthorizedFirst: 1)
         await #expect(throws: LeoChatAnswerError.unauthorized) {
             try await LeoOperatorAnswer.run(host: .local, needsCredential: false, pairing: harness.coordinator) { try await attempts.next() }
@@ -228,7 +306,7 @@ struct LeoOperatorAnswerTests {
     }
 
     @Test func aPairFailureBeforeTheAnswerStopsTheRequest() async throws {
-        let harness = PairingHarness()
+        let harness = await PairingHarness.ready()
         await harness.script.fail(with: LeoDevicePairingError.devicesUnavailable)
         let attempts = Attempts(unauthorizedFirst: 0)
         await #expect(throws: LeoDevicePairingError.devicesUnavailable) {

@@ -42,11 +42,14 @@ private final class DeniedSecrets: LeoSecretStoring, @unchecked Sendable {
     func delete(account: String) throws(LeoKeychainError) { lock.withLock { items[account] = nil } }
 }
 
-private func deniedPairing(_ script: DeniedScript) -> LeoDevicePairingCoordinator {
-    LeoDevicePairingCoordinator(
+/// A coordinator whose This Mac is connected, as in the running app.
+private func deniedPairing(_ script: DeniedScript) async -> LeoDevicePairingCoordinator {
+    let pairing = LeoDevicePairingCoordinator(
         codes: DeniedCodes(), redeemer: DeniedRedeemer(script: script), secrets: DeniedSecrets(),
         identities: LeoDaemonIdentityStore(defaults: LeoInMemoryDefaults()), deviceName: "Leo for Mac (Test)"
     )
+    await pairing.bind(.local, to: "test-connection")
+    return pairing
 }
 
 private func deniedPermissionCard(_ id: String = "p", denied: Bool, state: String = "open") throws -> LeoChatMessage {
@@ -73,14 +76,14 @@ struct LeoDeniedAnswerOutcomeTests {
         }
     }
 
-    private func approval(_ script: DeniedScript, denied: Bool) throws -> LeoChatAnswering.Approval {
-        try #require(LeoChatAnswering.Approval(host: .local, message: try deniedPermissionCard(denied: denied), pairing: deniedPairing(script)))
+    private func approval(_ script: DeniedScript, denied: Bool) async throws -> LeoChatAnswering.Approval {
+        try #require(LeoChatAnswering.Approval(host: .local, message: try deniedPermissionCard(denied: denied), pairing: await deniedPairing(script)))
     }
 
     @Test func aDeniedCardWithNoTokenPairsThenAnswers() async throws {
         let script = DeniedScript()
         let attempts = Attempts()
-        let outcome = await LeoChatAnswering.perform(approval: try approval(script, denied: true)) { try await attempts.next() }
+        let outcome = await LeoChatAnswering.perform(approval: try await approval(script, denied: true)) { try await attempts.next() }
         #expect(outcome == .answered(nil))
         #expect(await script.pairings == 1)
         #expect(await attempts.count == 1)
@@ -89,7 +92,7 @@ struct LeoDeniedAnswerOutcomeTests {
     @Test func aRevokedTokenRepairsOnceAndRetries() async throws {
         let script = DeniedScript()
         let attempts = Attempts(rejections: 1)
-        let outcome = await LeoChatAnswering.perform(approval: try approval(script, denied: true)) { try await attempts.next() }
+        let outcome = await LeoChatAnswering.perform(approval: try await approval(script, denied: true)) { try await attempts.next() }
         #expect(outcome == .answered(nil))
         #expect(await script.pairings == 2)
         #expect(await attempts.count == 2)
@@ -98,7 +101,7 @@ struct LeoDeniedAnswerOutcomeTests {
     @Test func aTokenRejectedTwiceIsAFailureAfterExactlyTwoPairings() async throws {
         let script = DeniedScript()
         let attempts = Attempts(rejections: 9)
-        let outcome = await LeoChatAnswering.perform(approval: try approval(script, denied: true)) { try await attempts.next() }
+        let outcome = await LeoChatAnswering.perform(approval: try await approval(script, denied: true)) { try await attempts.next() }
         guard case .failed = outcome else { Issue.record("expected a failure, got \(outcome)"); return }
         #expect(await script.pairings == 2)
     }
@@ -106,27 +109,27 @@ struct LeoDeniedAnswerOutcomeTests {
     @Test func rateLimitingReadsAsTheSpecsSentence() async throws {
         let script = DeniedScript()
         await script.fail(with: LeoDevicePairingError.rateLimited)
-        let outcome = await LeoChatAnswering.perform(approval: try approval(script, denied: true)) { nil }
+        let outcome = await LeoChatAnswering.perform(approval: try await approval(script, denied: true)) { nil }
         #expect(outcome == .failed("Too many pairing attempts, try again in a minute"))
     }
 
     @Test func aDaemonWithPairingOffReadsAsTheSpecsSentence() async throws {
         let script = DeniedScript()
         await script.fail(with: LeoDevicePairingError.devicesUnavailable)
-        let outcome = await LeoChatAnswering.perform(approval: try approval(script, denied: true)) { nil }
+        let outcome = await LeoChatAnswering.perform(approval: try await approval(script, denied: true)) { nil }
         #expect(outcome == .failed("This daemon has device pairing turned off (web.enabled)"))
     }
 
     @Test func anOrdinaryCardNeverPairs() async throws {
         let script = DeniedScript()
         let attempts = Attempts()
-        let outcome = await LeoChatAnswering.perform(approval: try approval(script, denied: false)) { try await attempts.next() }
+        let outcome = await LeoChatAnswering.perform(approval: try await approval(script, denied: false)) { try await attempts.next() }
         #expect(outcome == .answered(nil))
         #expect(await script.pairings == 0)
     }
 
     @Test func aSettledCardStillReadsAsSettled() async throws {
-        let outcome = await LeoChatAnswering.perform(approval: try approval(DeniedScript(), denied: false)) { throw LeoChatAnswerError.settled }
+        let outcome = await LeoChatAnswering.perform(approval: try await approval(DeniedScript(), denied: false)) { throw LeoChatAnswerError.settled }
         #expect(outcome == .settled)
     }
 }
@@ -145,7 +148,7 @@ struct LeoDeniedCardPaneTests {
         let model = LeoChatPaneModel(
             clients: [.local: client], recorder: FakeVoiceRecorder(),
             attachmentDirectory: FileManager.default.temporaryDirectory.appending(path: "leo-denied-\(UUID().uuidString)"),
-            pairing: deniedPairing(script)
+            pairing: await deniedPairing(script)
         )
         await model.show(Self.alpha)
 
@@ -170,7 +173,7 @@ struct LeoDeniedCardPaneTests {
         let model = LeoChatPaneModel(
             clients: [.local: client], recorder: FakeVoiceRecorder(),
             attachmentDirectory: FileManager.default.temporaryDirectory.appending(path: "leo-denied-\(UUID().uuidString)"),
-            pairing: deniedPairing(script)
+            pairing: await deniedPairing(script)
         )
         await model.show(Self.alpha)
 

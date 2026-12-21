@@ -57,15 +57,41 @@ public protocol LeoPairRedeeming: Sendable {
     func redeem(_ ticket: LeoPairingTicket, deviceName: String, host: LeoHostID) async throws -> LeoPairingGrant
 }
 
-/// Remembers each host's daemon id, which keys its Keychain item.
+/// Remembers each host's daemon id, which keys its Keychain item, and the
+/// connection (an opaque fingerprint of how the machine is reached) the
+/// token was paired over.
 public protocol LeoDaemonIdentityStoring: Sendable {
     func daemonID(for host: LeoHostID) -> String?
     func setDaemonID(_ id: String, for host: LeoHostID)
+    func connection(for host: LeoHostID) -> String?
+    func setConnection(_ connection: String, for host: LeoHostID)
+    /// Drops everything remembered for `host`.
+    func remove(_ host: LeoHostID)
+}
+
+/// The connection each host is up on right now. Read from the chat
+/// transports' token providers and written from the main actor as machines
+/// connect and drop, so it is a lock-guarded box, not actor state: dropping a
+/// connection must withdraw the Bearer before anything else can run.
+private final class LeoPairingBindings: @unchecked Sendable {
+    private let lock = NSLock()
+    private var connections: [LeoHostID: String] = [:]
+
+    func connection(for host: LeoHostID) -> String? { lock.withLock { connections[host] } }
+    func bind(_ connection: String, for host: LeoHostID) { lock.withLock { connections[host] = connection } }
+    func unbind(_ host: LeoHostID) { lock.withLock { connections[host] = nil } }
 }
 
 /// Pairs this Mac with a daemon on demand and holds the resulting token.
 /// One instance is built by the runtime and injected; a host is paired at
 /// most once at a time.
+///
+/// A token belongs to the daemon it was paired with, and is only ever offered
+/// while the host is connected over the same connection it was paired over
+/// (`bind`): the runtime binds a machine when it connects and unbinds it when
+/// it drops. A machine whose connection settings changed (a new SSH target or
+/// socket) loses its token at the next `bind`, so a Bearer is never sent to a
+/// daemon it was not issued by.
 public actor LeoDevicePairingCoordinator {
     private let codes: any LeoPairCodeSource
     private let redeemer: any LeoPairRedeeming
@@ -74,6 +100,7 @@ public actor LeoDevicePairingCoordinator {
     private let deviceName: String
     private var cache: [LeoHostID: LeoDeviceCredential] = [:]
     private var inFlight: [LeoHostID: Task<LeoDeviceCredential, any Error>] = [:]
+    private let bindings = LeoPairingBindings()
 
     public init(
         codes: any LeoPairCodeSource, redeemer: any LeoPairRedeeming, secrets: any LeoSecretStoring,
@@ -86,8 +113,25 @@ public actor LeoDevicePairingCoordinator {
         self.deviceName = deviceName
     }
 
-    /// The stored credential, if this Mac has paired with `host`.
+    /// `host` is connected over `connection`. A token paired over a different
+    /// connection (or over none that was recorded) is deleted first: nothing
+    /// proves its daemon is the one now answering.
+    public func bind(_ host: LeoHostID, to connection: String) {
+        if identities.connection(for: host) != connection { purge(host) }
+        identities.setConnection(connection, for: host)
+        bindings.bind(connection, for: host)
+    }
+
+    /// `host` dropped or is reconnecting: no Bearer is offered until it is
+    /// bound again. Synchronous, so a request that starts after this call
+    /// never carries the token.
+    public nonisolated func unbind(_ host: LeoHostID) {
+        bindings.unbind(host)
+    }
+
+    /// The stored credential, if this Mac has paired with `host` and `host` is connected.
     public func credential(for host: LeoHostID) -> LeoDeviceCredential? {
+        guard bindings.connection(for: host) != nil else { return nil }
         if let cached = cache[host] { return cached }
         guard let daemonID = identities.daemonID(for: host) else { return nil }
         do {
@@ -117,15 +161,22 @@ public actor LeoDevicePairingCoordinator {
         return try await pairOnce(host)
     }
 
-    /// Deletes this Mac's token. Nothing is revoked on the daemon.
+    /// Deletes this Mac's token and the daemon id that keyed it. Nothing is
+    /// revoked on the daemon.
     public func forget(host: LeoHostID) {
+        purge(host)
+    }
+
+    private func purge(_ host: LeoHostID) {
         cache[host] = nil
-        guard let daemonID = identities.daemonID(for: host) else { return }
-        do {
-            try secrets.delete(account: daemonID)
-        } catch {
-            log.error("Couldn't delete the device credential for \(host.displayName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        if let daemonID = identities.daemonID(for: host) {
+            do {
+                try secrets.delete(account: daemonID)
+            } catch {
+                log.error("Couldn't delete the device credential for \(host.displayName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
         }
+        identities.remove(host)
     }
 
     /// A per-request token provider for a chat transport.
@@ -142,12 +193,16 @@ public actor LeoDevicePairingCoordinator {
     }
 
     private func pair(_ host: LeoHostID) async throws -> LeoDeviceCredential {
+        guard let connection = bindings.connection(for: host) else {
+            throw LeoDevicePairingError.unreachable("\(host.displayName) isn't connected")
+        }
         do {
             let ticket = try await codes.ticket(for: host)
             let grant = try await redeemer.redeem(ticket, deviceName: deviceName, host: host)
             let credential = LeoDeviceCredential(deviceID: grant.deviceID, token: grant.token)
             try secrets.set(try JSONEncoder().encode(credential), account: ticket.daemonID)
             identities.setDaemonID(ticket.daemonID, for: host)
+            identities.setConnection(connection, for: host)
             cache[host] = credential
             return credential
         } catch let error as LeoDevicePairingError {

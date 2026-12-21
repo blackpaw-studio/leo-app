@@ -76,11 +76,8 @@ extension LeoRuntime {
     /// A removed machine's token and daemon id go with it. Nothing is revoked on the daemon.
     private func forgetPairing(of host: LeoHostID) {
         guard host != .local else { return }
-        let (pairing, identities) = (pairing, daemonIdentities)
-        Task {
-            await pairing.forget(host: host)
-            identities.remove(host)
-        }
+        let pairing = pairing
+        Task { await pairing.forget(host: host) }
     }
 
     /// A machine connected, failed, was disabled or came back: the spawn
@@ -145,6 +142,7 @@ extension LeoRuntime {
         guard !isShutDown, connectionSequences[host] == sequence,
               generation == machines.generation(for: host) else { return }
         pairingSockets.set(socketPath, for: host)
+        await bindPairing(host)
         clients.bind(connected.daemon, host: host, generation: generation)
         actions.hostConnected(host)
         chatMachineConnected(host, connected.chat, hasEventStream: connected.hasEventStream)
@@ -207,6 +205,18 @@ extension LeoRuntime {
         inbox.unbind(host)
         daemonReadiness.value.remove(host)
         pairingSockets.clear(host)
+        // Withdrawn at once and synchronously: nothing started after this carries the token.
+        pairing.unbind(host)
+    }
+
+    /// `host` is up: its token is offered again only when it was paired over
+    /// this same connection (see `LeoPairingConnection`); a machine whose SSH
+    /// target or socket changed loses it first.
+    private func bindPairing(_ host: LeoHostID) async {
+        guard let connection = LeoPairingConnection.fingerprint(
+            for: host, configuration: machines.configuration(for: host), localSocketPath: LeoLocalDaemon.socketPath
+        ) else { return }
+        await pairing.bind(host, to: connection)
     }
 
     /// The production `LeoRemoteDaemonFactory`: a socket client over the

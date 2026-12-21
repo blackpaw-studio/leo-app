@@ -48,8 +48,6 @@ import LeoKit
     let localChatClient: any LeoChatClient
     /// This Mac's operator pairing with each daemon, for answering a denied-action card.
     let pairing: LeoDevicePairingCoordinator
-    /// Each machine's daemon id, which keys its pairing token; cleared when the machine is removed.
-    let daemonIdentities: LeoDaemonIdentityStore
     let pairingSockets = LeoPairingSocketBook()
     let chatRelay: LeoOrderedRelay<LeoChatFeedDelivery>
     /// Windows open Chat for a selected agent with unread messages: on a
@@ -303,7 +301,6 @@ import LeoKit
             localTransport: hostConnectionTransport, sockets: pairingSockets
         )
         self.pairing = pairing
-        daemonIdentities = LeoDaemonIdentityStore(defaults: defaults)
         self.remoteDaemon = remoteDaemon ?? LeoRuntime.tunnelledDaemon(probe: hostConnectionTransport, pairing: pairing)
         self.streamRedialSleep = streamRedialSleep
         self.feedsRemoteMachines = feedsRemoteMachines
