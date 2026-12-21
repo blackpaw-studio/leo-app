@@ -110,6 +110,10 @@ public struct AppFeature {
     public init() {}
 
     public var body: some ReducerOf<Self> {
+        NavTracing(base: appReducer)
+    }
+
+    private var appReducer: some ReducerOf<Self> {
         CombineReducers {
             BindingReducer()
             Scope(state: \.chats, action: \.chats) { ChatList() }

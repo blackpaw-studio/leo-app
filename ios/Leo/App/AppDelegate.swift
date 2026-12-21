@@ -7,6 +7,8 @@ import UserNotifications
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    @Dependency(\.navBreadcrumbs) private var breadcrumbs
+
     /// The one app store, shared with the scene.
     @MainActor static let store: StoreOf<AppFeature> = {
         LeoLog.subsystem = "studio.blackpaw.leo.ios"
@@ -121,6 +123,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 }
 
 extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
+    private static var applicationStateName: String {
+        switch UIApplication.shared.applicationState {
+        case .active: "active"
+        case .inactive: "inactive"
+        case .background: "background"
+        @unknown default: "unknown"
+        }
+    }
+
     /// In the foreground the banner still shows (the agent may be on
     /// another daemon than the one on screen), except a chat push for the
     /// thread that is on screen: the message is already there.
@@ -129,6 +140,7 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         let userInfo = notification.request.content.userInfo
+        breadcrumbs.record(.push(stage: .willPresent, applicationState: Self.applicationStateName, userInfo: userInfo))
         if LeoPushNotification.isChat(userInfo: userInfo), let target = LeoPushNotification.target(userInfo: userInfo),
            Self.store.state.isChatOnScreen(AgentRef(daemonID: target.daemonID, name: target.agent)) {
             completionHandler([])
@@ -142,6 +154,7 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let userInfo = response.notification.request.content.userInfo
+        breadcrumbs.record(.push(stage: .didReceive, applicationState: Self.applicationStateName, userInfo: userInfo))
         if let action = LeoChatNotificationActions.response(
             actionIdentifier: response.actionIdentifier, userText: (response as? UNTextInputNotificationResponse)?.userText, userInfo: userInfo
         ) {

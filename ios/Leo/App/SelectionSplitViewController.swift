@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import LeoFeatures
 import UIKit
 
@@ -9,6 +10,7 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
     private let placeholder: () -> UIViewController
     private let makeScreen: (AgentRef) -> UIViewController?
     private let selectionPopped: () -> Void
+    @Dependency(\.navBreadcrumbs) private var breadcrumbs
     private var shownSelection: AgentRef?
     /// The secondary column's navigation controller. On iPhone it is pushed
     /// onto `primaryNavigation` whole, so its absence there means the user
@@ -59,6 +61,7 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
     /// Shows `selection`'s screen in the secondary column, or the placeholder
     /// (and the list, on iPhone) when nothing is selected.
     final func select(_ selection: AgentRef?) {
+        breadcrumbs.record(.select(selection))
         guard selection != shownSelection else { return }
         shownSelection = selection
         let previous = secondaryNavigation
@@ -106,11 +109,18 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
     // popping back to the list clears it, so selecting the same item again
     // shows it again.
     func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
+        breadcrumbs.record(.didShow(stack: Self.stackSummary(navigationController)))
         guard transitionsInFlight == 0, navigationController !== secondaryNavigation, isCollapsed else { return }
         dropReplacedSecondaries(from: navigationController)
         guard shownSelection != nil, let secondaryNavigation,
               !navigationController.viewControllers.contains(secondaryNavigation) else { return }
+        breadcrumbs.record(.selectionPopped)
         selectionPopped()
+    }
+
+    /// The stack's controller types, bottom first, for a breadcrumb.
+    private static func stackSummary(_ navigationController: UINavigationController) -> String {
+        navigationController.viewControllers.map { String(describing: type(of: $0)) }.joined(separator: ",")
     }
 
     /// Swapping the secondary pushes the new one over the old, which would
