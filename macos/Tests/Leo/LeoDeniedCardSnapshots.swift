@@ -104,15 +104,21 @@ struct LeoDeniedCardSnapshots {
 
     private func write(_ content: some View, width: CGFloat, appearance: NSAppearance.Name, to url: URL) throws {
         let host = NSHostingView(rootView: content.padding(12).frame(width: width, alignment: .leading).background(Color(nsColor: .windowBackgroundColor)))
-        let size = host.fittingSize
         let window = KeyableWindow(
-            contentRect: NSRect(origin: NSPoint(x: -6000, y: -6000), size: size), styleMask: .borderless, backing: .buffered, defer: false
+            contentRect: NSRect(origin: NSPoint(x: -6000, y: -6000), size: NSSize(width: width + 24, height: 1200)),
+            styleMask: .borderless, backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
         window.orderBack(nil)
         window.makeKey()
+        // Let the card measure its input (a preference) before taking the size.
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize
+        window.setContentSize(size)
         host.frame = NSRect(origin: .zero, size: size)
         host.layoutSubtreeIfNeeded()
         host.displayIfNeeded()

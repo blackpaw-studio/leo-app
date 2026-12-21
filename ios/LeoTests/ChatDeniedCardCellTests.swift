@@ -13,7 +13,7 @@ struct ChatDeniedCardCellTests {
     ) throws -> LeoChatMessage {
         let encoded = try #require(String(bytes: JSONEncoder().encode(summary), encoding: .utf8))
         var fields = [
-            #""id":"p","agent":"zeus","direction":"out","kind":"permission","text":"Bash: x","state":"\(state)","ts":0"#,
+            #""id":"p","agent":"zeus","direction":"out","kind":"permission","text":"Bash: x","state":"\#(state)","ts":0"#,
             #""input":{"type":"buttons","options":[{"value":"allow","label":"Approve"},{"value":"deny","label":"Deny"}]}"#,
             #""permission":{"tool":"Bash","summary":\#(encoded),"denied":true,"reason":"Destructive command"}"#,
         ]
@@ -97,7 +97,8 @@ struct ChatDeniedCardCellTests {
             onEvent: { _ in }
         )
         cell.layoutIfNeeded()
-        #expect(Self.descendants(of: cell, as: UILabel.self).contains { $0.text == expected })
+        let shown = Self.descendants(of: cell, as: UILabel.self).map(\.text)
+        #expect(shown.contains(expected), "labels: \(shown)")
     }
 
     private static func descendants<T: UIView>(of view: UIView, as type: T.Type = T.self) -> [T] {

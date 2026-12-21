@@ -60,6 +60,8 @@ final class ChatDeniedActionCardView: UIStackView {
         inputTextView.adjustsFontForContentSizeCategory = true
         inputTextView.accessibilityIdentifier = "chat.denied.input"
         inputTextView.translatesAutoresizingMaskIntoConstraints = false
+        // The text keeps its full height; only the scroller around it is capped.
+        inputTextView.setContentCompressionResistancePriority(.required, for: .vertical)
 
         scroll.backgroundColor = .systemBackground
         scroll.layer.cornerRadius = 8
