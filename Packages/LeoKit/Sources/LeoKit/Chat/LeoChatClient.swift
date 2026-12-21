@@ -61,14 +61,27 @@ public protocol LeoChatFileTransport: LeoChatTransport {
 public struct LeoSocketChatTransport: LeoChatTransport {
     public let socketPath: String
     private let transport: any LeoDaemonTransport
+    private let bearer: (@Sendable () async -> String?)?
 
-    public init(socketPath: String, transport: any LeoDaemonTransport) {
+    /// `bearer` supplies the operator device token for this daemon, if it has
+    /// one; it is read per request so a re-pair takes effect at once.
+    public init(socketPath: String, transport: any LeoDaemonTransport, bearer: (@Sendable () async -> String?)? = nil) {
         self.socketPath = socketPath
         self.transport = transport
+        self.bearer = bearer
     }
 
     public func send(_ request: LeoHTTPRequest, timeout: TimeInterval) async throws -> LeoHTTPResponse {
-        try await transport.send(request, socketPath: socketPath, timeout: timeout)
+        try await transport.send(await authorized(request), socketPath: socketPath, timeout: timeout)
+    }
+
+    /// A copy of `request` carrying `Authorization: Bearer <token>` when
+    /// there is a token; the request passed in is never changed.
+    func authorized(_ request: LeoHTTPRequest) async -> LeoHTTPRequest {
+        guard let token = await bearer?(), !token.isEmpty else { return request }
+        var headers = request.headers
+        headers["Authorization"] = "Bearer \(token)"
+        return LeoHTTPRequest(method: request.method, path: request.path, body: request.body, contentType: request.contentType, headers: headers)
     }
 }
 
@@ -248,6 +261,7 @@ public struct LeoChatHTTPClient: LeoChatClient {
         // Before `checked`: these bodies may lack the envelope's `ok`.
         switch raw.status {
         case 409: throw LeoChatAnswerError.settled
+        case 401: throw LeoChatAnswerError.unauthorized
         case 400: throw LeoChatAnswerError.invalid(LeoChatErrorBody.message(in: raw.body) ?? "HTTP 400")
         default: break
         }
@@ -331,9 +345,12 @@ public enum LeoChatAnswerError: Error, Equatable, LocalizedError, Sendable {
     case settled
     /// The answer doesn't fit the prompt's input (400), in the daemon's words.
     case invalid(String)
+    /// The operator token was rejected (401): revoked or unknown.
+    case unauthorized
 
     public var errorDescription: String? {
         switch self {
+        case .unauthorized: String(localized: "This device's approval token was rejected.")
         case .settled: String(localized: "This question was already answered or has expired.")
         case .invalid(let message): message
         }

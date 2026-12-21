@@ -148,6 +148,44 @@ struct LeoChatClientTests {
         #expect(await transport.calls == ["/tmp/leo.sock /api/v1/chat/threads"])
     }
 
+    @Test func socketTransportAddsTheBearerToEveryRequestWhenThereIsAToken() async throws {
+        let socket = SocketFake()
+        let client = LeoChatHTTPClient(transport: LeoSocketChatTransport(socketPath: "/s", transport: socket, bearer: { "tok-1" }))
+        _ = try await client.threads()
+        try await client.markRead(agent: "zeus", upTo: "01JA")
+        #expect(await socket.requests.map { $0.headers["Authorization"] } == ["Bearer tok-1", "Bearer tok-1"])
+    }
+
+    @Test(arguments: [String?.none, ""]) func socketTransportSendsNoHeaderWhenTheProviderHasNoToken(_ token: String?) async throws {
+        let socket = SocketFake()
+        let client = LeoChatHTTPClient(transport: LeoSocketChatTransport(socketPath: "/s", transport: socket, bearer: { token }))
+        _ = try await client.threads()
+        #expect(await socket.requests.map { $0.headers["Authorization"] } == [nil])
+    }
+
+    @Test func socketTransportSendsNoHeaderWithoutAProvider() async throws {
+        let socket = SocketFake()
+        _ = try await LeoChatHTTPClient(transport: LeoSocketChatTransport(socketPath: "/s", transport: socket)).threads()
+        #expect(await socket.requests.map { $0.headers["Authorization"] } == [nil])
+    }
+
+    @Test func theTokenIsReadPerRequestSoARepairTakesEffectAtOnce() async throws {
+        let socket = SocketFake()
+        let token = TokenBox("old")
+        let client = LeoChatHTTPClient(transport: LeoSocketChatTransport(socketPath: "/s", transport: socket, bearer: { await token.value }))
+        _ = try await client.threads()
+        await token.set("new")
+        _ = try await client.threads()
+        #expect(await socket.requests.map { $0.headers["Authorization"] } == ["Bearer old", "Bearer new"])
+    }
+
+    @Test func anAnswerThatGetsA401ThrowsUnauthorized() async throws {
+        let transport = FakeWebTransport(responses: [401: #"{"ok":false,"error":"invalid or revoked token"}"#])
+        await #expect(throws: LeoChatAnswerError.unauthorized) {
+            _ = try await LeoChatHTTPClient(transport: transport).answer(agent: "zeus", messageID: "01JA", answer: .choice("allow"))
+        }
+    }
+
     private static func object(_ request: LeoHTTPRequest) throws -> [String: Any] {
         try #require(request.body.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
     }
@@ -173,11 +211,19 @@ struct LeoChatMultipartTests {
     }
 }
 
+private actor TokenBox {
+    private(set) var value: String
+    init(_ value: String) { self.value = value }
+    func set(_ new: String) { value = new }
+}
+
 private actor SocketFake: LeoDaemonTransport {
     var calls: [String] = []
+    var requests: [LeoHTTPRequest] = []
 
     func send(_ request: LeoHTTPRequest, socketPath: String, timeout _: TimeInterval) async throws -> LeoHTTPResponse {
         calls.append("\(socketPath) \(request.path)")
+        requests.append(request)
         return LeoHTTPResponse(status: 200, body: Data(#"{"ok":true,"data":[]}"#.utf8))
     }
 }
