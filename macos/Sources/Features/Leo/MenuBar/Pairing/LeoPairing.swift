@@ -152,20 +152,35 @@ struct LeoPairingService: Sendable {
         } catch {
             throw LeoPairingError.unavailable(error.localizedDescription)
         }
+        return try Self.stdout(of: result, command: arguments.first ?? "", failure: failure)
+    }
+
+    /// The stdout of a finished `leo` run, or the `LeoPairingError` its failure shape maps to. Shared by
+    /// the local run and the one-off `ssh … leo pair --json` of a remote machine.
+    static func stdout(of result: LeoProcessResult, command: String, failure: String) throws -> Data {
         if let reply = try? JSONDecoder().decode(ErrorReply.self, from: result.stdout) {
-            throw reply.error == Self.webDisabledCode
+            throw reply.error == webDisabledCode
                 ? LeoPairingError.webDisabled(message: reply.message)
                 : LeoPairingError.leo(code: reply.error, message: reply.message)
         }
         guard result.status == 0 else {
             let stderr = String(data: result.stderr, encoding: .utf8) ?? ""
-            Self.logger.error("leo \(arguments.first ?? "", privacy: .public) exited \(result.status): \(stderr, privacy: .private)")
-            throw LeoPairingError.unreadable("\(failure) (leo exited \(result.status)). \(Self.logHint)")
+            logger.error("leo \(command, privacy: .public) exited \(result.status): \(stderr, privacy: .private)")
+            throw LeoPairingError.unreadable("\(failure) (leo exited \(result.status)). \(logHint)")
         }
         return result.stdout
     }
 
+    /// The payload of a finished `leo pair --json` run.
+    static func pairPayload(from result: LeoProcessResult) throws -> LeoPairingPayload {
+        try decode(LeoPairingPayload.self, from: try stdout(of: result, command: "pair", failure: "Pairing failed"))
+    }
+
     private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        try Self.decode(type, from: data)
+    }
+
+    private static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {
