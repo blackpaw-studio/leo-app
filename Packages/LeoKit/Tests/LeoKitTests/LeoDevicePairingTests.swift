@@ -312,6 +312,35 @@ struct LeoDevicePairingCoordinatorTests {
         #expect(await harness.script.redemptions.isEmpty, "a code minted for a forgotten pairing must not be redeemed")
     }
 
+    @Test func twoConcurrentRepairsOfTheSameRejectedTokenPairOnce() async throws {
+        let harness = await PairingHarness.ready()
+        _ = try await harness.coordinator.ensureCredential(for: .local)
+        await harness.script.holdRedemptions()
+        let first = Task { try await harness.coordinator.repair(for: .local, rejecting: "tok-1") }
+        while await harness.script.redemptions.count < 2 { await Task.yield() }
+        let second = Task { try await harness.coordinator.repair(for: .local, rejecting: "tok-1") }
+        for _ in 0..<50 { await Task.yield() }
+        await harness.script.release()
+
+        let (a, b) = try await (first.value, second.value)
+        #expect(a == b)
+        #expect(a.token == "tok-2")
+        #expect(await harness.script.redemptions.count == 2, "the second repair joins the first, it does not pair again")
+        #expect(await harness.coordinator.bearer(for: .local)() == "tok-2")
+    }
+
+    @Test func aRepairWhoseRejectedTokenWasAlreadyReplacedReusesTheNewOne() async throws {
+        let harness = await PairingHarness.ready()
+        _ = try await harness.coordinator.ensureCredential(for: .local)
+        _ = try await harness.coordinator.repair(for: .local, rejecting: "tok-1")
+
+        let late = try await harness.coordinator.repair(for: .local, rejecting: "tok-1")
+
+        #expect(late.token == "tok-2")
+        #expect(await harness.script.redemptions.count == 2)
+        #expect(await harness.coordinator.bearer(for: .local)() == "tok-2")
+    }
+
     @Test func aNewPairingAfterForgetIsNotSpoiledByTheStaleOneFinishing() async throws {
         let harness = await PairingHarness.ready()
         await harness.script.holdRedemptions()

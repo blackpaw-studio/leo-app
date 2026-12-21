@@ -173,9 +173,15 @@ public actor LeoDevicePairingCoordinator {
 
     /// Replaces the credential after the daemon rejected `rejected`. When the
     /// stored token is no longer that one, another caller already refreshed
-    /// it and it is returned as is: a burst of 401s pairs once.
+    /// it and it is returned as is; when a pairing is already running, this
+    /// caller joins it: a burst of 401s pairs once.
     public func repair(for host: LeoHostID, rejecting rejected: String? = nil) async throws -> LeoDeviceCredential {
         if let rejected, let current = credential(for: host), current.token != rejected { return current }
+        // A repair already under way is the one this caller wants: purging now
+        // would cancel it (and fail its callers) and then pair a second time.
+        if let running = inFlight[host], running.generation == bindings.generation(of: host) {
+            return try await running.task.value
+        }
         forget(host: host)
         return try await pairOnce(host)
     }
