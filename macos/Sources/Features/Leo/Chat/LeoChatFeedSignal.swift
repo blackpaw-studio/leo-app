@@ -41,9 +41,12 @@ extension LeoChatPaneModel {
         FileManager.default.temporaryDirectory.appending(path: "LeoChat", directoryHint: .isDirectory)
     }
 
-    nonisolated static func makeClient(socketPath: String, transport: any LeoDaemonTransport) -> LeoChatHTTPClient {
+    /// `bearer` supplies this Mac's operator token for the daemon, once it has paired.
+    nonisolated static func makeClient(
+        socketPath: String, transport: any LeoDaemonTransport, bearer: (@Sendable () async -> String?)? = nil
+    ) -> LeoChatHTTPClient {
         LeoChatHTTPClient(
-            transport: LeoSocketChatTransport(socketPath: socketPath, transport: transport),
+            transport: LeoSocketChatTransport(socketPath: socketPath, transport: transport, bearer: bearer),
             defaultTimeout: LeoConnectionTimeouts.chat
         )
     }

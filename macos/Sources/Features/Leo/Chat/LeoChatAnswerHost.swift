@@ -6,6 +6,8 @@ import LeoKit
 @MainActor protocol LeoChatAnswerHost: ObservableObject {
     /// Message ids with an answer in flight.
     var answering: Set<String> { get }
+    /// The value being answered for each message in `answering` (the tapped button); absent for a questions card.
+    var answeringValue: [String: String] { get }
     /// A refused questions answer, shown inside its card.
     var questionsErrors: [String: String] { get }
 

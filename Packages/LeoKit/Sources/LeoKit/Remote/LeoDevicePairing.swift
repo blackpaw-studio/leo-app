@@ -163,9 +163,10 @@ public enum LeoOperatorAnswer {
     /// Pairs first when `needsCredential` and there is no token, then runs
     /// `request`. A `.unauthorized` from it (the token was revoked) re-pairs
     /// once and retries once; a second failure is thrown.
-    public static func run<T: Sendable>(
+    public static func run<T>(
         host: LeoHostID, needsCredential: Bool, pairing: LeoDevicePairingCoordinator,
-        _ request: @Sendable () async throws -> T
+        isolation: isolated (any Actor)? = #isolation,
+        _ request: () async throws -> T
     ) async throws -> T {
         if needsCredential { _ = try await pairing.ensureCredential(for: host) }
         let used = await pairing.credential(for: host)?.token

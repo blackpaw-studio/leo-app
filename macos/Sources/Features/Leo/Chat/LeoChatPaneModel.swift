@@ -35,6 +35,8 @@ import LeoKit
     @Published private(set) var loadError: String?
     /// Message ids with an answer in flight.
     @Published private(set) var answering: Set<String> = []
+    /// The value being answered for each message in `answering` (the tapped button).
+    @Published private(set) var answeringValue: [String: String] = [:]
     /// The answer being put together per open `radio`, `checkboxes` or
     /// `text` ask, kept across thread switches until the prompt settles.
     @Published private(set) var askDrafts: [String: LeoChatAskDraft] = [:]
@@ -62,6 +64,8 @@ import LeoKit
     /// Downloads in flight, so a second request waits for the first.
     private var attachmentLoads: [String: Task<Void, Never>] = [:]
     private var visibleCount = 0
+    /// Pairs this Mac with a daemon for the cards that need an operator credential.
+    private let pairing: LeoDevicePairingCoordinator?
     private var lastRead: String?
     /// Why the recording in progress won't be sent, if the agent can't take it.
     private var recordingRefusal: String?
@@ -72,8 +76,10 @@ import LeoKit
     init(
         clients: [LeoHostID: any LeoChatClient], recorder: any LeoChatVoiceRecording, attachmentDirectory: URL,
         maximumUploadBytes: Int = LeoChatUpload.maximumBytes, readFile: @escaping FileReader = LeoChatPaneModel.readFromDisk,
-        onRead: @escaping @MainActor (LeoAgentID) -> Void = { _ in }
+        onRead: @escaping @MainActor (LeoAgentID) -> Void = { _ in },
+        pairing: LeoDevicePairingCoordinator? = nil
     ) {
+        self.pairing = pairing
         self.clients = clients
         self.recorder = recorder
         self.attachmentDirectory = attachmentDirectory
@@ -293,9 +299,14 @@ import LeoKit
     /// Sends `answer`. A prompt settled meanwhile (409) just refetches the
     /// thread; any other refusal says why and keeps the draft.
     func answer(messageID: String, _ answer: LeoChatAnswer) async {
-        guard let agent, timeline.message(id: messageID) != nil, answering.insert(messageID).inserted else { return }
-        defer { answering.remove(messageID) }
-        let outcome = await LeoChatAnswering.perform {
+        guard let agent, let message = timeline.message(id: messageID), answering.insert(messageID).inserted else { return }
+        answeringValue[messageID] = answer.values.first
+        defer {
+            answering.remove(messageID)
+            answeringValue[messageID] = nil
+        }
+        let approval = LeoChatAnswering.Approval(host: agent.host, message: message, pairing: pairing)
+        let outcome = await LeoChatAnswering.perform(approval: approval) {
             try await connectedClient(for: agent.host).answer(agent: agent.name, messageID: messageID, answer: answer)
         }
         switch outcome {

@@ -20,6 +20,8 @@ import LeoKit
     @Published private(set) var selection: LeoAgentID?
     /// Message ids with an answer in flight.
     @Published private(set) var answering: Set<String> = []
+    /// The value being answered for each message in `answering` (the tapped button).
+    @Published private(set) var answeringValue: [String: String] = [:]
     @Published private(set) var askDrafts: [String: LeoChatAskDraft] = [:]
     @Published private(set) var questionsDrafts: [String: LeoChatQuestionsDraft] = [:]
     /// A refused questions answer, shown inside its card.
@@ -43,13 +45,16 @@ import LeoKit
     /// answer may predate them, so they are applied again when it lands.
     private var eventsDuringSeed: [LeoHostID: [LeoChatEvent]] = [:]
     private var seenTasks: [UUID: Task<Void, Never>] = [:]
+    /// Pairs this Mac with a daemon for the cards that need an operator credential.
+    private let pairing: LeoDevicePairingCoordinator?
     /// DEBUG fixture: the agents and asks are fixed, never overwritten by the sidebar.
     private(set) var isFixture = false
 
     init(
         clients: [LeoHostID: any LeoChatClient] = [:], persistence: LeoInboxSeenPersistence = .none,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init, pairing: LeoDevicePairingCoordinator? = nil
     ) {
+        self.pairing = pairing
         self.clients = clients
         self.persistence = persistence
         self.now = now
@@ -350,8 +355,11 @@ import LeoKit
     /// Sends `answer`. A prompt that settled meanwhile (409) just leaves the
     /// inbox; any other refusal says why and keeps the draft.
     func answer(messageID: String, _ answer: LeoChatAnswer) async {
-        await settle(messageID, answered: { $0.answered(answer) }, failure: nil, request: { client, agent in
-            await LeoChatAnswering.answer(answer, messageID: messageID, agent: agent, via: client)
+        let approval = openMessage(messageID).flatMap {
+            LeoChatAnswering.Approval(host: $0.agent.host, message: $0.message, pairing: pairing)
+        }
+        await settle(messageID, answered: { $0.answered(answer) }, failure: nil, answeringValue: answer.values.first, request: { client, agent in
+            await LeoChatAnswering.answer(answer, messageID: messageID, agent: agent, via: client, approval: approval)
         })
     }
 
@@ -392,13 +400,17 @@ import LeoKit
     /// the same way (the daemon's own update follows). A questions card shows
     /// a refusal inside itself (`failure`), anything else as the notice.
     private func settle(
-        _ messageID: String, answered: (LeoChatMessage) -> LeoChatMessage, failure: String?,
+        _ messageID: String, answered: (LeoChatMessage) -> LeoChatMessage, failure: String?, answeringValue value: String? = nil,
         request: (any LeoChatClient, String) async -> LeoChatAnswering.Outcome
     ) async {
         guard let open = openMessage(messageID), let client = clients[open.agent.host], answering.insert(messageID).inserted else { return }
         questionsErrors[messageID] = nil
         notice = nil
-        defer { answering.remove(messageID) }
+        answeringValue[messageID] = value
+        defer {
+            answering.remove(messageID)
+            answeringValue[messageID] = nil
+        }
         switch await request(client, open.agent.name) {
         case .answered(let updated):
             apply(updated ?? answered(open.message), host: open.agent.host)

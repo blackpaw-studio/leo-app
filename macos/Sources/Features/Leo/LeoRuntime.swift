@@ -46,6 +46,11 @@ import LeoKit
     private var inboxSubscription: AnyCancellable?
     /// This Mac's chat client; a remote machine's arrives with its connection.
     let localChatClient: any LeoChatClient
+    /// This Mac's operator pairing with each daemon, for answering a denied-action card.
+    let pairing: LeoDevicePairingCoordinator
+    /// Each machine's daemon id, which keys its pairing token; cleared when the machine is removed.
+    let daemonIdentities: LeoDaemonIdentityStore
+    let pairingSockets = LeoPairingSocketBook()
     let chatRelay: LeoOrderedRelay<LeoChatFeedDelivery>
     /// Windows open Chat for a selected agent with unread messages: on a
     /// selection change, and when a seed lands after one.
@@ -77,7 +82,7 @@ import LeoKit
             )
         },
         plugins: { [weak self] in self?.plugins }, builtInPanes: builtInPanes,
-        liveTerminal: liveTerminalInChat, notifications: notificationsSettings
+        liveTerminal: liveTerminalInChat, notifications: notificationsSettings, pairing: pairing
     )
     /// Backs Settings ▸ Notifications; What's New reuses its System Settings link.
     private(set) lazy var notificationsSettings = LeoNotificationsSettingsModel(
@@ -293,7 +298,13 @@ import LeoKit
         self.defaults = defaults
         localDaemon = daemon
         localActivitySource = activitySource
-        self.remoteDaemon = remoteDaemon ?? LeoRuntime.tunnelledDaemon(probe: hostConnectionTransport)
+        let pairing = LeoRuntime.makePairing(
+            cli: cli, defaults: defaults, processRunner: machineRunner, sshExecutable: machineSSHExecutable.path,
+            localTransport: hostConnectionTransport, sockets: pairingSockets
+        )
+        self.pairing = pairing
+        daemonIdentities = LeoDaemonIdentityStore(defaults: defaults)
+        self.remoteDaemon = remoteDaemon ?? LeoRuntime.tunnelledDaemon(probe: hostConnectionTransport, pairing: pairing)
         self.streamRedialSleep = streamRedialSleep
         self.feedsRemoteMachines = feedsRemoteMachines
         self.terminalFileDropDependencies = terminalFileDropDependencies
@@ -490,7 +501,7 @@ import LeoKit
         // `feeds` (weakly, see below).
         let actionsBox = LeoAgentActionsBox()
         let localChatClient = chatClient ?? LeoChatPaneModel.makeClient(
-            socketPath: LeoLocalDaemon.socketPath, transport: LeoUnixSocketTransport()
+            socketPath: LeoLocalDaemon.socketPath, transport: LeoUnixSocketTransport(), bearer: pairing.bearer(for: .local)
         )
         self.localChatClient = localChatClient
         // Nothing is bound until a machine connects (`LeoRuntime+Machines`).
@@ -499,7 +510,7 @@ import LeoKit
         unread.fixtureCounts = LeoAttentionFixture.loadFile()?.unread
         #endif
         self.unread = unread
-        let inbox = LeoInboxModel(persistence: .userDefaults(defaults))
+        let inbox = LeoInboxModel(persistence: .userDefaults(defaults), pairing: pairing)
         self.inbox = inbox
         #if DEBUG
         LeoInboxFixture.loadFile()?.install(into: inbox)
@@ -511,7 +522,8 @@ import LeoKit
                 unread?.clear($0)
                 inbox?.agentOpened($0)
                 alerts.chatOpened($0)
-            }
+            },
+            pairing: pairing
         )
         self.chat = chat
         let chatRelay = LeoOrderedRelay<LeoChatFeedDelivery> { [weak chat, weak unread, weak inbox, weak registry, alerts] delivery in

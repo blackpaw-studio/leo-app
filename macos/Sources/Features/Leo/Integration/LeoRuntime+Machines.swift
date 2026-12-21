@@ -67,8 +67,19 @@ extension LeoRuntime {
             clients.unbind(host)
             chatMachineDisconnected(host)
             agentBrowsers.machineRemoved(host)
+            forgetPairing(of: host)
             // Its agents' drawer shells are ssh sessions into it.
             registry.sessions.forEach { $0.drawerEnvironment?.pool.closeAll(on: host) }
+        }
+    }
+
+    /// A removed machine's token and daemon id go with it. Nothing is revoked on the daemon.
+    private func forgetPairing(of host: LeoHostID) {
+        guard host != .local else { return }
+        let (pairing, identities) = (pairing, daemonIdentities)
+        Task {
+            await pairing.forget(host: host)
+            identities.remove(host)
         }
     }
 
@@ -133,6 +144,7 @@ extension LeoRuntime {
             : await remoteDaemon(host, socketPath)
         guard !isShutDown, connectionSequences[host] == sequence,
               generation == machines.generation(for: host) else { return }
+        pairingSockets.set(socketPath, for: host)
         clients.bind(connected.daemon, host: host, generation: generation)
         actions.hostConnected(host)
         chatMachineConnected(host, connected.chat, hasEventStream: connected.hasEventStream)
@@ -194,13 +206,14 @@ extension LeoRuntime {
         chat.unbind(host)
         inbox.unbind(host)
         daemonReadiness.value.remove(host)
+        pairingSockets.clear(host)
     }
 
     /// The production `LeoRemoteDaemonFactory`: a socket client over the
     /// machine's tunnel, with SSE activity when its daemon has the socket
     /// event stream. `probe` detects the flavor.
-    nonisolated static func tunnelledDaemon(probe: any LeoDaemonTransport) -> LeoRemoteDaemonFactory {
-        { _, socketPath in
+    nonisolated static func tunnelledDaemon(probe: any LeoDaemonTransport, pairing: LeoDevicePairingCoordinator? = nil) -> LeoRemoteDaemonFactory {
+        { host, socketPath in
             let tunnelTransport = LeoTunnelSocketTransport(base: LeoUnixSocketTransport())
             let daemon = LeoSocketDaemonClient(socketPath: socketPath, transport: tunnelTransport)
             let flavor = await LeoSocketDaemonClient.detectFlavor(socketPath: socketPath, transport: probe)
@@ -211,7 +224,7 @@ extension LeoRuntime {
                     observedState: { try await LeoSocketActivityClient(socketPath: socketPath, transport: tunnelTransport).fetchState() }
                   )
                 : LeoSidebarActivitySource(events: { AsyncStream { $0.finish() } }, fetchState: { [] })
-            let chat = LeoChatPaneModel.makeClient(socketPath: socketPath, transport: tunnelTransport)
+            let chat = LeoChatPaneModel.makeClient(socketPath: socketPath, transport: tunnelTransport, bearer: pairing?.bearer(for: host))
             let health: @Sendable () async -> Bool = {
                 let request = LeoHTTPRequest(method: "GET", path: "/health")
                 let response = try? await tunnelTransport.send(request, socketPath: socketPath, timeout: LeoConnectionTimeouts.health)
