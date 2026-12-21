@@ -1,0 +1,250 @@
+import Foundation
+import OSLog
+
+private let log = Logger(subsystem: "studio.blackpaw.leo", category: "device-pairing")
+
+/// A one-time pairing code for one daemon, with the daemon's id (the
+/// Keychain account its token is stored under).
+public struct LeoPairingTicket: Equatable, Sendable {
+    public let daemonID: String
+    public let pairingCode: String
+
+    public init(daemonID: String, pairingCode: String) {
+        self.daemonID = daemonID
+        self.pairingCode = pairingCode
+    }
+}
+
+/// This Mac's operator credential for one daemon, stored as JSON.
+public struct LeoDeviceCredential: Codable, Equatable, Sendable {
+    public let deviceID: String
+    public let token: String
+
+    public init(deviceID: String, token: String) {
+        self.deviceID = deviceID
+        self.token = token
+    }
+}
+
+public enum LeoDevicePairingError: Error, Equatable, LocalizedError, Sendable {
+    case rateLimited
+    /// 503, or `leo pair` reporting `web_disabled`.
+    case devicesUnavailable
+    /// The daemon, the CLI or the SSH link can't be reached; the text names the machine.
+    case unreachable(String)
+    case codeRejected
+    case invalidName
+    case failed(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .rateLimited: String(localized: "Too many pairing attempts, try again in a minute")
+        case .devicesUnavailable: String(localized: "This daemon has device pairing turned off (web.enabled)")
+        case .unreachable(let message), .failed(let message): message
+        case .codeRejected: String(localized: "The daemon rejected the pairing code. Try again.")
+        case .invalidName: String(localized: "The daemon rejected this Mac's device name.")
+        }
+    }
+}
+
+/// Produces a fresh pairing ticket for a host (`leo pair --json`).
+public protocol LeoPairCodeSource: Sendable {
+    func ticket(for host: LeoHostID) async throws -> LeoPairingTicket
+}
+
+/// Trades a ticket for a device token (`POST /api/v1/pair`).
+public protocol LeoPairRedeeming: Sendable {
+    func redeem(_ ticket: LeoPairingTicket, deviceName: String, host: LeoHostID) async throws -> LeoPairingGrant
+}
+
+/// Remembers each host's daemon id, which keys its Keychain item.
+public protocol LeoDaemonIdentityStoring: Sendable {
+    func daemonID(for host: LeoHostID) -> String?
+    func setDaemonID(_ id: String, for host: LeoHostID)
+}
+
+/// Pairs this Mac with a daemon on demand and holds the resulting token.
+/// One instance is built by the runtime and injected; a host is paired at
+/// most once at a time.
+public actor LeoDevicePairingCoordinator {
+    private let codes: any LeoPairCodeSource
+    private let redeemer: any LeoPairRedeeming
+    private let secrets: any LeoSecretStoring
+    private let identities: any LeoDaemonIdentityStoring
+    private let deviceName: String
+    private var cache: [LeoHostID: LeoDeviceCredential] = [:]
+    private var inFlight: [LeoHostID: Task<LeoDeviceCredential, any Error>] = [:]
+
+    public init(
+        codes: any LeoPairCodeSource, redeemer: any LeoPairRedeeming, secrets: any LeoSecretStoring,
+        identities: any LeoDaemonIdentityStoring, deviceName: String
+    ) {
+        self.codes = codes
+        self.redeemer = redeemer
+        self.secrets = secrets
+        self.identities = identities
+        self.deviceName = deviceName
+    }
+
+    /// The stored credential, if this Mac has paired with `host`.
+    public func credential(for host: LeoHostID) -> LeoDeviceCredential? {
+        if let cached = cache[host] { return cached }
+        guard let daemonID = identities.daemonID(for: host) else { return nil }
+        do {
+            guard let data = try secrets.data(account: daemonID) else { return nil }
+            let stored = try JSONDecoder().decode(LeoDeviceCredential.self, from: data)
+            cache[host] = stored
+            return stored
+        } catch {
+            log.error("Couldn't read the device credential for \(host.displayName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// The credential for `host`, pairing first when there is none. Two
+    /// callers at once pair once.
+    public func ensureCredential(for host: LeoHostID) async throws -> LeoDeviceCredential {
+        if let existing = credential(for: host) { return existing }
+        return try await pairOnce(host)
+    }
+
+    /// Replaces the credential after the daemon rejected `rejected`. When the
+    /// stored token is no longer that one, another caller already refreshed
+    /// it and it is returned as is: a burst of 401s pairs once.
+    public func repair(for host: LeoHostID, rejecting rejected: String? = nil) async throws -> LeoDeviceCredential {
+        if let rejected, let current = credential(for: host), current.token != rejected { return current }
+        forget(host: host)
+        return try await pairOnce(host)
+    }
+
+    /// Deletes this Mac's token. Nothing is revoked on the daemon.
+    public func forget(host: LeoHostID) {
+        cache[host] = nil
+        guard let daemonID = identities.daemonID(for: host) else { return }
+        do {
+            try secrets.delete(account: daemonID)
+        } catch {
+            log.error("Couldn't delete the device credential for \(host.displayName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// A per-request token provider for a chat transport.
+    public nonisolated func bearer(for host: LeoHostID) -> @Sendable () async -> String? {
+        { [self] in await credential(for: host)?.token }
+    }
+
+    private func pairOnce(_ host: LeoHostID) async throws -> LeoDeviceCredential {
+        if let running = inFlight[host] { return try await running.value }
+        let task = Task { try await pair(host) }
+        inFlight[host] = task
+        defer { inFlight[host] = nil }
+        return try await task.value
+    }
+
+    private func pair(_ host: LeoHostID) async throws -> LeoDeviceCredential {
+        do {
+            let ticket = try await codes.ticket(for: host)
+            let grant = try await redeemer.redeem(ticket, deviceName: deviceName, host: host)
+            let credential = LeoDeviceCredential(deviceID: grant.deviceID, token: grant.token)
+            try secrets.set(try JSONEncoder().encode(credential), account: ticket.daemonID)
+            identities.setDaemonID(ticket.daemonID, for: host)
+            cache[host] = credential
+            return credential
+        } catch let error as LeoDevicePairingError {
+            throw error
+        } catch {
+            throw LeoDevicePairingError.failed(error.localizedDescription)
+        }
+    }
+}
+
+/// Runs an operator answer with the pairing handshake around it.
+public enum LeoOperatorAnswer {
+    /// Pairs first when `needsCredential` and there is no token, then runs
+    /// `request`. A `.unauthorized` from it (the token was revoked) re-pairs
+    /// once and retries once; a second failure is thrown.
+    public static func run<T: Sendable>(
+        host: LeoHostID, needsCredential: Bool, pairing: LeoDevicePairingCoordinator,
+        _ request: @Sendable () async throws -> T
+    ) async throws -> T {
+        if needsCredential { _ = try await pairing.ensureCredential(for: host) }
+        let used = await pairing.credential(for: host)?.token
+        do {
+            return try await request()
+        } catch LeoChatAnswerError.unauthorized where used != nil {
+            _ = try await pairing.repair(for: host, rejecting: used)
+            return try await request()
+        }
+    }
+}
+
+/// The name this Mac registers under, e.g. `Leo for Mac (Evan's MacBook Pro)`.
+public enum LeoDeviceName {
+    /// The daemon accepts 1-64 printable runes.
+    public static let maximumRunes = 64
+    private static let prefix = "Leo for Mac"
+
+    public static func mac(computerName: String) -> String {
+        let printable = String(String.UnicodeScalarView(computerName.unicodeScalars.map(printableScalar)))
+        let collapsed = printable.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        guard !collapsed.isEmpty else { return prefix }
+        let room = maximumRunes - prefix.unicodeScalars.count - " ()".unicodeScalars.count
+        let name = String(String.UnicodeScalarView(collapsed.unicodeScalars.prefix(room))).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? prefix : "\(prefix) (\(name))"
+    }
+
+    /// Letters, marks, numbers, punctuation and symbols stay; whitespace
+    /// becomes a space; everything else (controls, format characters) goes.
+    private static func printableScalar(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
+        switch scalar.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+             .nonspacingMark, .spacingMark, .enclosingMark,
+             .decimalNumber, .letterNumber, .otherNumber,
+             .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation,
+             .initialPunctuation, .finalPunctuation, .otherPunctuation,
+             .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol:
+            scalar
+        default:
+            " "
+        }
+    }
+}
+
+/// Redeems pairing codes over each host's unix socket.
+public struct LeoSocketPairRedeemer: LeoPairRedeeming {
+    public typealias TransportProvider = @Sendable (LeoHostID) -> (any LeoChatTransport)?
+
+    private let transportFor: TransportProvider
+    private let timeout: TimeInterval
+
+    /// `transportFor` must return a transport with no Bearer: the route is unauthenticated.
+    public init(timeout: TimeInterval = 15, transportFor: @escaping TransportProvider) {
+        self.transportFor = transportFor
+        self.timeout = timeout
+    }
+
+    public func redeem(_ ticket: LeoPairingTicket, deviceName: String, host: LeoHostID) async throws -> LeoPairingGrant {
+        let unreachable = LeoDevicePairingError.unreachable("\(host.displayName) is unreachable")
+        guard let transport = transportFor(host) else { throw unreachable }
+        let body = try JSONEncoder().encode(["pairing_code": ticket.pairingCode, "device_name": deviceName])
+        let response: LeoHTTPResponse
+        do {
+            response = try await transport.send(LeoHTTPRequest(method: "POST", path: "/api/v1/pair", body: body), timeout: timeout)
+        } catch {
+            throw LeoDevicePairingError.unreachable("\(host.displayName) is unreachable: \(error.localizedDescription)")
+        }
+        switch response.status {
+        case 200..<300: break
+        case 400: throw LeoDevicePairingError.invalidName
+        case 401: throw LeoDevicePairingError.codeRejected
+        case 429: throw LeoDevicePairingError.rateLimited
+        case 503: throw LeoDevicePairingError.devicesUnavailable
+        default: throw LeoDevicePairingError.failed(LeoChatErrorBody.message(in: response.body) ?? "Pairing failed (HTTP \(response.status))")
+        }
+        do {
+            return try LeoDaemonEnvelope<LeoPairingGrant>.decode(response.body).value()
+        } catch {
+            throw LeoDevicePairingError.failed("The daemon sent an unreadable pairing answer.")
+        }
+    }
+}

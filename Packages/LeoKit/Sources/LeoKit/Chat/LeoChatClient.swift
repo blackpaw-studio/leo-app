@@ -358,7 +358,7 @@ public enum LeoChatAnswerError: Error, Equatable, LocalizedError, Sendable {
 }
 
 /// `{error}` from a body that may or may not be a full envelope.
-private struct LeoChatErrorBody: Decodable {
+struct LeoChatErrorBody: Decodable {
     let error: String?
 
     static func message(in body: Data) -> String? {
