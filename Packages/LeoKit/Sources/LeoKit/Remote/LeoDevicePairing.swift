@@ -73,13 +73,25 @@ public protocol LeoDaemonIdentityStoring: Sendable {
 /// transports' token providers and written from the main actor as machines
 /// connect and drop, so it is a lock-guarded box, not actor state: dropping a
 /// connection must withdraw the Bearer before anything else can run.
+///
+/// Each host also has a generation that moves on every bind, unbind and
+/// forget. A pairing remembers the generation it started in and is discarded
+/// if it has moved by the time its ticket or its redemption comes back.
 private final class LeoPairingBindings: @unchecked Sendable {
     private let lock = NSLock()
     private var connections: [LeoHostID: String] = [:]
+    private var generations: [LeoHostID: Int] = [:]
 
     func connection(for host: LeoHostID) -> String? { lock.withLock { connections[host] } }
-    func bind(_ connection: String, for host: LeoHostID) { lock.withLock { connections[host] = connection } }
-    func unbind(_ host: LeoHostID) { lock.withLock { connections[host] = nil } }
+    func generation(of host: LeoHostID) -> Int { lock.withLock { generations[host, default: 0] } }
+    func bind(_ connection: String, for host: LeoHostID) {
+        lock.withLock { connections[host] = connection; generations[host, default: 0] += 1 }
+    }
+    func unbind(_ host: LeoHostID) {
+        lock.withLock { connections[host] = nil; generations[host, default: 0] += 1 }
+    }
+    /// Pairings under the current generation are stale from here on.
+    func invalidate(_ host: LeoHostID) { lock.withLock { generations[host, default: 0] += 1 } }
 }
 
 /// Pairs this Mac with a daemon on demand and holds the resulting token.
@@ -99,7 +111,14 @@ public actor LeoDevicePairingCoordinator {
     private let identities: any LeoDaemonIdentityStoring
     private let deviceName: String
     private var cache: [LeoHostID: LeoDeviceCredential] = [:]
-    private var inFlight: [LeoHostID: Task<LeoDeviceCredential, any Error>] = [:]
+    private var inFlight: [LeoHostID: Pending] = [:]
+
+    /// A running pairing and the generation it belongs to.
+    private struct Pending {
+        let id = UUID()
+        let generation: Int
+        let task: Task<LeoDeviceCredential, any Error>
+    }
     private let bindings = LeoPairingBindings()
 
     public init(
@@ -168,6 +187,9 @@ public actor LeoDevicePairingCoordinator {
     }
 
     private func purge(_ host: LeoHostID) {
+        bindings.invalidate(host)
+        inFlight[host]?.task.cancel()
+        inFlight[host] = nil
         cache[host] = nil
         if let daemonID = identities.daemonID(for: host) {
             do {
@@ -185,20 +207,29 @@ public actor LeoDevicePairingCoordinator {
     }
 
     private func pairOnce(_ host: LeoHostID) async throws -> LeoDeviceCredential {
-        if let running = inFlight[host] { return try await running.value }
-        let task = Task { try await pair(host) }
-        inFlight[host] = task
-        defer { inFlight[host] = nil }
-        return try await task.value
+        let generation = bindings.generation(of: host)
+        if let running = inFlight[host], running.generation == generation { return try await running.task.value }
+        let pending = Pending(generation: generation, task: Task { try await pair(host, generation: generation) })
+        inFlight[host] = pending
+        defer { if inFlight[host]?.id == pending.id { inFlight[host] = nil } }
+        return try await pending.task.value
     }
 
-    private func pair(_ host: LeoHostID) async throws -> LeoDeviceCredential {
+    /// Runs one pairing. `generation` is the host's when it started: a forget,
+    /// a removal or a connection change since then makes the result stale, and
+    /// it is dropped before a code is redeemed and again before anything is
+    /// stored or returned, so it can neither pair a daemon nor restore a token
+    /// that was forgotten.
+    private func pair(_ host: LeoHostID, generation: Int) async throws -> LeoDeviceCredential {
         guard let connection = bindings.connection(for: host) else {
             throw LeoDevicePairingError.unreachable("\(host.displayName) isn't connected")
         }
+        let stale = LeoDevicePairingError.failed(String(localized: "Pairing was cancelled because the machine changed."))
         do {
             let ticket = try await codes.ticket(for: host)
+            guard bindings.generation(of: host) == generation else { throw stale }
             let grant = try await redeemer.redeem(ticket, deviceName: deviceName, host: host)
+            guard bindings.generation(of: host) == generation else { throw stale }
             let credential = LeoDeviceCredential(deviceID: grant.deviceID, token: grant.token)
             try secrets.set(try JSONEncoder().encode(credential), account: ticket.daemonID)
             identities.setDaemonID(ticket.daemonID, for: host)

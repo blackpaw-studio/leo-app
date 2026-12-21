@@ -36,6 +36,21 @@ struct FakeCodeSource: LeoPairCodeSource {
     func ticket(for host: LeoHostID) async throws -> LeoPairingTicket { await script.nextTicket(daemonID: daemonID) }
 }
 
+actor GatedCodeSource: LeoPairCodeSource {
+    let script: PairingScript
+    private var gate: CheckedContinuation<Void, Never>?
+    private(set) var isWaiting = false
+    init(script: PairingScript) { self.script = script }
+    func release() { gate?.resume(); gate = nil }
+    func ticket(for host: LeoHostID) async throws -> LeoPairingTicket {
+        let ticket = await script.nextTicket(daemonID: "daemon-A")
+        isWaiting = true
+        await withCheckedContinuation { gate = $0 }
+        isWaiting = false
+        return ticket
+    }
+}
+
 struct FakeRedeemer: LeoPairRedeeming {
     let script: PairingScript
     func redeem(_ ticket: LeoPairingTicket, deviceName: String, host: LeoHostID) async throws -> LeoPairingGrant {
@@ -246,6 +261,74 @@ struct LeoDevicePairingCoordinatorTests {
         let harness = await PairingHarness.ready()
         _ = try await harness.coordinator.ensureCredential(for: .remote("studio"))
         #expect(harness.identities.connection(for: .remote("studio")) == PairingHarness.connection)
+    }
+
+    // MARK: Pending pairings
+
+    @Test func forgettingWhilePairingLeavesNothingBehind() async throws {
+        let harness = await PairingHarness.ready()
+        await harness.script.holdRedemptions()
+        let pending = Task { try await harness.coordinator.ensureCredential(for: .local) }
+        while await harness.script.redemptions.isEmpty { await Task.yield() }
+
+        await harness.coordinator.forget(host: .local)
+        await harness.script.release()
+
+        await #expect(throws: LeoDevicePairingError.self) { try await pending.value }
+        #expect(harness.secrets.accounts.isEmpty)
+        #expect(harness.identities.daemonID(for: .local) == nil)
+        #expect(await harness.coordinator.bearer(for: .local)() == nil)
+    }
+
+    @Test func aConnectionDroppingWhilePairingDiscardsTheResult() async throws {
+        let harness = await PairingHarness.ready()
+        await harness.script.holdRedemptions()
+        let pending = Task { try await harness.coordinator.ensureCredential(for: .remote("studio")) }
+        while await harness.script.redemptions.isEmpty { await Task.yield() }
+
+        harness.coordinator.unbind(.remote("studio"))
+        await harness.script.release()
+
+        await #expect(throws: LeoDevicePairingError.self) { try await pending.value }
+        #expect(harness.secrets.accounts.isEmpty)
+        #expect(harness.identities.daemonID(for: .remote("studio")) == nil)
+    }
+
+    @Test func aStalePairingIsNotRedeemedAfterItsTicketArrivesLate() async throws {
+        let harness = await PairingHarness.ready()
+        let gated = GatedCodeSource(script: harness.script)
+        let coordinator = LeoDevicePairingCoordinator(
+            codes: gated, redeemer: FakeRedeemer(script: harness.script),
+            secrets: harness.secrets, identities: harness.identities, deviceName: "x"
+        )
+        await coordinator.bind(.local, to: PairingHarness.connection)
+        let pending = Task { try await coordinator.ensureCredential(for: .local) }
+        while !(await gated.isWaiting) { await Task.yield() }
+
+        await coordinator.forget(host: .local)
+        await gated.release()
+
+        await #expect(throws: LeoDevicePairingError.self) { try await pending.value }
+        #expect(await harness.script.redemptions.isEmpty, "a code minted for a forgotten pairing must not be redeemed")
+    }
+
+    @Test func aNewPairingAfterForgetIsNotSpoiledByTheStaleOneFinishing() async throws {
+        let harness = await PairingHarness.ready()
+        await harness.script.holdRedemptions()
+        let stale = Task { try await harness.coordinator.ensureCredential(for: .local) }
+        while await harness.script.redemptions.count < 1 { await Task.yield() }
+        await harness.coordinator.forget(host: .local)
+        let fresh = Task { try await harness.coordinator.ensureCredential(for: .local) }
+        while await harness.script.redemptions.count < 2 { await Task.yield() }
+        await harness.script.release()
+
+        await #expect(throws: LeoDevicePairingError.self) { try await stale.value }
+        let credential = try await fresh.value
+        #expect(credential.token == "tok-2")
+        #expect(await harness.coordinator.bearer(for: .local)() == "tok-2")
+        #expect(await harness.script.tickets == 2, "the finished pairing is cached, not repeated")
+        _ = try await harness.coordinator.ensureCredential(for: .local)
+        #expect(await harness.script.tickets == 2)
     }
 
     @Test func pairingErrorsReadAsTheSpecSays() {
