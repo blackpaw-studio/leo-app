@@ -46,6 +46,8 @@ Platform: pairing and Bearer are **Mac only**. Denied-card rendering is **both**
 - Expected: `errSecMissingEntitlement` (-34018). `macos/Ghostty.entitlements` has no `keychain-access-groups` or `application-identifier` entitlement and the project has no provisioning profile. The existing `LeoPluginSystemKeychain` uses the legacy login keychain.
 - Report the status codes to the orchestrator. Step 2 builds the helper with a `useDataProtectionKeychain` flag either way. Q1 decides the Mac value.
 
+**Spike result (2026-12-20):** a command-line probe signed both ad hoc and with Apple Development, no provisioning profile, got `SecItemAdd` = -34018 (`errSecMissingEntitlement`), `SecItemCopyMatching` = -25300, `SecItemDelete` = -34018 with `kSecUseDataProtectionKeychain: true`. Decision (orchestrator, Q1): the Mac uses the legacy login keychain (`useDataProtectionKeychain: false`), same service and account, matching `LeoPluginSystemKeychain`. No profile or release-signing change.
+
 ### 2. Keychain helper moves to LeoKit (both; iOS must not break)
 - New `Packages/LeoKit/Sources/LeoKit/Keychain/LeoKeychainStore.swift`:
   - `public protocol LeoSecretStoring: Sendable` with `data(account:) throws(LeoKeychainError) -> Data?`, `set(_:account:)` and `delete(account:)`.

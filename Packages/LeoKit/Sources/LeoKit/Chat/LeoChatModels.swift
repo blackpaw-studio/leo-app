@@ -50,12 +50,15 @@ public struct LeoChatMessage: Codable, Equatable, Identifiable, Sendable {
     /// `client:<name>` for a `leo client` token (leo #292). Absent for agent
     /// messages and on older daemons; read it through `senderLabel`.
     public let sender: String?
+    /// A `permission` card's tool call (`{tool, summary, denied?, reason?}`);
+    /// absent on other kinds and on cards from before leo #380.
+    public let permission: LeoChatPermission?
 
     public init(
         id: String, agent: String, direction: Direction, kind: Kind, text: String, transcript: String? = nil,
         replyTo: String? = nil, task: String? = nil, runID: String? = nil, state: String? = nil, answer: LeoChatAnswer? = nil,
         ts: Date, attachments: [LeoChatAttachment] = [], input: LeoChatInput? = nil, closedReason: String? = nil,
-        sender: String? = nil
+        sender: String? = nil, permission: LeoChatPermission? = nil
     ) {
         self.id = id
         self.agent = agent
@@ -73,10 +76,11 @@ public struct LeoChatMessage: Codable, Equatable, Identifiable, Sendable {
         self.input = input
         self.closedReason = closedReason
         self.sender = Self.nonEmpty(sender)
+        self.permission = permission
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, agent, direction, kind, text, transcript, task, state, answer, ts, attachments, input, sender
+        case id, agent, direction, kind, text, transcript, task, state, answer, ts, attachments, input, sender, permission
         case closedReason = "closed_reason"
         case replyTo = "reply_to"
         case runID = "run_id"
@@ -100,6 +104,7 @@ public struct LeoChatMessage: Codable, Equatable, Identifiable, Sendable {
         input = try container.decodeIfPresent(LeoChatInput.self, forKey: .input)
         closedReason = Self.nonEmpty(try? container.decodeIfPresent(String.self, forKey: .closedReason))
         sender = Self.nonEmpty(try? container.decodeIfPresent(String.self, forKey: .sender))
+        permission = (try? container.decodeIfPresent(LeoChatPermission.self, forKey: .permission)) ?? nil
         if kind == .ask, input == nil {
             throw DecodingError.keyNotFound(CodingKeys.input, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "An ask needs an input"))
         }
@@ -123,6 +128,7 @@ public struct LeoChatMessage: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(input, forKey: .input)
         try container.encodeIfPresent(closedReason, forKey: .closedReason)
         try container.encodeIfPresent(sender, forKey: .sender)
+        try container.encodeIfPresent(permission, forKey: .permission)
     }
 
     private static func nonEmpty(_ value: String??) -> String? {
@@ -150,6 +156,9 @@ public struct LeoChatMessage: Codable, Equatable, Identifiable, Sendable {
     public var isOpen: Bool { (kind == .ask || kind == .permission) && state == "open" }
     /// Sent by the agent to the user (wire `out`), as opposed to your own message.
     public var isFromAgent: Bool { direction == .outbound }
+    /// A card for an action Claude Code's auto mode blocked; answering it
+    /// needs an operator credential.
+    public var isDeniedAction: Bool { kind == .permission && permission?.denied == true }
     public var isFailed: Bool { state == "failed" }
     public var isPending: Bool { direction == .inbound && state == "pending" }
 
@@ -164,6 +173,34 @@ public struct LeoChatMessage: Codable, Equatable, Identifiable, Sendable {
     public var answerInput: LeoChatInput? {
         if let input { return input }
         return kind == .permission ? .permission : nil
+    }
+}
+
+/// The tool call a `permission` card asks about. `summary` is the canonical
+/// input (the exact thing Approve permits); `denied` marks an action auto
+/// mode blocked, answered with an operator credential (leo #380).
+public struct LeoChatPermission: Codable, Equatable, Sendable {
+    public let tool: String
+    public let summary: String
+    public let denied: Bool
+    public let reason: String?
+
+    public init(tool: String, summary: String, denied: Bool = false, reason: String? = nil) {
+        self.tool = tool
+        self.summary = summary
+        self.denied = denied
+        self.reason = reason.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        enum Keys: String, CodingKey { case tool, summary, denied, reason }
+        let container = try decoder.container(keyedBy: Keys.self)
+        self.init(
+            tool: (try? container.decodeIfPresent(String.self, forKey: .tool)) ?? "",
+            summary: (try? container.decodeIfPresent(String.self, forKey: .summary)) ?? "",
+            denied: (try? container.decodeIfPresent(Bool.self, forKey: .denied)) ?? false,
+            reason: (try? container.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+        )
     }
 }
 
