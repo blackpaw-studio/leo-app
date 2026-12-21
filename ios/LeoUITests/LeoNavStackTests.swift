@@ -151,6 +151,79 @@ final class LeoNavStackTests: XCTestCase {
         assertAtInbox(app, "back-after-rotation")
     }
 
+    /// Acts out a tap on `agent`'s chat push (the app observes this in debug fixtures).
+    private func tapNotification(for agent: String) {
+        let name = "studio.blackpaw.leo.test.chatNotificationTap.\(agent)" as CFString
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name), nil, nil, true)
+    }
+
+    private func assertThreadShown(_ app: XCUIApplication, _ step: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(app.collectionViews["chat.thread"].waitForExistence(timeout: 5), "\(step): thread", file: file, line: line)
+        XCTAssertFalse(app.staticTexts["No Chat Selected"].exists, "\(step): placeholder", file: file, line: line)
+    }
+
+    /// A tap on another chat's push while a chat is open swaps to that chat;
+    /// the swap is not the user popping back.
+    func testNotificationTapSwapsTheOpenChat() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone only")
+        let app = launch()
+        app.cells["chat.agent-0"].tap()
+        XCTAssertTrue(app.collectionViews["chat.thread"].waitForExistence(timeout: 5))
+        tapNotification(for: "agent-1")
+        XCTAssertTrue(app.navigationBars["agent-1"].waitForExistence(timeout: 5), "agent-1 thread title")
+        assertThreadShown(app, "swap")
+        attach(app, "notification-swap")
+        back(app)
+        assertAtInbox(app, "back-after-swap")
+    }
+
+    /// The tap that launched the app opens its chat, not the placeholder.
+    func testNotificationTapThatLaunchesTheApp() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone only")
+        let app = XCUIApplication()
+        app.launchArguments = ["-navFixture", "-tapChatOnLaunch", "agent-1"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["agent-1"].waitForExistence(timeout: 10), "agent-1 thread title")
+        assertThreadShown(app, "cold-launch")
+        back(app)
+        assertAtInbox(app, "back-after-cold-launch-tap")
+    }
+
+    func testNotificationTapFromTheChatsList() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone only")
+        let app = launch()
+        tapNotification(for: "agent-1")
+        XCTAssertTrue(app.navigationBars["agent-1"].waitForExistence(timeout: 5), "agent-1 thread title")
+        assertThreadShown(app, "from-list")
+        back(app)
+        assertAtInbox(app, "back-after-list-tap")
+    }
+
+    func testNotificationTapFromTheAgentsTab() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone only")
+        let app = launch()
+        openTab(app, "Agents")
+        tapNotification(for: "agent-1")
+        XCTAssertTrue(app.navigationBars["agent-1"].waitForExistence(timeout: 5), "agent-1 thread title")
+        assertThreadShown(app, "from-agents")
+        XCTAssertTrue(app.tabBars.buttons["Chats"].isSelected)
+        back(app)
+        assertAtInbox(app, "back-after-agents-tap")
+    }
+
+    func testNotificationTapFromAnOpenAgentDetail() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone only")
+        let app = launch()
+        openTab(app, "Agents")
+        app.cells["agent.agent-0"].tap()
+        XCTAssertTrue(app.cells["agent.chat"].waitForExistence(timeout: 5))
+        tapNotification(for: "agent-1")
+        XCTAssertTrue(app.navigationBars["agent-1"].waitForExistence(timeout: 5), "agent-1 thread title")
+        assertThreadShown(app, "from-detail")
+        back(app)
+        assertAtInbox(app, "back-after-detail-tap")
+    }
+
     private func attach(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

@@ -13,6 +13,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let deviceName = UIDevice.current.name
         prepareDependencies { $0.deviceName = deviceName }
         #if DEBUG
+        NavFixture.syncSticky()
         if MachinesFixture.isRequested { prepareDependencies { MachinesFixture.prepare(&$0) } }
         if NavFixture.isRequested { prepareDependencies { NavFixture.prepare(&$0) } }
         if AppearanceFixture.isRequested { prepareDependencies { AppearanceFixture.prepare(&$0) } }
@@ -50,6 +51,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         AppDependencyManager.shared.add(dependency: AgentMessagingClient.liveValue)
         LaunchPolicy.send(.task, to: Self.store)
         #if DEBUG
+        if NavFixture.isRequested { NavFixture.observeChatNotificationTaps(Self.store); NavFixture.tapChatOnLaunch(Self.store); NavFixture.requestNotificationAuthIfAsked() }
         if MachinesFixture.isRequested { MachinesFixture.openMachines(Self.store) }
         if SettingsFixture.isRequested { SettingsFixture.openMachines(Self.store) }
         // These fixtures are about the Agents list, not the Chats tab the app launches on.

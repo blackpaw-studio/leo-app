@@ -3,12 +3,36 @@ import ComposableArchitecture
 import LeoFeatures
 import LeoKit
 import UIKit
+import UserNotifications
 
 /// One machine with three agents and a scripted chat client
 /// (`-navFixture`), for driving the Agents → detail → chat navigation stack
 /// in UI tests. No daemon is needed.
 enum NavFixture {
-    static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-navFixture") || isRichInbox || ChatScrollFixture.isRequested || ChatImagesFixture.isRequested || ChatMarkdownFixture.isRequested }
+    static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-navFixture") || isSticky || isRichInbox || ChatScrollFixture.isRequested || ChatImagesFixture.isRequested || ChatMarkdownFixture.isRequested }
+
+    private static let stickyKey = "navFixtureSticky"
+    private static let stickyDelayKey = "navFixtureStickyLoadDelay"
+    private static let stickyEventsKey = "navFixtureStickyEvents"
+
+    /// `-navFixtureSticky` keeps the fixture on for later launches too, until
+    /// `-navFixtureClearSticky`: a launch from a tapped notification carries no
+    /// launch arguments, so a UI test can't ask for the fixture on that one.
+    private static var isSticky: Bool { UserDefaults.standard.bool(forKey: stickyKey) }
+
+    /// Applies `-navFixtureSticky` / `-navFixtureClearSticky`; runs before the store is built.
+    static func syncSticky() {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-navFixtureClearSticky") {
+            UserDefaults.standard.removeObject(forKey: stickyKey)
+            UserDefaults.standard.removeObject(forKey: stickyDelayKey)
+            UserDefaults.standard.removeObject(forKey: stickyEventsKey)
+        } else if arguments.contains("-navFixtureSticky") {
+            UserDefaults.standard.set(true, forKey: stickyKey)
+            UserDefaults.standard.set(loadDelay, forKey: stickyDelayKey)
+            UserDefaults.standard.set(isEventStorm, forKey: stickyEventsKey)
+        }
+    }
 
     /// `-inboxFixture`: agents in every status, with chat history, for inbox screenshots.
     static var isRichInbox: Bool { ProcessInfo.processInfo.arguments.contains("-inboxFixture") }
@@ -114,13 +138,84 @@ enum NavFixture {
         ),
     ]
 
+    /// Darwin notification a UI test posts to act out a tap on `agent`'s chat
+    /// push (`<prefix>.<agent>`), at the moment it chooses: the notification
+    /// center can't be driven from a test, so this sends the same action the
+    /// delegate does.
+    static let chatTapNotificationPrefix = "studio.blackpaw.leo.test.chatNotificationTap"
+
+    static func observeChatNotificationTaps(_ store: StoreOf<AppFeature>) {
+        for agent in agentNames {
+            let name = "\(chatTapNotificationPrefix).\(agent)"
+            let box = Unmanaged.passRetained(TapAction { Task { @MainActor in _ = store.send(.chatNotificationOpened(AgentRef(daemonID: daemon.id, name: agent))) } })
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(), box.toOpaque(),
+                { _, observer, _, _, _ in observer.map { Unmanaged<TapAction>.fromOpaque($0).takeUnretainedValue().run() } },
+                name as CFString, nil, .deliverImmediately
+            )
+        }
+    }
+
+    /// `-tapChatOnLaunch <agent>`: acts out the tap that launched the app.
+    static func tapChatOnLaunch(_ store: StoreOf<AppFeature>) {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "-tapChatOnLaunch"), arguments.indices.contains(flag + 1) else { return }
+        _ = store.send(.chatNotificationOpened(AgentRef(daemonID: daemon.id, name: arguments[flag + 1])))
+    }
+
+    /// `-requestNotificationAuth`: asks for notification permission at launch, so a
+    /// UI test can allow it and then receive a pushed banner (`simctl push`).
+    static func requestNotificationAuthIfAsked() {
+        guard ProcessInfo.processInfo.arguments.contains("-requestNotificationAuth") else { return }
+        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) }
+    }
+
+    /// `-navFixtureLoadDelay <seconds>`: the paired daemons arrive late, so a tap that
+    /// opened the app waits on `pendingChat`.
+    private static var loadDelay: TimeInterval {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let flag = arguments.firstIndex(of: "-navFixtureLoadDelay"), arguments.indices.contains(flag + 1) else {
+            return UserDefaults.standard.double(forKey: stickyDelayKey)
+        }
+        return TimeInterval(arguments[flag + 1]) ?? 0
+    }
+
+    /// `-navFixtureEvents`: agent-1 keeps chatting, being marked seen and going
+    /// out of sequence for a few seconds after connecting, so a thread opened by a
+    /// notification tap is open while events and resyncs land.
+    private static var isEventStorm: Bool {
+        ProcessInfo.processInfo.arguments.contains("-navFixtureEvents") || UserDefaults.standard.bool(forKey: stickyEventsKey)
+    }
+
+    private static func stormEvents(_ continuation: AsyncThrowingStream<LeoObserveEvent, Error>.Continuation) async {
+        var seq = 2
+        for index in 0..<30 {
+            try? await Task.sleep(for: .milliseconds(250))
+            let message = LeoChatMessage(id: "storm-\(index)", agent: "agent-1", direction: .outbound, kind: .text, text: "ping \(index)", ts: Date())
+            continuation.yield(.chat(seq: seq, .message(message)))
+            continuation.yield(.agentSeen(seq: seq + 1, agent: "agent-1", seenAt: Date()))
+            seq += index == 12 ? 5 : 2
+        }
+    }
+
+    private final class TapAction {
+        let run: () -> Void
+        init(_ run: @escaping () -> Void) { self.run = run }
+    }
+
     /// Replaces the paired daemons, keychain, daemon transport and chat client.
     static func prepare(_ values: inout DependencyValues) {
-        values.pairedDaemons.load = { [daemon] in [daemon] }
+        values.pairedDaemons.load = { [daemon] in
+            if loadDelay > 0 { Thread.sleep(forTimeInterval: loadDelay) }
+            return [daemon]
+        }
         values.pairedDaemons.save = { _ in }
         values.secrets.load = { _ in DaemonSecrets(token: "fixture") }
         values.daemonClient.events = { _ in
-            AsyncThrowingStream { $0.yield(.hello(seq: 1, at: nil, version: "0.57.0", serverTime: nil)) }
+            AsyncThrowingStream { continuation in
+                continuation.yield(.hello(seq: 1, at: nil, version: "0.57.0", serverTime: nil))
+                if isEventStorm { Task { await stormEvents(continuation) } }
+            }
         }
         values.daemonClient.fetchState = { [state] _ in state }
         values.chatClient.threads = { _ in isRichInbox ? richThreads : agentNames.map { LeoChatThread(agent: $0) } }

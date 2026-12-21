@@ -82,6 +82,7 @@
 		6AD7F649E5DE505446E721E0 /* ChatBriefHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 808ACB070357AC2F526795EE /* ChatBriefHeaderView.swift */; };
 		6B3F6C3A8FDF1D872BB68026 /* AttachmentPickerDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDA7EFA213B93F69799839F /* AttachmentPickerDelegate.swift */; };
 		6BBEF92458BB21F5A206EE07 /* AgentDetailViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90AC43D9476285D3D1C5BF5 /* AgentDetailViewController.swift */; };
+		6C1E0423C3C6EA27FE9E777A /* LeoChatTapPushTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2430738A43B4A3D2144A5D /* LeoChatTapPushTests.swift */; };
 		6DE00E67AA520465482EBB49 /* LeoPolling.swift in Sources */ = {isa = PBXBuildFile; fileRef = E436CDEC33A74B3075E044FE /* LeoPolling.swift */; };
 		6F18F0E5564F090690F5D3EA /* ServiceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814B887B4D27ECED43048979 /* ServiceViewController.swift */; };
 		6F30D471A3E498B502EE95B7 /* MachinesFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E33C69E01DC3265B930EAB6 /* MachinesFixture.swift */; };
@@ -297,6 +298,7 @@
 		71B44191ECF376EEECB29058 /* DialogAnchors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogAnchors.swift; sourceTree = "<group>"; };
 		736C2E413AB44A792BCF6F86 /* StoppedAgentsCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoppedAgentsCell.swift; sourceTree = "<group>"; };
 		79366C4E5F3E01AFDCC19AA8 /* NameEntryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NameEntryViewController.swift; sourceTree = "<group>"; };
+		7B2430738A43B4A3D2144A5D /* LeoChatTapPushTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoChatTapPushTests.swift; sourceTree = "<group>"; };
 		7C05504ADCDC7565C373DF7F /* NoHistoryBackBarButtonItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoHistoryBackBarButtonItem.swift; sourceTree = "<group>"; };
 		7C7F37949F1B736D10A486E4 /* progress_fixture.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = progress_fixture.json; sourceTree = "<group>"; };
 		7DF3E4D91083291F99E925A1 /* SettingsFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsFixture.swift; sourceTree = "<group>"; };
@@ -672,6 +674,7 @@
 				C857AD83FD8CECA32A4AB586 /* LeoChatMarkdownViewerTests.swift */,
 				C78FE255C8409BCCAE741BD7 /* LeoChatPasteTests.swift */,
 				A137BFE99804E761E4738874 /* LeoChatScrollTests.swift */,
+				7B2430738A43B4A3D2144A5D /* LeoChatTapPushTests.swift */,
 				249F5BD758358963B9AE6F8B /* LeoE2ETests.swift */,
 				3C198B98D681C59E1A77684A /* LeoInboxDismissTests.swift */,
 				ED0234002FFB7CA220E79AA0 /* LeoMachinesTests.swift */,
@@ -1080,6 +1083,7 @@
 				C2FA0FE7C2BA197CE4F8098D /* LeoChatMarkdownViewerTests.swift in Sources */,
 				8DD991FAC8CF7D6FD29A9BEC /* LeoChatPasteTests.swift in Sources */,
 				E8EC2D2FF0414238ADF4AFE9 /* LeoChatScrollTests.swift in Sources */,
+				6C1E0423C3C6EA27FE9E777A /* LeoChatTapPushTests.swift in Sources */,
 				7BB11F057E27FF2F99C7B4D0 /* LeoE2ETests.swift in Sources */,
 				40ADC248BE1F723C5106E6EA /* LeoInboxDismissTests.swift in Sources */,
 				674C0103A8F4CD4165685D46 /* LeoMachinesTests.swift in Sources */,
