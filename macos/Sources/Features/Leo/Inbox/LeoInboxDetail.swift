@@ -121,10 +121,14 @@ struct LeoInboxDetail: View {
         }
         panel(accent: .orange) {
             VStack(alignment: .leading, spacing: 10) {
-                if message.input?.kind == .questions {
+                switch LeoInboxAskBody.of(message) {
+                case .questions:
                     LeoChatQuestionsCard(message: message, chat: model)
-                } else {
-                    Text(message.displayText).font(.system(size: 14, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                case .deniedAction(let card):
+                    LeoDeniedActionCardView(card: card)
+                    LeoChatAskControls(message: message, chat: model)
+                case .text(let text):
+                    Text(text).font(.system(size: 14, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                     LeoChatAskControls(message: message, chat: model)
                 }
             }
