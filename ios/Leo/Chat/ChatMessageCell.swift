@@ -46,6 +46,7 @@ final class ChatMessageCell: UICollectionViewCell {
     private let stack = UIStackView()
     private let header = UILabel()
     private let body = ChatMessageBodyView()
+    private let deniedCard = ChatDeniedActionCardView()
     private let footer = UILabel()
     /// A failed send's "Not delivered": under the bubble, not in it, so the
     /// red reads against the page rather than the accent fill.
@@ -146,13 +147,17 @@ final class ChatMessageCell: UICollectionViewCell {
         if message.kind == .task {
             header.text = "\(message.task ?? String(localized: "Task")) · \(ChatPresentation.time(message.ts))"
             views.append(header)
+        } else if let denied = LeoDeniedActionCard(message: message) {
+            // The card shows the exact tool input, so the message text (which repeats it) is left out.
+            deniedCard.configure(denied)
+            views.append(deniedCard)
         } else if message.kind == .permission {
             header.text = String(localized: "Permission request")
             views.append(header)
         }
 
         let text = message.displayText
-        if !text.isEmpty {
+        if !text.isEmpty, !message.isDeniedAction {
             let isMine = Self.isMine(message)
             body.show(text, isMine: isMine, isSystem: message.kind == .system)
             views.append(body)
@@ -273,12 +278,7 @@ final class ChatMessageCell: UICollectionViewCell {
         status.font = .preferredFont(forTextStyle: .footnote).withWeight(.semibold)
         status.textColor = .secondaryLabel
         status.numberOfLines = 0
-        status.text = switch message.state {
-        case "answered" where message.isAnsweredInTerminal: String(localized: "Answered in terminal")
-        case "answered": String(localized: "Answered: \(message.answerSummary ?? "")")
-        case "expired": String(localized: "Expired")
-        default: nil
-        }
+        status.text = LeoChatClosedLabel.text(for: message)
         return status.text == nil ? [] : [status]
     }
 
