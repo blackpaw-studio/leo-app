@@ -50,6 +50,8 @@ struct LeoChatMessageRow: View {
         VStack(alignment: .leading, spacing: 8) {
             if message.kind == .voice {
                 LeoChatVoiceNote(message: message, chat: chat)
+            } else if let denied = LeoDeniedActionCard(message: message) {
+                LeoDeniedActionCardView(card: denied)
             } else if !message.displayText.isEmpty, !isQuestionsCard {
                 LeoChatMarkdownBody(text: message.displayText, isMine: isMine)
             }
@@ -161,13 +163,20 @@ struct LeoChatAskControls<Host: LeoChatAnswerHost>: View {
     var body: some View {
         if message.isOpen, let input = message.answerInput {
             LeoChatOpenAsk(message: message, input: input, chat: chat)
-        } else if message.isAnsweredInTerminal {
-            Label("Answered in terminal", systemImage: "terminal").font(.callout).foregroundStyle(.secondary)
-        } else if let summary = message.answerSummary {
-            Label("Answered: \(summary)", systemImage: "checkmark.circle").font(.callout).foregroundStyle(.secondary)
+        } else if let label = LeoChatClosedLabel.text(for: message) {
+            Label(label, systemImage: Self.closedSymbol(for: message)).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if message.state == "expired" {
-            Label("Expired", systemImage: "clock.badge.xmark").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    /// The icon beside a closed prompt's outcome (`LeoChatClosedLabel`).
+    static func closedSymbol(for message: LeoChatMessage) -> String {
+        if message.isAnsweredInTerminal { return "terminal" }
+        switch message.state == "answered" ? message.closedReason : nil {
+        case "used": return "checkmark.seal"
+        case "revoked": return "xmark.circle"
+        case "expired": return "clock.badge.xmark"
+        default: return message.answerSummary != nil ? "checkmark.circle" : "clock.badge.xmark"
         }
     }
 }
@@ -199,12 +208,17 @@ private struct LeoChatOpenAsk<Host: LeoChatAnswerHost>: View {
         case .buttons:
             LeoChatFlowLayout(spacing: 6) {
                 ForEach(input.options, id: \.value) { option in
-                    Button(option.label) { choose(option.value) }
-                        .buttonStyle(.bordered)
-                        .tint(message.kind == .permission && option.value == "deny" ? .red : nil)
-                        .accessibilityIdentifier("chat.ask.option.\(option.value)")
+                    Button { choose(option.value) } label: {
+                        HStack(spacing: 6) {
+                            if isAnswering && chat.answeringValue[message.id] == option.value { ProgressView().controlSize(.small) }
+                            Text(option.label)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(message.kind == .permission && option.value == "deny" ? .red : nil)
+                    .accessibilityIdentifier("chat.ask.option.\(option.value)")
                 }
-                if isAnswering && !needsSubmit { ProgressView().controlSize(.small) }
+                if isAnswering && !needsSubmit && chat.answeringValue[message.id] == nil { ProgressView().controlSize(.small) }
             }
         case .radio:
             VStack(alignment: .leading, spacing: 4) {
