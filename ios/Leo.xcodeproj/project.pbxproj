@@ -86,6 +86,7 @@
 		6F18F0E5564F090690F5D3EA /* ServiceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814B887B4D27ECED43048979 /* ServiceViewController.swift */; };
 		6F30D471A3E498B502EE95B7 /* MachinesFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E33C69E01DC3265B930EAB6 /* MachinesFixture.swift */; };
 		70A1ECB27926EC7013123D11 /* ChatMarkdownViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5AA713B8C7C1978B376E206 /* ChatMarkdownViewerTests.swift */; };
+		711DE35986BE0385AC5407A3 /* ChatDeniedActionCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE6E8F250D0394CCAE2EA59D /* ChatDeniedActionCardView.swift */; };
 		71362955EA81D9B12FE9B8A7 /* ChatMarkdownViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42BAA5050CD1ADA7BFCE8BF /* ChatMarkdownViewController.swift */; };
 		71E2F304ED78C5FD123524D3 /* AgentEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53519A5973436AC023C802CA /* AgentEntity.swift */; };
 		7224AF18FDB286110FFD8309 /* LeoSettingsScreensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D3C9F892F834E02CE81A74 /* LeoSettingsScreensTests.swift */; };
@@ -168,6 +169,7 @@
 		F0277EE768ABDF3A4910CCB3 /* AgentsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE39999ECDA1982AB15718A /* AgentsViewController.swift */; };
 		F0B815629FCB55A000635CFD /* ControlSendMessageToAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61273F681D28C4CA1BD8C798 /* ControlSendMessageToAgent.swift */; };
 		F2400C8130A073B9E7620FB1 /* ChatMarkdownBlockViewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 498192286970F873CFB3CE09 /* ChatMarkdownBlockViewsTests.swift */; };
+		F2A6CA12E85F39000A4EB4A8 /* ChatDeniedCardCellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26593FA74A34464053E75CA1 /* ChatDeniedCardCellTests.swift */; };
 		F5E3C42B16983822B7EE13C1 /* AgentContextMenuTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1EA4EF66046A17E93D84449 /* AgentContextMenuTests.swift */; };
 		F6B0223B9D1B33CB530BC87C /* LeoMoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A171CC31637A56A7F05F8448 /* LeoMoveTests.swift */; };
 		F7A18CCCB00F2FA34651E298 /* MeterAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 650EBAD07E75A2D3EA0F60F3 /* MeterAppearance.swift */; };
@@ -244,6 +246,7 @@
 		22A905AA871540E60BA88896 /* ConfigEditorNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigEditorNavigationTests.swift; sourceTree = "<group>"; };
 		238A0EF95E58F7CF1A40AB89 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		249F5BD758358963B9AE6F8B /* LeoE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoE2ETests.swift; sourceTree = "<group>"; };
+		26593FA74A34464053E75CA1 /* ChatDeniedCardCellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDeniedCardCellTests.swift; sourceTree = "<group>"; };
 		26A339E7081AD0E9CC513474 /* DelegationSheetPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelegationSheetPresenter.swift; sourceTree = "<group>"; };
 		2A3E500114C72A2CED014F5E /* AgentPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPresentation.swift; sourceTree = "<group>"; };
 		2AA9DE1815D6F011A55F47AC /* LeoSettingsE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoSettingsE2ETests.swift; sourceTree = "<group>"; };
@@ -383,6 +386,7 @@
 		EABF66CB1EE1C883F7930FFD /* ChatBubbleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatBubbleView.swift; sourceTree = "<group>"; };
 		ED0234002FFB7CA220E79AA0 /* LeoMachinesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoMachinesTests.swift; sourceTree = "<group>"; };
 		ED896422B42A4AB6BD982529 /* ChatPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPresentation.swift; sourceTree = "<group>"; };
+		EE6E8F250D0394CCAE2EA59D /* ChatDeniedActionCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDeniedActionCardView.swift; sourceTree = "<group>"; };
 		F1CBEB41B43F59128C3247B5 /* MoveFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveFixture.swift; sourceTree = "<group>"; };
 		F1FCCCE4DE37AD091A07E6E3 /* AgentBrowserBars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentBrowserBars.swift; sourceTree = "<group>"; };
 		F2C02AB34B304D32494126D8 /* ChatBodyTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatBodyTextView.swift; sourceTree = "<group>"; };
@@ -537,6 +541,7 @@
 				9A09A7C5778C62DFBC8C0A5F /* AgentCellTests.swift */,
 				A1EA4EF66046A17E93D84449 /* AgentContextMenuTests.swift */,
 				E7C2D8B8F6720988CD4D2F35 /* AgentPresentationTests.swift */,
+				26593FA74A34464053E75CA1 /* ChatDeniedCardCellTests.swift */,
 				BB30022133A51871AA4727D2 /* ChatImageViewerTests.swift */,
 				498192286970F873CFB3CE09 /* ChatMarkdownBlockViewsTests.swift */,
 				E6894395151B27096F7A6C6F /* ChatMarkdownSurfacesTests.swift */,
@@ -695,6 +700,7 @@
 				808ACB070357AC2F526795EE /* ChatBriefHeaderView.swift */,
 				EABF66CB1EE1C883F7930FFD /* ChatBubbleView.swift */,
 				BACD0009A27F38FB8F821813 /* ChatClientsLive.swift */,
+				EE6E8F250D0394CCAE2EA59D /* ChatDeniedActionCardView.swift */,
 				5FCCE0C2472AD422980F10BB /* ChatImagePageController.swift */,
 				BD4B679A6C3432B785D589E5 /* ChatImageViewerController.swift */,
 				3DA0E5E0C53E2C4903BD7D1D /* ChatInboxCardView.swift */,
@@ -1036,6 +1042,7 @@
 				B0F3307EFAA6300BA26F41C9 /* AgentCellTests.swift in Sources */,
 				F5E3C42B16983822B7EE13C1 /* AgentContextMenuTests.swift in Sources */,
 				EF4A0166AFD67220A7139538 /* AgentPresentationTests.swift in Sources */,
+				F2A6CA12E85F39000A4EB4A8 /* ChatDeniedCardCellTests.swift in Sources */,
 				C6AE113DFD8099E85D7F69EA /* ChatImageViewerTests.swift in Sources */,
 				F2400C8130A073B9E7620FB1 /* ChatMarkdownBlockViewsTests.swift in Sources */,
 				37BAFB44EED52B556D2D8C2F /* ChatMarkdownSurfacesTests.swift in Sources */,
@@ -1135,6 +1142,7 @@
 				6AD7F649E5DE505446E721E0 /* ChatBriefHeaderView.swift in Sources */,
 				B08EEED0063368B5C7435B51 /* ChatBubbleView.swift in Sources */,
 				B6440DBB047A78339AE73B85 /* ChatClientsLive.swift in Sources */,
+				711DE35986BE0385AC5407A3 /* ChatDeniedActionCardView.swift in Sources */,
 				507B10B4B682437690E21414 /* ChatImagePageController.swift in Sources */,
 				C37D6E2742E4D1036FEDE322 /* ChatImageViewerController.swift in Sources */,
 				CA43F74E91251D49D3438783 /* ChatImagesFixture.swift in Sources */,
