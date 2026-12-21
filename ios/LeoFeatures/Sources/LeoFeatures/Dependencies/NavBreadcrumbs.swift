@@ -11,6 +11,7 @@ public enum NavEvent: Sendable, Equatable {
     case select(AgentRef?)
     case didShow(stack: String)
     case selectionPopped
+    case selectionPopSuppressed(reason: String)
     case scenePhaseChanged(isActive: Bool)
     case daemonsLoaded(ids: [String])
     case connected(daemonID: String, sessionCount: Int)
@@ -48,6 +49,7 @@ public enum NavEvent: Sendable, Equatable {
             text = "split.select \(ref.map { "\($0.daemonID)/\($0.name)" } ?? "nil")"
         case .didShow(let stack): text = "split.didShow stack=[\(stack)]"
         case .selectionPopped: text = "split.selectionPopped"
+        case .selectionPopSuppressed(let reason): text = "split.selectionPopped suppressed reason=\(reason)"
         case .scenePhaseChanged(let isActive): text = "scenePhaseChanged active=\(isActive)"
         case .daemonsLoaded(let ids): text = "daemonsLoaded ids=\(ids.joined(separator: ","))"
         case .connected(let id, let count): text = "connected daemon=\(id) sessions=\(count)"

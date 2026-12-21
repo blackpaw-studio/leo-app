@@ -12,6 +12,7 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
     private let selectionPopped: () -> Void
     @Dependency(\.navBreadcrumbs) private var breadcrumbs
     private var shownSelection: AgentRef?
+    private var popDetector = SelectionPopDetector()
     /// The secondary column's navigation controller. On iPhone it is pushed
     /// onto `primaryNavigation` whole, so its absence there means the user
     /// popped back to the list.
@@ -70,6 +71,7 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
         navigation.setViewControllers([selection.flatMap(makeScreen) ?? placeholder()], animated: false)
         navigation.delegate = self
         secondaryNavigation = navigation
+        popDetector.secondaryReplaced()
         setViewController(navigation, for: .secondary)
         applyTopContentInset()
         if selection != nil {
@@ -110,12 +112,22 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
     // shows it again.
     func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
         breadcrumbs.record(.didShow(stack: Self.stackSummary(navigationController)))
-        guard transitionsInFlight == 0, navigationController !== secondaryNavigation, isCollapsed else { return }
-        dropReplacedSecondaries(from: navigationController)
-        guard shownSelection != nil, let secondaryNavigation,
-              !navigationController.viewControllers.contains(secondaryNavigation) else { return }
-        breadcrumbs.record(.selectionPopped)
-        selectionPopped()
+        guard navigationController !== secondaryNavigation, isCollapsed else { return }
+        if transitionsInFlight == 0 { dropReplacedSecondaries(from: navigationController) }
+        let isSecondaryShown = secondaryNavigation.map(navigationController.viewControllers.contains) ?? false
+        let verdict = popDetector.evaluate(
+            isSecondaryOnStack: isSecondaryShown, hasSelection: shownSelection != nil,
+            transitionsInFlight: transitionsInFlight
+        )
+        switch verdict {
+        case .popped:
+            breadcrumbs.record(.selectionPopped)
+            selectionPopped()
+        case .suppressed(let reason):
+            breadcrumbs.record(.selectionPopSuppressed(reason: reason))
+        case .notApplicable, .stillShown:
+            break
+        }
     }
 
     /// The stack's controller types, bottom first, for a breadcrumb.

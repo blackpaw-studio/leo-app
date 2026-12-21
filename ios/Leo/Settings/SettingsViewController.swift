@@ -28,7 +28,7 @@ final class SettingsViewController: UIViewController {
     private static let diagnosticsSection = 5
     private static let headers = [
         chatSection: String(localized: "Chat"), browserSection: String(localized: "Browser"),
-        diagnosticsSection: String(localized: "Diagnostics"),
+        diagnosticsSection: String(localized: "Diagnostics")
     ]
 
     private let store: StoreOf<PushNotifications>
