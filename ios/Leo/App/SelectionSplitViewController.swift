@@ -62,8 +62,8 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
     /// Shows `selection`'s screen in the secondary column, or the placeholder
     /// (and the list, on iPhone) when nothing is selected.
     final func select(_ selection: AgentRef?) {
-        breadcrumbs.record(.select(selection))
         guard selection != shownSelection else { return }
+        breadcrumbs.record(.select(selection))
         shownSelection = selection
         let previous = secondaryNavigation
         previous?.delegate = nil
@@ -112,9 +112,13 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
     // shows it again.
     func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
         breadcrumbs.record(.didShow(stack: Self.stackSummary(navigationController)))
-        guard navigationController !== secondaryNavigation, isCollapsed else { return }
-        if transitionsInFlight == 0 { dropReplacedSecondaries(from: navigationController) }
+        guard navigationController !== secondaryNavigation else { return }
+        // Seen on the iPhone stack even when it got there as the split view
+        // collapsed, so a later Back is a pop however the secondary arrived.
         let isSecondaryShown = secondaryNavigation.map(navigationController.viewControllers.contains) ?? false
+        if isSecondaryShown { popDetector.secondaryObserved() }
+        guard isCollapsed else { return }
+        if transitionsInFlight == 0 { dropReplacedSecondaries(from: navigationController) }
         let verdict = popDetector.evaluate(
             isSecondaryOnStack: isSecondaryShown, hasSelection: shownSelection != nil,
             transitionsInFlight: transitionsInFlight
@@ -142,6 +146,14 @@ class SelectionSplitViewController: UISplitViewController, UISplitViewController
         let current = stack.filter { !($0 is UINavigationController) || $0 === secondaryNavigation }
         guard current.count < stack.count else { return }
         navigationController.setViewControllers(current, animated: false)
+    }
+
+    /// A selection made at regular width lands on the iPhone stack here,
+    /// possibly with no `didShow` that sees it.
+    func splitViewControllerDidCollapse(_ svc: UISplitViewController) {
+        if let secondaryNavigation, primaryNavigation.viewControllers.contains(secondaryNavigation) {
+            popDetector.secondaryObserved()
+        }
     }
 
     // Launching on iPhone shows the list, not an empty detail.

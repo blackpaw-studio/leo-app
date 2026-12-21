@@ -28,6 +28,7 @@ struct NavBreadcrumbsTests {
         let first = NavBreadcrumbLog(url: url, capacity: 5)
         first.append("one")
         first.append("two")
+        first.flush()
         let second = NavBreadcrumbLog(url: url, capacity: 5)
         second.append("three")
         let events = second.lines().map { $0.split(separator: " ", maxSplits: 1).last.map(String.init) }

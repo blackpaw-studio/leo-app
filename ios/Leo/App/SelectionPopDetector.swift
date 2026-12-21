@@ -26,10 +26,15 @@ struct SelectionPopDetector: Equatable {
         hasBeenShown = false
     }
 
+    /// The current secondary was seen on the iPhone stack.
+    mutating func secondaryObserved() {
+        hasBeenShown = true
+    }
+
     mutating func evaluate(isSecondaryOnStack: Bool, hasSelection: Bool, transitionsInFlight: Int) -> Verdict {
         guard hasSelection else { return .notApplicable }
         if isSecondaryOnStack {
-            hasBeenShown = true
+            secondaryObserved()
             return .stillShown
         }
         if transitionsInFlight > 0 { return .suppressed(reason: "sizeTransition") }

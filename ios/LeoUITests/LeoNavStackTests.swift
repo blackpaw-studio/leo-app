@@ -151,6 +151,27 @@ final class LeoNavStackTests: XCTestCase {
         assertAtInbox(app, "back-after-rotation")
     }
 
+    /// A chat opened at regular width (landscape Pro Max) moves onto the
+    /// iPhone stack when the split view collapses on rotation. Back from
+    /// there is the user going back, and the same chat must open again.
+    func testBackAfterCollapsingFromRegularWidthThenReopeningShowsTheChat() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPhone only")
+        let app = launch()
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let row = app.cells["chat.agent-0"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        try XCTSkipUnless(row.isHittable && !app.collectionViews["chat.thread"].exists, "needs regular-width landscape")
+        row.tap()
+        assertThreadShown(app, "landscape open")
+        XCUIDevice.shared.orientation = .portrait
+        assertThreadShown(app, "collapsed")
+        back(app)
+        assertAtInbox(app, "back-after-collapse")
+        app.cells["chat.agent-0"].tap()
+        assertThreadShown(app, "reopen after back")
+    }
+
     /// Acts out a tap on `agent`'s chat push (the app observes this in debug fixtures).
     private func tapNotification(for agent: String) {
         let name = "studio.blackpaw.leo.test.chatNotificationTap.\(agent)" as CFString

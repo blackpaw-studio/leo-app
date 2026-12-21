@@ -59,15 +59,17 @@ public enum NavEvent: Sendable, Equatable {
     }
 }
 
-/// A capped, file-backed log of timestamped lines. Appends write one line;
-/// the file is rewritten trimmed only once it has outgrown the cap by a margin.
+/// A capped, file-backed log of timestamped lines. The buffer is guarded by
+/// a lock; file IO runs on a serial queue so appends never block the caller.
+/// The file is rewritten trimmed only once it has outgrown the cap by a margin.
 public final class NavBreadcrumbLog: @unchecked Sendable {
     private let url: URL
     private let capacity: Int
     private let now: @Sendable () -> Date
     private let lock = NSLock()
+    private let ioQueue = DispatchQueue(label: "studio.blackpaw.leo.nav-breadcrumbs", qos: .utility)
     private var buffer: [String]
-    /// Lines in the file, which can run past `capacity` until the next rewrite.
+    /// Lines in the file once queued writes land; runs past `capacity` until the next rewrite.
     private var fileLineCount: Int
 
     public init(url: URL, capacity: Int = 500, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -76,22 +78,25 @@ public final class NavBreadcrumbLog: @unchecked Sendable {
         self.now = now
         let stored = (try? String(contentsOf: url, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
         buffer = Array(stored.suffix(capacity))
-        fileLineCount = stored.count
-        if stored.count > capacity { rewrite() }
+        fileLineCount = buffer.count
+        if stored.count > capacity { Self.write(buffer, to: url) }
     }
 
     public func append(_ event: String) {
         let stamp = now().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
         let line = "\(stamp) \(event)"
+        // Mutating and enqueueing under one lock keeps the file in buffer order.
         lock.lock()
         defer { lock.unlock() }
         buffer.append(line)
         if buffer.count > capacity { buffer.removeFirst(buffer.count - capacity) }
         fileLineCount += 1
         if fileLineCount > capacity + max(capacity / 4, 1) {
-            rewrite()
+            let trimmed = buffer
+            fileLineCount = trimmed.count
+            ioQueue.async { [url] in Self.write(trimmed, to: url) }
         } else {
-            appendToFile(line)
+            ioQueue.async { [url] in Self.appendLine(line, to: url) }
         }
     }
 
@@ -101,15 +106,24 @@ public final class NavBreadcrumbLog: @unchecked Sendable {
         return buffer
     }
 
+    /// Waits for queued writes to reach the file.
+    public func flush() {
+        ioQueue.sync {}
+    }
+
     /// The file, trimmed to the cap, for sharing. Nil when it cannot be written.
     public func exportedFileURL() -> URL? {
-        lock.lock()
-        defer { lock.unlock() }
-        rewrite()
+        ioQueue.sync {
+            lock.lock()
+            let trimmed = buffer
+            fileLineCount = trimmed.count
+            lock.unlock()
+            Self.write(trimmed, to: url)
+        }
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
-    private func appendToFile(_ line: String) {
+    private static func appendLine(_ line: String, to url: URL) {
         let data = Data((line + "\n").utf8)
         guard let handle = try? FileHandle(forWritingTo: url) else {
             try? data.write(to: url, options: .atomic)
@@ -120,11 +134,10 @@ public final class NavBreadcrumbLog: @unchecked Sendable {
         try? handle.write(contentsOf: data)
     }
 
-    private func rewrite() {
-        let text = buffer.isEmpty ? "" : buffer.joined(separator: "\n") + "\n"
+    private static func write(_ lines: [String], to url: URL) {
+        let text = lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? Data(text.utf8).write(to: url, options: .atomic)
-        fileLineCount = buffer.count
     }
 }
 

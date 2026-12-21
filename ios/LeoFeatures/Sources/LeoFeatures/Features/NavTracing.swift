@@ -10,20 +10,23 @@ struct NavTracing<Base: Reducer>: Reducer where Base.State == AppFeature.State, 
 
     private struct Snapshot: Equatable {
         var tab: AppTab
-        var chat: String
-        var pendingChat: String
+        var chat: AgentRef?
+        var pendingChat: AgentRef?
 
         init(_ state: AppFeature.State) {
             tab = state.selectedTab
-            chat = state.chat.map { "\($0.ref.daemonID)/\($0.ref.name)" } ?? "nil"
-            pendingChat = state.pendingChat.map { "\($0.daemonID)/\($0.name)" } ?? "nil"
+            chat = state.chat?.ref
+            pendingChat = state.pendingChat
         }
 
+        /// Text is built here, only once something differs.
         func changes(to after: Snapshot) -> [String] {
-            [
+            func name(_ ref: AgentRef?) -> String { ref.map { "\($0.daemonID)/\($0.name)" } ?? "nil" }
+            return [
                 tab == after.tab ? nil : "selectedTab: \(tab) -> \(after.tab)",
-                chat == after.chat ? nil : "chat: \(chat) -> \(after.chat)",
-                pendingChat == after.pendingChat ? nil : "pendingChat: \(pendingChat) -> \(after.pendingChat)"
+                chat == after.chat ? nil : "chat: \(name(chat)) -> \(name(after.chat))",
+                pendingChat == after.pendingChat
+                    ? nil : "pendingChat: \(name(pendingChat)) -> \(name(after.pendingChat))"
             ].compactMap { $0 }
         }
     }
@@ -38,8 +41,11 @@ struct NavTracing<Base: Reducer>: Reducer where Base.State == AppFeature.State, 
             breadcrumbs.record(.connected(daemonID: id, sessionCount: state.fleet.sessions.count))
         default: break
         }
-        let changes = before.changes(to: Snapshot(state))
-        if !changes.isEmpty { breadcrumbs.record(.stateChanged(action: Self.label(action), changes: changes)) }
+        let after = Snapshot(state)
+        if before != after {
+            let changes = before.changes(to: after)
+            breadcrumbs.record(.stateChanged(action: Self.label(action), changes: changes))
+        }
         return effect
     }
 
