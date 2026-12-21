@@ -41,6 +41,15 @@ enum LeoWhatsNewRegistry {
                 title: "See and undo what a turn changed",
                 body: "In Changes, the Compare menu lists an agent's recent turns. Open one to read its diff, and Undo Turn to put the files back. Needs a leo with turn snapshots.",
                 action: nil,
+                isSatisfied: nil),
+            LeoWhatsNewCard(
+                id: "approve-denied-actions",
+                // swiftlint:disable:next force_unwrapping
+                introducedIn: LeoAppVersion("0.41.10")!,
+                symbol: "checkmark.shield",
+                title: "Approve blocked actions from Leo Chat on Mac.",
+                body: "When auto mode blocks an agent's action, its card now has Approve and Deny. The first approval pairs this Mac with the daemon; Settings ▸ Machines shows and resets it.",
+                action: nil,
                 isSatisfied: nil)
         ]
     }
