@@ -143,6 +143,8 @@ final class LeoWorkspaceBrowserViewController: NSViewController {
             addChild(navigator)
             stack.insertArrangedSubview(navigator.view, at: stack.arrangedSubviews.firstIndex(of: filesScrollView).map { $0 + 1 } ?? 3)
             navigator.view.setContentHuggingPriority(.defaultLow, for: .vertical)
+            // As in the navigator itself: the stack's `.width` alignment doesn't size it to the pane.
+            navigator.view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             changesNavigator = navigator
             #if DEBUG
             rowPane?.presentFixtureMenuHandler = { [weak navigator] in navigator?.presentFixtureMenu($0) }

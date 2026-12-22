@@ -295,6 +295,8 @@ final class LeoChangesNavigatorViewController: NSViewController {
         content.setCustomSpacing(8, after: scopeCard)
         content.edgeInsets = NSEdgeInsets(top: 4, left: 0, bottom: 0, right: 0)
         content.setAccessibilityLabel("Changes")
+        // `.width` alignment alone leaves rows at their own widths, right-aligned, once the footer is hidden.
+        NSLayoutConstraint.activate(content.arrangedSubviews.map { $0.widthAnchor.constraint(equalTo: content.widthAnchor) })
         view = content
         sync()
     }
