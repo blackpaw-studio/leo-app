@@ -100,7 +100,9 @@ struct LeoTurnSnapshotsClientTests {
     static let errors: [(Int, String, LeoTurnError)] = [
         (409, #"{"ok":false,"code":"drifted","data":{"paths":["a.txt","b/c"]}}"#, .drifted(paths: ["a.txt", "b/c"])),
         (409, #"{"ok":false,"code":"not_undoable","error":"no"}"#, .notUndoable),
-        (409, #"{"ok":false,"code":"not_redoable"}"#, .notRedoable),
+        (409, #"{"ok":false,"code":"not_redoable"}"#, .notRedoable()),
+        (409, #"{"ok":false,"code":"not_redoable","error":""}"#, .notRedoable()),
+        (409, #"{"ok":false,"code":"not_redoable","error":"a restore is still finishing"}"#, .notRedoable(message: "a restore is still finishing")),
         (409, #"{"ok":false,"code":"running"}"#, .running),
         (422, #"{"ok":false,"code":"unsupported","data":{"reason":"harness"}}"#, .unsupported(reason: "harness")),
         (500, #"{"ok":false,"code":"partial","data":{"paths":["x"]}}"#, .partial(paths: ["x"])),
@@ -111,6 +113,11 @@ struct LeoTurnSnapshotsClientTests {
     func eachErrorCodeMapsToItsCase(wire: Wire, reply: (Int, String, LeoTurnError)) async {
         let (client, _) = wire.client([(reply.0, reply.1)])
         await #expect(throws: reply.2) { _ = try await client.undoTurn(agent: "alpha", seq: 1) }
+    }
+
+    @Test func aRefusedRedoSaysWhatTheDaemonSaysElseItsOwnWords() {
+        #expect(LeoTurnError.notRedoable(message: "a restore is still finishing").localizedDescription == "a restore is still finishing")
+        #expect(LeoTurnError.notRedoable().localizedDescription == "This undo can't be redone.")
     }
 
     @Test(arguments: [(404, "not found"), (500, #"{"ok":false,"error":"boom"}"#), (409, #"{"ok":false,"code":"other"}"#)])

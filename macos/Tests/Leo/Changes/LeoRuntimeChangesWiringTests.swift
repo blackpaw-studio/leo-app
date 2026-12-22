@@ -20,7 +20,7 @@ private actor LeoFakeTurnSnapshotsDaemon: LeoDaemonClient, LeoTurnSnapshotsClien
     func logs(_ name: String, lines: Int?) async throws -> String { fatalError() }
     func turns(agent: String) async throws -> LeoTurnList { LeoTurnList(supported: true) }
     func undoTurn(agent: String, seq: Int) async throws -> LeoTurnSnapshot { throw LeoTurnError.notUndoable }
-    func redoTurn(agent: String, seq: Int) async throws -> LeoTurnSnapshot { throw LeoTurnError.notRedoable }
+    func redoTurn(agent: String, seq: Int) async throws -> LeoTurnSnapshot { throw LeoTurnError.notRedoable() }
 }
 
 /// What the runtime hands each window's Changes model: which review it shares and the two feeds

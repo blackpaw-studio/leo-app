@@ -190,7 +190,7 @@ struct LeoChangesTurnUndoTests {
         #expect(rig.client.listCalls > lists)
     }
 
-    @Test(arguments: [LeoTurnError.running, .notRedoable, .notUndoable])
+    @Test(arguments: [LeoTurnError.running, .notRedoable(), .notUndoable])
     func otherRefusalsSayWhy(error: LeoTurnError) async {
         let rig = await shown(undoable)
         rig.client.update { $0.changeFailure = error }

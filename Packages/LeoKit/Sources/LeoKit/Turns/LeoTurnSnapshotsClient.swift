@@ -7,7 +7,8 @@ public enum LeoTurnError: Error, Equatable, Sendable {
     /// The restore failed midway; `paths` weren't restored.
     case partial(paths: [String])
     case notUndoable
-    case notRedoable
+    /// `message` is the daemon's own words, when it sends any.
+    case notRedoable(message: String? = nil)
     case running
     case unsupported(reason: String)
 }
@@ -18,7 +19,7 @@ extension LeoTurnError: LocalizedError {
         case .drifted: "Files changed since this turn ended."
         case .partial: "Some files couldn't be restored."
         case .notUndoable: "This turn can't be undone."
-        case .notRedoable: "This undo can't be redone."
+        case .notRedoable(let message): message ?? "This undo can't be redone."
         case .running: "This turn is still running."
         case .unsupported: "Turn snapshots aren't available for this agent."
         }
@@ -95,7 +96,8 @@ public struct LeoTurnSnapshotsHTTPClient: LeoTurnSnapshotsClient {
         case "drifted": return LeoTurnError.drifted(paths: paths)
         case "partial": return LeoTurnError.partial(paths: paths)
         case "not_undoable": return LeoTurnError.notUndoable
-        case "not_redoable": return LeoTurnError.notRedoable
+        case "not_redoable":
+            return LeoTurnError.notRedoable(message: refusal?.error.flatMap { $0.isEmpty ? nil : $0 })
         case "running": return LeoTurnError.running
         case "unsupported": return LeoTurnError.unsupported(reason: refusal?.data?.reason ?? "")
         default:

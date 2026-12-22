@@ -158,7 +158,7 @@ struct LeoChangesTurnBarTests {
     @Test func aRefusedRedoSaysWhy() async {
         let shown = await Shown([LeoTurnFixtures.turn(1, undone: true, redoable: true)])
         await shown.showTurn(1)
-        shown.rig.client.update { $0.changeFailure = LeoTurnError.notRedoable }
+        shown.rig.client.update { $0.changeFailure = LeoTurnError.notRedoable() }
 
         shown.bar.redoButton.performClick(nil)
         await leoWaitUntil { !shown.notices.isEmpty }
