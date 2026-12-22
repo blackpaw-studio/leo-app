@@ -170,8 +170,12 @@ struct LeoChangesTurnRevertTests {
 
         #expect(document.buffer.text == "// typed\n" + LeoTurnRepo.text([30: "let thirty = 30"]))
         #expect(try turn.repo.read("a.swift") == LeoTurnRepo.ended, "nothing saved")
+        // The turn's diff is fixed and can't show the edit, so the notice has to.
+        #expect(rig.controller.revertNotice?.text == "Reverted in the editor, not saved")
+        #expect(rig.controller.revertNotice?.actionTitle == "Open in Editor")
         document.buffer.undoManager.undo()
         #expect(document.buffer.text == "// typed\n" + LeoTurnRepo.ended)
+        #expect(rig.controller.revertNotice == nil, "nothing is reverted any more")
         await rig.close()
     }
 

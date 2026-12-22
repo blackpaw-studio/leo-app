@@ -19,6 +19,8 @@ final class LeoHunkReverter {
         /// The revert was saved, but the buffer was typed into while it was written:
         /// those edits stay unsaved, and there is no Undo.
         case editsPending
+        /// A turn's hunk went into a buffer that already had unsaved edits, so nothing was saved.
+        case revertedUnsaved
         case failed(String)
 
         var text: String {
@@ -26,6 +28,7 @@ final class LeoHunkReverter {
             case .reverted: "Reverted"
             case .noLongerApplies: "This hunk no longer applies."
             case .editsPending: "Reverted on disk; your newer edits aren't saved"
+            case .revertedUnsaved: "Reverted in the editor, not saved"
             case .failed(let message): message
             }
         }
@@ -76,7 +79,12 @@ final class LeoHunkReverter {
         guard case .applied(let reverted) = result else { return notice = .noLongerApplies }
         if document.isDirty {
             document.buffer.replaceUndoably(with: reverted, actionName: Self.undoActionName)
-            notice = nil
+            // A turn's diff is fixed; the others show the buffer, and so the revert.
+            guard request.expecting != nil else { return notice = nil }
+            notice = .revertedUnsaved
+            watch(document) { [weak self] in
+                if self?.notice == .revertedUnsaved { self?.notice = nil }
+            }
             return
         }
         let expecting = request.expecting ?? request.shown
@@ -117,14 +125,17 @@ final class LeoHunkReverter {
     /// Undo stays until the file changes again: an edit, a reload or a save.
     private func remember(_ entry: UndoEntry) {
         undoEntry = entry
-        let changed: () -> Void = { [weak self] in
+        watch(entry.document) { [weak self] in
             guard let self else { return }
             forgetUndo()
             if notice == .reverted { notice = nil }
         }
-        entry.document.buffer.textEdits.sink { _ in changed() }.store(in: &watches)
-        entry.document.$contentRevision.dropFirst().sink { _ in changed() }.store(in: &watches)
-        entry.document.didSave.sink { changed() }.store(in: &watches)
+    }
+
+    private func watch(_ document: LeoEditorDocument, changed: @escaping () -> Void) {
+        document.buffer.textEdits.sink { _ in changed() }.store(in: &watches)
+        document.$contentRevision.dropFirst().sink { _ in changed() }.store(in: &watches)
+        document.didSave.sink { changed() }.store(in: &watches)
     }
 
     private func forgetUndo() {
