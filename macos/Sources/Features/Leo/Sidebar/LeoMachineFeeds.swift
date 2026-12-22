@@ -31,6 +31,7 @@ import LeoKit
         var onChat: @Sendable (LeoHostID, LeoChatFeedSignal) -> Void = { _, _ in }
         /// A machine's section layout (nil: its daemon has none), from its current feed.
         var onSectionLayout: @MainActor (LeoHostID, LeoSectionLayout?) -> Void = { _, _ in }
+        var onTurnsChanged: @MainActor @Sendable (LeoHostID, String) -> Void = { _, _ in }
         /// Every snapshot of a shown machine's current feed.
         var onSnapshot: @MainActor (LeoHostID, LeoSidebarSnapshot) -> Void = { _, _ in }
     }
@@ -155,6 +156,7 @@ import LeoKit
             onChat: { from, signal in if from == host { onChat(host, signal) } },
             onTaskFinishes: { from, finishes in if from == host { dependencies.onTaskFinishes(host, finishes) } },
             onSectionLayout: { [weak self] from, layout in if from == host { self?.deliverLayout(layout, from: host, feed: id) } },
+            onTurnsChanged: { from, agent in if from == host { dependencies.onTurnsChanged(host, agent) } },
             sink: { [weak self] snapshot in self?.deliver(snapshot, from: host, feed: id) }
         )
         let entry = Entry(id: id, feed: feed, commands: LeoOrderedRelay { command in await command(feed) })

@@ -5,6 +5,24 @@ import Testing
 @testable import Ghostty
 @testable import LeoKit
 
+/// A daemon client that also serves turn snapshots, as the real ones do.
+private actor LeoFakeTurnSnapshotsDaemon: LeoDaemonClient, LeoTurnSnapshotsClient {
+    func listAgents() async throws -> [LeoAgent] { [] }
+    func spawn(_ request: LeoSpawnRequest) async throws -> LeoAgent { fatalError() }
+    func start(_ name: String) async throws { fatalError() }
+    func stop(_ name: String, wakeOnMessage: Bool?) async throws { fatalError() }
+    func restart(_ name: String) async throws -> LeoAgent { fatalError() }
+    func reset(_ name: String) async throws { fatalError() }
+    func setTemplate(_ name: String, template: String) async throws { fatalError() }
+    func rename(_ name: String, newName: String) async throws -> LeoAgent { fatalError() }
+    func delete(_ name: String, force: Bool?, deleteBranch: Bool?) async throws { fatalError() }
+    func deletePlan(_ name: String) async throws -> LeoDeletePlan { fatalError() }
+    func logs(_ name: String, lines: Int?) async throws -> String { fatalError() }
+    func turns(agent: String) async throws -> LeoTurnList { LeoTurnList(supported: true) }
+    func undoTurn(agent: String, seq: Int) async throws -> LeoTurnSnapshot { throw LeoTurnError.notUndoable }
+    func redoTurn(agent: String, seq: Int) async throws -> LeoTurnSnapshot { throw LeoTurnError.notRedoable }
+}
+
 /// What the runtime hands each window's Changes model: which review it shares and the two feeds
 /// (agent Working, machine connected) it reads.
 @MainActor
@@ -105,6 +123,65 @@ struct LeoRuntimeChangesWiringTests {
         subject.send([.remote("box"): .failed(message: "down", hint: nil), .local: .connected(socketPath: "/l")])
 
         #expect(seen == [false, false, true, false])
+    }
+
+    // MARK: Turns
+
+    @Test func turnsNeedTheDaemonsFeatureAndItsOwnClient() {
+        let remote = LeoHostID.remote("box")
+        let turnsClient = LeoFakeTurnSnapshotsDaemon()
+        var asked: [LeoHostID] = []
+        func turns(features: [String], client: (any LeoDaemonClient)?) -> LeoAgentTurns? {
+            LeoRuntime.agentTurns(
+                host: remote, agent: "alfred", features: { $0 == remote ? LeoDaemonFeatures(features) : .none },
+                client: { asked.append($0); return client })
+        }
+
+        #expect(turns(features: ["turn_snapshots"], client: turnsClient)?.agent == "alfred")
+        #expect(asked == [remote])
+        #expect(turns(features: ["bridge_turns"], client: turnsClient) == nil)
+        #expect(turns(features: ["turn_snapshots"], client: nil) == nil)
+        #expect(turns(features: ["turn_snapshots"], client: RuntimeTestDaemon()) == nil)
+    }
+
+    /// The Files browser can be anywhere: a turn's git is at the turn's root, or the agent's folder.
+    @Test func theTurnsGitIsAtItsRootElseTheAgentsFolder() {
+        var made: [String] = []
+        var workspace: String? = "/work/alfred"
+        let turnSource = LeoRuntime.turnSourceProvider(
+            host: .local, workspace: { workspace }, make: { _, directory in
+                made.append(directory)
+                return nil
+            })
+
+        _ = turnSource.source("/work/alfred-worktree")
+        _ = turnSource.source(nil)
+        workspace = nil
+        _ = turnSource.source(nil)
+
+        #expect(made == ["/work/alfred-worktree", "/work/alfred"])
+    }
+
+    @Test func theTurnFeedFiresForThatAgentsEventsAndWhenTheFeatureArrives() {
+        let events = PassthroughSubject<LeoAgentTurnsChanged, Never>()
+        let snapshots = CurrentValueSubject<[LeoHostID: LeoSidebarSnapshot], Never>([:])
+        var fired = 0
+        let subscription = LeoRuntime.turnChangesFeed(
+            events.eraseToAnyPublisher(), snapshots: snapshots.eraseToAnyPublisher(), host: .local, name: "alfred"
+        ).sink { fired += 1 }
+        defer { subscription.cancel() }
+
+        events.send(LeoAgentTurnsChanged(host: .local, agent: "rocket"))
+        events.send(LeoAgentTurnsChanged(host: .remote("box"), agent: "alfred"))
+        #expect(fired == 0)
+        events.send(LeoAgentTurnsChanged(host: .local, agent: "alfred"))
+        #expect(fired == 1)
+
+        let advertised = LeoSidebarSnapshot(
+            rows: [], connectivity: .connected, generation: 1, features: LeoDaemonFeatures(["turn_snapshots"]), featuresHost: .local)
+        snapshots.send([.local: advertised])
+        snapshots.send([.local: advertised])
+        #expect(fired == 2)
     }
 
     @Test func aLocalAgentIsAlwaysConnectedWhateverTheDaemonConnectionDoes() {

@@ -562,6 +562,7 @@ import LeoKit
             },
             onChat: { host, signal in chatRelay.send(LeoChatFeedDelivery(host: host, signal: signal)) },
             onSectionLayout: { [weak model] host, layout in model?.receiveSectionLayout(layout, for: host) },
+            onTurnsChanged: { [weak model] host, agent in model?.turnsChanged.send(LeoAgentTurnsChanged(host: host, agent: agent)) },
             onSnapshot: { [weak model] host, snapshot in
                 model?.receive(snapshot, for: host)
                 // B-270: a hello advertising dispatch placement re-attaches

@@ -14,31 +14,79 @@ extension LeoRuntime {
             Self.absoluteWorkspace(self?.model.snapshot(for: host)?.rows.first { $0.name == name }?.workspace)
         }
         pane.browserContext = { LeoEditorAgentContext(host: host, name: name, workspace: rowWorkspace()) }
+        let make: LeoChangesSourceProvider.Make = { [weak self] host, directory in
+            guard let machines = self?.machines, let runner = try? machines.makeCommandRunner(for: host),
+                let files = try? machines.makeFileAccess(for: host)
+            else { return nil }
+            let workspace = LeoGitWorkspace(
+                runner: runner, directory: directory, versionCache: machines.gitVersionCache(for: host), files: files,
+                sleep: { try? await Task.sleep(for: $0) })
+            return (workspace, files)
+        }
         let provider = LeoChangesSourceProvider(
             scope: { [weak pane] in
                 if let root = pane?.browser.root, let path = root.path { return (root.host, path) }
                 return rowWorkspace().map { (host, $0) }
             },
-            make: { [weak self] host, directory in
-                guard let machines = self?.machines, let runner = try? machines.makeCommandRunner(for: host),
-                    let files = try? machines.makeFileAccess(for: host)
-                else { return nil }
-                let workspace = LeoGitWorkspace(
-                    runner: runner, directory: directory, versionCache: machines.gitVersionCache(for: host), files: files,
-                    sleep: { try? await Task.sleep(for: $0) })
-                return (workspace, files)
-            })
+            make: make)
+        let turnGit = Self.turnSourceProvider(host: host, workspace: rowWorkspace, make: make)
         var dependencies = LeoChangesDependencies(
             host: host, source: { provider.source() }, session: reviewSession(for: host, agent: name),
             sleep: { try await Task.sleep(for: $0) },
             agentWorking: Self.agentWorkingFeed(model.$snapshots.eraseToAnyPublisher(), host: host, name: name),
             documentSaves: pane.tabs.store.didSave.eraseToAnyPublisher(),
-            teardown: { provider.invalidate() })
+            teardown: {
+                provider.invalidate()
+                turnGit.invalidate()
+            })
+        dependencies.turns = { [weak self] in
+            Self.agentTurns(
+                host: host, agent: name, features: { self?.model.features(for: $0) ?? .none }, client: { self?.clients.daemon(for: $0) })
+        }
+        dependencies.turnSource = turnGit.source
+        dependencies.turnChanges = Self.turnChangesFeed(
+            model.turnsChanged.eraseToAnyPublisher(), snapshots: model.$snapshots.eraseToAnyPublisher(), host: host, name: name)
         dependencies.isDirty = { [weak pane] in pane?.tabs.store.document(for: $0)?.isDirty == true }
         dependencies.connection = Self.reachabilityFeed(machines.connectionStates, host: host)
         dependencies.hasWorkspace = { [weak pane] in pane?.browser.root?.path != nil || rowWorkspace() != nil }
         dependencies.workspace = Self.workspaceFeed(model.$snapshots.eraseToAnyPublisher(), host: host, name: name)
         return LeoChangesModel(dependencies)
+    }
+
+    /// `agent`'s turn snapshots on `host`, only while its daemon advertises them.
+    static func agentTurns(
+        host: LeoHostID, agent: String, features: (LeoHostID) -> LeoDaemonFeatures, client: (LeoHostID) -> (any LeoDaemonClient)?
+    ) -> LeoAgentTurns? {
+        guard features(host).contains(.turnSnapshots), let turns = client(host) as? any LeoTurnSnapshotsClient else { return nil }
+        return LeoAgentTurns(client: turns, agent: agent)
+    }
+
+    /// The git a turn is read with: at the turn's own root, else the agent's folder, never wherever
+    /// the Files browser is.
+    static func turnSourceProvider(
+        host: LeoHostID, workspace: @escaping @MainActor () -> String?, make: @escaping LeoChangesSourceProvider.Make
+    ) -> (source: @MainActor (String?) -> (any LeoChangesSource)?, invalidate: @MainActor () -> Void) {
+        let directory = LeoTurnDirectory()
+        let provider = LeoChangesSourceProvider(
+            scope: { (directory.root ?? workspace()).map { (host, $0) } }, make: make)
+        return (
+            source: { root in
+                directory.root = root
+                return provider.source()
+            },
+            invalidate: { provider.invalidate() })
+    }
+
+    /// Fires when `name`'s turns on `host` moved, and when its daemon starts advertising them.
+    static func turnChangesFeed(
+        _ events: AnyPublisher<LeoAgentTurnsChanged, Never>, snapshots: AnyPublisher<[LeoHostID: LeoSidebarSnapshot], Never>,
+        host: LeoHostID, name: String
+    ) -> AnyPublisher<Void, Never> {
+        let moved = events.filter { $0 == LeoAgentTurnsChanged(host: host, agent: name) }.map { _ in () }
+        let advertised = snapshots
+            .map { $0[host]?.features.contains(.turnSnapshots) == true }
+            .removeDuplicates().filter { $0 }.map { _ in () }
+        return moved.merge(with: advertised).eraseToAnyPublisher()
     }
 
     /// The review every window on this agent shares, made when none is open. Windows match by the
@@ -100,4 +148,9 @@ extension LeoRuntime {
     static func daemonDeliveryFeed(_ ready: AnyPublisher<Set<LeoHostID>, Never>, host: LeoHostID) -> AnyPublisher<Bool, Never> {
         ready.map { $0.contains(host) }.removeDuplicates().eraseToAnyPublisher()
     }
+}
+
+/// The root the turn's git is being asked for.
+@MainActor private final class LeoTurnDirectory {
+    var root: String?
 }

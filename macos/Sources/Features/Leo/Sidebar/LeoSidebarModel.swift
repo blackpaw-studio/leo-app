@@ -29,6 +29,8 @@ import LeoKit
     @Published var revealedStopped: Set<LeoSectionKey> = []
     /// Agents with unread chat; Hide Stopped keeps them shown. Fed from the unread store.
     @Published var unreadAgents: Set<LeoAgentRow.ID> = []
+    /// Agents whose recorded turns moved, as their daemons say so.
+    let turnsChanged = PassthroughSubject<LeoAgentTurnsChanged, Never>()
     /// The dispatch row the user selected (B-266); see `+Dispatches`.
     @Published var dispatchSelection: LeoDispatchSelection?
     /// Dispatch rows whose children the user collapsed, by id (B-266).
@@ -312,4 +314,9 @@ import LeoKit
     }
 
     func setPanelError(_ message: String) { panelError = message }
+}
+
+struct LeoAgentTurnsChanged: Equatable, Sendable {
+    let host: LeoHostID
+    let agent: String
 }

@@ -32,6 +32,25 @@ struct LeoSidebarFeedTurnTests {
         await harness.stop()
     }
 
+    @MainActor final class ChangedAgents {
+        var names: [String] = []
+    }
+
+    /// The Changes review reads its turn list again on either; a daemon with turn snapshots but no
+    /// `bridge_turns` still sends the completion.
+    @Test func aTurnsChangeAndACompletedTurnBothSayWhichAgentsTurnsMoved() async throws {
+        let changed = await ChangedAgents()
+        let harness = TurnHarness(onTurnsChanged: { _, agent in changed.names.append(agent) })
+        await harness.start()
+        await harness.activity.send(Self.hello(["turn_snapshots"]))
+        await harness.activity.send(.agentTurnsChanged(seq: 2, agent: "alpha"))
+        await harness.activity.send(Self.turn(agent: "beta", seq: 3))
+        await harness.settle()
+
+        #expect(await changed.names.sorted() == ["alpha", "beta"])
+        await harness.stop()
+    }
+
     @Test func turnIgnoredWithoutBridgeTurnsFeature() async throws {
         let harness = TurnHarness()
         await harness.start()
@@ -191,7 +210,10 @@ struct TurnHarness {
 
     let daemon: TurnDaemon
 
-    init(usage: LeoAgentUsage? = nil, wakeOnMessage: Bool? = nil, onTaskFinishes: @escaping @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void = { _, _ in }) {
+    init(
+        usage: LeoAgentUsage? = nil, wakeOnMessage: Bool? = nil, onTaskFinishes: @escaping @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void = { _, _ in },
+        onTurnsChanged: @escaping @MainActor @Sendable (LeoHostID, String) -> Void = { _, _ in }
+    ) {
         daemon = TurnDaemon(wakeOnMessage: wakeOnMessage)
         let daemon = daemon
         let activity = TurnActivity(usage: usage)
@@ -204,6 +226,7 @@ struct TurnHarness {
             sleep: { try await clock.sleep($0) },
             now: { 0 },
             onTaskFinishes: onTaskFinishes,
+            onTurnsChanged: onTurnsChanged,
             sink: { snapshot in Task { await recorder.append(snapshot) } }
         )
     }

@@ -36,6 +36,12 @@ extension LeoSidebarFeed {
         requestMetadataRefresh()
     }
 
+    func turnsChanged(_ agent: String) {
+        let host = connectionHost
+        let deliver = onTurnsChanged
+        Task { await deliver(host, agent) }
+    }
+
     func receiveUsageEvent() {
         guard daemonFeatures.contains(.agentUsage) else { return }
         requestMetadataRefresh()

@@ -141,6 +141,8 @@ actor LeoSidebarFeed {
     let onTaskFinishes: @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void
     /// The host's section layout, or nil when its daemon has none -- see `LeoSidebarFeed+SectionLayout.swift`.
     let onSectionLayout: @MainActor @Sendable (LeoHostID, LeoSectionLayout?) -> Void
+    /// An agent's recorded turns moved: the Changes review reads its turn list again.
+    let onTurnsChanged: @MainActor @Sendable (LeoHostID, String) -> Void
     var sectionLayout: LeoSectionLayout?
     var sectionLayoutFetch: Task<Void, Never>?
     /// A layout was delivered and not since retracted, so a hello that no
@@ -190,6 +192,7 @@ actor LeoSidebarFeed {
         onChat: @escaping @Sendable (LeoHostID, LeoChatFeedSignal) -> Void = { _, _ in },
         onTaskFinishes: @escaping @MainActor @Sendable (LeoHostID, [LeoTaskFinish]) -> Void = { _, _ in },
         onSectionLayout: @escaping @MainActor @Sendable (LeoHostID, LeoSectionLayout?) -> Void = { _, _ in },
+        onTurnsChanged: @escaping @MainActor @Sendable (LeoHostID, String) -> Void = { _, _ in },
         wallClock: @escaping @Sendable () -> Date = { Date() },
         sink: @escaping Sink
     ) {
@@ -203,6 +206,7 @@ actor LeoSidebarFeed {
         self.onChat = onChat
         self.onTaskFinishes = onTaskFinishes
         self.onSectionLayout = onSectionLayout
+        self.onTurnsChanged = onTurnsChanged
         self.wallClock = wallClock
         self.onManualRefresh = onManualRefresh
         self.sink = sink
@@ -342,7 +346,12 @@ actor LeoSidebarFeed {
         case .dispatchRemoved(_, let id):
             receiveDispatchRemoved(id)
             return
+        case .agentTurnsChanged(_, let agent):
+            turnsChanged(agent)
+            return
         case .agentTurnCompleted(_, let turn):
+            // Before `receiveTurn`'s `bridge_turns` guard: turn snapshots don't need it.
+            turnsChanged(turn.agent)
             // A finished turn means the compaction (if any) is over.
             endCompaction(turn.agent)
             receiveTurn(turn)
