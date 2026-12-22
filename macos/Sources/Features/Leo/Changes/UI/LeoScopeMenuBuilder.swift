@@ -2,7 +2,7 @@ import AppKit
 import LeoKit
 
 /// Turns a `LeoScopeMenuModel` into the Compare menu (05b): both scopes, Commit ▸, Compare with… ▸,
-/// Last turn (disabled), then the two toggles. Choosing an item asks the Changes model.
+/// the recent turns, then the two toggles. Choosing an item asks the Changes model.
 @MainActor final class LeoScopeMenuBuilder: NSObject {
     private let menuModel: LeoScopeMenuModel
     private let model: LeoChangesModel
@@ -24,8 +24,11 @@ import LeoKit
         menu.addItem(commitsItem())
         menu.addItem(compareWithItem())
         menu.addItem(.separator())
-        menu.addItem(entryItem(menuModel.lastTurn, action: nil))
-        menu.addItem(.separator())
+        if !menuModel.turns.isEmpty {
+            menu.addItem(Self.header("Turns"))
+            for turn in menuModel.turns { menu.addItem(turnItem(turn)) }
+            menu.addItem(.separator())
+        }
         menu.addItem(toggle("Hide Whitespace Changes", isOn: menuModel.hideWhitespace, action: #selector(toggleWhitespace)))
         menu.addItem(toggle("Collapse Unchanged Lines", isOn: menuModel.collapsesUnchanged, action: #selector(toggleCollapse)))
         objc_setAssociatedObject(menu, &Self.owner, self, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -36,12 +39,23 @@ import LeoKit
 
     // MARK: Items
 
-    private func entryItem(_ entry: LeoScopeMenuModel.Entry, action: Selector?) -> NSMenuItem {
+    private func entryItem(_ entry: LeoScopeMenuModel.Entry, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: entry.title, action: action, keyEquivalent: "")
         item.target = self
-        item.isEnabled = entry.isEnabled && action != nil
         item.state = entry.isSelected ? .on : .off
-        item.attributedTitle = Self.twoLines(entry.title, entry.subtitle, badge: entry.badge, isEnabled: item.isEnabled)
+        item.attributedTitle = Self.twoLines(entry.title, entry.subtitle, isEnabled: true)
+        return item
+    }
+
+    private func turnItem(_ turn: LeoScopeMenuModel.TurnEntry) -> NSMenuItem {
+        let item = NSMenuItem(title: turn.title, action: #selector(chooseTurn(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = turn.range
+        item.isEnabled = turn.isEnabled
+        item.state = turn.isSelected ? .on : .off
+        let age = turn.time.map { ageFormatter.localizedString(for: $0, relativeTo: Date()) }
+        let subtitle = [age, turn.status].compactMap { $0 }.joined(separator: " \u{00B7} ")
+        item.attributedTitle = Self.twoLines(turn.title, subtitle, isEnabled: turn.isEnabled)
         return item
     }
 
@@ -81,7 +95,7 @@ import LeoKit
             row.representedObject = commit.sha
             row.state = commit.isSelected ? .on : .off
             row.image = Self.commitGlyph
-            row.attributedTitle = Self.twoLines(commit.subject, "\(commit.shortSha) \u{00B7} \(commit.author) \u{00B7} \(age)", badge: nil, isEnabled: true)
+            row.attributedTitle = Self.twoLines(commit.subject, "\(commit.shortSha) \u{00B7} \(commit.author) \u{00B7} \(age)", isEnabled: true)
             submenu.addItem(row)
         }
         item.submenu = submenu
@@ -118,15 +132,10 @@ import LeoKit
         return item
     }
 
-    /// A title over a quieter line, with an optional small tag after the title (Last turn's "LATER PHASE").
-    static func twoLines(_ title: String, _ subtitle: String, badge: String?, isEnabled: Bool) -> NSAttributedString {
+    /// A title over a quieter line.
+    static func twoLines(_ title: String, _ subtitle: String, isEnabled: Bool) -> NSAttributedString {
         let result = NSMutableAttributedString(
             string: title, attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: isEnabled ? NSColor.labelColor : NSColor.disabledControlTextColor])
-        if let badge {
-            result.append(NSAttributedString(
-                string: "   \(badge)",
-                attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.systemPurple, .baselineOffset: 1]))
-        }
         if !subtitle.isEmpty {
             result.append(NSAttributedString(
                 string: "\n\(subtitle)",
@@ -139,6 +148,11 @@ import LeoKit
 
     @objc private func chooseAllChanges() { Task { await model.setScope(.allChanges) } }
     @objc private func chooseUncommitted() { Task { await model.setScope(.uncommitted) } }
+
+    @objc private func chooseTurn(_ sender: NSMenuItem) {
+        guard let range = sender.representedObject as? LeoTurnRange else { return }
+        Task { await model.setScope(.turn(range)) }
+    }
 
     @objc private func chooseCommit(_ sender: NSMenuItem) {
         guard let sha = sender.representedObject as? String else { return }

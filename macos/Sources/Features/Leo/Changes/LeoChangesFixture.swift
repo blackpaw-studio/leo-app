@@ -8,7 +8,7 @@ import OSLog
 /// with the Changes review in a chosen state, so GUI captures of the navigator, the pinned tab and
 /// the Compare menu needn't click through.
 ///
-///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit|discard&comments=1&offline=<minutes>&loading=<seconds>
+///     <absolute repo>?scope=all|uncommitted|commit:<sha>&mode=changes|files&tab=1&select=<path>&menu=compare|commit|discard&comments=1&offline=<minutes>&loading=<seconds>&turns=1
 ///
 /// `menu=discard` puts up the selected row's Discard sheet; its buttons only close it.
 /// `comments=1` clears the fake agent's review and fills it for the capture: two pending comments, and a
@@ -16,6 +16,9 @@ import OSLog
 ///
 /// `offline=4` drops the machine and ages the cache four minutes (08b); `loading=2` loads one diff every
 /// two seconds, and the view comes up while it does (08c).
+///
+/// `turns=1` gives the fake agent recorded turns (one running, one undone) for the Compare menu's Turns
+/// section; there is no daemon behind them.
 ///
 /// Everything after the path is optional; `mode` defaults to `changes`.
 struct LeoChangesFixtureSpec: Equatable {
@@ -36,6 +39,7 @@ struct LeoChangesFixtureSpec: Equatable {
     var offlineCacheMinutes: Double?
     /// `loading=<seconds>`: each file's diff arrives that much later than the last.
     var loadingDelaySeconds: Double?
+    var showsTurns = false
 
     /// Nil for a missing, relative or empty path; an unknown option is ignored, not fatal.
     init?(_ value: String?) {
@@ -62,6 +66,7 @@ struct LeoChangesFixtureSpec: Equatable {
         case "comments": showsComments = value == "1"
         case "offline": offlineCacheMinutes = Double(value)
         case "loading": loadingDelaySeconds = Double(value)
+        case "turns": showsTurns = value == "1"
         default: break
         }
     }
@@ -122,14 +127,32 @@ struct LeoChangesFixtureSpec: Equatable {
         if spec.showsComments { Self.seedComments(in: changes, preferring: spec.selectedPath) }
         pane.setNavigatorMode(spec.mode)
         if spec.opensTab { pane.showChanges() }
-        guard let menu = spec.menu else { return }
         // Let the navigator lay out before a menu pops up under its card.
         try? await Task.sleep(nanoseconds: 600_000_000)
-        pane.presentFixtureMenu(menu)
+        // Last: opening reads the agent's real turn list (it has none), which would replace the sample.
+        if spec.showsTurns {
+            await changes.settle()
+            changes.turnList = Self.sampleTurns(now: Date())
+        }
+        if let menu = spec.menu { pane.presentFixtureMenu(menu) }
     }
 }
 
 extension LeoChangesFixture {
+    static func sampleTurns(now: Date) -> LeoTurnList {
+        func turn(_ seq: Int, _ preview: String, minutesAgo: Double, undone: Bool = false, running: Bool = false) -> LeoTurnSnapshot {
+            LeoTurnSnapshot(
+                seq: seq, promptPreview: preview, startedAt: now.addingTimeInterval(-minutesAgo * 60), undone: undone,
+                baselineCommit: "HEAD", endCommit: running ? nil : "HEAD")
+        }
+        return LeoTurnList(supported: true, turns: [
+            turn(4, "Now add a test for the empty case", minutesAgo: 1, running: true),
+            turn(3, "Rename closedTabs to recentlyClosed everywhere and update the docs to match", minutesAgo: 9, undone: true),
+            turn(2, "Reopen the last closed tab with \u{2318}\u{21E7}T", minutesAgo: 26),
+            turn(1, "Why does the tab bar flicker when I close a tab?", minutesAgo: 130),
+        ])
+    }
+
     static let sampleBoxText = "Name this recentlyClosed? On its own `closed` reads like a Bool."
     static let sampleCardText = "If the file was deleted after it was closed, this reopens a tab on a missing file. Skip entries whose file is gone and try the next one."
 

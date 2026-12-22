@@ -62,8 +62,8 @@ struct LeoScopeCardModel: Equatable {
     }
 }
 
-/// The Compare menu, as data: the two scopes, the branch's commits, Last turn (a later phase),
-/// Compare with…, and the two toggles.
+/// The Compare menu, as data: the two scopes, the branch's commits, Compare with…, the agent's
+/// recent turns, and the two toggles.
 struct LeoScopeMenuModel: Equatable {
     struct Input {
         var scope: LeoDiffScope
@@ -78,15 +78,31 @@ struct LeoScopeMenuModel: Equatable {
         /// The merge-base and base the last All changes load found; the shown set has neither outside that scope.
         var mergeBase: String?
         var base: String?
+        /// The agent's recorded turns, newest first; nil while its daemon records none.
+        var turns: LeoTurnList?
     }
 
     struct Entry: Equatable {
         var title: String
         var subtitle: String
         var isSelected = false
-        var isEnabled = true
-        var badge: String?
     }
+
+    struct TurnEntry: Equatable {
+        /// What choosing it shows; nil while the turn is running (there is no end to diff yet).
+        let range: LeoTurnRange?
+        /// The prompt on one line, else "Turn N".
+        let title: String
+        let time: Date?
+        /// "Undone" or "Running"; nil otherwise.
+        let status: String?
+        let isSelected: Bool
+        var isEnabled: Bool { range != nil }
+    }
+
+    static let maxTurns = 10
+    /// A longer prompt is cut, so one turn can't make the menu as wide as the screen.
+    static let maxTurnTitle = 60
 
     struct CommitEntry: Equatable {
         let sha: String
@@ -107,7 +123,8 @@ struct LeoScopeMenuModel: Equatable {
 
     let allChanges: Entry
     let uncommitted: Entry
-    let lastTurn: Entry
+    /// Empty hides the section.
+    let turns: [TurnEntry]
     /// In the order `commits(from:)` gives them: newest first by branch, not by author date (a rebase keeps old author dates).
     let commits: [CommitEntry]
     /// Commits need a merge-base to list `mergeBase..HEAD`.
@@ -140,7 +157,7 @@ struct LeoScopeMenuModel: Equatable {
         allChanges = Entry(title: "All changes", subtitle: allSubtitle, isSelected: shownScope == .allChanges)
         uncommitted = Entry(
             title: "Uncommitted", subtitle: counted("Staged and unstaged", input.uncommittedCount), isSelected: shownScope == .uncommitted)
-        lastTurn = Entry(title: "Last turn", subtitle: "What the agent changed since your last message", isEnabled: false, badge: "LATER PHASE")
+        turns = Self.turnEntries(input.turns, scope: scope)
 
         let selectedSha: String? = if case .commit(let sha) = scope { sha } else { nil }
         commits = input.commits.map { commit in
@@ -158,5 +175,23 @@ struct LeoScopeMenuModel: Equatable {
         compareEnabled = true
         hideWhitespace = input.hideWhitespace
         collapsesUnchanged = input.collapsesUnchanged
+    }
+
+    private static func turnEntries(_ list: LeoTurnList?, scope: LeoDiffScope) -> [TurnEntry] {
+        guard let list, list.supported else { return [] }
+        let shown: Int? = if case .turn(let range) = scope { range.seq } else { nil }
+        return list.turns.prefix(maxTurns).map { turn in
+            TurnEntry(
+                range: turn.endCommit.map { LeoTurnRange(seq: turn.seq, baseline: turn.baselineCommit, end: $0) },
+                title: turnTitle(turn), time: turn.endedAt ?? turn.startedAt,
+                status: turn.isRunning ? "Running" : (turn.undone ? "Undone" : nil), isSelected: turn.seq == shown)
+        }
+    }
+
+    static func turnTitle(_ turn: LeoTurnSnapshot) -> String {
+        let line = turn.promptPreview.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !line.isEmpty else { return "Turn \(turn.seq)" }
+        guard line.count > maxTurnTitle else { return line }
+        return String(line.prefix(maxTurnTitle)) + "\u{2026}"
     }
 }

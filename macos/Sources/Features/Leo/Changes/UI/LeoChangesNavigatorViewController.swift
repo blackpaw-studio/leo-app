@@ -404,7 +404,7 @@ final class LeoChangesNavigatorViewController: NSViewController {
         let input = LeoScopeMenuModel.Input(
             scope: model.scope, set: model.changeSet, allChangesCount: model.allChangesCount, uncommittedCount: model.gitBadges.count,
             commits: commits, branches: branches, hideWhitespace: model.hideWhitespace, collapsesUnchanged: model.collapsesUnchanged,
-            mergeBase: model.knownMergeBase, base: model.knownBase)
+            mergeBase: model.knownMergeBase, base: model.knownBase, turns: model.turnList)
         return LeoScopeMenuBuilder(model: LeoScopeMenuModel(input), model: model, ageFormatter: ageFormatter).makeMenu()
     }
 }

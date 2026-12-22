@@ -14,18 +14,58 @@ struct LeoScopeMenuModelTests {
 
     private func input(
         scope: LeoDiffScope = .allChanges, set: LeoChangeSet? = LeoChangesFixtures.set([LeoChangesFixtures.listed("a.txt")]),
-        commits: [LeoGitCommit] = [], branches: [String] = [], hideWhitespace: Bool = false, collapse: Bool = true
+        commits: [LeoGitCommit] = [], branches: [String] = [], hideWhitespace: Bool = false, collapse: Bool = true,
+        turns: LeoTurnList? = nil
     ) -> LeoScopeMenuModel.Input {
         LeoScopeMenuModel.Input(
             scope: scope, set: set, allChangesCount: 6, uncommittedCount: 3, commits: commits, branches: branches,
-            hideWhitespace: hideWhitespace, collapsesUnchanged: collapse, mergeBase: set?.mergeBase, base: set?.base)
+            hideWhitespace: hideWhitespace, collapsesUnchanged: collapse, mergeBase: set?.mergeBase, base: set?.base, turns: turns)
     }
 
-    @Test func lastTurnDisabledLaterPhase() {
-        let menu = LeoScopeMenuModel(input())
+    private func turns(_ turns: [LeoTurnSnapshot]) -> LeoScopeMenuModel.Input {
+        input(turns: LeoTurnFixtures.list(turns))
+    }
 
-        #expect(menu.lastTurn.isEnabled == false)
-        #expect(menu.lastTurn.badge == "LATER PHASE")
+    @Test func turnsKeepTheListsOrderCappedAtTen() {
+        let menu = LeoScopeMenuModel(turns((1...12).reversed().map { LeoTurnFixtures.turn($0, preview: "turn \($0)") }))
+
+        #expect(menu.turns.map(\.title) == (3...12).reversed().map { "turn \($0)" })
+        #expect(menu.turns.first?.range == LeoTurnFixtures.range(12))
+    }
+
+    @Test func theShownTurnIsTheOneMarked() {
+        let menu = LeoScopeMenuModel(input(
+            scope: .turn(LeoTurnFixtures.range(1)), turns: LeoTurnFixtures.list([LeoTurnFixtures.turn(2), LeoTurnFixtures.turn(1)])))
+
+        #expect(menu.turns.map(\.isSelected) == [false, true])
+        #expect(!menu.allChanges.isSelected && !menu.uncommitted.isSelected)
+    }
+
+    @Test func anUndoneTurnSaysSoAndARunningOneCantBeChosen() {
+        let menu = LeoScopeMenuModel(turns([
+            LeoTurnFixtures.turn(3, running: true), LeoTurnFixtures.turn(2, undone: true), LeoTurnFixtures.turn(1),
+        ]))
+
+        #expect(menu.turns.map(\.status) == ["Running", "Undone", nil])
+        #expect(menu.turns.map(\.isEnabled) == [false, true, true])
+    }
+
+    @Test(arguments: [nil, LeoTurnList(supported: false, reason: "not_git"), LeoTurnList(supported: true)])
+    func withNoTurnsToShowTheSectionIsHidden(list: LeoTurnList?) {
+        #expect(LeoScopeMenuModel(input(turns: list)).turns.isEmpty)
+    }
+
+    @Test func aPromptIsShownOnOneLineAndCutShort() throws {
+        let long = String(repeating: "word ", count: 40)
+        let menu = LeoScopeMenuModel(turns([
+            LeoTurnFixtures.turn(3, preview: "fix the\n\n  parser\ttoo"), LeoTurnFixtures.turn(2, preview: " \n "),
+            LeoTurnFixtures.turn(1, preview: long),
+        ]))
+
+        try #require(menu.turns.count == 3)
+        #expect(menu.turns[0].title == "fix the parser too")
+        #expect(menu.turns[1].title == "Turn 2")
+        #expect(menu.turns[2].title.hasSuffix("\u{2026}") && menu.turns[2].title.count <= LeoScopeMenuModel.maxTurnTitle + 1)
     }
 
     @Test func allChangesAndUncommittedCarryTheirCounts() {
