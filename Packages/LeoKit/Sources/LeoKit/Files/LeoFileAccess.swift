@@ -1,5 +1,10 @@
 import Foundation
 
+extension LeoFileAccess {
+    /// An access that can't resolve links answers with the path it was given.
+    public func realpath(_ path: String) async throws -> String { path }
+}
+
 /// Reads and writes files on the selected host: the local filesystem for
 /// localhost, SFTP over the app's SSH ControlMaster for a remote host. Both
 /// backends share `LeoFileAccessor`'s semantics, so callers (the editor pane,
@@ -17,6 +22,9 @@ public protocol LeoFileAccess: Sendable {
 
     /// Follows symlinks.
     func stat(_ path: String) async throws -> LeoFileStat
+
+    /// `path`, which exists, with every symlink resolved.
+    func realpath(_ path: String) async throws -> String
 
     /// The host user's home directory (what `~` means in a surfaced path).
     func homeDirectory() async throws -> String

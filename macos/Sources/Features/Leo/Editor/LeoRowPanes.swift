@@ -226,10 +226,12 @@ enum LeoRowKey: Hashable, Sendable {
     /// at the 1-based `line`.
     func openChangedFile(_ path: String, line: Int?) {
         guard let changes, let root = changes.pathRoot else { return }
-        let fileID = LeoEditorFileID(host: changes.dependencies.host, path: (root as NSString).appendingPathComponent(path))
+        let host = changes.dependencies.host
         showEditor()
         let group = focused
         Task {
+            let open = await tabs.store.openDocument(path, under: root, host: host, makeAccess: tabs.makeAccess)
+            let fileID = open?.fileID ?? LeoEditorFileID(host: host, path: (root as NSString).appendingPathComponent(path))
             do {
                 _ = try await group.open(fileID, line: line)
             } catch {

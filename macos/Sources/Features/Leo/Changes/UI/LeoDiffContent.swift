@@ -71,13 +71,15 @@ struct LeoDiffDocuments {
     /// Hands a document with unsaved edits to a background editor tab, before the diff lets go of
     /// it: the diff is never the last holder of edits nobody has saved. `false` when no tab took it.
     var keepEdits: @MainActor (LeoEditorDocument) async -> Bool = { _ in true }
+    /// The file already open for a path under a repository root, however it was opened.
+    var openFile: @MainActor (String, String, LeoHostID) async -> LeoEditorFileID? = { _, _, _ in nil }
 
     /// Documents from a row's store, opened the way an editor tab opens them.
     static func store(
         _ store: LeoEditorDocumentStore, makeAccess: @escaping @MainActor (LeoHostID) throws -> any LeoFileAccess,
         policy: LeoEditorContentPolicy = .default
     ) -> LeoDiffDocuments {
-        LeoDiffDocuments(
+        var documents = LeoDiffDocuments(
             acquire: { fileID in
                 try await store.acquire(fileID, isGated: false) {
                     let access = try makeAccess(fileID.host)
@@ -90,6 +92,10 @@ struct LeoDiffDocuments {
                 }
             },
             release: { await store.release($0, isGated: false) })
+        documents.openFile = { path, root, host in
+            await store.openDocument(path, under: root, host: host, makeAccess: makeAccess)?.fileID
+        }
+        return documents
     }
 }
 
@@ -267,7 +273,10 @@ enum LeoDiffLoader {
     /// Revert, when the turn deleted it or it can't be opened as text.
     private static func revertDocument(for file: LeoChangedFile, root: String, dependencies: LeoDiffViewDependencies) async -> LeoEditorDocument? {
         guard file.diff.status != .deleted, !isLossy(file) else { return nil }
-        let fileID = LeoEditorFileID(host: dependencies.model.dependencies.host, path: (root as NSString).appendingPathComponent(file.path))
+        let host = dependencies.model.dependencies.host
+        // A tab of the file, however it was opened, is where the Revert belongs: never a second buffer.
+        let fileID = await dependencies.documents.openFile(file.path, root, host)
+            ?? LeoEditorFileID(host: host, path: (root as NSString).appendingPathComponent(file.path))
         guard let document = try? await dependencies.documents.acquire(fileID) else { return nil }
         guard document.readOnlyReason == nil else {
             await dependencies.documents.release(document)

@@ -102,6 +102,16 @@ public struct LeoFileAccessor<Backend: LeoFileAccessBackend>: LeoFileAccess {
         return try await backend.stat(path)
     }
 
+    public func realpath(_ path: String) async throws -> String {
+        try closed.check()
+        try Self.validate(path)
+        let resolved = try await backend.realpath(path)
+        guard resolved.hasPrefix("/"), !resolved.contains("\0") else {
+            throw LeoFileAccessError.protocolError("the resolved path isn’t an absolute path")
+        }
+        return resolved
+    }
+
     /// A server's answer is untrusted: anything but an absolute path is a
     /// protocol error rather than a base for relative paths.
     public func homeDirectory() async throws -> String {

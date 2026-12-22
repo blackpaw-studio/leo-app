@@ -47,6 +47,10 @@ extension LeoRuntime {
         dependencies.turnChanges = Self.turnChangesFeed(
             model.turnsChanged.eraseToAnyPublisher(), snapshots: model.$snapshots.eraseToAnyPublisher(), host: host, name: name)
         dependencies.isDirty = { [weak pane] in pane?.tabs.store.document(for: $0)?.isDirty == true }
+        dependencies.unsavedPaths = { [weak pane] root in
+            guard let pane else { return [] }
+            return await pane.tabs.store.unsavedPaths(under: root, host: host, makeAccess: pane.tabs.makeAccess)
+        }
         dependencies.connection = Self.reachabilityFeed(machines.connectionStates, host: host)
         dependencies.hasWorkspace = { [weak pane] in pane?.browser.root?.path != nil || rowWorkspace() != nil }
         dependencies.workspace = Self.workspaceFeed(model.$snapshots.eraseToAnyPublisher(), host: host, name: name)

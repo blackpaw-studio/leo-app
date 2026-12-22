@@ -233,6 +233,34 @@ struct LeoChangesTurnRevertTests {
         await rig.close()
     }
 
+    /// The tab was opened through a symlinked folder (/tmp, a symlinked ~/code); git names the root resolved.
+    @Test func revertGoesIntoTheUnsavedTabOpenedThroughASymlink() async throws {
+        let turn = try await LeoTurnRepo.make()
+        let link = try LeoExecTestSupport.temporaryDirectory().appendingPathComponent("link").path
+        defer {
+            turn.repo.cleanup()
+            try? FileManager.default.removeItem(atPath: (link as NSString).deletingLastPathComponent)
+        }
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: turn.root)
+        let store = LeoEditorDocumentStore()
+        let linked = LeoEditorFileID(host: .local, path: link + "/a.swift")
+        let tab = try await store.acquire(linked) {
+            try await LeoEditorDocument.open(linked, access: LeoFileAccessor.local(), policy: .default)
+        }
+        tab.buffer.setText("// typed\n" + LeoTurnRepo.ended)
+        let rig = await turn.show(store: store)
+
+        await rig.controller.revertHunk(at: 0)
+
+        // What Undo Turn's unsaved gate asks.
+        let unsaved = await store.unsavedPaths(under: turn.root, host: .local, makeAccess: { _ in LeoFileAccessor.local() })
+        #expect(unsaved == ["a.swift"])
+        #expect(store.documents.count == 1, "one buffer for the file")
+        #expect(tab.buffer.text == "// typed\n" + LeoTurnRepo.text([30: "let thirty = 30"]))
+        #expect(try turn.repo.read("a.swift") == LeoTurnRepo.ended, "nothing saved")
+        await rig.close()
+    }
+
     @Test func aDeletedFileHasNothingToRevertInto() async throws {
         let turn = try await LeoTurnRepo.make()
         defer { turn.repo.cleanup() }

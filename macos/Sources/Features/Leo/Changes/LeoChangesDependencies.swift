@@ -89,6 +89,9 @@ struct LeoChangesDependencies {
     var documentSaves: AnyPublisher<LeoEditorFileID, Never>
     /// Whether the file's buffer has unsaved edits (Stage and Unstage would take the disk, not what is shown).
     var isDirty: @MainActor (LeoEditorFileID) -> Bool = { _ in false }
+    /// The paths under a repository root with unsaved edits, however their tabs were opened: Undo Turn
+    /// and Redo would write over them.
+    var unsavedPaths: @MainActor (String) async -> Set<String> = { _ in [] }
     /// The row's turn routes; nil while its daemon records no turns.
     var turns: @MainActor () -> LeoAgentTurns? = { nil }
     /// Git at a turn's root: the list's `root`, else (nil) the agent's workspace. Never the Files

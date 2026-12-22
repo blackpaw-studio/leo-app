@@ -48,21 +48,22 @@ enum LeoTurnChangeOutcome: Equatable {
 
     func undo(_ seq: Int, confirm: (LeoTurnUndoPrompt) async -> Bool) async -> LeoTurnChangeOutcome {
         guard canUndo(seq), let turns = dependencies.turns(), let files = model?.files else { return .cancelled }
-        if hasUnsavedEdits(files) { return .refused(LeoHunkActions.saveOrUndoFirstReason) }
         isBusy = true
         defer { isBusy = false }
+        if await hasUnsavedEdits(files) { return .refused(LeoHunkActions.saveOrUndoFirstReason) }
         guard await confirm(Self.prompt(seq, files: files)) else { return .cancelled }
-        // The question may have been up for a while: the agent may work again, or a tab be edited.
+        // The question may have been up for a while: a tab may be edited, or the agent work again.
+        if await hasUnsavedEdits(files) { return .refused(LeoHunkActions.saveOrUndoFirstReason) }
         guard isOpenToChange(seq, { $0.undoable }) else { return .cancelled }
-        if hasUnsavedEdits(files) { return .refused(LeoHunkActions.saveOrUndoFirstReason) }
         return await run(seq) { try await turns.undo(seq) }
     }
 
     func redo(_ seq: Int) async -> LeoTurnChangeOutcome {
         guard canRedo(seq), let turns = dependencies.turns(), let files = model?.files else { return .cancelled }
-        if hasUnsavedEdits(files) { return .refused(LeoHunkActions.saveOrUndoFirstReason) }
         isBusy = true
         defer { isBusy = false }
+        if await hasUnsavedEdits(files) { return .refused(LeoHunkActions.saveOrUndoFirstReason) }
+        guard isOpenToChange(seq, { $0.redoable }) else { return .cancelled }
         return await run(seq) { try await turns.redo(seq) }
     }
 
@@ -75,11 +76,9 @@ enum LeoTurnChangeOutcome: Equatable {
         return allows(turn)
     }
 
-    private func hasUnsavedEdits(_ files: [LeoChangedFile]) -> Bool {
+    private func hasUnsavedEdits(_ files: [LeoChangedFile]) async -> Bool {
         guard let root = model?.turnRoot else { return false }
-        return Self.paths(files).contains { path in
-            dependencies.isDirty(LeoEditorFileID(host: dependencies.host, path: (root as NSString).appendingPathComponent(path)))
-        }
+        return await !dependencies.unsavedPaths(root).isDisjoint(with: Self.paths(files))
     }
 
     private static func paths(_ files: [LeoChangedFile]) -> [String] {

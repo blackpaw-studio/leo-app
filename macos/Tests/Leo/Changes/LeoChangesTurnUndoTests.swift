@@ -111,8 +111,7 @@ struct LeoChangesTurnUndoTests {
     @Test(arguments: [true, false])
     func anUnsavedTabOnAnyOfTheTurnsPathsRefusesBeforeAsking(isRedo: Bool) async {
         // The renamed file's old name, under the turn's root.
-        let dirty = LeoEditorFileID(host: .local, path: "/turn-root/old.swift")
-        let rig = await shown(isRedo ? redoable : undoable) { $0.isDirty = { $0 == dirty } }
+        let rig = await shown(isRedo ? redoable : undoable) { $0.unsavedPaths = { $0 == "/turn-root" ? ["old.swift"] : [] } }
 
         var prompts = 0
         let outcome = isRedo

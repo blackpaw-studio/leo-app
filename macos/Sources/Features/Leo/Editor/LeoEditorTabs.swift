@@ -50,7 +50,7 @@ enum LeoEditorOpenMode: Sendable {
     /// Tabs whose close the user asked for, while that close is under way.
     private var userClosing: Set<ObjectIdentifier> = []
 
-    private let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
+    let makeAccess: @MainActor (LeoHostID) throws -> any LeoFileAccess
     private let policy: LeoEditorContentPolicy
     /// The row's documents, one per file, shared by every view of it.
     let store: LeoEditorDocumentStore
