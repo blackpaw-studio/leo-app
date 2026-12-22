@@ -39,7 +39,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         case save(path: String)
     }
 
-    @Published private(set) var phase: Phase = .idle
+    @Published var phase: Phase = .idle
     @Published private(set) var changeSet: LeoChangeSet?
     /// What the user asked for. A fallback shows another one: see `effectiveScope`.
     @Published private(set) var scope: LeoDiffScope = .allChanges
@@ -49,10 +49,10 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// The agent's machine is connected, as the machine registry says; false is offline whatever the last refresh did.
     @Published private(set) var isConnected = true
     /// Diffs are being fetched.
-    @Published private(set) var isLoading = false
+    @Published var isLoading = false
     /// Git status per repo-relative path, from the last probe: the Files navigator's badges and the
     /// navigator rows' orange dots.
-    @Published private(set) var gitBadges: [String: LeoGitBadge] = [:]
+    @Published var gitBadges: [String: LeoGitBadge] = [:]
     /// Whether the diff collapses long unchanged runs (the scope menu's toggle; on by default).
     @Published private(set) var collapsesUnchanged = true
     @Published var selectedPath: String?
@@ -69,9 +69,15 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     let git: LeoChangesGitController
 
     let dependencies: LeoChangesDependencies
-    private(set) var root: String?
+    var root: String?
+    /// The agent's recorded turns; nil while the daemon records none.
+    @Published var turnList: LeoTurnList?
+    /// The folder a turn's paths are relative to, as its git reports it.
+    var turnRoot: String?
+    /// The newest turn-list request; an older answer is dropped.
+    var turnListGeneration = 0
     /// Where the row's folder sits inside the repository (`git rev-parse --show-prefix`): empty at the top, else ends in a slash.
-    @Published private(set) var rootPrefix = ""
+    @Published var rootPrefix = ""
     /// Sizes of loaded binaries, for their Viewed keys.
     private(set) var binarySizes: [String: LeoBinarySizes] = [:]
     /// The merge-base the last All changes load found; the Commit submenu lists `mergeBase..HEAD`.
@@ -84,13 +90,13 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private var lastHead: String?
     /// Paths whose diffs were listed but not fetched yet (a fetch failed or was overtaken): the next
     /// refresh fetches them whatever the list says.
-    private var unloaded: Set<String> = []
+    private(set) var unloaded: Set<String> = []
     /// "Show All" was pressed for this list: the 1,000-file cap is off until the scope or whitespace changes.
     private var showsAllFiles = false
     private var listSignatures: [String: LeoChangesMerge.Signature] = [:]
     private var isOpen = false
     /// The row is gone: nothing builds a runner or fetches again, whatever trigger was already queued.
-    private var isStopped = false
+    private(set) var isStopped = false
     private var isVisible = false
     private var isOnScreen = false
     private var hasKnownWorkspace = false
@@ -102,7 +108,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private var totalsMissed = false
     /// The agent is Working (the commit form's note).
     @Published private(set) var isAgentWorking = false
-    private var generation = 0
+    private(set) var generation = 0
     private var loadTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
     /// Redraws the cache's age while offline.
@@ -137,6 +143,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         dependencies.documentSaves.sink { [weak self] in self?.documentSaved($0) }.store(in: &subscriptions)
         dependencies.connection.removeDuplicates().sink { [weak self] in self?.connectionChanged($0) }.store(in: &subscriptions)
         dependencies.workspace.removeDuplicates().sink { [weak self] in self?.workspaceChanged($0) }.store(in: &subscriptions)
+        dependencies.turnChanges.sink { [weak self] in self?.triggerTurns() }.store(in: &subscriptions)
     }
 
     deinit {
@@ -207,7 +214,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         return LeoChangesLoadProgress(done: shown.filter { $0.state != .listed }.count, total: shown.count)
     }
     /// Files in the shown set that have uncommitted edits (a status entry for a file outside the set doesn't count).
-    var uncommittedFileCount: Int { files.filter { gitBadges[$0.path] != nil }.count }
+    var uncommittedFileCount: Int { files.filter { hasUncommittedEdits($0.path) }.count }
     var totals: LeoChangeTotals { changeSet?.totals ?? LeoChangeTotals(fileCount: 0, additions: 0, deletions: 0) }
 
     /// What the diff really is. All changes with no merge-base or no base branch shows the
@@ -221,6 +228,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         guard !isStopped else { return }
         isOpen = true
         updatePolling()
+        triggerTurns()
         await refresh(.open)
     }
 
@@ -241,6 +249,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         hasKnownWorkspace = workspace != nil
         if moved {
             forgetTree()
+            triggerTurns()
             if isOpen { trigger(.open) } else if isWatching { refreshTotals() }
         }
         startIfReady()
@@ -254,6 +263,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         loadTask = nil
         root = nil
         rootPrefix = ""
+        turnRoot = nil
         changeSet = nil
         listSignatures = [:]
         unloaded = []
@@ -363,7 +373,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     /// "Load anyway" on a file too large to load by itself.
     func loadAnyway(_ path: String) async {
         guard !isStopped, let set = changeSet, let file = set.files.first(where: { $0.path == path && $0.state == .large }),
-            let source = dependencies.source()
+            let source = activeSource()
         else { return }
         do {
             let loaded = try await source.fileDiffs([file], in: set, hideWhitespace: hideWhitespace, includeLarge: true)
@@ -397,6 +407,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         isAgentWorking = working
         updatePolling()
         guard wasWorking, !working else { return }
+        triggerTurns()
         if isOpen { trigger(.agentIdle) } else if isWatching { refreshTotals() }
     }
 
@@ -406,6 +417,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         isConnected = connected
         updateAgeTicker()
         guard connected, !wasConnected else { return }
+        triggerTurns()
         if isOpen { trigger(.manual) } else if isWatching { refreshTotals() }
     }
 
@@ -439,6 +451,16 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         Task { @MainActor [weak self] in
             defer { self?.pendingTriggers -= 1 }
             await self?.refresh(reason)
+        }
+    }
+
+    /// Reads the turn list again, once Changes has been opened.
+    private func triggerTurns() {
+        guard isOpen else { return }
+        pendingTriggers += 1
+        Task { @MainActor [weak self] in
+            defer { self?.pendingTriggers -= 1 }
+            await self?.refreshTurns()
         }
     }
 
@@ -486,14 +508,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     private func perform(_ reason: RefreshReason, generation current: Int) async {
         // A poll waits for the connection; opening, saving and Retry Now still try.
         if reason == .poll, !isConnected { return }
-        guard !isStopped, let source = dependencies.source() else {
-            if !dependencies.hasWorkspace() {
-                if changeSet == nil { phase = .noWorkspace }
-            } else {
-                setStale(true)
-            }
-            return
-        }
+        if shownTurn != nil { return await performTurn(reason, generation: current) }
+        guard !isStopped, let source = dependencies.source() else { return sourceIsMissing() }
         if changeSet == nil { phase = .loading }
         isLoading = true
         defer { if current == generation { isLoading = false } }
@@ -536,7 +552,16 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         }
     }
 
-    private func load(
+    /// The row has no git to ask: no folder yet, or its machine has no runner.
+    func sourceIsMissing() {
+        if !dependencies.hasWorkspace() {
+            if changeSet == nil { phase = .noWorkspace }
+        } else {
+            setStale(true)
+        }
+    }
+
+    func load(
         _ list: LeoChangeSet, reason: RefreshReason, headMoved: Bool, bytesMoved: Set<String>, source: any LeoChangesSource,
         generation current: Int
     ) async throws -> Bool {
@@ -638,7 +663,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         git.diffsLoaded(loaded.map(\.path))
     }
 
-    private func handle(_ error: Error, generation current: Int) {
+    func handle(_ error: Error, generation current: Int) {
         guard current == generation else { return }
         guard changeSet == nil else {
             setStale(true)
@@ -662,7 +687,7 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     }
 
     /// Stale means the last command couldn't reach the machine; the age ticker follows offline.
-    private func setStale(_ stale: Bool) {
+    func setStale(_ stale: Bool) {
         guard stale != isStale else { return }
         isStale = stale
         updateAgeTicker()

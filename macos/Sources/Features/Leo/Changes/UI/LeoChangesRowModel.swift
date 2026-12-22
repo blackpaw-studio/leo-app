@@ -78,7 +78,7 @@ struct LeoChangesRowModel: Equatable, Identifiable {
         let showsStages = model.scope == .uncommitted
         return model.visibleFiles.map { file in
             var row = LeoChangesRowModel(
-                file: file, hasUncommittedEdits: model.gitBadges[file.path] != nil, commentCount: comments[file.path] ?? 0,
+                file: file, hasUncommittedEdits: model.hasUncommittedEdits(file.path), commentCount: comments[file.path] ?? 0,
                 isViewed: model.isViewed(file.path), isUntracked: model.git.isUntracked(file.path))
             row.isBufferDirty = model.git.isDirty(file.path)
             if showsStages {

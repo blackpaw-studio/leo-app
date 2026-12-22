@@ -55,6 +55,18 @@ extension LeoChangesSource {
     }
 }
 
+/// One agent's turn routes on its daemon (`turn_snapshots`).
+struct LeoAgentTurns: Sendable {
+    let client: any LeoTurnSnapshotsClient
+    let agent: String
+
+    func list() async throws -> LeoTurnList { try await client.turns(agent: agent) }
+    @discardableResult
+    func undo(_ seq: Int) async throws -> LeoTurnSnapshot { try await client.undoTurn(agent: agent, seq: seq) }
+    @discardableResult
+    func redo(_ seq: Int) async throws -> LeoTurnSnapshot { try await client.redoTurn(agent: agent, seq: seq) }
+}
+
 /// Everything a row's `LeoChangesModel` takes from outside, so a test can drive it with a fake
 /// source, a fake clock and its own streams.
 struct LeoChangesDependencies {
@@ -77,6 +89,13 @@ struct LeoChangesDependencies {
     var documentSaves: AnyPublisher<LeoEditorFileID, Never>
     /// Whether the file's buffer has unsaved edits (Stage and Unstage would take the disk, not what is shown).
     var isDirty: @MainActor (LeoEditorFileID) -> Bool = { _ in false }
+    /// The row's turn routes; nil while its daemon records no turns.
+    var turns: @MainActor () -> LeoAgentTurns? = { nil }
+    /// Git at a turn's root: the list's `root`, else (nil) the agent's workspace. Never the Files
+    /// browser's root: another worktree holds the same commits but other working files.
+    var turnSource: @MainActor (_ root: String?) -> (any LeoChangesSource)? = { _ in nil }
+    /// The agent's recorded turns may have changed.
+    var turnChanges: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher()
     /// Called when the model stops: releases what `source` built.
     var teardown: @MainActor () -> Void = {}
     /// Whether the agent's machine is connected, as it changes. Nothing to say: always connected.
