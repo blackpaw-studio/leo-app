@@ -33,6 +33,15 @@ struct LeoCLI: Sendable {
         self.isExecutable = isExecutable
     }
 
+    /// This CLI pinned to `executable` (the `leo.executablePath` setting); nil keeps it as it is.
+    func overriding(executable: String?) -> LeoCLI {
+        guard let executable else { return self }
+        return LeoCLI(
+            executableOverride: executable, runner: runner, candidatePaths: candidatePaths, path: path,
+            bundledExecutable: bundledExecutable, markerState: markerState, expandTilde: expandTilde, isExecutable: isExecutable
+        )
+    }
+
     /// Reads (never writes) the real marker for this app's bundle identifier.
     @Sendable static func liveMarkerState() -> LeoMarkerState {
         LeoMarkerStore(paths: .live(), fileSystem: LeoDiskFileSystem(), bundleID: Bundle.main.bundleIdentifier ?? "").read()

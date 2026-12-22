@@ -50,7 +50,10 @@ extension LeoRuntime {
     ) -> LeoDevicePairingCoordinator {
         let hosts = LeoHostStore(defaults: defaults)
         let codes = LeoMachinePairCodeSource(
-            local: LeoPairingService(cli: cli), processRunner: processRunner, sshExecutable: sshExecutable,
+            // An explicit executable setting wins here as it does for the iPhone pairing panel:
+            // a code minted by another `leo` belongs to another daemon, which rejects it.
+            local: LeoPairingService(cli: cli.overriding(executable: defaults.string(forKey: "leo.executablePath"))),
+            processRunner: processRunner, sshExecutable: sshExecutable,
             configuration: { host in
                 guard case .remote(let name) = host else { return nil }
                 return hosts.load().first { $0.name == name }
