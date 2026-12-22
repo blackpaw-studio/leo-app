@@ -758,7 +758,7 @@ extension DaemonSession {
             applySnapshot(LeoObservedState(agents: observed))
 
         case .connected, .disconnected, .hello, .gap, .dispatchChanged, .dispatchRemoved,
-             .agentTurnCompleted, .agentUsage, .agentCompaction, .chat, .agentTaskChanged, .agentSeen, .sidebarLayoutChanged, .other:
+             .agentTurnCompleted, .agentUsage, .agentCompaction, .chat, .agentTaskChanged, .agentSeen, .sidebarLayoutChanged, .agentTurnsChanged, .other:
             return
         }
     }

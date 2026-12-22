@@ -200,6 +200,9 @@ public enum LeoObserveEvent: Equatable, Sendable {
     /// The daemon's sidebar layout changed (`sidebar_layout_changed`); it carries the whole
     /// layout. Drop one whose `rev` is not newer than the held one.
     case sidebarLayoutChanged(seq: Int, layout: LeoSectionLayout)
+    /// An agent's recorded turns changed (`agent_turns_changed`,
+    /// `turn_snapshots`); sent after the daemon wrote the refs.
+    case agentTurnsChanged(seq: Int, agent: String)
     /// An event the app recognizes as carrying a seq but doesn't consume
     /// (anything newer, or a malformed dispatch, turn, usage or compaction).
     /// It only advances the sequence, so skipping it never reads as a gap.
@@ -426,6 +429,11 @@ public actor LeoActivityClient {
             }
             leoActivityClientLogger.debug("activityClient: malformed sidebar_layout_changed kept as a sequence-only event")
             return sequence(in: data).map { .other(seq: $0, type: name) }
+        case "agent_turns_changed":
+            struct Payload: Decodable { let seq: Int; let agent: String }
+            if let p = try? decoder.decode(Payload.self, from: data), !p.agent.isEmpty { return .agentTurnsChanged(seq: p.seq, agent: p.agent) }
+            leoActivityClientLogger.debug("activityClient: malformed agent_turns_changed kept as a sequence-only event")
+            return sequence(in: data).map { .other(seq: $0, type: name) }
         case "agent_seen":
             struct Payload: Decodable {
                 let seq: Int; let agent: String; let seenAt: LeoChatTimestamp
@@ -506,7 +514,7 @@ extension LeoObserveEvent {
              .agentTurnCompleted(let seq, _), .agentUsage(let seq, _, _), .agentCompaction(let seq, _),
              .agentAppearanceChanged(let seq, _, _, _), .agentTaskChanged(let seq, _, _, _, _), .chat(let seq, _),
              .agentSeen(let seq, _, _), .agentBrief(let seq, _, _, _), .briefConfigChanged(let seq, _),
-             .sidebarLayoutChanged(let seq, _): return seq
+             .sidebarLayoutChanged(let seq, _), .agentTurnsChanged(let seq, _): return seq
         case .connected, .disconnected, .gap, .snapshot: return -1
         }
     }

@@ -176,7 +176,8 @@ struct LeoPollScheduler {
                 return []
             }
         case .agentActivity, .dispatchChanged, .dispatchRemoved, .agentTurnCompleted, .agentUsage, .agentCompaction,
-             .agentAppearanceChanged, .agentTaskChanged, .chat, .agentSeen, .agentBrief, .briefConfigChanged, .sidebarLayoutChanged, .other:
+             .agentAppearanceChanged, .agentTaskChanged, .chat, .agentSeen, .agentBrief, .briefConfigChanged, .sidebarLayoutChanged,
+             .agentTurnsChanged, .other:
             return []
         }
     }

@@ -32,6 +32,8 @@ public struct LeoDaemonFeatures: Equatable, Sendable {
         case sidebarLayout = "sidebar_layout"
         /// Appearance rules may set a `section`, and `POST /sidebar/layout/apply-rules` files ungrouped agents by them.
         case sectionRules = "section_rules"
+        /// The daemon records per-turn snapshots: `GET /agents/{name}/turns`, undo, redo and `agent_turns_changed`.
+        case turnSnapshots = "turn_snapshots"
     }
 
     public static let none = LeoDaemonFeatures([])
