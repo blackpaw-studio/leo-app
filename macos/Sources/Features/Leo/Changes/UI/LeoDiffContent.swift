@@ -23,11 +23,16 @@ struct LeoDiffContent {
     /// A turn's working file under the turn's root, which a hunk's Revert writes into. The new side
     /// is the turn's fixed version, so this is held but never shown.
     var revertDocument: LeoEditorDocument?
+    /// The folder `file.path` was read under (nil: not read from git).
+    var root: String?
 
     var document: LeoEditorDocument? {
         if case .document(let document) = newSide { return document }
         return nil
     }
+
+    /// Whether the content still belongs to the folder `current` names.
+    func isUnder(_ current: String?) -> Bool { root == nil || root == current }
 
     /// The document this content has a hold on: the shown one, or the one Revert writes into.
     var heldDocument: LeoEditorDocument? { document ?? revertDocument }
@@ -165,7 +170,7 @@ enum LeoDiffLoader {
                     await dependencies.documents.release(document)
                     return (.message(message), nil)
                 }
-                var content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head, indexText: index)
+                var content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head, indexText: index, root: root)
                 if case .turn = scope { content.revertDocument = await revertDocument(for: file, root: root, dependencies: dependencies) }
                 return (.content(content), content.heldDocument)
             }

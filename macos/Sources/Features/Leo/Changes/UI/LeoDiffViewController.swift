@@ -275,7 +275,7 @@ final class LeoDiffViewController: NSViewController {
         _ = view
         let previousDocument = self.content?.heldDocument
         // Another file's blame answers aren't this one's.
-        if content.file.path != self.content?.file.path {
+        if content.file.path != self.content?.file.path || content.root != self.content?.root {
             blames = LeoDiffBlameCache()
             reverter.dismiss()
         }
@@ -480,8 +480,8 @@ final class LeoDiffViewController: NSViewController {
     private func subscribe(to content: LeoDiffContent) {
         model.$changeSet.dropFirst().sink { [weak self] set in
             guard let self, let path, let shown = self.content else { return }
-            // Another scope has other texts: load them.
-            guard set == nil || model.effectiveScope == shown.scope else {
+            // Another scope, or another tree, has other texts and another file to write: load them.
+            guard set == nil || (model.effectiveScope == shown.scope && shown.isUnder(model.pathRoot)) else {
                 Task { await self.load(path: path) }
                 return
             }

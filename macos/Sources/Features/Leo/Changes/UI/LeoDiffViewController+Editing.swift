@@ -89,6 +89,8 @@ extension LeoDiffViewController {
     /// one (back to HEAD only).
     func revertHunk(at index: Int) async {
         guard let content, let document = content.heldDocument, let shown = shownText, hunks.indices.contains(index) else { return }
+        // The workspace moved and this diff hasn't been replaced yet: its file is the old tree's.
+        guard content.isUnder(dependencies.model.pathRoot) else { return }
         let hunk = hunks[index]
         // The table decides whether Revert is offered: disabled until the stage state is known.
         guard revertState(at: index) == (true, nil) else { return }

@@ -244,4 +244,43 @@ struct LeoChangesTurnModelTests {
 
         #expect(rig.model.turnList?.turns.map(\.seq) == [4])
     }
+
+    /// The old worktree still holds the turn's commits, so nothing may be read with the old list.
+    @Test func aMovedWorkspaceWaitsForTheNewListBeforeLoadingTheTurn() async {
+        let workspace = CurrentValueSubject<String?, Never>("/old")
+        let rig = LeoTurnRig { $0.workspace = workspace.eraseToAnyPublisher() }
+        await rig.open()
+        await rig.model.setScope(two)
+        let gate = LeoDiffGate()
+        rig.client.update {
+            $0.list = LeoTurnFixtures.list([LeoTurnFixtures.turn(2)], root: "/new-root")
+            $0.listGate = gate
+        }
+        let asked = rig.turnRoots.count
+
+        workspace.send("/new")
+        for _ in 0..<50 { await Task.yield() }
+
+        #expect(rig.turnRoots.count == asked)
+        #expect(rig.model.changeSet == nil && rig.model.pathRoot == nil)
+        await gate.open()
+        await rig.model.settle()
+        #expect(rig.turnRoots.dropFirst(asked).allSatisfy { $0 == "/new-root" })
+        #expect(rig.model.files.map(\.path) == ["turn2.swift"])
+    }
+
+    /// The daemon can report the new root before the row's workspace says it moved.
+    @Test func aListWithAnotherRootReloadsTheShownTurnFromIt() async {
+        let rig = LeoTurnRig()
+        await rig.open()
+        await rig.model.setScope(two)
+        rig.client.update { $0.list = LeoTurnFixtures.list([LeoTurnFixtures.turn(2)], root: "/new-root") }
+        let asked = rig.turnRoots.count
+
+        await rig.model.refreshTurns()
+        await rig.model.settle()
+
+        #expect(rig.turnRoots.dropFirst(asked).contains("/new-root"))
+        #expect(rig.model.files.map(\.path) == ["turn2.swift"])
+    }
 }

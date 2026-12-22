@@ -30,6 +30,8 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
     private struct LoadKey: Equatable {
         var file: LeoChangedFile?
         var scope: LeoDiffScope
+        /// Two worktrees give the same files: a move still loads again.
+        var root: String?
     }
 
     let diff: LeoDiffViewController
@@ -245,7 +247,7 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
             return
         }
         let path = model.selectedPath
-        let key = LoadKey(file: path.flatMap { path in model.files.first { $0.path == path } }, scope: model.effectiveScope)
+        let key = LoadKey(file: path.flatMap { path in model.files.first { $0.path == path } }, scope: model.effectiveScope, root: model.pathRoot)
         if path == shownPath {
             // Once a file shows, the diff follows its refreshes itself.
             guard let path, diff.content == nil, key != loaded else { return }

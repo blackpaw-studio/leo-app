@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import Testing
 
@@ -46,20 +47,27 @@ struct LeoTurnRepo {
     }
 
     /// The turn's diff view, its documents from `store`. `filesRoot` is where the Files browser is.
-    func show(_ path: String = "a.swift", store: LeoEditorDocumentStore, filesRoot: String? = nil) async -> LeoDiffViewRig {
-        let turnSource = Self.source(at: root)
+    func show(
+        _ path: String = "a.swift", store: LeoEditorDocumentStore, filesRoot: String? = nil,
+        client: LeoFakeTurnSnapshotsClient = LeoFakeTurnSnapshotsClient(),
+        workspace: AnyPublisher<String?, Never> = Just(nil).eraseToAnyPublisher(),
+        onDependencies: (LeoDiffViewDependencies) -> Void = { _ in }
+    ) async -> LeoDiffViewRig {
+        let root = root
         let filesSource = Self.source(at: filesRoot ?? root)
-        let client = LeoFakeTurnSnapshotsClient { $0.list = LeoTurnFixtures.list([], root: root) }
+        client.update { $0.list = LeoTurnFixtures.list([], root: root) }
         let rig = LeoDiffViewRig(
             documents: .store(store, makeAccess: { _ in LeoFileAccessor.local() }),
             changesConfigure: {
                 $0.source = { filesSource }
                 $0.turns = { LeoAgentTurns(client: client, agent: "alfred") }
-                $0.turnSource = { _ in turnSource }
+                $0.turnSource = { Self.source(at: $0 ?? root) }
+                $0.workspace = workspace
             },
             configure: { dependencies in
                 let model = dependencies.model
                 dependencies.texts = { model.activeSource() as? any LeoDiffTextSource }
+                onDependencies(dependencies)
             })
         await rig.changes.model.open()
         await rig.changes.model.setScope(.turn(range))
@@ -183,6 +191,45 @@ struct LeoChangesTurnRevertTests {
         #expect(try turn.repo.read("a.swift") == LeoTurnRepo.text([30: "let thirty = 30"]))
         #expect(try String(contentsOfFile: other + "/a.swift", encoding: .utf8) == LeoTurnRepo.ended)
         #expect(rig.changes.model.pathRoot == turn.root, "Open in Editor resolves there too")
+        await rig.close()
+    }
+
+    /// Both worktrees hold the turn's commits, so the old one would still read after the agent left.
+    @Test func afterTheAgentMovesRevertWritesInTheNewWorktree() async throws {
+        let turn = try await LeoTurnRepo.make()
+        let other = LeoExecTestSupport.realPath(try LeoExecTestSupport.temporaryDirectory()) + "/tree"
+        defer {
+            turn.repo.cleanup()
+            try? FileManager.default.removeItem(atPath: (other as NSString).deletingLastPathComponent)
+        }
+        _ = try await turn.repo.git(["worktree", "add", "-q", "--detach", other])
+        let client = LeoFakeTurnSnapshotsClient()
+        let workspace = CurrentValueSubject<String?, Never>(turn.root)
+        var dependencies: LeoDiffViewDependencies?
+        let rig = await turn.show(
+            store: LeoEditorDocumentStore(), client: client, workspace: workspace.eraseToAnyPublisher(),
+            onDependencies: { dependencies = $0 })
+        // The tab's own diff, which is what reloads one left on "Loading…".
+        let host = LeoChangesDiffHostViewController(dependencies: try #require(dependencies))
+        func shows(_ root: String) async -> Bool {
+            // Each settle awaits the git it started; the host follows the model a main-queue turn later.
+            for _ in 0..<100 where host.diff.content?.heldDocument?.fileID.path != root + "/a.swift" {
+                await rig.changes.model.settle()
+                await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+                await host.diff.settle()
+            }
+            return host.diff.content?.heldDocument?.fileID.path == root + "/a.swift"
+        }
+        try #require(await shows(turn.root))
+
+        client.update { $0.list = LeoTurnFixtures.list([], root: other) }
+        workspace.send(other)
+        try #require(await shows(other))
+        await host.diff.revertHunk(at: 0)
+
+        #expect(try turn.repo.read("a.swift") == LeoTurnRepo.ended, "the old worktree is left alone")
+        #expect(try String(contentsOfFile: other + "/a.swift", encoding: .utf8) == LeoTurnRepo.text([30: "let thirty = 30"]))
+        await host.close()
         await rig.close()
     }
 

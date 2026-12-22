@@ -56,12 +56,20 @@ extension LeoChangesModel {
     private func publishTurns(_ list: LeoTurnList?, request: Int) {
         guard request > turnListPublished, !isStopped else { return }
         turnListPublished = request
-        if list != turnList { turnList = list }
+        guard list != turnList else { return }
+        let moved = if let old = turnList?.root, let new = list?.root { old != new } else { false }
+        turnList = list
+        if moved, shownTurn != nil { reloadTurn() }
     }
 
     /// A turn's two snapshots never change, so its diff is read once (again only for ⌘R, "Show All"
     /// or a batch that failed). Every refresh then brings the Files badges up to date.
     func performTurn(_ reason: RefreshReason, generation current: Int) async {
+        // The list names the root: without one (the workspace just moved), ask before reading anything.
+        if turnList == nil {
+            await refreshTurns()
+            guard current == generation else { return }
+        }
         guard !isStopped, let source = activeSource() else { return sourceIsMissing() }
         if changeSet == nil || !unloaded.isEmpty || reason == .manual || reason == .showAll {
             await loadTurn(reason, source: source, generation: current)

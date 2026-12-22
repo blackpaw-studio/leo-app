@@ -271,6 +271,10 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         root = nil
         rootPrefix = ""
         turnRoot = nil
+        // The old tree's turn list still reads there (worktrees share commits), and answers on the way are its.
+        turnList = nil
+        turnListGeneration += 1
+        turnListPublished = turnListGeneration
         changeSet = nil
         listSignatures = [:]
         unloaded = []
@@ -459,6 +463,21 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
             defer { self?.pendingTriggers -= 1 }
             await self?.refresh(reason)
         }
+    }
+
+    /// The turns are another tree's now: the shown one is read again, from the new root.
+    func reloadTurn() {
+        generation += 1
+        loadTask?.cancel()
+        loadTask = nil
+        turnRoot = nil
+        changeSet = nil
+        listSignatures = [:]
+        unloaded = []
+        showsAllFiles = false
+        lastProbe = nil
+        phase = .idle
+        if isOpen { trigger(.open) }
     }
 
     /// Reads the turn list again, once Changes has been opened.
