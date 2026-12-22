@@ -140,6 +140,34 @@ struct LeoChangesTurnBarTests {
         await shown.close()
     }
 
+    /// The daemon refuses some turns outright (a nested repository, a filter driver), finished or not.
+    @Test func aCompletedTurnTheDaemonWontUndoKeepsUndoDisabled() async {
+        let turn = LeoTurnSnapshot(seq: 1, outcome: .completed, undoable: false, baselineCommit: "base1", endCommit: "end1")
+        let shown = await Shown([turn])
+        await shown.showTurn(1)
+
+        #expect(!shown.bar.undoButton.isHidden && !shown.bar.undoButton.isEnabled)
+        #expect(!shown.rig.model.turnUndo.canUndo(1))
+        shown.bar.undoButton.performClick(nil)
+        await shown.synced()
+        #expect(shown.prompts.isEmpty && shown.rig.client.changeCalls.isEmpty)
+        await shown.close()
+    }
+
+    /// The list can still offer Redo while the daemon is finishing an interrupted restore.
+    @Test func aRefusedRedoSaysWhy() async {
+        let shown = await Shown([LeoTurnFixtures.turn(1, undone: true, redoable: true)])
+        await shown.showTurn(1)
+        shown.rig.client.update { $0.changeFailure = LeoTurnError.notRedoable }
+
+        shown.bar.redoButton.performClick(nil)
+        await leoWaitUntil { !shown.notices.isEmpty }
+
+        #expect(shown.rig.client.changeCalls == [.redo(1)])
+        #expect(shown.notices == [LeoTurnChangeNotice(title: "Couldn\u{2019}t redo the turn", message: "This undo can't be redone.")])
+        await shown.close()
+    }
+
     @Test func theSheetsListEveryPathAndUndoIsNotTheDefault() {
         let paths = (0..<40).map { "folder/file\($0).swift" }
         let alert = LeoTurnUndoSheets.confirmation(LeoTurnUndoPrompt(seq: 1, fileCount: 40, paths: paths))
