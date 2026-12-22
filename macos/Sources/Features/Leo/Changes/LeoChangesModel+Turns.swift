@@ -47,6 +47,13 @@ extension LeoChangesModel {
         publishTurns(list)
     }
 
+    /// An Undo or Redo ran: the turn list (what can be undone now) and the Files badges are read
+    /// again. The turn's own diff is between two snapshots and stays.
+    func turnFilesMayHaveChanged() async {
+        await refreshTurns()
+        await refresh(.agentIdle)
+    }
+
     private func publishTurns(_ list: LeoTurnList?) {
         if list != turnList { turnList = list }
     }

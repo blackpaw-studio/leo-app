@@ -67,6 +67,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     let session: LeoReviewSession
     /// Stage, unstage, commit and discard (the Uncommitted scope's light git).
     let git: LeoChangesGitController
+    /// Undo Turn and Redo (the `.turn` scope).
+    let turnUndo: LeoTurnUndoController
 
     let dependencies: LeoChangesDependencies
     var root: String?
@@ -134,11 +136,14 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
         now = dependencies.now
         session = dependencies.session
         git = LeoChangesGitController(dependencies: dependencies)
+        turnUndo = LeoTurnUndoController(dependencies: dependencies)
         git.attach(to: self)
+        turnUndo.attach(to: self)
         session.attach()
         // This window's views redraw when the shared review changes.
         session.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
         git.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
+        turnUndo.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &subscriptions)
         dependencies.agentWorking.sink { [weak self] in self?.agentWorkingChanged($0) }.store(in: &subscriptions)
         dependencies.documentSaves.sink { [weak self] in self?.documentSaved($0) }.store(in: &subscriptions)
         dependencies.connection.removeDuplicates().sink { [weak self] in self?.connectionChanged($0) }.store(in: &subscriptions)
