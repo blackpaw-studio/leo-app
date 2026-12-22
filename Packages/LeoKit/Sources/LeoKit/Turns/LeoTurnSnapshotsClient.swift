@@ -35,16 +35,14 @@ public protocol LeoTurnSnapshotsClient: Sendable {
     func redoTurn(agent: String, seq: Int) async throws -> LeoTurnSnapshot
 }
 
-/// The turn routes over any transport; the socket serves them unprefixed,
-/// the web listener under `/api/v1`.
+/// The turn routes over any transport. The socket and the web listener both
+/// serve them under `/api/v1` only.
 public struct LeoTurnSnapshotsHTTPClient: LeoTurnSnapshotsClient {
-    public let prefix: String
     public let defaultTimeout: TimeInterval
     public let mutationTimeout: TimeInterval
     private let transport: any LeoChatTransport
 
-    public init(prefix: String, transport: any LeoChatTransport, defaultTimeout: TimeInterval = 10, mutationTimeout: TimeInterval = 30) {
-        self.prefix = prefix
+    public init(transport: any LeoChatTransport, defaultTimeout: TimeInterval = 10, mutationTimeout: TimeInterval = 30) {
         self.transport = transport
         self.defaultTimeout = defaultTimeout
         self.mutationTimeout = mutationTimeout
@@ -65,7 +63,7 @@ public struct LeoTurnSnapshotsHTTPClient: LeoTurnSnapshotsClient {
     }
 
     private func path(_ agent: String) throws -> String {
-        "\(prefix)/agents/\(try LeoSocketDaemonClient.pathSegment(agent))/turns"
+        "\(LeoConfigHTTPClient.webPrefix)/agents/\(try LeoSocketDaemonClient.pathSegment(agent))/turns"
     }
 
     private func change(agent: String, seq: Int, action: String) async throws -> LeoTurnSnapshot {
@@ -79,7 +77,7 @@ public struct LeoTurnSnapshotsHTTPClient: LeoTurnSnapshotsClient {
         return try LeoDaemonEnvelope<Payload>.decode(response.body).value()
     }
 
-    /// A refusal's own fields, at the top level or inside `data`.
+    /// A refusal's code and message, with its details under `data`.
     private struct Refusal: Decodable {
         struct Detail: Decodable {
             let paths: [String]?
@@ -87,21 +85,19 @@ public struct LeoTurnSnapshotsHTTPClient: LeoTurnSnapshotsClient {
         }
         let code: String?
         let error: String?
-        let paths: [String]?
-        let reason: String?
         let data: Detail?
     }
 
     private static func error(_ response: LeoHTTPResponse) -> any Error {
         let refusal = try? JSONDecoder().decode(Refusal.self, from: response.body)
-        let paths = refusal?.paths ?? refusal?.data?.paths ?? []
+        let paths = refusal?.data?.paths ?? []
         switch refusal?.code {
         case "drifted": return LeoTurnError.drifted(paths: paths)
         case "partial": return LeoTurnError.partial(paths: paths)
         case "not_undoable": return LeoTurnError.notUndoable
         case "not_redoable": return LeoTurnError.notRedoable
         case "running": return LeoTurnError.running
-        case "unsupported": return LeoTurnError.unsupported(reason: refusal?.reason ?? refusal?.data?.reason ?? "")
+        case "unsupported": return LeoTurnError.unsupported(reason: refusal?.data?.reason ?? "")
         default:
             return LeoDaemonError.daemon(
                 code: refusal?.code ?? LeoSocketDaemonClient.controlCode(forStatus: response.status),
@@ -115,7 +111,6 @@ public struct LeoTurnSnapshotsHTTPClient: LeoTurnSnapshotsClient {
 extension LeoSocketDaemonClient: LeoTurnSnapshotsClient {
     private var turnClient: LeoTurnSnapshotsHTTPClient {
         LeoTurnSnapshotsHTTPClient(
-            prefix: LeoConfigHTTPClient.socketPrefix,
             transport: LeoSocketChatTransport(socketPath: socketPath, transport: transport),
             defaultTimeout: defaultTimeout, mutationTimeout: mutationTimeout
         )
@@ -133,7 +128,7 @@ extension LeoSocketDaemonClient: LeoTurnSnapshotsClient {
 extension LeoWebDaemonClient: LeoTurnSnapshotsClient {
     private var turnClient: LeoTurnSnapshotsHTTPClient {
         LeoTurnSnapshotsHTTPClient(
-            prefix: LeoConfigHTTPClient.webPrefix, transport: transport,
+            transport: transport,
             defaultTimeout: defaultTimeout, mutationTimeout: mutationTimeout
         )
     }

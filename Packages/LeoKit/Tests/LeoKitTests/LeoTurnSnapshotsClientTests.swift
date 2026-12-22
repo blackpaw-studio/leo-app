@@ -19,8 +19,6 @@ struct LeoTurnSnapshotsClientTests {
     enum Wire: String, CaseIterable, Sendable {
         case socket, web
 
-        var prefix: String { self == .socket ? "" : "/api/v1" }
-
         func client(_ script: [(Int, String)]) -> (client: any LeoTurnSnapshotsClient, requests: @Sendable () async -> [LeoHTTPRequest]) {
             switch self {
             case .socket:
@@ -49,7 +47,7 @@ struct LeoTurnSnapshotsClientTests {
         #expect(turn.baselineCommit == "aaa111" && turn.endCommit == "bbb222")
         #expect(turn.startedAt == Date(timeIntervalSince1970: 1_797_847_200))
         let sent = try #require(await requests().first)
-        #expect(sent.method == "GET" && sent.path == "\(wire.prefix)/agents/alpha/turns")
+        #expect(sent.method == "GET" && sent.path == "/api/v1/agents/alpha/turns")
     }
 
     @Test func aRunningTurnHasNoEndCommitAndAMissingRootIsNil() async throws {
@@ -87,7 +85,7 @@ struct LeoTurnSnapshotsClientTests {
 
         let sent = await requests()
         #expect(sent.map(\.method) == ["POST", "POST"])
-        #expect(sent.map(\.path) == ["\(wire.prefix)/agents/alpha/turns/7/undo", "\(wire.prefix)/agents/alpha/turns/7/redo"])
+        #expect(sent.map(\.path) == ["/api/v1/agents/alpha/turns/7/undo", "/api/v1/agents/alpha/turns/7/redo"])
     }
 
     @Test func theAgentNameIsEncodedAsOnePathSegment() async throws {
@@ -100,14 +98,12 @@ struct LeoTurnSnapshotsClientTests {
     }
 
     static let errors: [(Int, String, LeoTurnError)] = [
-        (409, #"{"ok":false,"code":"drifted","paths":["a.txt","b/c"]}"#, .drifted(paths: ["a.txt", "b/c"])),
-        (409, #"{"ok":false,"code":"drifted","data":{"paths":["a.txt"]}}"#, .drifted(paths: ["a.txt"])),
+        (409, #"{"ok":false,"code":"drifted","data":{"paths":["a.txt","b/c"]}}"#, .drifted(paths: ["a.txt", "b/c"])),
         (409, #"{"ok":false,"code":"not_undoable","error":"no"}"#, .notUndoable),
         (409, #"{"ok":false,"code":"not_redoable"}"#, .notRedoable),
         (409, #"{"ok":false,"code":"running"}"#, .running),
-        (422, #"{"ok":false,"code":"unsupported","reason":"not_git"}"#, .unsupported(reason: "not_git")),
         (422, #"{"ok":false,"code":"unsupported","data":{"reason":"harness"}}"#, .unsupported(reason: "harness")),
-        (500, #"{"ok":false,"code":"partial","paths":["x"]}"#, .partial(paths: ["x"])),
+        (500, #"{"ok":false,"code":"partial","data":{"paths":["x"]}}"#, .partial(paths: ["x"])),
         (500, #"{"ok":false,"code":"partial"}"#, .partial(paths: []))
     ]
 
