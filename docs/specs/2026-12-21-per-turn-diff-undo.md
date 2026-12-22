@@ -32,7 +32,10 @@ Show what an agent changed during each of its recent turns, and let the user und
 - **Scope menu** (Changes): a "Turns" section under All / Uncommitted, with up to 10 entries labeled with the prompt preview and relative time. It is hidden when the daemon reports `unsupported`.
 - **Turn view:** reuses the existing diff UI. A banner shows "Shared workspace: other agents were active during this turn" when `shared` is set. Per-hunk Revert works as it does today.
 - **Undo Turn** button in the turn view's header, enabled only when `undoable`. It opens a confirmation listing the file count and paths. On `drifted` it shows the conflicting paths and changes nothing. After an undo the turn is marked "Undone" with a **Redo** button.
-- **Refresh:** the turn list refreshes on `agent_turn_completed` and on working→idle, like Changes today.
+- **Refresh:** the turn list refreshes on `agent_turns_changed` (sent after the refs are written), `agent_turn_completed` and working→idle.
+- **Unsaved edits:** Undo and Redo refuse up front when any of the turn's paths has unsaved edits in an open tab ("Save or undo your edits first"), as Discard already does.
+- **Partial failure:** on `partial`, show the paths that weren't restored and offer Redo.
+- **Root:** turn paths resolve against the daemon's `root`, never the Files browser root.
 - No iOS changes.
 
 ## Out of scope
