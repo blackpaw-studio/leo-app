@@ -20,11 +20,17 @@ struct LeoDiffContent {
     var headText: String?
     /// The index's text, in Uncommitted (the hunks' stage chips and a hunk's stage state); nil elsewhere.
     var indexText: String?
+    /// A turn's working file under the turn's root, which a hunk's Revert writes into. The new side
+    /// is the turn's fixed version, so this is held but never shown.
+    var revertDocument: LeoEditorDocument?
 
     var document: LeoEditorDocument? {
         if case .document(let document) = newSide { return document }
         return nil
     }
+
+    /// The document this content has a hold on: the shown one, or the one Revert writes into.
+    var heldDocument: LeoEditorDocument? { document ?? revertDocument }
 }
 
 /// The git a diff view reads beyond the change set: a file's versions, and
@@ -112,7 +118,7 @@ extension LeoDiffViewDependencies {
         var documents = LeoDiffDocuments.store(documents, makeAccess: makeAccess)
         documents.keepEdits = keepEdits
         return LeoDiffViewDependencies(
-            model: model, texts: { model.dependencies.source() as? any LeoDiffTextSource },
+            model: model, texts: { model.activeSource() as? any LeoDiffTextSource },
             documents: documents, openInEditor: openInEditor)
     }
 }
@@ -141,7 +147,7 @@ enum LeoDiffLoader {
             return (.message("This file has no changes in this scope"), nil)
         }
         if let message = message(for: file, sizes: model.binarySizes[path]) { return (.message(message), nil) }
-        guard let texts = dependencies.texts(), let root = model.root else { return (.message("Git isn't reachable on this machine right now"), nil) }
+        guard let texts = dependencies.texts(), let root = model.pathRoot else { return (.message("Git isn't reachable on this machine right now"), nil) }
         let versions = await texts.versions(of: file.diff, in: set)
         let scope = model.effectiveScope
         do {
@@ -159,8 +165,9 @@ enum LeoDiffLoader {
                     await dependencies.documents.release(document)
                     return (.message(message), nil)
                 }
-                let content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head, indexText: index)
-                return (.content(content), content.document)
+                var content = LeoDiffContent(file: file, scope: scope, oldText: old, newSide: side, headText: head, indexText: index)
+                if case .turn = scope { content.revertDocument = await revertDocument(for: file, root: root, dependencies: dependencies) }
+                return (.content(content), content.heldDocument)
             }
         } catch {
             return (.message("Couldn't load this file: \(error.localizedDescription)"), nil)
@@ -236,7 +243,11 @@ enum LeoDiffLoader {
         of file: LeoChangedFile, scope: LeoDiffScope, versions: LeoFileVersions, root: String, dependencies: LeoDiffViewDependencies
     ) async throws -> LeoDiffContent.NewSide? {
         if file.diff.status == .deleted { return .text("") }
-        if case .commit = scope {
+        let isFixed = switch scope {
+        case .commit, .turn: true
+        case .allChanges, .uncommitted: false
+        }
+        if isFixed {
             switch try await versions.head() {
             case .absent: return .text("")
             case .text(let text): return .text(text)
@@ -245,6 +256,19 @@ enum LeoDiffLoader {
         }
         let fileID = LeoEditorFileID(host: dependencies.model.dependencies.host, path: (root as NSString).appendingPathComponent(file.path))
         return .document(try await dependencies.documents.acquire(fileID))
+    }
+
+    /// The working file a turn's Revert writes into, under the turn's root. Nil, which disables
+    /// Revert, when the turn deleted it or it can't be opened as text.
+    private static func revertDocument(for file: LeoChangedFile, root: String, dependencies: LeoDiffViewDependencies) async -> LeoEditorDocument? {
+        guard file.diff.status != .deleted, !isLossy(file) else { return nil }
+        let fileID = LeoEditorFileID(host: dependencies.model.dependencies.host, path: (root as NSString).appendingPathComponent(file.path))
+        guard let document = try? await dependencies.documents.acquire(fileID) else { return nil }
+        guard document.readOnlyReason == nil else {
+            await dependencies.documents.release(document)
+            return nil
+        }
+        return document
     }
 }
 

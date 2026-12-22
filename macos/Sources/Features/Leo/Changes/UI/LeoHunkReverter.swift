@@ -42,6 +42,9 @@ final class LeoHunkReverter {
         let head: String?
         /// The worktree text the hunk was computed from (never the text now).
         let shown: String
+        /// The text the write replaces, and Undo puts back; nil when that is `shown`. A turn's diff
+        /// shows the turn's end, so it passes the file as it is now.
+        var expecting: String?
     }
 
     static let undoActionName = "Revert Hunk"
@@ -76,9 +79,10 @@ final class LeoHunkReverter {
             notice = nil
             return
         }
-        switch await document.replaceSaved(with: reverted, expecting: request.shown) {
+        let expecting = request.expecting ?? request.shown
+        switch await document.replaceSaved(with: reverted, expecting: expecting) {
         case .saved(let version):
-            remember(UndoEntry(document: document, previous: request.shown, reverted: reverted, version: version))
+            remember(UndoEntry(document: document, previous: expecting, reverted: reverted, version: version))
             notice = .reverted
         case .savedWithEditsPending: notice = .editsPending
         case .stale: notice = .noLongerApplies

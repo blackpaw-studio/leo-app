@@ -12,6 +12,9 @@ extension LeoChangesModel {
         if case .turn(let range) = scope { range } else { nil }
     }
 
+    /// The folder the shown paths are relative to: the turn's own in a turn, never the Files root.
+    var pathRoot: String? { shownTurn == nil ? root : turnRoot }
+
     /// The git the shown scope reads: a turn's own, else the row's.
     func activeSource() -> (any LeoChangesSource)? {
         guard shownTurn != nil else { return dependencies.source() }

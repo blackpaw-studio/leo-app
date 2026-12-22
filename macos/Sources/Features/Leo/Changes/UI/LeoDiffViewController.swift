@@ -273,7 +273,7 @@ final class LeoDiffViewController: NSViewController {
     /// something else or closes.
     func show(_ content: LeoDiffContent) {
         _ = view
-        let previousDocument = self.content?.document
+        let previousDocument = self.content?.heldDocument
         // Another file's blame answers aren't this one's.
         if content.file.path != self.content?.file.path {
             blames = LeoDiffBlameCache()
@@ -306,7 +306,7 @@ final class LeoDiffViewController: NSViewController {
     /// No texts to show side by side: just why.
     private func showMessage(_ message: String, path: String) {
         _ = view
-        if let document = content?.document { releaseLater(document) }
+        if let document = content?.heldDocument { releaseLater(document) }
         tearDownSides()
         content = nil
         layout = nil
@@ -359,7 +359,7 @@ final class LeoDiffViewController: NSViewController {
     /// Lets go of everything shown: the tab is closing.
     func close() async {
         loadTask?.cancel()
-        let document = content?.document
+        let document = content?.heldDocument
         tearDownSides()
         content = nil
         if let document { await release(document, evenIfNoTabTookIt: true) }
@@ -1042,7 +1042,7 @@ final class LeoDiffViewController: NSViewController {
             offlineMachine: model.isOffline ? model.git.machineName : nil,
             isLossyPath: LeoDiffLoader.isLossy(content.file),
             isBufferDirty: content.document?.isDirty == true, hidesWhitespace: hidesWhitespace ?? model.hideWhitespace,
-            hasWorkingFile: content.document != nil, isInline: viewMode == .inline,
+            hasWorkingFile: content.heldDocument != nil, isInline: viewMode == .inline,
             isStageStateUnavailable: content.scope == .uncommitted && content.indexText == nil)
         return LeoHunkActions.actions(for: context)
     }

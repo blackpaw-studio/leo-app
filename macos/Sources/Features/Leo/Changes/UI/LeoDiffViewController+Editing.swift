@@ -88,12 +88,13 @@ extension LeoDiffViewController {
     /// All changes tells a committed hunk (back to the merge-base) from an uncommitted or mixed
     /// one (back to HEAD only).
     func revertHunk(at index: Int) async {
-        guard let content, let document = content.document, let shown = shownText, hunks.indices.contains(index) else { return }
+        guard let content, let document = content.heldDocument, let shown = shownText, hunks.indices.contains(index) else { return }
         let hunk = hunks[index]
         // The table decides whether Revert is offered: disabled until the stage state is known.
         guard revertState(at: index) == (true, nil) else { return }
         revertNoticeLine = max(1, LeoPatchBuilder.changedRange(of: hunk, side: .new).lowerBound)
         var head: String?
+        var expecting: String?
         switch content.scope {
         case .uncommitted:
             let fresh = await currentIndexText(of: content)
@@ -110,14 +111,21 @@ extension LeoDiffViewController {
                 (try? LeoHunkClassifier.origin(hunk: hunk, mergeBase: base, head: headText, worktree: shown)) ?? .mixed
             }.value
             head = origin == .committed ? nil : headText
-        case .commit, .turn:
+        case .turn:
+            // The new side is the turn's end, which the working file may have moved past: the hunk is
+            // found in the file as it is now, and only over exactly that text is anything written.
+            _ = await document.checkDisk()
+            guard isShowing(hunk, at: index, of: document) else { return }
+            expecting = document.text
+        case .commit:
             return
         }
-        await reverter.revert(LeoHunkReverter.Request(hunk: hunk, base: content.oldText, head: head, shown: shown), in: document)
+        await reverter.revert(
+            LeoHunkReverter.Request(hunk: hunk, base: content.oldText, head: head, shown: shown, expecting: expecting), in: document)
     }
 
     private func isShowing(_ hunk: LeoHunk, at index: Int, of document: LeoEditorDocument) -> Bool {
-        content?.document === document && hunks.indices.contains(index) && hunks[index] == hunk
+        content?.heldDocument === document && hunks.indices.contains(index) && hunks[index] == hunk
     }
 
     /// The index's text as it is now (a fresh read, which every header then follows); nil when it

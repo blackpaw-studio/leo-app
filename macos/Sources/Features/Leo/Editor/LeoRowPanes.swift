@@ -225,7 +225,7 @@ enum LeoRowKey: Hashable, Sendable {
     /// Open in Editor from the Changes tab: the repository-relative `path` in the focused group,
     /// at the 1-based `line`.
     func openChangedFile(_ path: String, line: Int?) {
-        guard let changes, let root = changes.root else { return }
+        guard let changes, let root = changes.pathRoot else { return }
         let fileID = LeoEditorFileID(host: changes.dependencies.host, path: (root as NSString).appendingPathComponent(path))
         showEditor()
         let group = focused
