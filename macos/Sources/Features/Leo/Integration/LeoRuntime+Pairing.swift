@@ -22,7 +22,19 @@ final class LeoPairingSocketBook: @unchecked Sendable {
 }
 
 extension LeoRuntime {
-    static let pairingKeychainService = "studio.blackpaw.leo.mac.daemon"
+    nonisolated static let pairingKeychainService = "studio.blackpaw.leo.mac.daemon"
+
+    nonisolated static let pairingKeychainServiceKey = "LEO_PAIRING_KEYCHAIN_SERVICE"
+
+    /// The Keychain service holding the device token. A DEBUG build takes
+    /// `LEO_PAIRING_KEYCHAIN_SERVICE` when set, so a test run never touches
+    /// the item the released app keeps under the shared name.
+    nonisolated static func pairingService(environment: [String: String]) -> String {
+        #if DEBUG
+        if let name = environment[pairingKeychainServiceKey], !name.isEmpty { return name }
+        #endif
+        return pairingKeychainService
+    }
 
     /// This Mac's device pairing: tickets from `leo pair --json` (local CLI or
     /// one-off ssh), codes redeemed over each machine's socket (unauthenticated),
@@ -31,7 +43,9 @@ extension LeoRuntime {
     nonisolated static func makePairing(
         cli: LeoCLI, defaults: UserDefaults, processRunner: any LeoProcessRunning, sshExecutable: String,
         localTransport: any LeoDaemonTransport, sockets: LeoPairingSocketBook,
-        secrets: any LeoSecretStoring = LeoKeychainStore(service: pairingKeychainService, useDataProtectionKeychain: false),
+        secrets: any LeoSecretStoring = LeoKeychainStore(
+            service: pairingService(environment: ProcessInfo.processInfo.environment), useDataProtectionKeychain: false
+        ),
         computerName: String = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
     ) -> LeoDevicePairingCoordinator {
         let hosts = LeoHostStore(defaults: defaults)
