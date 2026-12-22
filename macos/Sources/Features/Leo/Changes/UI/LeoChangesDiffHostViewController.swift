@@ -48,8 +48,18 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
     private var isClosed = false
     /// The floating review bar over the bottom of the diff (05a).
     let reviewBar = LeoReviewBarView()
+    /// Over the diff in the turn scope only.
+    let turnBar = LeoTurnBarView()
+    private let turnPresenter: LeoTurnUndoPresenter
+    /// The content sits under the turn bar while it shows, else at the top.
+    private var topWithoutBar: [NSLayoutConstraint] = []
+    private var topUnderBar: [NSLayoutConstraint] = []
 
-    init(dependencies: LeoDiffViewDependencies, fileList: LeoChangesFileListControl = .none) {
+    init(
+        dependencies: LeoDiffViewDependencies, fileList: LeoChangesFileListControl = .none,
+        turnPresenter: LeoTurnUndoPresenter = .sheets
+    ) {
+        self.turnPresenter = turnPresenter
         model = dependencies.model
         diff = LeoDiffViewController(dependencies: dependencies)
         summary = LeoChangesPlaceholderViewController(model: dependencies.model)
@@ -71,7 +81,6 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
             child.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(child)
             NSLayoutConstraint.activate([
-                child.topAnchor.constraint(equalTo: root.topAnchor),
                 child.bottomAnchor.constraint(equalTo: root.bottomAnchor),
                 child.leadingAnchor.constraint(equalTo: root.leadingAnchor),
                 child.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -88,9 +97,51 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
             preferredWidth,
         ])
         wireReviewBar()
+        addTurnBar(to: root)
         view = root
         updateVisibility()
         updateReviewBar()
+        updateTurnBar()
+    }
+
+    private func addTurnBar(to root: NSView) {
+        turnBar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(turnBar)
+        NSLayoutConstraint.activate([
+            turnBar.topAnchor.constraint(equalTo: root.topAnchor),
+            turnBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            turnBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+        ])
+        let content = [diff.view, summary.view]
+        topWithoutBar = content.map { $0.topAnchor.constraint(equalTo: root.topAnchor) }
+        topUnderBar = content.map { $0.topAnchor.constraint(equalTo: turnBar.bottomAnchor) }
+        turnBar.onUndo = { [weak self] seq in Task { await self?.undoTurn(seq) } }
+        turnBar.onRedo = { [weak self] seq in Task { await self?.redoTurn(seq) } }
+    }
+
+    private func updateTurnBar() {
+        guard isViewLoaded else { return }
+        let state = LeoTurnBarState.of(model)
+        turnBar.isHidden = state == nil
+        if let state { turnBar.apply(state) }
+        NSLayoutConstraint.deactivate(state == nil ? topUnderBar : topWithoutBar)
+        NSLayoutConstraint.activate(state == nil ? topWithoutBar : topUnderBar)
+    }
+
+    private func undoTurn(_ seq: Int) async {
+        let outcome = await model.turnUndo.undo(seq) { [weak self] prompt in
+            await self?.turnPresenter.confirm(prompt, self?.view.window) ?? false
+        }
+        await report(outcome, of: seq, isRedo: false)
+    }
+
+    private func redoTurn(_ seq: Int) async {
+        await report(await model.turnUndo.redo(seq), of: seq, isRedo: true)
+    }
+
+    private func report(_ outcome: LeoTurnChangeOutcome, of seq: Int, isRedo: Bool) async {
+        guard !isClosed, let notice = LeoTurnChangeNotice.of(outcome, isRedo: isRedo) else { return }
+        if await turnPresenter.report(notice, view.window) { await redoTurn(seq) }
     }
 
     private static let reviewBarWidth: CGFloat = 720
@@ -141,6 +192,7 @@ final class LeoChangesDiffHostViewController: NSViewController, LeoChangesTabCon
         barSubscription = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.updateReviewBar()
             self?.updateFileNavigation()
+            self?.updateTurnBar()
         }
     }
 
