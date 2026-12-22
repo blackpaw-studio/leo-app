@@ -15,13 +15,13 @@ Show what an agent changed during each of its recent turns, and let the user und
 ## Split of ownership
 
 - **Daemon (leo repo, owned by the `leo` agent):** takes the snapshots, computes the diffs, performs the undo. It writes its own spec against the contract below.
-- **App (this repo):** renders the turns and diffs, and calls the routes. It runs no git for turn scopes.
+- **App (this repo):** renders the turns and diffs, and calls the routes. For the diff it reuses its existing git commit-range path on `baseline_commit..end_commit`, which the daemon exposes per turn.
 
 ## Daemon contract (what the app relies on)
 
 1. **Snapshots.** At each turn end (Stop / Interrupt / StopFailure), the daemon writes a tree snapshot of tracked plus untracked non-ignored files. It uses a temp index and never touches the user's index or stash, and stores it at `refs/leo/turns/<agent-id>/<seq>`. A best-effort snapshot at the first UserPromptSubmit after idle becomes that turn's baseline, so the user's edits between turns aren't blamed on the agent. The daemon keeps the last 10 turns per agent and prunes older ones.
 2. **List turns:** returns, per agent and newest first: seq, prompt preview, start and end time, outcome, files changed, +/−, an `undoable` flag, an `undone` flag, and a `shared` flag. `shared` is set when another agent or a non-isolated dispatch was active in the same workspace during the turn.
-3. **Turn diff:** returns the file list and per-file old/new contents (or a unified diff) between baseline(N) and end(N), in the same shape the app's `LeoChangeSet` already consumes.
+3. **Turn commits:** each turn exposes `baseline_commit` and `end_commit` (the snapshot commits, kept reachable by the refs) so the app can diff them with its existing git path. Final routes and JSON: the leo spec `docs/specs/2026-12-21-turn-snapshots.md`.
 4. **Undo turn N:** allowed only when N is the newest non-undone turn. It refuses with `drifted` and the list of conflicting paths if any of the turn's paths changed since end(N); it never forces. Before writing, it snapshots the current tree as a pre-undo ref. On success it restores the turn's paths to baseline(N), including deleting files the turn created and recreating files it deleted.
 5. **Redo:** restores the pre-undo ref. Available until the agent's next turn starts.
 6. **Unsupported:** the routes report `unsupported` with a reason for non-git workspaces, repos with no commits, and harnesses without turn hooks (pi, agy). Ignored files are never captured or touched.
