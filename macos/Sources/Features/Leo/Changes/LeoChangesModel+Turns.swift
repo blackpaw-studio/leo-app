@@ -27,13 +27,13 @@ extension LeoChangesModel {
         (shownTurn == nil || turnRoot == root) && gitBadges[path] != nil
     }
 
-    /// Reads the turn list. The newest request wins; a failed one keeps the last list and says
-    /// nothing about the review.
+    /// Reads the turn list. An answer newer than the published one wins; a failed request keeps the
+    /// last list, leaves older ones still on the way to answer, and says nothing about the review.
     func refreshTurns() async {
         guard !isStopped else { return }
         turnListGeneration += 1
         let current = turnListGeneration
-        guard let turns = dependencies.turns() else { return publishTurns(nil) }
+        guard let turns = dependencies.turns() else { return publishTurns(nil, request: current) }
         let list: LeoTurnList
         do {
             list = try await turns.list()
@@ -43,8 +43,7 @@ extension LeoChangesModel {
             Self.turnLogger.log("turn list failed: \(String(describing: error), privacy: .public)")
             return
         }
-        guard current == turnListGeneration, !isStopped else { return }
-        publishTurns(list)
+        publishTurns(list, request: current)
     }
 
     /// An Undo or Redo ran: the turn list (what can be undone now) and the Files badges are read
@@ -54,7 +53,9 @@ extension LeoChangesModel {
         await refresh(.agentIdle)
     }
 
-    private func publishTurns(_ list: LeoTurnList?) {
+    private func publishTurns(_ list: LeoTurnList?, request: Int) {
+        guard request > turnListPublished, !isStopped else { return }
+        turnListPublished = request
         if list != turnList { turnList = list }
     }
 

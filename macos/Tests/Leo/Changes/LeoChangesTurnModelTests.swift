@@ -196,4 +196,52 @@ struct LeoChangesTurnModelTests {
         #expect(rig.source.diffCalls.isEmpty)
         #expect(rig.model.files.first?.state == .loaded)
     }
+
+    /// The daemon's `agent_turns_changed` refresh can overtake the one an Undo asked for, and fail:
+    /// the older answer is still the newest there is.
+    @Test func aFailedNewerListRequestKeepsTheOlderAnswerStillOnTheWay() async {
+        let rig = LeoTurnRig()
+        await rig.open()
+        let gate = LeoDiffGate()
+        rig.client.update {
+            $0.list = LeoTurnFixtures.list([LeoTurnFixtures.turn(3)])
+            $0.listGate = gate
+        }
+        let asked = rig.client.listCalls
+        let older = Task { await rig.model.refreshTurns() }
+        await leoWaitUntil { rig.client.listCalls > asked }
+        rig.client.update {
+            $0.listGate = nil
+            $0.listFailure = LeoGitError.failed(status: 1, stderr: "offline")
+        }
+        await rig.model.refreshTurns()
+
+        await gate.open()
+        await older.value
+
+        #expect(rig.model.turnList?.turns.map(\.seq) == [3])
+    }
+
+    @Test func anOlderListAnswerNeverReplacesANewerOne() async {
+        let rig = LeoTurnRig()
+        await rig.open()
+        let gate = LeoDiffGate()
+        rig.client.update {
+            $0.list = LeoTurnFixtures.list([LeoTurnFixtures.turn(3)])
+            $0.listGate = gate
+        }
+        let asked = rig.client.listCalls
+        let older = Task { await rig.model.refreshTurns() }
+        await leoWaitUntil { rig.client.listCalls > asked }
+        rig.client.update {
+            $0.listGate = nil
+            $0.list = LeoTurnFixtures.list([LeoTurnFixtures.turn(4)])
+        }
+        await rig.model.refreshTurns()
+
+        await gate.open()
+        await older.value
+
+        #expect(rig.model.turnList?.turns.map(\.seq) == [4])
+    }
 }

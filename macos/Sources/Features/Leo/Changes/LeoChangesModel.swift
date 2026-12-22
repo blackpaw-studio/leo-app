@@ -78,6 +78,8 @@ struct LeoChangesScrollAnchor: Equatable, Sendable {
     var turnRoot: String?
     /// The newest turn-list request; an older answer is dropped.
     var turnListGeneration = 0
+    /// The request whose answer `turnList` holds.
+    var turnListPublished = 0
     /// Where the row's folder sits inside the repository (`git rev-parse --show-prefix`): empty at the top, else ends in a slash.
     @Published var rootPrefix = ""
     /// Sizes of loaded binaries, for their Viewed keys.
