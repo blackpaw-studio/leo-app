@@ -31,6 +31,16 @@ enum LeoWhatsNewRegistry {
                 title: "Hide stopped agents per section",
                 body: "Right-click a section header and turn on Hide Stopped. A dim \"N stopped\" row at the bottom brings them back. Needs leo 0.98 or newer on the machine.",
                 action: nil,
+                isSatisfied: nil),
+            LeoWhatsNewCard(
+                id: "turn-diff-undo",
+                // The version this ships in; check it against the tag at release.
+                // swiftlint:disable:next force_unwrapping
+                introducedIn: LeoAppVersion("0.41.9")!,
+                symbol: "arrow.uturn.backward.circle",
+                title: "See and undo what a turn changed",
+                body: "In Changes, the Compare menu lists an agent's recent turns. Open one to read its diff, and Undo Turn to put the files back. Needs a leo with turn snapshots.",
+                action: nil,
                 isSatisfied: nil)
         ]
     }

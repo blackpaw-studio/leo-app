@@ -4080,3 +4080,4 @@ Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/sho
 ## B-513 · iOS: review what an agent changed (Changes review on iOS)   [idea]
 Note: the Mac IDE Changes review (docs/specs/2026-12-05-ide-changes-review.md) keeps its scope/diff model, hunk classification, patch building, review comments and message formatting in LeoKit, so an iOS surface (read the diff, comment on lines, Send Review to the agent) can reuse them; the UI would be UIKit + TCA with touch-first hunk and comment affordances. Mac only for now.
 Source: Changes review spec (platform call)
+Also: per-turn diff and Undo Turn (docs/specs/2026-12-21-per-turn-diff-undo.md) shipped Mac-only. Its wire types and client are in LeoKit (`Turns/`); iOS needs the turn list, the turn diff and Undo/Redo in UIKit.
