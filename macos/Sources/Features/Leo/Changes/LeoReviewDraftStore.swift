@@ -5,10 +5,11 @@ import LeoKit
 /// The diff a draft's comments were written against: what the message names as the scope. It is
 /// saved with the draft so a review queued before a quit still says what it is about.
 struct LeoReviewContext: Codable, Equatable, Sendable {
-    private enum Kind: String, Codable { case allChanges, uncommitted, commit }
+    private enum Kind: String, Codable { case allChanges, uncommitted, commit, turn }
 
     private var kind: Kind
     private var commit: String?
+    private var turn: LeoTurnRange?
     var base: String?
 
     /// The scope as the diff really had it (a fallback to Uncommitted is already applied).
@@ -17,6 +18,7 @@ struct LeoReviewContext: Codable, Equatable, Sendable {
         case .allChanges: (kind, commit) = (.allChanges, nil)
         case .uncommitted: (kind, commit) = (.uncommitted, nil)
         case .commit(let sha): (kind, commit) = (.commit, sha)
+        case .turn(let range): (kind, commit, turn) = (.turn, nil, range)
         }
         self.base = base
     }
@@ -26,6 +28,7 @@ struct LeoReviewContext: Codable, Equatable, Sendable {
         case .allChanges: .allChanges
         case .uncommitted: .uncommitted
         case .commit: commit.map { .commit($0) } ?? .uncommitted
+        case .turn: turn.map { .turn($0) } ?? .uncommitted
         }
     }
 }

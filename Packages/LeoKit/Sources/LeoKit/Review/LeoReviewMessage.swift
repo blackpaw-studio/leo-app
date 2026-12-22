@@ -41,6 +41,7 @@ public enum LeoReviewMessage {
         case .allChanges: base.map { "All changes vs \($0)" } ?? "All changes"
         case .uncommitted: "Uncommitted changes"
         case .commit(let sha): "commit \(sha.prefix(7))"
+        case .turn(let range): "turn \(range.seq)"
         }
     }
 

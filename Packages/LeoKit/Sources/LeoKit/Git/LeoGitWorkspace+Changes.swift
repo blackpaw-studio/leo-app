@@ -24,6 +24,7 @@ extension LeoGitWorkspace {
         let status = try await status()
         let head = Self.headState(status.branch)
         if case .commit(let sha) = scope { return try await commitSet(sha, head: head) }
+        if case .turn(let range) = scope { return try await turnSet(range, head: head) }
 
         let base = try await baseRef()
         let comparison = try await comparison(scope, head: head, base: base)
@@ -42,6 +43,23 @@ extension LeoGitWorkspace {
         }
         return LeoChangeSet(
             scope: .commit(sha), base: nil, mergeBase: nil, head: head, files: files, capturedAt: Date())
+    }
+
+    /// A turn's files: tracked paths only, since its snapshots already hold what was untracked.
+    /// Never filtered by Hide Whitespace: an undo rewrites every listed file.
+    private func turnSet(_ range: LeoTurnRange, head: LeoChangeHeadState) async throws(LeoGitError) -> LeoChangeSet {
+        let files = try await trackedFiles(against: try Self.revision(of: range), hideWhitespace: false)
+        return LeoChangeSet(
+            scope: .turn(range), base: nil, mergeBase: nil, head: head, files: files, capturedAt: Date())
+    }
+
+    /// `baseline..end`. Both must be full object ids, as the daemon sends them: a name such as
+    /// `HEAD`, or an empty side (git reads it as HEAD), would diff something else.
+    private static func revision(of range: LeoTurnRange) throws(LeoGitError) -> String {
+        for commit in [range.baseline, range.end] where !LeoGitCommand.isObjectID(commit) {
+            throw .invalidRevision(commit)
+        }
+        return "\(range.baseline)..\(range.end)"
     }
 
     private struct Comparison {
@@ -179,7 +197,7 @@ extension LeoGitWorkspace {
         }
         let byPath = Dictionary(parsed.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var loaded: [String: LeoChangedFile] = [:]
-        for file in pending { loaded[file.path] = await loadedFile(file, diff: byPath[file.path]) }
+        for file in pending { loaded[file.path] = await loadedFile(file, diff: byPath[file.path], in: set.scope) }
         return files.map { loaded[$0.path] ?? $0 }
     }
 
@@ -191,14 +209,16 @@ extension LeoGitWorkspace {
         }
     }
 
-    private func loadedFile(_ file: LeoChangedFile, diff: LeoFileDiff?) async -> LeoChangedFile {
+    private func loadedFile(_ file: LeoChangedFile, diff: LeoFileDiff?, in scope: LeoDiffScope) async -> LeoChangedFile {
         if let diff {
             let counts = Self.lineCounts(diff)
             return LeoChangedFile(
                 diff: diff, state: .loaded, additions: file.additions ?? counts?.added, deletions: file.deletions ?? counts?.deleted)
         }
         // `git diff <rev>` has nothing for an untracked file: ask git for it as an addition.
-        if file.diff.status == .added, files != nil {
+        // A turn compares two snapshots: the working tree has no say in it.
+        let isTurn = if case .turn = scope { true } else { false }
+        if file.diff.status == .added, files != nil, !isTurn {
             let untracked = await untrackedDiff(file.path)
             if case .loaded = untracked.state { return untracked }  // else a tracked file git had nothing to say about
         }
@@ -206,6 +226,7 @@ extension LeoGitWorkspace {
     }
 
     private func diffRev(for set: LeoChangeSet) async throws(LeoGitError) -> String {
+        if case .turn(let range) = set.scope { return try Self.revision(of: range) }
         if set.head == .unborn { return try await emptyTree() }
         return set.mergeBase ?? "HEAD"
     }
@@ -230,15 +251,22 @@ extension LeoGitWorkspace {
 
     /// The file's old-side, HEAD and index blobs, each fetched the first time it is read. The
     /// old side is the scope's: the merge-base, HEAD (Uncommitted and the no-ancestor fallback),
-    /// nothing (unborn), or the commit's parent. `oldPath` is the pre-rename name.
+    /// nothing (unborn), the commit's parent, or the turn's baseline (whose HEAD and index are its
+    /// end snapshot). `oldPath` is the pre-rename name.
     public func versions(of path: String, oldPath: String? = nil, in set: LeoChangeSet) -> LeoFileVersions {
         let basePath = oldPath ?? path
         let isCommit = if case .commit = set.scope { true } else { false }
-        let unborn = set.head == .unborn
+        let isFixed = switch set.scope {
+        case .commit, .turn: true
+        case .allChanges, .uncommitted: false
+        }
+        // A turn's snapshots exist whatever HEAD is.
+        let unborn = set.head == .unborn && !isFixed
         let (old, head, index): (String?, String, String?) =
             switch set.scope {
             case .commit(let sha): ("\(sha)^", sha, sha)
             case .allChanges, .uncommitted: (set.head == .unborn ? nil : (set.mergeBase ?? "HEAD"), "HEAD", nil)
+            case .turn(let range): (range.baseline, range.end, range.end)
             }
         return LeoFileVersions(
             mergeBase: { [self] in
@@ -251,7 +279,7 @@ extension LeoGitWorkspace {
                 if unborn { return nil }  // no HEAD to read
                 if let found = try await self.blob(rev: head, path: path) { return found }
                 // An uncommitted rename: HEAD still has the file under its old name.
-                guard !isCommit, let oldPath, oldPath != path else { return nil }
+                guard !isFixed, let oldPath, oldPath != path else { return nil }
                 return try await self.blob(rev: head, path: oldPath)
             },
             index: { [self] in
@@ -272,15 +300,21 @@ extension LeoGitWorkspace {
     }
 
     /// A changed binary file's size on each side it has in git: the scope's old side, and a commit's
-    /// new side (the working file's size is on disk, not here). Unknown sides are nil.
+    /// or turn's new side (the working file's size is on disk, not here). Unknown sides are nil.
     public func binarySizes(of path: String, oldPath: String? = nil, in set: LeoChangeSet) async -> LeoBinarySizes {
         let oldRev: String? =
             switch set.scope {
             case .commit(let sha): "\(sha)^"
             case .allChanges, .uncommitted: set.head == .unborn ? nil : (set.mergeBase ?? "HEAD")
+            case .turn(let range): range.baseline
             }
-        var newSize: UInt64?
-        if case .commit(let sha) = set.scope { newSize = try? await blobSize(rev: sha, path: path) }
+        let newRev: String? =
+            switch set.scope {
+            case .commit(let sha): sha
+            case .turn(let range): range.end
+            case .allChanges, .uncommitted: nil
+            }
+        let newSize: UInt64? = if let newRev { try? await blobSize(rev: newRev, path: path) } else { nil }
         let oldSize: UInt64? = if let oldRev { try? await blobSize(rev: oldRev, path: oldPath ?? path) } else { nil }
         return LeoBinarySizes(old: oldSize, new: newSize)
     }

@@ -81,6 +81,8 @@ struct LeoReviewMessageTests {
         let c = [comment("a.swift", line: 1, text: "a", body: "x")]
         #expect(ok(format(c, scope: .uncommitted)).hasPrefix("Review of your changes (Uncommitted changes,"))
         #expect(ok(format(c, scope: .commit("0123456789abcdef"))).hasPrefix("Review of your changes (commit 0123456,"))
+        let turn = LeoDiffScope.turn(LeoTurnRange(seq: 12, baseline: "a", end: "b"))
+        #expect(ok(format(c, scope: turn)).hasPrefix("Review of your changes (turn 12,"))
     }
 
     @Test func outdatedCommentStillSent() {

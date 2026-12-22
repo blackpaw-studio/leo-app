@@ -27,6 +27,8 @@ public struct LeoHunkActionContext: Sendable, Equatable {
         case uncommitted(LeoHunkStageState?)
         /// One commit: read-only.
         case commit
+        /// One turn: its versions are fixed, but a hunk can be reverted in the working file.
+        case turn
     }
 
     public let kind: Kind
@@ -74,6 +76,7 @@ public enum LeoHunkActions {
     public static let stageUnknownReason = "Can't tell whether this hunk is staged"
     public static let commitReason = "A commit's version can't be edited"
     public static let inlineReason = "Switch to Side by Side to edit"
+    public static let turnReason = "A turn's version can't be edited"
 
     public static func offlineReason(_ machine: String) -> String { "\(machine) is offline" }
 
@@ -101,6 +104,9 @@ public enum LeoHunkActions {
         switch context.kind {
         case .commit:
             return [comment]
+        case .turn:
+            isKnown = true
+            shown = [.revert]
         case .allChanges(let origin):
             isKnown = origin != nil
             shown = origin == .committed ? [.revert] : [.revert, .stage]
@@ -119,13 +125,14 @@ public enum LeoHunkActions {
     }
 
     /// Why the diff's new side can't take typing (nor a revert): nil when it can. A machine that is
-    /// offline first, then lossy names, then one commit's version, the Inline view, and Hide Whitespace.
+    /// offline first, then lossy names, then one commit's or turn's version, the Inline view, and Hide Whitespace.
     public static func editReadOnlyReason(
         scope: LeoDiffScope, isInline: Bool, hidesWhitespace: Bool, isLossyPath: Bool, offlineMachine: String? = nil
     ) -> String? {
         if let offlineMachine { return offlineReason(offlineMachine) }
         if isLossyPath { return lossyPathReason }
         if case .commit = scope { return commitReason }
+        if case .turn = scope { return turnReason }
         if isInline { return inlineReason }
         if hidesWhitespace { return hideWhitespaceReason }
         return nil

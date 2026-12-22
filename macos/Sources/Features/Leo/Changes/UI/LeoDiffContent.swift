@@ -201,7 +201,7 @@ enum LeoDiffLoader {
         case .uncommitted:
             guard let old = try? await oldText(of: file, versions: versions) else { return nil }
             return GitTexts(old: old, head: nil, index: classifiable(try? await versions.index()))
-        case .commit:
+        case .commit, .turn:
             return nil
         }
     }

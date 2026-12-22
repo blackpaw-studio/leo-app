@@ -58,7 +58,10 @@ extension LeoDiffViewController {
             let file = set.files.first(where: { $0.path == content.file.path }), file.state == .loaded
         else { return }
         let scope = content.scope
-        if case .commit = scope { return }
+        switch scope {
+        case .commit, .turn: return  // fixed versions: nothing to read again
+        case .allChanges, .uncommitted: break
+        }
         let document = content.document
         let path = file.path
         gitTextsTask = Task { [weak self] in
@@ -107,7 +110,7 @@ extension LeoDiffViewController {
                 (try? LeoHunkClassifier.origin(hunk: hunk, mergeBase: base, head: headText, worktree: shown)) ?? .mixed
             }.value
             head = origin == .committed ? nil : headText
-        case .commit:
+        case .commit, .turn:
             return
         }
         await reverter.revert(LeoHunkReverter.Request(hunk: hunk, base: content.oldText, head: head, shown: shown), in: document)

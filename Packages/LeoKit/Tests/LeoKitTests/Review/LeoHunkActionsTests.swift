@@ -137,6 +137,20 @@ struct LeoHunkActionsRevertRuleTests {
     @Test func editableInAllChanges() { #expect(Self.readOnly(.allChanges) == nil) }
     @Test func editableInUncommitted() { #expect(Self.readOnly(.uncommitted) == nil) }
     @Test func readOnlyInCommitScope() { #expect(Self.readOnly(.commit("abc1234")) == LeoHunkActions.commitReason) }
+    @Test func readOnlyInTurnScope() {
+        let turn = LeoDiffScope.turn(LeoTurnRange(seq: 2, baseline: "a", end: "b"))
+        #expect(Self.readOnly(turn) == "A turn's version can't be edited")
+        #expect(Self.readOnly(turn, lossy: true) == LeoHunkActions.lossyPathReason)
+    }
+
+    @Test func aTurnHunkOffersRevertAndCommentOnly() {
+        #expect(LeoHunkActions.actions(for: Self.context(.turn)).map(\.action) == [.revert, .comment])
+        #expect(Self.revert(Self.context(.turn))?.isEnabled == true)
+        #expect(Self.revert(Self.context(.turn, inline: true))?.disabledReason == LeoHunkActions.inlineReason)
+        #expect(Self.revert(Self.context(.turn, hideWhitespace: true))?.disabledReason == LeoHunkActions.hideWhitespaceReason)
+        #expect(Self.revert(Self.context(.turn, lossy: true))?.disabledReason == LeoHunkActions.lossyPathReason)
+    }
+
     @Test func readOnlyInTheInlineView() { #expect(Self.readOnly(inline: true) == LeoHunkActions.inlineReason) }
     @Test func readOnlyWithHideWhitespace() { #expect(Self.readOnly(hideWhitespace: true) == "Turn off Hide Whitespace to edit") }
     @Test func readOnlyOnALossyPath() { #expect(Self.readOnly(lossy: true) == "This file name can't be used with git from Leo") }

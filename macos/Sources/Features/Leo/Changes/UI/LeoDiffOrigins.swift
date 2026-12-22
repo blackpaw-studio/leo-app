@@ -80,6 +80,7 @@ final class LeoDiffOrigins {
     static func mode(for content: LeoDiffContent, newText: String) -> Mode {
         switch content.scope {
         case .commit(let sha): return .commit(sha)
+        case .turn: return .unknown  // the whole diff is the turn's: no chip
         case .uncommitted:
             guard let index = content.indexText else { return .uncommitted }
             return .stage(head: content.oldText, index: index, worktree: newText)
@@ -184,6 +185,7 @@ final class LeoDiffOrigins {
     static func unknownKind(_ scope: LeoDiffScope) -> LeoHunkActionContext.Kind {
         switch scope {
         case .commit: .commit
+        case .turn: .turn
         case .allChanges: .allChanges(nil)
         case .uncommitted: .uncommitted(nil)
         }
@@ -194,6 +196,7 @@ final class LeoDiffOrigins {
         let chip = resolved[hunk]
         switch scope {
         case .commit: return .commit
+        case .turn: return .turn
         case .allChanges:
             switch chip {
             case .committed: return .allChanges(.committed)

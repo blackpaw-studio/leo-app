@@ -170,8 +170,11 @@ struct LeoGitChangesSource: LeoChangesSource {
 
     func binarySizes(of file: LeoChangedFile, in set: LeoChangeSet) async -> LeoBinarySizes {
         let git = await workspace.binarySizes(of: file.path, oldPath: file.diff.oldPath, in: set)
-        // A commit's new side is in git; every other scope's is the file on disk (a deleted file has none).
-        if case .commit = set.scope { return git }
+        // A commit's or turn's new side is in git; every other scope's is the file on disk (a deleted file has none).
+        switch set.scope {
+        case .commit, .turn: return git
+        case .allChanges, .uncommitted: break
+        }
         return LeoBinarySizes(old: git.old, new: file.diff.status == .deleted ? nil : await binarySize(of: file.path))
     }
 

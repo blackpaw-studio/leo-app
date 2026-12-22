@@ -60,6 +60,19 @@ struct LeoReviewDraftStoreTests {
         #expect(try store.load(host: "local", agent: "nobody") == LeoReviewDraft())
     }
 
+    @Test func aTurnContextRoundTrips() throws {
+        let directory = root()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let range = LeoTurnRange(seq: 4, baseline: "aaa", end: "bbb")
+        var saved = draft("on a turn")
+        saved.context = LeoReviewContext(scope: .turn(range), base: nil)
+        try LeoReviewDraftStore(directory: directory).save(saved, host: "local", agent: "alfred")
+
+        let loaded = try LeoReviewDraftStore(directory: directory).load(host: "local", agent: "alfred")
+
+        #expect(loaded.context?.scope == .turn(range))
+    }
+
     @Test func survivesReload() throws {
         let directory = root()
         defer { try? FileManager.default.removeItem(at: directory) }

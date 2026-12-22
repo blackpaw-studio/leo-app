@@ -23,6 +23,9 @@ struct LeoScopeCardModel: Equatable {
         case .commit(let sha):
             title = "Commit \(Self.short(sha))"
             subtitle = ""
+        case .turn(let range):
+            title = "Turn \(range.seq)"
+            subtitle = ""
         }
     }
 
