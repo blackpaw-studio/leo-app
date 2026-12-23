@@ -9,6 +9,12 @@ import AppKit
     /// Whether the content is now on screen beside `anchor`.
     func show(_ content: NSViewController, from anchor: NSView) -> Bool
     func close()
+    /// The content's size changed while it was on screen.
+    func contentResized()
+}
+
+extension LeoDispatchPopoverPresenting {
+    func contentResized() {}
 }
 
 /// A popover drawn in a panel that can never be key, so a click in it leaves
@@ -28,7 +34,6 @@ import AppKit
         let panel = LeoDispatchPanel()
         panel.appearance = parent.effectiveAppearance
         let container = LeoDispatchPanelContainer(content: content)
-        container.contentResized = { [weak self] in self?.place() }
         panel.contentViewController = container
         (self.panel, self.container, self.anchor) = (panel, container, anchor)
         place()
@@ -42,6 +47,11 @@ import AppKit
         panel.orderOut(nil)
         panel.contentViewController = nil
         (self.panel, container) = (nil, nil)
+    }
+
+    /// A turn later: the report comes in the middle of SwiftUI's layout.
+    func contentResized() {
+        DispatchQueue.main.async { [weak self] in self?.place() }
     }
 
     /// Fits the panel to its content, beside the anchor.
@@ -77,7 +87,6 @@ private final class LeoDispatchPanel: NSPanel {
     private static let arrowHeight: CGFloat = 16
     private static let cornerRadius: CGFloat = 10
 
-    var contentResized: () -> Void = {}
     private let content: NSViewController
     private let effect = NSVisualEffectView()
 
@@ -100,11 +109,6 @@ private final class LeoDispatchPanel: NSPanel {
         addChild(content)
         effect.addSubview(content.view)
         view = effect
-    }
-
-    override func preferredContentSizeDidChange(for viewController: NSViewController) {
-        super.preferredContentSizeDidChange(for: viewController)
-        contentResized()
     }
 
     /// `arrowAt` is the height, from the bottom, that the arrow points to.

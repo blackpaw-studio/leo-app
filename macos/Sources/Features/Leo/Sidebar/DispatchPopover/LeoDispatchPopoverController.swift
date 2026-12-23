@@ -77,6 +77,8 @@ import SwiftUI
 
     func sidebarPressed() { dismiss() }
 
+    func contentResized() { presenter.contentResized() }
+
     /// The grid re-sorted or changed. Looked at a turn later, once SwiftUI has
     /// moved the views.
     func gridChanged() {

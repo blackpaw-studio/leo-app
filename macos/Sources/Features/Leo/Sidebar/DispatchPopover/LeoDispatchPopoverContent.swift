@@ -37,6 +37,10 @@ struct LeoDispatchPopoverContent: View {
             }
             .padding(LeoDispatchPopoverMetrics.padding)
             .frame(width: LeoDispatchPopoverMetrics.width)
+            // A hosting controller's new size isn't announced, so say so.
+            .background(GeometryReader { proxy in
+                Color.clear.onChange(of: proxy.size.height) { _ in controller.contentResized() }
+            })
         }
     }
 
