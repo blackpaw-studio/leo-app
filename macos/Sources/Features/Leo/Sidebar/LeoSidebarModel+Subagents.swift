@@ -32,9 +32,10 @@ extension LeoSidebarModel {
     }
 
     /// Collapsing hides a selected dispatch, so the agent it sits under
-    /// takes the selection back (as when a nested dispatch collapses).
+    /// takes the selection back (as when a nested dispatch collapses). A
+    /// grid draws no dispatch rows, so collapsing hides nothing there.
     private func moveSelectionOutOfCollapsedAgent(_ id: LeoAgentRow.ID) {
-        guard dispatchSelection?.parent == id else { return }
+        guard dispatchSelection?.parent == id, !gridAgentIDs.contains(id) else { return }
         dispatchSelection = nil
     }
 }

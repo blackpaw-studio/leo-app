@@ -26,7 +26,7 @@ import GhosttyKit
     /// False when there is no row to go to.
     @discardableResult
     static func perform(_ move: LeoRowMove, model: LeoSidebarModel, terminals: LeoWindowTerminals, from windowID: LeoWindowID) -> Bool {
-        let current = LeoSidebarSelection.current(model: model, terminals: terminals)
+        let current = LeoSidebarSelection.drawnItem(model: model, terminals: terminals)
         guard let target = LeoRowNavigation.target(move, in: items(model: model, terminals: terminals), selected: current) else {
             return false
         }

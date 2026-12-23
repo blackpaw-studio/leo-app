@@ -35,6 +35,15 @@ enum LeoSidebarItemID: Hashable, Sendable {
             ?? model.selection.map(LeoSidebarItemID.agent)
     }
 
+    /// What the sidebar draws as selected, and steps from: `current`, except
+    /// that a grid draws no dispatch rows, so an open dispatch of a grid agent
+    /// is that agent.
+    static func drawnItem(model: LeoSidebarModel, terminals: LeoWindowTerminals) -> LeoSidebarItemID? {
+        let current = current(model: model, terminals: terminals)
+        guard case .dispatch? = current, let parent = model.selection, model.gridAgentIDs.contains(parent) else { return current }
+        return .agent(parent)
+    }
+
     /// Whether a selection the list wrote is applied. A tile agent has no
     /// tagged row, so the list may write nil back right after a click selected
     /// it; that write is not a deselection. While a press on an agent row is

@@ -378,7 +378,7 @@ struct LeoSidebarView: View {
         .background(
             LeoSidebarArrowKeys { direction in
                 let outcome = LeoSidebarKeyStep.outcome(
-                    from: LeoSidebarSelection.current(model: model, terminals: terminals), direction: direction,
+                    from: LeoSidebarSelection.drawnItem(model: model, terminals: terminals), direction: direction,
                     items: model.navigableItems(terminalIDs: terminals.rows.map(\.id)), tileAgents: model.gridAgentIDs
                 )
                 switch outcome {
@@ -497,7 +497,7 @@ struct LeoSidebarView: View {
             set: { newValue in
                 // A tile agent has no tagged row, so the list may write nil back
                 // right after a click selected it.
-                let current = LeoSidebarSelection.current(model: model, terminals: terminals)
+                let current = LeoSidebarSelection.drawnItem(model: model, terminals: terminals)
                 guard LeoSidebarSelection.shouldApplyListWrite(
                     newValue, current: current, tileAgents: model.gridAgentIDs, isPressingAgent: model.dragController.isPressing
                 ) else { return }
@@ -598,7 +598,7 @@ struct LeoSidebarView: View {
         let isGrid = presentation != .row && presentation != .compact
         return LeoAgentRowView(
             row: row,
-            isSelected: LeoSidebarSelection.current(model: model, terminals: terminals) == .agent(row.id),
+            isSelected: LeoSidebarSelection.drawnItem(model: model, terminals: terminals) == .agent(row.id),
             attach: { row, disposition in model.requestAttach(row, from: windowID, disposition: disposition) },
             click: { model.rowClicked(row, modifierFlags: $0, clickCount: $1, from: windowID) },
             actions: actions,
