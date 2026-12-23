@@ -15,11 +15,14 @@ extension EnvironmentValues {
 
 extension View {
     /// Wires the window's dispatch popover to the sidebar list; nothing without one.
+    /// `shown` is the selection the sidebar draws.
     @ViewBuilder func leoDispatchPopover(
-        _ controller: LeoDispatchPopoverController?, model: LeoSidebarModel, terminals: LeoWindowTerminals, windowID: LeoWindowID
+        _ controller: LeoDispatchPopoverController?, model: LeoSidebarModel, terminals: LeoWindowTerminals, windowID: LeoWindowID,
+        shown: LeoSidebarItemID?
     ) -> some View {
         if let controller {
-            modifier(LeoDispatchPopoverModifier(controller: controller, model: model, terminals: terminals, windowID: windowID))
+            modifier(LeoDispatchPopoverModifier(
+                controller: controller, model: model, terminals: terminals, windowID: windowID, shown: shown))
         } else {
             self
         }
@@ -36,8 +39,9 @@ extension View {
 private struct LeoDispatchPopoverModifier: ViewModifier {
     @ObservedObject var controller: LeoDispatchPopoverController
     @ObservedObject var model: LeoSidebarModel
-    @ObservedObject var terminals: LeoWindowTerminals
+    let terminals: LeoWindowTerminals
     let windowID: LeoWindowID
+    let shown: LeoSidebarItemID?
     @Environment(\.leoAgentBrowserBadges) private var browserBadges
 
     func body(content: Content) -> some View {
@@ -46,16 +50,16 @@ private struct LeoDispatchPopoverModifier: ViewModifier {
             .background { LeoDispatchPopoverArea(controller: controller).accessibilityHidden(true) }
             .onAppear(perform: wire)
             .onChange(of: model.query) { _ in controller.dismiss() }
-            .onChange(of: LeoSidebarSelection.drawnItem(model: model, terminals: terminals)) { _ in controller.selectionMoved() }
+            .onChange(of: shown) { _ in controller.selectionMoved() }
             .onChange(of: model.machineSections) { _ in controller.gridChanged() }
             // A dispatch can end without any section changing.
-            .onChange(of: model.dispatchGridSlots) { _ in controller.gridChanged() }
+            .onChange(of: model.dispatchGridSlots) { controller.slotsChanged($0) }
             .onChange(of: controller.openAgent.map(model.openableDispatches)) { _ in controller.gridChanged() }
     }
 
     private func wire() {
         let (model, terminals, windowID, badges) = (model, terminals, windowID, browserBadges)
-        controller.slots = { [weak model] in model?.dispatchGridSlots ?? [] }
+        controller.slotsChanged(model.dispatchGridSlots)
         controller.content = { [weak controller, weak model] agent, windowHeight in
             guard let controller, let model else { return nil }
             let view = LeoDispatchPopoverContent(

@@ -174,6 +174,18 @@ struct LeoDispatchPopoverControllerTests {
         #expect(!harness.press(.down))
     }
 
+    @Test func withNoGridAgentsToShowThePointerIsNotEvenRead() async throws {
+        let harness = PopoverControllerHarness()
+        harness.slots = []
+        let reads = harness.pointerReads
+
+        harness.point(at: "a")
+
+        #expect(harness.pointerReads == reads)
+        #expect(harness.presenter.shown.isEmpty)
+        try await harness.expectNoSleep()
+    }
+
     @Test func aPopoverThatCannotShowLeavesNothingOpen() async throws {
         let harness = PopoverControllerHarness()
         harness.presenter.canShow = false
@@ -211,13 +223,19 @@ struct LeoDispatchPopoverControllerTests {
 @MainActor private final class PopoverControllerHarness {
     let presenter = FakePopoverPresenter()
     let controller: LeoDispatchPopoverController
-    var slots: [LeoDispatchGridSlot] = []
+    var slots: [LeoDispatchGridSlot] = [] {
+        didSet { controller.slotsChanged(slots) }
+    }
+    var pointerReads: Int { mouse.reads }
     /// What a popover can open, whoever's it is.
     var rows = ["a1", "a2"]
     private(set) var activated: [LeoDispatchRef] = []
     var pointer: CGPoint { get { mouse.point } set { mouse.point = newValue } }
 
-    private final class Mouse { var point = CGPoint.zero }
+    private final class Mouse {
+        var point = CGPoint.zero
+        var reads = 0
+    }
     private final class Time { var now = ContinuousClock.now }
 
     private let mouse = Mouse()
@@ -229,7 +247,12 @@ struct LeoDispatchPopoverControllerTests {
     init() {
         let (mouse, time, clock, presenter) = (mouse, time, clock, presenter)
         controller = LeoDispatchPopoverController(
-            presenter: presenter, pointer: { mouse.point }, now: { time.now },
+            presenter: presenter,
+            pointer: {
+                mouse.reads += 1
+                return mouse.point
+            },
+            now: { time.now },
             sleep: { try await clock.sleep(Self.nanoseconds($0)) }, scheduler: .immediate)
         window = NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
@@ -239,7 +262,8 @@ struct LeoDispatchPopoverControllerTests {
             anchors[name] = anchor
             slots.append(LeoDispatchGridSlot(agent: id(name), sectionID: "s1", style: .tiles))
         }
-        controller.slots = { [weak self] in self?.slots ?? [] }
+        // Property observers don't run in an initializer.
+        controller.slotsChanged(slots)
         controller.content = { _, _ in NSViewController() }
         controller.openableRows = { [weak self] _ in (self?.rows ?? []).compactMap { self?.dispatch($0) } }
         controller.activate = { [weak self] ref in

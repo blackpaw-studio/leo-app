@@ -10,8 +10,8 @@ import SwiftUI
     /// The row the keyboard is on.
     @Published private(set) var highlight: LeoDispatchRef?
 
-    /// The agents with a popover to show, in display order; wired by the sidebar.
-    var slots: () -> [LeoDispatchGridSlot] = { [] }
+    /// The agents with a popover to show, in display order; kept by the sidebar.
+    private(set) var slots: [LeoDispatchGridSlot] = []
     /// The popover's content for an agent in a window this tall; wired by the sidebar.
     var content: (LeoAgentRow.ID, CGFloat) -> NSViewController? = { _, _ in nil }
 
@@ -68,7 +68,14 @@ import SwiftUI
 
     // MARK: Input
 
+    func slotsChanged(_ new: [LeoDispatchGridSlot]) {
+        slots = new
+        gridChanged()
+    }
+
     func pointerMoved() {
+        // With nothing to show, open or waiting, there is nothing to look for.
+        guard !slots.isEmpty || hover.isArmed else { return }
         let point = pointer()
         send(.pointer(region(at: point), point, popover: presenter.frame))
     }
@@ -97,7 +104,7 @@ import SwiftUI
     /// Opens `id`'s popover for the keyboard (→, VoiceOver), its first
     /// dispatch highlighted. False when there is none to show.
     @discardableResult func showForKeyboard(_ id: LeoAgentRow.ID) -> Bool {
-        guard slots().contains(where: { $0.agent == id }) else { return false }
+        guard slots.contains(where: { $0.agent == id }) else { return false }
         send(.show(id, at: pointer()))
         guard openAgent == id else { return false }
         rows = openableRows(id)
@@ -109,7 +116,7 @@ import SwiftUI
     /// Whether the popover took `key`; `selection` is what the sidebar draws selected.
     func handle(_ key: LeoDispatchPopoverKeys.Key, selection: LeoSidebarItemID?) -> Bool {
         var openable: LeoAgentRow.ID?
-        if case .agent(let id)? = selection, slots().contains(where: { $0.agent == id }) { openable = id }
+        if case .agent(let id)? = selection, slots.contains(where: { $0.agent == id }) { openable = id }
         let outcome = LeoDispatchPopoverKeys.outcome(
             for: key, openable: openable, isKeyboardOpen: hover.isKeyboardOpen, highlight: highlight, rows: rows)
         switch outcome {
@@ -124,7 +131,6 @@ import SwiftUI
     }
 
     private func reconcile() {
-        let slots = slots()
         if let open = openAgent {
             guard let slot = slots.first(where: { $0.agent == open }), let shown,
                   slot.sectionID == shown.slot.sectionID, slot.style == shown.slot.style,
@@ -144,7 +150,7 @@ import SwiftUI
     }
 
     private func region(at point: CGPoint) -> LeoDispatchHover.Region {
-        let visible = slots().compactMap { slot in anchor(for: slot.agent).map { (id: slot.agent, frame: $0.frame) } }
+        let visible = slots.compactMap { slot in anchor(for: slot.agent).map { (id: slot.agent, frame: $0.frame) } }
         return LeoDispatchHoverGeometry.region(at: point, popover: presenter.frame, anchors: visible)
     }
 
@@ -173,7 +179,7 @@ import SwiftUI
     }
 
     private func present(_ id: LeoAgentRow.ID) -> Bool {
-        guard let slot = slots().first(where: { $0.agent == id }), let anchor = anchor(for: id),
+        guard let slot = slots.first(where: { $0.agent == id }), let anchor = anchor(for: id),
               let window = anchor.view.window, window.attachedSheet == nil,
               let controller = content(id, window.contentView?.bounds.height ?? window.frame.height),
               presenter.show(controller, from: anchor.view) else { return false }
