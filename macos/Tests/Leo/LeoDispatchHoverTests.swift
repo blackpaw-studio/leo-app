@@ -145,7 +145,7 @@ struct LeoDispatchHoverTests {
 
     @Test func aKeyboardPopoverIgnoresThePointerUntilItEnters() {
         var run = Run()
-        #expect(run.send(.show(a)) == .open(a, byKeyboard: true))
+        #expect(run.send(.show(a, at: .zero)) == .open(a, byKeyboard: true))
         _ = run.send(pointer(.elsewhere, away))
         _ = run.send(pointer(.agent(b), onB))
         #expect(run.hover.deadline == nil)
@@ -216,7 +216,7 @@ struct LeoDispatchHoverTests {
 
     @Test func showingAnotherAgentReplacesTheOpenOne() {
         var run = openOnA()
-        #expect(run.send(.show(b)) == .open(b, byKeyboard: true))
+        #expect(run.send(.show(b, at: .zero)) == .open(b, byKeyboard: true))
         #expect(run.hover.openAgent == b)
     }
 }

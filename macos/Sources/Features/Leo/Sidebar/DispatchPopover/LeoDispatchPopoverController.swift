@@ -98,7 +98,7 @@ import SwiftUI
     /// dispatch highlighted. False when there is none to show.
     @discardableResult func showForKeyboard(_ id: LeoAgentRow.ID) -> Bool {
         guard slots().contains(where: { $0.agent == id }) else { return false }
-        send(.show(id))
+        send(.show(id, at: pointer()))
         guard openAgent == id else { return false }
         rows = openableRows(id)
         highlight = rows.first

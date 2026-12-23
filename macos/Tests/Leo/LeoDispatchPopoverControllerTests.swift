@@ -153,6 +153,27 @@ struct LeoDispatchPopoverControllerTests {
         #expect(harness.presenter.isOpen)
     }
 
+    @Test func aKeyboardPopoverOpeningUnderAStillPointerKeepsTheKeys() throws {
+        let harness = PopoverControllerHarness()
+        let inside = CGPoint(x: FakePopoverPresenter.popoverFrame.midX, y: FakePopoverPresenter.popoverFrame.midY)
+        harness.pointer = inside
+        try #require(harness.press(.right))
+
+        // Opening has the grid looked at again, which reads the pointer.
+        harness.controller.gridChanged()
+        harness.pointer = CGPoint(x: inside.x + LeoDispatchHover.slop / 2, y: inside.y)
+        harness.controller.pointerMoved()
+
+        #expect(harness.controller.highlight == harness.dispatch("a1"))
+        #expect(harness.press(.down), "the arrows still move in the popover")
+
+        harness.pointer = CGPoint(x: inside.x + LeoDispatchHover.slop * 3, y: inside.y)
+        harness.controller.pointerMoved()
+
+        #expect(harness.controller.highlight == nil, "a real move hands over to the pointer")
+        #expect(!harness.press(.down))
+    }
+
     @Test func aPopoverThatCannotShowLeavesNothingOpen() async throws {
         let harness = PopoverControllerHarness()
         harness.presenter.canShow = false
