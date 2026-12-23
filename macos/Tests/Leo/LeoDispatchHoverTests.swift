@@ -203,6 +203,17 @@ struct LeoDispatchHoverTests {
         #expect(resting.hover.deadline == nil)
     }
 
+    /// A scroll or a re-sort can put another agent under a pointer nobody moved.
+    @Test(arguments: [LeoDispatchHover.Input.dismiss, .lost])
+    func nothingOpensUnderAStillPointerAfterAClose(cause: LeoDispatchHover.Input) {
+        var run = openOnA()
+        #expect(run.send(cause) == .close)
+        _ = run.send(pointer(.agent(b), onA))
+        #expect(run.hover.deadline == nil)
+        _ = run.send(pointer(.agent(b), onB))
+        #expect(run.hover.restingAgent == b, "moving the pointer brings hover back")
+    }
+
     @Test func showingAnotherAgentReplacesTheOpenOne() {
         var run = openOnA()
         #expect(run.send(.show(b)) == .open(b, byKeyboard: true))

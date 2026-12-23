@@ -46,8 +46,13 @@ struct LeoDispatchHover: Equatable {
     }
 
     private(set) var state: State = .idle(muted: nil)
-    /// Where the pointer was last seen.
+    /// What the pointer was over when last seen, and where.
     private var region: Region = .elsewhere
+    private var point = CGPoint.zero
+    /// Where the pointer was when a popover or a wait was closed. Nothing
+    /// starts until it moves, so a row that scrolls or re-sorts under a still
+    /// pointer stays shut.
+    private var heldAt: CGPoint?
 
     var deadline: ContinuousClock.Instant? {
         switch state {
@@ -80,11 +85,11 @@ struct LeoDispatchHover: Equatable {
     mutating func handle(_ input: Input, at now: ContinuousClock.Instant) -> Effect? {
         switch input {
         case .pointer(let region, let point, let popover):
-            self.region = region
+            (self.region, self.point) = (region, point)
             move(to: region, point, popover: popover, at: now)
             return nil
         case .tick(let region, let point):
-            self.region = region
+            (self.region, self.point) = (region, point)
             return tick(region, point, at: now)
         case .dismiss:
             return dismiss()
@@ -93,13 +98,17 @@ struct LeoDispatchHover: Equatable {
             return .open(id, byKeyboard: true)
         case .lost:
             defer { state = .idle(muted: nil) }
-            return openAgent == nil ? nil : .close
+            guard openAgent != nil else { return nil }
+            heldAt = point
+            return .close
         }
     }
 
     private mutating func move(to region: Region, _ point: CGPoint, popover: CGRect?, at now: ContinuousClock.Instant) {
         switch state {
         case .idle(let muted):
+            if let heldAt, distance(heldAt, point) <= Self.slop { return }
+            heldAt = nil
             guard case .agent(let id) = region else { return state = .idle(muted: nil) }
             if id != muted { rest(on: id, at: point, now) }
         case .resting(let id, let origin, _):
@@ -149,10 +158,10 @@ struct LeoDispatchHover: Equatable {
         case .idle:
             return nil
         case .resting(let id, _, _):
-            state = .idle(muted: muted(id))
+            (state, heldAt) = (.idle(muted: muted(id)), point)
             return nil
         case .open(let id, _), .closing(let id, _, _):
-            state = .idle(muted: muted(id))
+            (state, heldAt) = (.idle(muted: muted(id)), point)
             return .close
         }
     }
