@@ -42,7 +42,7 @@ struct LeoAgentTileView: View {
             .overlay(alignment: .topTrailing) { LeoAgentBadgeView(badge: tile.badge, unreadCount: unreadCount).offset(x: 5, y: -5) }
             .overlay(alignment: .bottomLeading) { LeoDispatchCountBadge(count: dispatchCount).offset(x: -3, y: 4) }
             .contentShape(Rectangle())
-            .help(tile.help)
+            .help(dispatchCount?.badge == nil ? tile.help : "")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(LeoAgentAccessibility.label(name: row.displayName))
             .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount, dispatches: dispatchCount))

@@ -80,10 +80,11 @@ struct LeoDeleteSheetActionAvailability {
 private struct LeoAgentMenuModifier: ViewModifier {
     let isGridMember: Bool
     let nodes: () -> [LeoMenuNode]
+    @Environment(\.leoDispatchPopover) private var dispatchPopover
 
     @ViewBuilder func body(content: Content) -> some View {
         if isGridMember {
-            content.overlay { LeoSecondaryClickMenu(nodes: nodes).accessibilityHidden(true) }
+            content.overlay { LeoSecondaryClickMenu(nodes: nodes, willOpen: { dispatchPopover?.dismiss() }).accessibilityHidden(true) }
         } else {
             content.contextMenu { LeoMenuNodesView(nodes: nodes) }
         }

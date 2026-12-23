@@ -17,11 +17,15 @@ import SwiftUI
 /// instead (`nodes`). `usesHostedMenu` is the seam between the two.
 struct LeoSecondaryClickMenu: NSViewRepresentable {
     let nodes: () -> [LeoMenuNode]
+    /// Runs before the menu opens: this view consumes the click, so nothing
+    /// else hears of it.
+    var willOpen: () -> Void = {}
 
     func makeNSView(context: Context) -> LeoSecondaryClickMenuView { LeoSecondaryClickMenuView() }
 
     func updateNSView(_ view: LeoSecondaryClickMenuView, context: Context) {
         view.nodes = nodes
+        view.willOpen = willOpen
         view.usesHostedMenu = context.environment.leoUsesHostedMenu
         view.isEnabled = context.environment.isEnabled
     }
@@ -46,6 +50,9 @@ final class LeoSecondaryClickMenuView: NSView {
     var nodes: () -> [LeoMenuNode] = { [] }
     var usesHostedMenu = false
     var isEnabled = true
+    var willOpen: () -> Void = {}
+    /// Blocks until the menu closes; tests replace it.
+    var popUp: (NSMenu, NSEvent, NSView) -> Void = { NSMenu.popUpContextMenu($0, with: $1, for: $2) }
     private var monitor: Any?
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -58,7 +65,8 @@ final class LeoSecondaryClickMenuView: NSView {
         guard window != nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
             guard let self, let menu = menu(for: event) else { return event }
-            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            willOpen()
+            popUp(menu, event, self)
             return nil
         }
     }

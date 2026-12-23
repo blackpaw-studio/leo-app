@@ -7,7 +7,7 @@ import Testing
 @testable import LeoKit
 
 extension LeoAppEventQueueTests {
-/// Real dispatch rows in the real popover, clicked while another view has the
+/// The real popover content in the real panel, clicked while another view has the
 /// keyboard: a click in the popover must not make it key or move the window's
 /// first responder, so typing carries on in the terminal. Clicks and keys go
 /// through the app's event queue, as the window server would deliver them.
@@ -60,8 +60,6 @@ private final class KeyRecordingView: NSView {
 }
 
 @MainActor private final class PopoverFocusHarness {
-    private static let size = NSSize(width: 280, height: 120)
-
     let window: NSWindow
     private let model: LeoSidebarModel
     private let agent: LeoAgentRow
@@ -93,7 +91,6 @@ private final class KeyRecordingView: NSView {
         content.addSubview(recorder)
         content.addSubview(anchor)
         window.contentView = content
-        model.dispatchAttachRequested = { _, _, _ in }
 
         LeoTestHostActivation.requestForeground()
         window.makeKeyAndOrderFront(nil)
@@ -101,20 +98,14 @@ private final class KeyRecordingView: NSView {
         try #require(window.isKeyWindow, "\(LeoTestHostActivation.focusDiagnostic())")
         try #require(window.makeFirstResponder(recorder))
 
-        let agent = agent
-        let rows = ScrollView {
-            VStack(spacing: 0) {
-                ForEach(model.disclosedDispatchRows(for: agent)) { item in
-                    LeoDispatchItemRow(
-                        item: item, row: agent, model: model, windowID: LeoWindowID(), baseIndent: 0,
-                        opened: { [weak self] in self?.opened.append(item.id) }
-                    )
-                }
-            }
-            .padding(.horizontal, 10)
+        model.dispatchAttachRequested = { [weak self] identity, _, _ in
+            if let id = identity.dispatchID { self?.opened.append(id) }
         }
-        .frame(width: Self.size.width, height: Self.size.height)
-        let hosting = NSHostingController(rootView: rows)
+        let popover = LeoDispatchPopoverController(presenter: presenter)
+        let hosting = NSHostingController(rootView: LeoDispatchPopoverContent(
+            agent: agent.id, model: model, terminals: LeoWindowTerminals(), controller: popover,
+            windowID: LeoWindowID(), windowHeight: 230))
+        hosting.sizingOptions = [.preferredContentSize]
         let shown = presenter.show(hosting, from: anchor)
         try #require(
             shown,

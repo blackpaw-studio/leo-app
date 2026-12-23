@@ -66,7 +66,7 @@ struct LeoAgentChipView: View {
         .background(shape.fill(Color.primary.opacity(0.06)))
         .overlay(shape.strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 2 : 0.5))
         .contentShape(Rectangle())
-        .help(chip.help)
+        .help(dispatchCount?.badge == nil ? chip.help : "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(LeoAgentAccessibility.label(name: row.displayName))
         .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount, dispatches: dispatchCount))

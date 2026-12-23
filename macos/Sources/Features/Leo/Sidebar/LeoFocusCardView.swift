@@ -60,7 +60,7 @@ struct LeoFocusCardView: View {
         .background(shape.fill(Color.primary.opacity(0.06)))
         .overlay(shape.strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 2 : 0.5))
         .contentShape(Rectangle())
-        .help(card.help)
+        .help(dispatchCount?.badge == nil ? card.help : "")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(LeoAgentAccessibility.label(name: row.displayName, isFocus: true))
         .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount, dispatches: dispatchCount))

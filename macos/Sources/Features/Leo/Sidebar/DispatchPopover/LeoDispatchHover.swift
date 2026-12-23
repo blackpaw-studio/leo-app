@@ -64,6 +64,14 @@ struct LeoDispatchHover: Equatable {
         }
     }
 
+    /// The agent a wait is running for.
+    var restingAgent: LeoAgentRow.ID? {
+        if case .resting(let id, _, _) = state { id } else { nil }
+    }
+
+    /// Whether a press would have something to cancel or close.
+    var isArmed: Bool { restingAgent != nil || openAgent != nil }
+
     mutating func handle(_ input: Input, at now: ContinuousClock.Instant) -> Effect? {
         switch input {
         case .pointer(let region, let point, let popover):

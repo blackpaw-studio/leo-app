@@ -153,6 +153,9 @@ struct LeoSidebarView: View {
     /// (B-438); read so a change re-renders the list.
     @State private var pluginRowCounts: [String: Int] = [:]
 
+    /// This window's dispatch popover over the grid sections; nil has none.
+    private let dispatchPopover: LeoDispatchPopoverController?
+
     /// Main-actor so a missing `shortcutHints` (tests) can be made here.
     @MainActor init(
         model: LeoSidebarModel,
@@ -165,7 +168,8 @@ struct LeoSidebarView: View {
         shortcutHints: LeoShortcutHints? = nil,
         buttonActions: LeoSidebarButtonActions = .none,
         revealScheduler: LeoRevealScheduler = .nextTurn,
-        toolbarInset: LeoToolbarInset? = nil
+        toolbarInset: LeoToolbarInset? = nil,
+        dispatchPopover: LeoDispatchPopoverController? = nil
     ) {
         self.model = model
         self.windowID = windowID
@@ -177,6 +181,7 @@ struct LeoSidebarView: View {
         _shortcutHints = ObservedObject(wrappedValue: shortcutHints ?? LeoShortcutHints())
         self.buttonActions = buttonActions
         self.revealScheduler = revealScheduler
+        self.dispatchPopover = dispatchPopover
         _toolbarInset = ObservedObject(wrappedValue: toolbarInset ?? LeoToolbarInset())
     }
 
@@ -330,6 +335,7 @@ struct LeoSidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            .leoDispatchPopover(dispatchPopover, model: model, terminals: terminals, windowID: windowID)
             .background {
                 if let pluginSurfaces {
                     LeoPluginSectionRowsWatcher(surfaces: pluginSurfaces, counts: pluginSectionRowCounts) { pluginRowCounts = $0 }
@@ -591,6 +597,7 @@ struct LeoSidebarView: View {
     ) -> some View {
         agentRowView(row, section: section, presentation: presentation)
             .id(LeoSidebarItemID.agent(row.id))
+            .leoDispatchAnchor(dispatchPopover, agent: row.id)
             .modifier(LeoSectionMemberModifier(model: model, section: section, row: row, index: index, isFocusCard: presentation == .card))
     }
 

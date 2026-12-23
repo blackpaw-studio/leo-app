@@ -10,6 +10,28 @@ struct LeoDispatchSelection: Equatable, Sendable {
     let ancestors: [LeoDispatchRef]
 }
 
+/// A grid member with dispatches to show in the popover.
+struct LeoDispatchGridSlot: Equatable, Sendable {
+    let agent: LeoAgentRow.ID
+    let sectionID: String
+    let style: LeoSectionStyle
+}
+
+extension LeoSidebarModel {
+    /// The grid members on screen (bar scrolling) that have dispatches, in
+    /// display order.
+    var dispatchGridSlots: [LeoDispatchGridSlot] {
+        machineSections
+            .filter { $0.connectivity != .loading && !$0.connectivity.isOffline && !isMachineFolded($0) }
+            .flatMap(\.sections)
+            .filter { $0.isGrid && !$0.isCollapsed }
+            .flatMap { section in
+                section.displayRows.filter(hasSubagents)
+                    .map { LeoDispatchGridSlot(agent: $0.id, sectionID: section.id, style: section.style) }
+            }
+    }
+}
+
 /// B-266: dispatch rows the daemon can attach to are selectable, and open
 /// in the content area like an agent row. Gated on the `dispatch_attach`
 /// feature AND the dispatch's own `attachable`; anything else keeps the

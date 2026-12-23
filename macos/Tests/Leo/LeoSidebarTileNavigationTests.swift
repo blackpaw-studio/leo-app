@@ -47,19 +47,22 @@ import Testing
 
     // MARK: Dispatches a grid doesn't draw
 
-    /// A model with one agent in one section of `style`, holding one attachable dispatch.
-    private func dispatchModel(style: String?) -> LeoSidebarModel {
+    /// A model with `agents` in one section of `style`; a holds one attachable dispatch.
+    private func dispatchModel(
+        style: String?, agents: [String] = ["a"],
+        preferences: LeoSidebarPreferences = .init(sectionsMigratedHosts: [.local])
+    ) -> LeoSidebarModel {
         let layout = LeoSectionLayout(rev: 1, sections: [
-            LeoAgentSection(id: "s1", name: "S", density: style == nil ? .rows : .tiles, styleRaw: style, agents: ["a"]),
+            LeoAgentSection(id: "s1", name: "S", density: style == nil ? .rows : .tiles, styleRaw: style, agents: agents),
         ])
         let dispatch = LeoDispatch(id: "d1", name: "n", status: "running", callerAgent: "a", attachable: true)
         let model = LeoSidebarModel(
             snapshot: LeoSidebarSnapshot(
-                rows: [row("a")], connectivity: .connected, generation: 1,
+                rows: agents.map(row), connectivity: .connected, generation: 1,
                 dispatchChildren: ["a": [LeoDispatchNode(dispatch: dispatch, depth: 0)]],
                 features: LeoDaemonFeatures(["dispatch_tree", "dispatch_attach"])
             ),
-            preferencesStore: LeoInMemorySidebarPreferencesStore(.init(sectionsMigratedHosts: [.local]))
+            preferencesStore: LeoInMemorySidebarPreferencesStore(preferences)
         )
         model.receiveSectionLayout(layout, for: .local)
         return model
@@ -72,6 +75,20 @@ import Testing
     @Test func aRowsSectionStillStepsThroughItsDispatches() {
         #expect(dispatchModel(style: nil).navigableItems(terminalIDs: [])
             == [item("a"), .dispatch(LeoDispatchRef(host: .local, id: "d1"))])
+    }
+
+    @Test func thePopoverHasASlotForAGridAgentWithDispatchesOnly() {
+        #expect(dispatchModel(style: "chips", agents: ["a", "b"]).dispatchGridSlots
+            == [LeoDispatchGridSlot(agent: id("a"), sectionID: "section:s1", style: .chips)])
+        #expect(dispatchModel(style: nil).dispatchGridSlots.isEmpty)
+    }
+
+    @Test(arguments: [
+        LeoSidebarPreferences(collapsed: [.local: ["section:s1"]], sectionsMigratedHosts: [.local]),
+        LeoSidebarPreferences(collapsedMachines: [.local], sectionsMigratedHosts: [.local]),
+    ])
+    func aFoldedSectionOrMachineHasNoSlot(preferences: LeoSidebarPreferences) {
+        #expect(dispatchModel(style: "chips", preferences: preferences).dispatchGridSlots.isEmpty)
     }
 
     // MARK: The list's write-back

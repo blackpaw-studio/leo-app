@@ -205,6 +205,8 @@ struct LeoWindowVisibilityState: Equatable {
         case .agentBrowser: agentBrowserContainer = container
         }
     }
+    /// The popover listing a grid agent's dispatches.
+    private(set) lazy var dispatchPopover = LeoDispatchPopoverController()
     /// The window's plain shells, its sidebar's Terminals section (B-057).
     let terminals = LeoWindowTerminals()
     /// The sidebar rows' globes; nil when the app runs no agent browsers.

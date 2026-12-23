@@ -1,5 +1,11 @@
 import AppKit
 
+/// Told of each press the drag monitor takes for itself, which other event
+/// monitors never see.
+@MainActor protocol LeoSidebarPressObserver: AnyObject {
+    func sidebarPressed()
+}
+
 /// Owns plain left-presses on whatever the sidebar drags -- agent rows and
 /// tiles, user-section headers, and the machine, Terminals and plugin
 /// headers -- from one app-wide local event monitor: a press that moves far
@@ -23,6 +29,7 @@ import AppKit
     private let itemDrags: LeoSidebarItemDrags
     private let sectionDrags: LeoSidebarSectionDrags
     private let handles = NSHashTable<LeoSidebarDragHandleView>.weakObjects()
+    private let pressObservers = NSHashTable<AnyObject>.weakObjects()
     /// Installed with the first handle and kept for the app's life, like the
     /// app-wide sidebar model that owns this controller.
     private var monitor: Any?
@@ -58,6 +65,11 @@ import AppKit
         handles.remove(handle)
     }
 
+    /// `observer` is held weakly.
+    func observePresses(_ observer: any LeoSidebarPressObserver) {
+        pressObservers.add(observer)
+    }
+
     private func installMonitor() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
@@ -82,6 +94,7 @@ import AppKit
         repeatGuard.pressed(on: handle?.item)
         let owns = gesture.down(at: event.locationInWindow, button: .primary, modifiers: event.modifierFlags, isOnRow: handle != nil)
         press = owns ? handle.flatMap { handle in handle.item.map { Press(handle: handle, item: $0) } } : nil
+        if owns { pressObservers.allObjects.forEach { ($0 as? any LeoSidebarPressObserver)?.sidebarPressed() } }
         return owns ? nil : event
     }
 

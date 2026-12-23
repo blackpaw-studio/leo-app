@@ -235,7 +235,7 @@ struct LeoSidebarSplit<Terminal: View>: View {
                 model: model, windowID: session.id, actions: actions, terminals: session.terminals, unread: unread, inbox: inbox,
                 searchFocusRequest: session.searchFocusRequest,
                 shortcutHints: shortcutHints, buttonActions: buttonActions,
-                toolbarInset: session.toolbarInset
+                toolbarInset: session.toolbarInset, dispatchPopover: session.dispatchPopover
             )
             .environment(\.leoAgentBrowserBadges, session.agentBrowserBadges)
             .environment(\.leoPluginSurfaces, session.pluginSurfaces)
