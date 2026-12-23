@@ -88,6 +88,7 @@ struct LeoDispatchPopoverContent: View {
             item: item, row: row, model: model, windowID: windowID, isHighlighted: isHighlighted, baseIndent: 0,
             opened: { controller.dismiss() }
         )
+        .modifier(HighlightedInk(isHighlighted: isHighlighted))
         .padding(.horizontal, LeoDispatchPopoverMetrics.rowInset)
         .background {
             if isHighlighted {
@@ -96,5 +97,19 @@ struct LeoDispatchPopoverContent: View {
             }
         }
         .id(item.id)
+    }
+}
+
+/// White text over the accent fill. A `List` does this for its selected row;
+/// the popover draws its own highlight, so it says so itself.
+private struct HighlightedInk: ViewModifier {
+    let isHighlighted: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content.environment(\.backgroundProminence, isHighlighted ? .increased : .standard)
+        } else {
+            content.foregroundStyle(isHighlighted ? Color.white : Color.primary)
+        }
     }
 }
