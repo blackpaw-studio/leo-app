@@ -45,6 +45,35 @@ import Testing
         #expect(LeoSidebarKeyStep.outcome(from: item("a"), direction: .up, items: items, tileAgents: tileLast) == .stay)
     }
 
+    // MARK: Dispatches a grid doesn't draw
+
+    /// A model with one agent in one section of `style`, holding one attachable dispatch.
+    private func dispatchModel(style: String?) -> LeoSidebarModel {
+        let layout = LeoSectionLayout(rev: 1, sections: [
+            LeoAgentSection(id: "s1", name: "S", density: style == nil ? .rows : .tiles, styleRaw: style, agents: ["a"]),
+        ])
+        let dispatch = LeoDispatch(id: "d1", name: "n", status: "running", callerAgent: "a", attachable: true)
+        let model = LeoSidebarModel(
+            snapshot: LeoSidebarSnapshot(
+                rows: [row("a")], connectivity: .connected, generation: 1,
+                dispatchChildren: ["a": [LeoDispatchNode(dispatch: dispatch, depth: 0)]],
+                features: LeoDaemonFeatures(["dispatch_tree", "dispatch_attach"])
+            ),
+            preferencesStore: LeoInMemorySidebarPreferencesStore(.init(sectionsMigratedHosts: [.local]))
+        )
+        model.receiveSectionLayout(layout, for: .local)
+        return model
+    }
+
+    @Test(arguments: ["", "chips", "focus"]) func aGridSectionSkipsDispatchesItDoesNotDraw(style: String) {
+        #expect(dispatchModel(style: style).navigableItems(terminalIDs: []) == [item("a")])
+    }
+
+    @Test func aRowsSectionStillStepsThroughItsDispatches() {
+        #expect(dispatchModel(style: nil).navigableItems(terminalIDs: [])
+            == [item("a"), .dispatch(LeoDispatchRef(host: .local, id: "d1"))])
+    }
+
     // MARK: The list's write-back
 
     @Test func aNilWriteBackIsIgnoredWhileATileAgentIsSelected() {
