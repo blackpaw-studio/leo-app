@@ -69,6 +69,11 @@ struct LeoDispatchHover: Equatable {
         if case .resting(let id, _, _) = state { id } else { nil }
     }
 
+    /// Open, and the keyboard is what opened it.
+    var isKeyboardOpen: Bool {
+        if case .open(_, true) = state { true } else { false }
+    }
+
     /// Whether a press would have something to cancel or close.
     var isArmed: Bool { restingAgent != nil || openAgent != nil }
 

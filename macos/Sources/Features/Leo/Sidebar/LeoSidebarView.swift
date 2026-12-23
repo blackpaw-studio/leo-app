@@ -382,7 +382,9 @@ struct LeoSidebarView: View {
             .accessibilityHidden(true)
         }
         .background(
-            LeoSidebarArrowKeys { direction in
+            LeoSidebarArrowKeys(popover: { key in
+                dispatchPopover?.handle(key, selection: LeoSidebarSelection.drawnItem(model: model, terminals: terminals)) ?? false
+            }, handle: { direction in
                 let outcome = LeoSidebarKeyStep.outcome(
                     from: LeoSidebarSelection.drawnItem(model: model, terminals: terminals), direction: direction,
                     items: model.navigableItems(terminalIDs: terminals.rows.map(\.id)), tileAgents: model.gridAgentIDs
@@ -394,7 +396,7 @@ struct LeoSidebarView: View {
                     LeoSidebarSelection.select(item, model: model, terminals: terminals)
                     return true
                 }
-            }
+            })
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
         )

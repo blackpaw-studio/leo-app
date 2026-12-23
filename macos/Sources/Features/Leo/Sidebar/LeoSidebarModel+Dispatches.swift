@@ -30,6 +30,14 @@ extension LeoSidebarModel {
                     .map { LeoDispatchGridSlot(agent: $0.id, sectionID: section.id, style: section.style) }
             }
     }
+
+    /// The dispatches a popover on `id` can open, in the order it lists them.
+    func openableDispatches(under id: LeoAgentRow.ID) -> [LeoDispatchRef] {
+        guard let row = rows.first(where: { $0.id == id }) else { return [] }
+        return disclosedDispatchRows(for: row)
+            .filter { isDispatchClickable($0.node.dispatch, host: row.host) }
+            .map { LeoDispatchRef(host: row.host, id: $0.id) }
+    }
 }
 
 /// B-266: dispatch rows the daemon can attach to are selectable, and open

@@ -34,7 +34,7 @@ extension View {
 }
 
 private struct LeoDispatchPopoverModifier: ViewModifier {
-    let controller: LeoDispatchPopoverController
+    @ObservedObject var controller: LeoDispatchPopoverController
     @ObservedObject var model: LeoSidebarModel
     let terminals: LeoWindowTerminals
     let windowID: LeoWindowID
@@ -49,6 +49,7 @@ private struct LeoDispatchPopoverModifier: ViewModifier {
             .onChange(of: model.machineSections) { _ in controller.gridChanged() }
             // A dispatch can end without any section changing.
             .onChange(of: model.dispatchGridSlots) { _ in controller.gridChanged() }
+            .onChange(of: controller.openAgent.map(model.openableDispatches)) { _ in controller.gridChanged() }
     }
 
     private func wire() {
@@ -64,6 +65,8 @@ private struct LeoDispatchPopoverModifier: ViewModifier {
             hosting.sizingOptions = [.preferredContentSize]
             return hosting
         }
+        controller.openableRows = { [weak model] agent in model?.openableDispatches(under: agent) ?? [] }
+        controller.activate = { [weak model] ref in model?.dispatchClicked(ref, from: windowID) ?? false }
         model.dragController.observePresses(controller)
     }
 }

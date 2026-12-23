@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 
 /// Up and Down through the sidebar's tile agents. The list steps only through
@@ -6,14 +7,20 @@ import SwiftUI
 /// is in the sidebar's list and hands `LeoSidebarKeyStep`'s answer back:
 /// `handle` returns true when it consumed the key.
 struct LeoSidebarArrowKeys: NSViewRepresentable {
+    /// The dispatch popover's keys, offered first.
+    var popover: (LeoDispatchPopoverKeys.Key) -> Bool = { _ in false }
     let handle: (LeoSidebarKeyStep.Direction) -> Bool
 
     func makeNSView(context: Context) -> LeoSidebarArrowKeysView { LeoSidebarArrowKeysView() }
 
-    func updateNSView(_ view: LeoSidebarArrowKeysView, context: Context) { view.handle = handle }
+    func updateNSView(_ view: LeoSidebarArrowKeysView, context: Context) {
+        view.popover = popover
+        view.handle = handle
+    }
 }
 
 final class LeoSidebarArrowKeysView: NSView {
+    var popover: (LeoDispatchPopoverKeys.Key) -> Bool = { _ in false }
     var handle: (LeoSidebarKeyStep.Direction) -> Bool = { _ in false }
     private var monitor: Any?
 
@@ -31,6 +38,19 @@ final class LeoSidebarArrowKeysView: NSView {
         }
     }
 
+    /// The popover key `event` presses, with no ⇧⌃⌥⌘ held; nil for any other.
+    static func popoverKey(of event: NSEvent) -> LeoDispatchPopoverKeys.Key? {
+        guard event.type == .keyDown, event.modifierFlags.isDisjoint(with: excludedModifiers) else { return nil }
+        switch Int(event.keyCode) {
+        case kVK_UpArrow: return .up
+        case kVK_DownArrow: return .down
+        case kVK_LeftArrow: return .left
+        case kVK_RightArrow: return .right
+        case kVK_Return, kVK_ANSI_KeypadEnter: return .returnKey
+        default: return nil
+        }
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func viewDidMoveToWindow() {
@@ -39,7 +59,9 @@ final class LeoSidebarArrowKeysView: NSView {
         monitor = nil
         guard window != nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let direction = Self.direction(of: event), isListFocused(event), handle(direction) else { return event }
+            guard let self, let key = Self.popoverKey(of: event), isListFocused(event) else { return event }
+            if popover(key) { return nil }
+            guard let direction = Self.direction(of: event), handle(direction) else { return event }
             return nil
         }
     }

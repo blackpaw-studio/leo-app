@@ -15,6 +15,13 @@ import SwiftUI
     /// The popover's content for an agent in a window this tall; wired by the sidebar.
     var content: (LeoAgentRow.ID, CGFloat) -> NSViewController? = { _, _ in nil }
 
+    /// The rows of an agent's popover that can be opened, in order; wired by the sidebar.
+    var openableRows: (LeoAgentRow.ID) -> [LeoDispatchRef] = { _ in [] }
+    /// Opens a dispatch as a click on its row would; wired by the sidebar.
+    var activate: (LeoDispatchRef) -> Bool = { _ in false }
+    /// `openableRows` as last read, to move on from an ended highlight.
+    private var rows: [LeoDispatchRef] = []
+
     private let presenter: any LeoDispatchPopoverPresenting
     private let pointer: () -> CGPoint
     private let now: () -> ContinuousClock.Instant
@@ -76,6 +83,37 @@ import SwiftUI
         scheduler.schedule { [weak self] in self?.reconcile() }
     }
 
+    // MARK: Keyboard
+
+    /// Opens `id`'s popover for the keyboard (→, VoiceOver), its first
+    /// dispatch highlighted. False when there is none to show.
+    @discardableResult func showForKeyboard(_ id: LeoAgentRow.ID) -> Bool {
+        guard slots().contains(where: { $0.agent == id }) else { return false }
+        send(.show(id))
+        guard openAgent == id else { return false }
+        rows = openableRows(id)
+        highlight = rows.first
+        if let window = presenter.window { NSAccessibility.post(element: window, notification: .layoutChanged) }
+        return true
+    }
+
+    /// Whether the popover took `key`; `selection` is what the sidebar draws selected.
+    func handle(_ key: LeoDispatchPopoverKeys.Key, selection: LeoSidebarItemID?) -> Bool {
+        var openable: LeoAgentRow.ID?
+        if case .agent(let id)? = selection, slots().contains(where: { $0.agent == id }) { openable = id }
+        let outcome = LeoDispatchPopoverKeys.outcome(
+            for: key, openable: openable, isKeyboardOpen: hover.isKeyboardOpen, highlight: highlight, rows: rows)
+        switch outcome {
+        case .passThrough: return false
+        case .stay: break
+        case .open(let id): return showForKeyboard(id)
+        case .highlight(let ref): highlight = ref
+        case .activate(let ref): if activate(ref) { dismiss() }
+        case .close: dismiss()
+        }
+        return true
+    }
+
     private func reconcile() {
         let slots = slots()
         if let open = openAgent {
@@ -87,6 +125,11 @@ import SwiftUI
             }
         } else if let resting = hover.restingAgent, !slots.contains(where: { $0.agent == resting }) {
             send(.lost)
+        }
+        if hover.isKeyboardOpen, let open = openAgent {
+            let new = openableRows(open)
+            highlight = LeoDispatchPopoverKeys.highlight(highlight, from: rows, to: new)
+            rows = new
         }
         if hover.state != .idle(muted: nil) { pointerMoved() }
     }
@@ -112,6 +155,8 @@ import SwiftUI
         case nil:
             break
         }
+        // The pointer entering a keyboard-opened popover takes it over.
+        if highlight != nil, !hover.isKeyboardOpen { highlight = nil }
         schedule()
         signals.listen(
             toPresses: hover.isArmed, sidebar: openAgent.flatMap { anchor(for: $0)?.view.window },

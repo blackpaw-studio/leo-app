@@ -221,6 +221,7 @@ struct LeoAgentRowView: View {
         .accessibilityAction { LeoRowAccessibility.press(click) }
         .accessibilityAction(named: LeoRowAccessibility.pressName) { LeoRowAccessibility.press(click) }
         .modifier(SubagentsAccessibilityAction(subagents: subagents))
+        .modifier(DispatchesAccessibilityAction(agent: row.id, isOffered: dispatchCount?.badge != nil))
         .modifier(TaskAccessibility(task: task, showTasks: { showingTasks = true }))
         // The popover lists the agent's tasks: with none to list (all gone, or
         // hidden while it needs input) it closes, and stays closed when the
@@ -469,6 +470,22 @@ private struct SubagentsAccessibilityAction: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if let subagents {
             content.accessibilityAction(named: Text(subagents.actionName), subagents.toggle)
+        } else {
+            content
+        }
+    }
+}
+
+/// Hover can't be reached with VoiceOver: a grid member with dispatches
+/// offers their popover as an action.
+private struct DispatchesAccessibilityAction: ViewModifier {
+    let agent: LeoAgentRow.ID
+    let isOffered: Bool
+    @Environment(\.leoDispatchPopover) private var popover
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isOffered, let popover {
+            content.accessibilityAction(named: Text("Show Dispatches")) { popover.showForKeyboard(agent) }
         } else {
             content
         }

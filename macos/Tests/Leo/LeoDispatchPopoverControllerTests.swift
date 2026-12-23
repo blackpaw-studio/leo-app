@@ -99,6 +99,41 @@ struct LeoDispatchPopoverControllerTests {
         #expect(harness.presenter.shown == ["a", "a"])
     }
 
+    @Test func theKeyboardOpensMovesAndOpensADispatch() async throws {
+        let harness = PopoverControllerHarness()
+        try #require(harness.press(.right))
+        #expect(harness.controller.openAgent == harness.id("a"))
+        #expect(harness.controller.highlight == harness.dispatch("a1"))
+
+        #expect(harness.press(.down))
+        #expect(harness.press(.returnKey))
+
+        #expect(harness.activated == [harness.dispatch("a2")])
+        #expect(harness.controller.openAgent == nil)
+        try await harness.expectNoSleep()
+    }
+
+    @Test func anEndedHighlightMovesOnWhileTheKeyboardHasThePopover() throws {
+        let harness = PopoverControllerHarness()
+        try #require(harness.press(.right))
+
+        harness.rows = ["a2"]
+        harness.controller.gridChanged()
+
+        #expect(harness.controller.highlight == harness.dispatch("a2"))
+    }
+
+    @Test func thePointerEnteringHandsTheKeysBack() throws {
+        let harness = PopoverControllerHarness()
+        try #require(harness.press(.right))
+
+        harness.pointer = CGPoint(x: FakePopoverPresenter.popoverFrame.midX, y: FakePopoverPresenter.popoverFrame.midY)
+        harness.controller.pointerMoved()
+
+        #expect(harness.controller.highlight == nil)
+        #expect(!harness.press(.down))
+    }
+
     @Test func aPopoverThatCannotShowLeavesNothingOpen() async throws {
         let harness = PopoverControllerHarness()
         harness.presenter.canShow = false
@@ -137,6 +172,9 @@ struct LeoDispatchPopoverControllerTests {
     let presenter = FakePopoverPresenter()
     let controller: LeoDispatchPopoverController
     var slots: [LeoDispatchGridSlot] = []
+    /// What a popover can open, whoever's it is.
+    var rows = ["a1", "a2"]
+    private(set) var activated: [LeoDispatchRef] = []
     var pointer: CGPoint { get { mouse.point } set { mouse.point = newValue } }
 
     private final class Mouse { var point = CGPoint.zero }
@@ -163,6 +201,18 @@ struct LeoDispatchPopoverControllerTests {
         }
         controller.slots = { [weak self] in self?.slots ?? [] }
         controller.content = { _, _ in NSViewController() }
+        controller.openableRows = { [weak self] _ in (self?.rows ?? []).compactMap { self?.dispatch($0) } }
+        controller.activate = { [weak self] ref in
+            self?.activated.append(ref)
+            return true
+        }
+    }
+
+    func dispatch(_ id: String) -> LeoDispatchRef { LeoDispatchRef(host: .local, id: id) }
+
+    /// A sidebar key with agent a selected.
+    func press(_ key: LeoDispatchPopoverKeys.Key) -> Bool {
+        controller.handle(key, selection: .agent(id("a")))
     }
 
     func id(_ name: String) -> LeoAgentRow.ID { LeoAgentRow.ID(host: .local, name: name) }
