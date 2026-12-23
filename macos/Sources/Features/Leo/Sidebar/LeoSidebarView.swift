@@ -501,16 +501,8 @@ struct LeoSidebarView: View {
     /// The window's selection: its terminal row, else the app-wide agent.
     private var selectionBinding: Binding<LeoSidebarItemID?> {
         Binding(
-            get: { LeoSidebarSelection.current(model: model, terminals: terminals) },
-            set: { newValue in
-                // A tile agent has no tagged row, so the list may write nil back
-                // right after a click selected it.
-                let current = LeoSidebarSelection.drawnItem(model: model, terminals: terminals)
-                guard LeoSidebarSelection.shouldApplyListWrite(
-                    newValue, current: current, tileAgents: model.gridAgentIDs, isPressingAgent: model.dragController.isPressing
-                ) else { return }
-                LeoSidebarSelection.select(newValue, model: model, terminals: terminals)
-            }
+            get: { LeoSidebarSelection.listSelection(model: model, terminals: terminals) },
+            set: { LeoSidebarSelection.applyListWrite($0, model: model, terminals: terminals) }
         )
     }
 

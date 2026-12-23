@@ -36,12 +36,18 @@ enum LeoSidebarItemID: Hashable, Sendable {
     }
 
     /// What the sidebar draws as selected, and steps from: `current`, except
-    /// that a grid draws no dispatch rows, so an open dispatch of a grid agent
-    /// is that agent.
+    /// that an open dispatch with no row of its own (its agent is in a grid,
+    /// or its subagents are collapsed) is that agent.
     static func drawnItem(model: LeoSidebarModel, terminals: LeoWindowTerminals) -> LeoSidebarItemID? {
         let current = current(model: model, terminals: terminals)
-        guard case .dispatch? = current, let parent = model.selection, model.gridAgentIDs.contains(parent) else { return current }
-        return .agent(parent)
+        guard case .dispatch(let ref)? = current, let parent = model.selection else { return current }
+        return drawsRow(of: ref, under: parent, model: model) ? current : .agent(parent)
+    }
+
+    private static func drawsRow(of ref: LeoDispatchRef, under parent: LeoAgentRow.ID, model: LeoSidebarModel) -> Bool {
+        guard let row = model.rows.first(where: { $0.id == parent }),
+              model.visibleDispatchRows(for: row).contains(where: { $0.id == ref.id }) else { return false }
+        return !model.gridAgentIDs.contains(parent)
     }
 
     /// Whether a selection the list wrote is applied. A tile agent has no
@@ -56,6 +62,26 @@ enum LeoSidebarItemID: Hashable, Sendable {
         guard !isPressingAgent else { return false }
         guard written == nil, case .agent(let id)? = current else { return true }
         return !tileAgents.contains(id)
+    }
+
+    /// What the list's selection binding reads: a row that is there, since the
+    /// list steps from it and writes nil when its selection has no row.
+    static func listSelection(model: LeoSidebarModel, terminals: LeoWindowTerminals) -> LeoSidebarItemID? {
+        drawnItem(model: model, terminals: terminals)
+    }
+
+    /// The list wrote `written` to its selection binding.
+    static func applyListWrite(_ written: LeoSidebarItemID?, model: LeoSidebarModel, terminals: LeoWindowTerminals) {
+        // A tile agent has no tagged row, so the list may write nil back
+        // right after a click selected it.
+        let drawn = drawnItem(model: model, terminals: terminals)
+        // Nor is nil a deselection while an agent stands in for its open
+        // dispatch: it is the dispatch's row that went.
+        guard written != nil || drawn == current(model: model, terminals: terminals) else { return }
+        guard shouldApplyListWrite(
+            written, current: drawn, tileAgents: model.gridAgentIDs, isPressingAgent: model.dragController.isPressing
+        ) else { return }
+        select(written, model: model, terminals: terminals)
     }
 
     /// The list's own selection change (click, arrow keys): selects only,
