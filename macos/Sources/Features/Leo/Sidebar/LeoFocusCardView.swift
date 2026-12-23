@@ -81,6 +81,8 @@ struct LeoFocusCardView: View {
             Text(presentation.state.trailingWord ?? presentation.state.accessibilityLabel)
                 .font(.system(size: 11))
                 .lineLimit(1)
+                // A legacy scroller takes a few more points from the card.
+                .minimumScaleFactor(0.85)
         }
         .foregroundStyle(presentation.state.symbolInk.style(isSelected: false))
     }

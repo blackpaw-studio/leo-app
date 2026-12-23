@@ -222,7 +222,7 @@ struct LeoAgentRowView: View {
         .accessibilityAction(named: LeoRowAccessibility.pressName) { LeoRowAccessibility.press(click) }
         .modifier(SubagentsAccessibilityAction(subagents: subagents))
         .modifier(DispatchesAccessibilityAction(agent: row.id, isOffered: dispatchCount?.badge != nil))
-        .modifier(TaskAccessibility(task: task, showTasks: { showingTasks = true }))
+        .modifier(TaskAccessibility(task: task, speaksValue: !presentation.isGridMember, showTasks: { showingTasks = true }))
         // The popover lists the agent's tasks: with none to list (all gone, or
         // hidden while it needs input) it closes, and stays closed when the
         // next task starts.
@@ -494,18 +494,23 @@ private struct DispatchesAccessibilityAction: ViewModifier {
 
 /// The task indicator is hidden from VoiceOver; the row's one element says
 /// its value ("Build Leo.app, 62 percent") and offers the task popover. The
-/// action is offered for any task still listed, indicator or not.
+/// action is offered for any task still listed, indicator or not. A grid
+/// member's value already speaks the task, and replacing it would drop its
+/// state, unread and dispatch counts.
 private struct TaskAccessibility: ViewModifier {
     static let actionName = "Show Tasks"
 
     let task: LeoTaskRowSummary?
+    let speaksValue: Bool
     let showTasks: () -> Void
 
     @ViewBuilder func body(content: Content) -> some View {
-        if let task {
+        if let task, speaksValue {
             content
                 .accessibilityValue(task.spokenValue ?? "")
                 .accessibilityAction(named: Text(Self.actionName), showTasks)
+        } else if task != nil {
+            content.accessibilityAction(named: Text(Self.actionName), showTasks)
         } else {
             content
         }
