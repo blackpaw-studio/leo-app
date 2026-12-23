@@ -36,7 +36,7 @@ extension View {
 private struct LeoDispatchPopoverModifier: ViewModifier {
     @ObservedObject var controller: LeoDispatchPopoverController
     @ObservedObject var model: LeoSidebarModel
-    let terminals: LeoWindowTerminals
+    @ObservedObject var terminals: LeoWindowTerminals
     let windowID: LeoWindowID
     @Environment(\.leoAgentBrowserBadges) private var browserBadges
 
@@ -46,6 +46,7 @@ private struct LeoDispatchPopoverModifier: ViewModifier {
             .background { LeoDispatchPopoverArea(controller: controller).accessibilityHidden(true) }
             .onAppear(perform: wire)
             .onChange(of: model.query) { _ in controller.dismiss() }
+            .onChange(of: LeoSidebarSelection.drawnItem(model: model, terminals: terminals)) { _ in controller.selectionMoved() }
             .onChange(of: model.machineSections) { _ in controller.gridChanged() }
             // A dispatch can end without any section changing.
             .onChange(of: model.dispatchGridSlots) { _ in controller.gridChanged() }

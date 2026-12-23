@@ -134,6 +134,25 @@ struct LeoDispatchPopoverControllerTests {
         #expect(!harness.press(.down))
     }
 
+    @Test func movingTheSelectionClosesAKeyboardOpenedPopover() async throws {
+        let harness = PopoverControllerHarness()
+        try #require(harness.press(.right))
+
+        harness.controller.selectionMoved()
+
+        #expect(!harness.presenter.isOpen)
+        try await harness.expectNoSleep()
+    }
+
+    @Test func movingTheSelectionLeavesAHoveredPopoverToThePointer() async throws {
+        let harness = PopoverControllerHarness()
+        try await harness.open("a")
+
+        harness.controller.selectionMoved()
+
+        #expect(harness.presenter.isOpen)
+    }
+
     @Test func aPopoverThatCannotShowLeavesNothingOpen() async throws {
         let harness = PopoverControllerHarness()
         harness.presenter.canShow = false

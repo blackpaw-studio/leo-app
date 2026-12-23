@@ -79,6 +79,13 @@ import SwiftUI
 
     func contentResized() { presenter.contentResized() }
 
+    /// The sidebar's selection moved on (⌘1–9, ⌃Tab, a focus report). A popover
+    /// the keyboard opened has no pointer to close it, and no keys once the
+    /// terminal has them; a hovered one stays with the pointer.
+    func selectionMoved() {
+        if hover.isKeyboardOpen { dismiss() }
+    }
+
     /// The grid re-sorted or changed. Looked at a turn later, once SwiftUI has
     /// moved the views.
     func gridChanged() {
