@@ -645,36 +645,17 @@ struct LeoSidebarView: View {
         )
     }
 
+    /// Only a selectable row is tagged, so only it takes the list's selection.
     @ViewBuilder private func dispatchRow(_ item: LeoDispatchRowItem, under row: LeoAgentRow, endsGroup: Bool) -> some View {
         let ref = LeoDispatchRef(host: row.host, id: item.id)
-        let disclosure = item.hasChildren
-            ? LeoDispatchRowView.Disclosure(isCollapsed: item.isCollapsed) { model.toggleDispatchCollapsed(ref) }
-            : nil
+        let content = LeoDispatchItemRow(
+            item: item, row: row, model: model, windowID: windowID,
+            isHighlighted: LeoSidebarSelection.current(model: model, terminals: terminals) == .dispatch(ref), endsGroup: endsGroup
+        )
         if model.isDispatchSelectable(item.node.dispatch, host: row.host) {
-            LeoDispatchRowView(
-                node: item.node,
-                host: row.host,
-                click: { model.dispatchClicked(ref, modifierFlags: $0, clickCount: $1, from: windowID) },
-                disclosure: disclosure,
-                endsGroup: endsGroup,
-                isSelected: LeoSidebarSelection.current(model: model, terminals: terminals) == .dispatch(ref)
-            )
-            .tag(Optional(LeoSidebarItemID.dispatch(ref)))
-            .id(LeoSidebarItemID.dispatch(ref))
-        } else if model.isDispatchClickable(item.node.dispatch, host: row.host) {
-            // Viewed in its caller's own tmux session (B-271): a click
-            // brings that window forward and goes to the caller; untagged,
-            // so never selected.
-            LeoDispatchRowView(
-                node: item.node,
-                host: row.host,
-                click: { model.dispatchClicked(ref, modifierFlags: $0, clickCount: $1, from: windowID) },
-                isSelectable: false,
-                disclosure: disclosure,
-                endsGroup: endsGroup
-            )
+            content.tag(Optional(LeoSidebarItemID.dispatch(ref))).id(LeoSidebarItemID.dispatch(ref))
         } else {
-            LeoDispatchRowView(node: item.node, host: row.host, disclosure: disclosure, endsGroup: endsGroup)
+            content
         }
     }
 

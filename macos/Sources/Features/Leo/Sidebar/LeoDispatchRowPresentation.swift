@@ -45,8 +45,8 @@ struct LeoDispatchRowPresentation: Equatable {
     /// Secondary; a queued dispatch's title waits a step quieter.
     var titleInk: LeoInk { phase == .queued ? .tertiary : .secondary }
 
-    /// `now` dates the elapsed time.
-    init(_ node: LeoDispatchNode, now: Date = Date()) {
+    /// `now` dates the elapsed time; `baseIndent` is where depth 0 sits.
+    init(_ node: LeoDispatchNode, now: Date = Date(), baseIndent: CGFloat = LeoAgentRowMetrics.nameColumnInset) {
         let dispatch = node.dispatch
         title = dispatch.name ?? dispatch.role ?? "Dispatch"
         help = dispatch.name.flatMap { name in dispatch.role.map { "\(name) · \($0)" } } ?? title
@@ -54,7 +54,7 @@ struct LeoDispatchRowPresentation: Equatable {
         let word = Self.statusWord(dispatch.status)
         phase = Self.phase(dispatch)
         status = Self.status(dispatch, word: word, now: now)
-        indent = LeoAgentRowMetrics.nameColumnInset + CGFloat(min(node.depth, Self.maxIndentDepth)) * Self.indentPerLevel
+        indent = baseIndent + CGFloat(min(node.depth, Self.maxIndentDepth)) * Self.indentPerLevel
         let kind = [node.depth == 0 ? nil : "nested", dispatch.role, "dispatch", dispatch.name].compactMap { $0 }.joined(separator: " ")
         accessibilityLabel = "\(kind), \(word)\(dispatch.stalled ? ", stalled" : "")"
     }

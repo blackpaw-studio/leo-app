@@ -26,6 +26,9 @@ struct LeoDispatchRowView: View {
     var endsGroup = false
     /// Whether this row is the list's selection: its tinted parts go white.
     var isSelected = false
+    /// The indent of a top-level dispatch: the sidebar's sits on its agent's
+    /// name column.
+    var baseIndent = LeoAgentRowMetrics.nameColumnInset
 
     struct Disclosure {
         let isCollapsed: Bool
@@ -33,7 +36,7 @@ struct LeoDispatchRowView: View {
     }
 
     var body: some View {
-        let presentation = LeoDispatchRowPresentation(node)
+        let presentation = LeoDispatchRowPresentation(node, baseIndent: baseIndent)
         HStack(spacing: 6) {
             label(presentation)
                 .accessibilityElement(children: .ignore)

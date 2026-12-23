@@ -13,12 +13,18 @@ struct LeoDispatchRowItem: Equatable, Identifiable {
 /// B-266: a dispatch with children shows a disclosure control; collapse
 /// state is kept per dispatch id for as long as it lives.
 extension LeoSidebarModel {
-    /// `row`'s dispatches with the children of every collapsed one left
-    /// out, or none at all while `row` itself is collapsed (B-331). The nodes are depth first, so a node has children when the
-    /// next one is deeper, and a collapsed node hides every deeper node
-    /// after it up to the next one at its own depth or shallower.
+    /// The rows listed under `row` in the sidebar's list: none while `row`
+    /// itself is collapsed (B-331).
     func visibleDispatchRows(for row: LeoAgentRow) -> [LeoDispatchRowItem] {
-        guard !areSubagentsCollapsed(row) else { return [] }
+        areSubagentsCollapsed(row) ? [] : disclosedDispatchRows(for: row)
+    }
+
+    /// `row`'s dispatches with the children of every collapsed one left
+    /// out, whether or not `row` itself is collapsed. The nodes are depth
+    /// first, so a node has children when the next one is deeper, and a
+    /// collapsed node hides every deeper node after it up to the next one at
+    /// its own depth or shallower.
+    func disclosedDispatchRows(for row: LeoAgentRow) -> [LeoDispatchRowItem] {
         let nodes = dispatchChildren(for: row)
         var hiddenBelow: Int?
         var items: [LeoDispatchRowItem] = []

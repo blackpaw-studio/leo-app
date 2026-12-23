@@ -145,26 +145,29 @@ extension LeoSidebarModel {
     /// an agent row's would (⌘ in a new window, ⌥-double-click likewise).
     /// A dispatch viewed in its caller's session (B-271) instead brings
     /// that pane's window forward, then clicks through to the caller.
+    /// True when the click opened or brought forward something.
+    @discardableResult
     func dispatchClicked(
         _ ref: LeoDispatchRef,
         modifierFlags: NSEvent.ModifierFlags = [],
         clickCount: Int = 1,
         from origin: LeoWindowID? = nil
-    ) {
+    ) -> Bool {
         if let viewed = callerPaneTarget(ref) {
             dispatchPaneFocusRequested(ref.host, viewed.pane, viewed.row.id)
             rowClicked(viewed.row, modifierFlags: modifierFlags, clickCount: clickCount, from: origin)
-            return
+            return true
         }
         userSelectedDispatch(ref)
-        guard let origin, selectedDispatch == ref else { return }
+        guard let origin, selectedDispatch == ref else { return false }
+        let disposition: AttachDisposition
         switch (clickCount, modifierFlags.contains(.command), modifierFlags.contains(.option)) {
-        case (1, true, _): requestDispatchAttach(ref, from: origin, disposition: .newWindow)
-        case (1, false, false): requestDispatchAttach(ref, from: origin, disposition: .content)
-        case (2, false, true): requestDispatchAttach(ref, from: origin, disposition: .newWindow)
-        case (2, true, _): requestDispatchAttach(ref, from: origin, disposition: .content)
-        default: break
+        case (1, true, _), (2, false, true): disposition = .newWindow
+        case (1, false, false), (2, true, _): disposition = .content
+        default: return false
         }
+        requestDispatchAttach(ref, from: origin, disposition: disposition)
+        return true
     }
 
     /// Every dispatch attach goes through here; a no-op unless the row is

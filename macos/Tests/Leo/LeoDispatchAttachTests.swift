@@ -465,6 +465,20 @@ struct AttachExitReportTests {
         #expect(requests.map(\.2) == [.content, .newWindow])
     }
 
+    @Test func aClickSaysWhetherItOpenedOrBroughtForwardAnything() {
+        let model = model(snapshot([
+            dispatch("d1", attachable: true), dispatch("viewed", attachable: false, tmuxTarget: "%7"),
+            dispatch("inert", attachable: false),
+        ]))
+        let window = LeoWindowID()
+
+        #expect(model.dispatchClicked(ref("d1"), from: window))
+        #expect(model.dispatchClicked(ref("d1"), modifierFlags: .command, from: window))
+        #expect(!model.dispatchClicked(ref("d1"), modifierFlags: .option, from: window), "an ⌥-click only selects")
+        #expect(model.dispatchClicked(ref("viewed"), from: window), "its caller's pane comes forward")
+        #expect(!model.dispatchClicked(ref("inert"), from: window))
+    }
+
     @Test func returnOpensTheSelectedDispatchNotItsAgent() {
         let model = model(snapshot([dispatch("d1", attachable: true)]))
         var dispatchOpens = 0
