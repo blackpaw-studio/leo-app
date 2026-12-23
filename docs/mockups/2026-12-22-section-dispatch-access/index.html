@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Section Dispatch Access</title>
+<style>
+/* Ways to reach an agent's dispatches from Tiles, Chips and Focus. Mockup only.
+   Metrics from the app: tile 40/8, helper 32/7, chip 26 (min 84), dispatch row
+   24 pt pitch, list row content 151 pt in a 220 pt sidebar and 232 pt in a 300 pt one. */
+:root {
+  --win-bg:#fff; --side-bg:#f1f0f4; --term:#fbfbfc; --term-ink:rgba(0,0,0,.16);
+  --label:rgba(0,0,0,.86); --label-2:rgba(0,0,0,.55); --label-3:rgba(0,0,0,.42);
+  --sep:rgba(0,0,0,.1); --fill:rgba(0,0,0,.06); --edge:rgba(0,0,0,.1); --hover:rgba(0,0,0,.06);
+  --accent:#0088ff; --blue:#0060c0; --blue-soft:#cfe3f9; --gray-soft:#dcdbe0; --green:#28b44c; --orange:#c96a00; --red:#ff383c; --gray:#8e8e93;
+  --pop:#fbfbfd; --tray:rgba(0,0,0,.05);
+  --win-shadow:0 0 0 .5px rgba(0,0,0,.2),0 14px 36px rgba(0,0,0,.18);
+  --pop-shadow:0 0 0 .5px rgba(0,0,0,.2),0 10px 30px rgba(0,0,0,.24);
+  --sys:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+}
+.dark {
+  --win-bg:#1f1f21; --side-bg:#2b2a2e; --term:#161618; --term-ink:rgba(255,255,255,.13);
+  --label:rgba(255,255,255,.9); --label-2:rgba(255,255,255,.6); --label-3:rgba(255,255,255,.45);
+  --sep:rgba(255,255,255,.1); --fill:rgba(255,255,255,.07); --edge:rgba(255,255,255,.1); --hover:rgba(255,255,255,.09);
+  --accent:#0091ff; --blue:#4db2ff; --blue-soft:#1d4468; --gray-soft:#4a494f; --green:#30d158; --orange:#ff9f0a; --red:#ff453a; --gray:#98989d;
+  --pop:#38373c; --tray:rgba(0,0,0,.24);
+  --win-shadow:0 0 0 .5px rgba(255,255,255,.14),0 14px 36px rgba(0,0,0,.4);
+  --pop-shadow:0 0 0 .5px rgba(255,255,255,.2),0 10px 30px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box}
+body{margin:0;padding:36px 40px 48px;width:1580px;background:#dfe3ec;color:var(--label);font:13px/1.45 var(--sys);-webkit-font-smoothing:antialiased}
+h1{font-size:26px;line-height:1.2;margin:0 0 8px;font-weight:700}
+h2{font-size:20px;line-height:1.3;margin:0;font-weight:650}
+h3{font-size:13px;margin:0 0 6px;font-weight:650}
+p{margin:0}
+.lede{max-width:1040px;color:var(--label-2);font-size:14px}
+.lede b{color:var(--label)}
+.block{background:rgba(255,255,255,.6);border-radius:20px;padding:22px 24px 24px;margin-top:26px;box-shadow:0 0 0 .5px rgba(0,0,0,.08)}
+.sum{color:var(--label-2);font-size:14px;margin:3px 0 16px;max-width:1100px}
+.rec{font-size:11.5px;font-weight:600;color:#176b2d;background:#cdebd4;border-radius:6px;padding:2px 7px;margin-left:8px;vertical-align:1px}
+#overview{margin-top:0}
+.glance{display:grid;grid-template-columns:repeat(4,346px);gap:22px;margin-top:20px}
+.glance h3{font-size:15px;margin-bottom:2px}
+.glance .g-t{min-height:62px;color:var(--label-2)}
+.opt{display:grid;grid-template-columns:1108px 1fr;gap:24px}
+.frames{display:flex;flex-wrap:wrap;gap:20px 18px;align-content:flex-start}
+.fig{position:relative}
+.cap{margin-bottom:7px;font-size:12px;color:var(--label-2);height:18px;white-space:nowrap}
+.cap b{color:var(--label);font-weight:650}
+.notes{margin:0;font-size:12.5px;line-height:1.45}
+.notes dt{font-weight:650;margin-top:11px}
+.notes dt:first-child{margin-top:0}
+.notes dd{margin:1px 0 0;color:rgba(0,0,0,.66)}
+
+/* window */
+.frame{position:relative;border-radius:14px;background:var(--win-bg);box-shadow:var(--win-shadow);overflow:hidden;color:var(--label);user-select:none;-webkit-user-select:none}
+.side{position:absolute;top:7px;left:7px;bottom:7px;border-radius:10px;background:var(--side-bg);box-shadow:0 0 0 .5px var(--sep);overflow:hidden}
+.lights{position:absolute;top:12px;left:13px;display:flex;gap:8px}
+.lights i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.scroll{position:absolute;inset:34px 0 0;overflow:hidden}
+.over::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,var(--side-bg));pointer-events:none}
+.machine{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 0 0 15px}
+.machine i{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.gh{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--label-2);padding:9px 0 4px 13px}
+.gh svg{width:8px;height:8px}
+.gbody{margin-left:20px;padding:4px 0}
+.content{position:absolute;top:0;right:0;bottom:0;background:var(--term);border-left:.5px solid var(--sep);overflow:hidden}
+.crumb{height:34px;display:flex;align-items:center;gap:5px;padding:0 12px;font-size:12px;font-weight:600;border-bottom:.5px solid var(--sep);white-space:nowrap}
+.crumb span{color:var(--label-2);font-weight:500}
+.crumb svg{width:8px;height:8px;color:var(--label-3)}
+.lines{padding:14px 12px;display:grid;gap:9px}
+.lines i{height:5px;border-radius:3px;background:var(--term-ink)}
+
+/* agents */
+.grow{display:flex}
+.vgap{height:8px}.vgap.h{height:7px}.vgap.c{height:5px}
+.ag{position:relative;cursor:default;outline:none}
+.ag:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.tile{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-size:21px;line-height:1;flex:none}
+.tile.s32{width:32px;height:32px;font-size:17px}
+.ini{font:600 13px ui-rounded,var(--sys);color:var(--label-2)}
+.tile.s32 .ini{font-size:11px}.tile.s32:has(.dc)>.g{margin-top:-5px}
+.off>.g{opacity:.5}
+.dot{border-radius:50%;width:9px;height:9px}
+.tile .dot{position:absolute;right:-3px;bottom:-3px;box-shadow:0 0 0 1.5px var(--side-bg)}
+.unread{min-width:15px;height:14px;padding:0 4px;border-radius:7px;background:#0078e6;color:#fff;font-size:9.5px;font-weight:700;display:grid;place-items:center;flex:none}
+.tile .unread,.tile .alert{position:absolute;right:-5px;top:-5px;box-shadow:0 0 0 1.5px var(--side-bg)}
+.alert{width:11px;height:11px;border-radius:50%;background:var(--red)}
+.chip{display:flex;align-items:center;gap:5px;height:26px;padding:0 7px 0 4px;border-radius:8px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--edge);min-width:0;flex:none}
+.chip .gl{width:19px;height:19px;border-radius:6px;display:grid;place-items:center;font-size:12px;flex:none}
+.chip .gl .ini{font-size:9px;font-weight:700}
+.chip .nm{flex:1}
+.nm{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.chip .dot{width:7px;height:7px;flex:none}
+.card{border-radius:11px;background:var(--fill);box-shadow:inset 0 0 0 .5px var(--edge);padding:10px;display:grid;gap:6px}
+.card .top{display:flex;gap:8px;align-items:center}
+.card .gl{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:20px;flex:none}
+.card .gl .ini{font-size:12px;font-weight:700}
+.card .who{flex:1;min-width:0}
+.card .who .nm{font-size:14px;line-height:17px;font-weight:600}
+.card .st{display:flex;align-items:center;gap:4px;font-size:11px;height:18px;color:var(--blue)}
+.card .st.idle{color:var(--label-3)}
+.card .st .sp{flex:1}
+.card .bd{font-size:12px;line-height:15px;height:30px;color:var(--label-2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tile.sel,.chip.sel,.card.sel{box-shadow:inset 0 0 0 2px var(--accent)!important}
+/* dispatch count */
+.dc{display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:16px;height:16px;padding:0 4.5px;border-radius:8px;background:var(--blue-soft);color:var(--blue);font:600 10px/1 var(--sys);font-variant-numeric:tabular-nums;flex:none;border:0;position:relative}
+.dc.parked{background:var(--gray-soft);color:var(--label-2)}
+.dc svg{width:7px;height:7px}
+.tile .dc{position:absolute;left:-1px;bottom:-7px;box-shadow:0 0 0 1.5px var(--side-bg)}
+button.dc::after{content:"";position:absolute;inset:-4px}
+button.dc:hover,.dc.on{background:var(--accent);color:#fff}
+/* dispatch rows */
+.dr{display:flex;align-items:center;gap:6px;height:24px;border-radius:6px;padding:0 6px;font-size:12px;color:var(--label-2);outline:none}
+.dr.can:hover,.dr:focus-visible{background:var(--hover);color:var(--label)}
+.dr.active{background:var(--accent)!important;color:#fff!important}
+.dr.active *{color:#fff!important}
+.dr>svg{width:13px;height:13px;flex:none;color:var(--label-3)}
+.dr.running>svg{color:var(--blue)}.dr.stalled>svg,.dr.stalled .tm{color:var(--orange)}
+.dr .nm{flex:1}
+.dr .tm{font-size:10.5px;color:var(--label-3);font-variant-numeric:tabular-nums;flex:none}
+.dr .dis{border:0;background:none;padding:0;width:14px;height:16px;color:var(--label-2);display:grid;place-items:center;flex:none}
+.dr .dis svg{width:8px;height:8px}
+.dr.inert{color:var(--label-3)}
+/* popover */
+.pop{position:absolute;z-index:20;width:262px;background:var(--pop);border-radius:11px;box-shadow:var(--pop-shadow);color:var(--label);padding:9px 6px 6px;animation:pin .12s ease-out}
+.pop .arr{position:absolute;left:-5.5px;width:11px;height:11px;background:var(--pop);transform:rotate(45deg);box-shadow:-.5px .5px 0 0 var(--edge)}
+.pop header{padding:0 6px 6px;display:grid;gap:0}
+.pop header b{font-size:13px;font-weight:600;display:flex;align-items:baseline;gap:8px}
+.pop header b span{margin-left:auto;font-size:11px;font-weight:500;color:var(--label-2)}
+.pop header small{font-size:11px;color:var(--label-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pop .ls{border-top:.5px solid var(--sep);padding-top:5px}
+@keyframes pin{from{opacity:0;transform:translateX(-4px)}}
+/* tray and strip */
+.trayw{display:grid;grid-template-rows:1fr}
+.trayw.anim{animation:grow .18s ease-out}
+.trayw>div{min-height:0;overflow:hidden}
+@keyframes grow{from{grid-template-rows:0fr}to{grid-template-rows:1fr}}
+.tray{position:relative;margin-top:9px;background:var(--tray);border-radius:9px;padding:4px 2px}
+.tray .notch{position:absolute;top:-5px;width:0;height:0;border:5px solid transparent;border-top:0;border-bottom-color:var(--tray)}
+.tray .who2{padding:2px 6px 3px;font-size:11px;font-weight:600;color:var(--label-2)}
+.strip{border-top:.5px solid var(--sep);margin-top:10px;padding-top:5px}
+.strip .hd{display:flex;gap:6px;align-items:baseline;font-size:11px;font-weight:600;padding:0 6px 2px;white-space:nowrap}
+.strip .hd span{color:var(--label-2);font-weight:500;margin-left:auto}
+.tray .dr,.strip .dr{gap:5px;padding:0 5px}
+@media (prefers-reduced-motion:reduce){.pop,.trayw.anim{animation:none}}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:14px}
+th{text-align:left;font-weight:650;padding:7px 12px 7px 0;border-bottom:1px solid rgba(0,0,0,.18)}
+td{padding:7px 14px 7px 0;border-bottom:.5px solid rgba(0,0,0,.12);vertical-align:top;color:rgba(0,0,0,.7)}
+td:first-child{font-weight:600;color:var(--label);white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:36px}
+.two p+p{margin-top:9px}
+.two ul{margin:0;padding-left:17px}.two li+li{margin-top:6px}
+.two,.two li{color:rgba(0,0,0,.74);font-size:13.5px}
+.two h2{color:var(--label);margin-bottom:8px}
+code{font:12px ui-monospace,Menlo,monospace}
+</style>
+</head>
+<body>
+<section class="block" id="overview">
+  <h1>Reaching dispatches from Tiles, Chips and Focus</h1>
+  <p class="lede">Rows and Compact list an agent's dispatches under it. The three grid styles drop those rows, and today they show <b>no sign of them at all</b>: the running count only appears on a collapsed row. Every option here therefore adds the count: <b style="color:#0060c0">blue</b> for running, <b style="color:#6b6b70">gray</b> when all that's left has finished its turn. Below, the same agent is open in each.</p>
+  <div class="glance" id="glance"></div>
+</section>
+<div id="options"></div>
+<section class="block" id="verdict"></section>
+
+<script>
+'use strict';
+const C={blue:[0,136,255],purple:[175,82,222],teal:[48,176,199],pink:[255,45,85],green:[52,199,89],red:[255,59,48],orange:[255,149,0],indigo:[98,96,234],cyan:[50,173,230],yellow:[255,204,0],gray:[142,142,147],brown:[162,132,94]};
+const rgba=(c,a)=>`rgb(${C[c].join(' ')} / ${a})`;
+const svg=(p,w=1.5)=>`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I={
+  explore:svg('<circle cx="6.8" cy="6.8" r="4.3"/><path d="M10 10l3.8 3.8"/>'),
+  plan:svg('<path d="M6 4h8M6 8h8M6 12h8"/><path d="M2.5 4h.01M2.5 8h.01M2.5 12h.01" stroke-width="2.2"/>'),
+  implement:svg('<path d="M4.5 4.5L1.2 8l3.3 3.5M11.5 4.5L14.8 8l-3.3 3.5M9.3 3L6.7 13"/>'),
+  review:svg('<path d="M1.2 8S3.7 3.6 8 3.6 14.8 8 14.8 8 12.3 12.4 8 12.4 1.2 8 1.2 8z"/><circle cx="8" cy="8" r="2"/>'),
+  right:svg('<path d="M5.5 2.5L11 8l-5.5 5.5"/>',2.4), down:svg('<path d="M2.5 5.5L8 11l5.5-5.5"/>',2.4)};
+// Live dispatches only, depth first, oldest first (LeoDispatchTree). st: running | idle | stalled
+const D=(id,role,st,t,depth=0,can=true)=>({id,role,st,t,depth,can});
+const AG={
+  'leo-app':{c:'purple',s:'working',d:'Waiting on 4 dispatches',ds:[
+    D('sections plan','plan','idle','41m'),
+    D('chat tap fix','implement','running','22m'),
+    D('find tap callers','explore','running','9m',1),
+    D('trace collapse','explore','stalled','Stalled 6m',1),
+    D('dispatch mockups','implement','running','12m'),
+    D('review chat tap','review','running','4m'),
+    D('ask card list','explore','idle','2m',0,false)]},
+  'leo-daemon':{c:'indigo',s:'working',d:'Editing agent_shell.go',ds:[D('agent_shell env','implement','running','8m')]},
+  olympus:{e:'🏛️',c:'orange',s:'idle',d:'Traefik bump ready to merge',ds:[D('traefik bump','implement','idle','1h 12m'),D('review traefik','review','idle','34m')]},
+  ghast:{e:'👻',c:'gray',s:'idle',d:'Both runners healthy',u:1},
+  'edc.me':{e:'📝',c:'teal',s:'idle',d:'Draft saved'},
+  relay:{e:'📡',c:'cyan',s:'error',d:'APNs returned 503'},
+  website:{e:'🌐',c:'green',s:'stopped',d:'Stopped'},
+  assistant:{e:'🚀',c:'blue',s:'working',d:'Drafting weekly digest',ds:[D('digest sources','explore','running','3m')]},
+  trader:{e:'📈',c:'green',s:'working',d:'WebFetch'},
+  inbox:{e:'📬',c:'blue',s:'idle',d:'14 messages triaged',u:2},
+  calendar:{e:'📅',c:'red',s:'idle',d:'Booked dentist, Tue 3 pm'},
+  home:{e:'🏠',c:'teal',s:'idle',d:'Thermostat set for the week'},
+  music:{e:'🎧',c:'indigo',s:'idle',d:'Queued Friday playlist'}};
+const SECTIONS=[['Projects',['leo-app','leo-daemon','olympus','ghast','edc.me','relay','website']],['Assistants',['assistant','trader','inbox','calendar','home','music']]];
+const ds=a=>AG[a].ds||[];
+const running=a=>ds(a).filter(d=>d.st==='running').length;
+const initials=n=>n.split(/[^a-z0-9]/i).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const glyph=a=>AG[a].e?`<span class="g">${AG[a].e}</span>`:`<span class="g ini">${initials(a)}</span>`;
+const dotc=s=>s==='working'?'var(--accent)':s==='stopped'?'var(--gray)':'var(--green)';
+const count=a=>running(a)?(running(a)<ds(a).length?`${running(a)} of ${ds(a).length} running`:`${running(a)} running`):`${ds(a).length} finished`;
+
+/* Hover rules for option A. */
+const REST_MS=450, REST_SLOP=4, GRACE_MS=300;
+
+class Frame{
+  constructor(host,cfg){
+    Object.assign(this,{shut:new Set(),active:null,open:null,...cfg});
+    this.sel=cfg.sel||'leo-app';
+    this.el=document.createElement('div');this.el.className=`fig ${this.dark===false?'':'dark'}`;
+    this.el.dataset.frame=cfg.id;host.append(this.el);
+    this.el.innerHTML=`${this.cap?`<div class="cap">${this.cap}</div>`:''}<div class="stage" style="position:relative"><div class="frame" style="width:${this.w+this.cw}px;height:${this.h}px"></div></div>`;
+    if(this.dark!==false){const c=this.el.querySelector('.cap');if(c)c.style.cssText='color:rgba(0,0,0,.6)',c.querySelectorAll('b').forEach(b=>b.style.color='rgba(0,0,0,.86)')}
+    this.stage=this.el.querySelector('.stage');this.win=this.el.querySelector('.frame');
+    this.render();this.bind();
+  }
+  get inner(){return this.w===220?151:232}
+  get isPop(){return this.opt==='A'||this.opt==='B'}
+  badge(a){
+    if(!ds(a).length)return'';
+    const n=running(a)||ds(a).length, cls=`dc ${running(a)?'':'parked'} ${this.open===a&&this.opt!=='A'&&this.opt!=='D'?'on':''}`;
+    if(this.opt==='B'||this.opt==='C'){
+      const ch=this.opt==='C'?(this.open===a?I.down:I.right):'';
+      return `<button class="${cls}" data-badge="${a}" tabindex="-1" title="${count(a)}" aria-label="Dispatches, ${count(a)}" aria-expanded="${this.open===a}">${n}${ch}</button>`}
+    return `<span class="${cls}">${n}</span>`;
+  }
+  attrs(a,cls,style){
+    const x=AG[a],tip=this.opt==='A'&&ds(a).length?'':`title="${a}\n${x.d}"`;
+    return `class="ag ${cls} ${this.sel===a?'sel':''} ${x.s==='stopped'?'off':''}" data-agent="${a}" tabindex="0" role="button" ${tip} aria-label="${a}, ${x.d}${ds(a).length?', '+count(a):''}" style="${style}"`}
+  tile(a,small){const x=AG[a];
+    return `<div ${this.attrs(a,'tile'+(small?' s32':''),`background:${rgba(x.c,.16)};box-shadow:inset 0 0 0 1px ${rgba(x.c,.7)}`)}>${glyph(a)}<i class="dot" style="background:${dotc(x.s)}"></i>${x.u?`<span class="unread">${x.u}</span>`:x.s==='error'?'<i class="alert"></i>':''}${this.badge(a)}</div>`}
+  chip(a,w){const x=AG[a];
+    return `<div ${this.attrs(a,'chip',`width:${w}px`)}><span class="gl" style="background:${rgba(x.c,.16)}">${glyph(a)}</span><span class="nm">${a}</span>${this.badge(a)}${x.u?`<span class="unread">${x.u}</span>`:`<i class="dot" style="background:${x.s==='error'?'var(--red)':dotc(x.s)}"></i>`}</div>`}
+  card(a){const x=AG[a];
+    return `<div ${this.attrs(a,'card',`width:${this.inner}px`)}><div class="top"><span class="gl" style="background:${rgba(x.c,.16)}">${glyph(a)}</span><div class="who"><div class="nm">${a}</div><div class="st ${x.s}">${x.s==='working'?'Working':'Idle'}<span class="sp"></span>${this.badge(a)}</div></div></div><div class="bd">${x.d}</div></div>`}
+  rows(a){
+    let hide=null,out='';const list=ds(a);
+    list.forEach((d,i)=>{
+      if(hide!==null){if(d.depth>hide)return;hide=null}
+      const kids=list[i+1]&&list[i+1].depth>d.depth,shut=this.shut.has(d.id);if(kids&&shut)hide=d.depth;
+      const act=this.active===d.id;
+      out+=`<div class="dr ${d.st} ${d.can?'can':'inert'} ${act?'active':''}" data-dispatch="${d.id}" data-of="${a}" tabindex="-1" role="button" aria-disabled="${!d.can}" title="${d.can?`${d.id} · ${d.role}`:`${d.id} · ${d.role} (headless, nothing to open)`}" style="padding-left:${(this.isPop?6:5)+d.depth*(this.isPop?16:12)}px">${I[d.role]}<span class="nm">${d.id}</span>${kids?`<button class="dis" data-shut="${d.id}" tabindex="-1" aria-label="${shut?'Show':'Hide'} nested dispatches">${shut?I.right:I.down}</button>`:''}<span class="tm">${d.t}</span></div>`});
+    return out}
+  tray(a,x){return `<div class="trayw ${this.anim?'anim':''}"><div><div class="tray" data-tray><i class="notch" style="left:${x-5}px"></i>${this.rows(a)}</div></div></div>`}
+  grid(names,kind){
+    const W=this.inner,[size,gap]=kind==='tile'?[40,8]:kind==='helper'?[32,7]:[0,5];
+    let cols=kind==='chip'?Math.max(1,Math.floor((W+5)/89)):Math.floor((W+gap)/(size+gap));
+    const cw=kind==='chip'?(W-(cols-1)*5)/cols:size,out=[];
+    for(let i=0;i<names.length;i+=cols){
+      const line=names.slice(i,i+cols);
+      out.push(`<div class="grow" style="gap:${gap}px">${line.map(a=>kind==='chip'?this.chip(a,cw):this.tile(a,kind==='helper')).join('')}</div>`+
+        (this.opt==='C'&&line.includes(this.open)?this.tray(this.open,line.indexOf(this.open)*(cw+gap)+(kind==='chip'?14:size/2)):''))}
+    return out.join(`<div class="vgap ${kind==='helper'?'h':kind==='chip'?'c':''}"></div>`)}
+  section([name,names]){
+    let b;
+    if(this.style==='focus'){const[f,...r]=names;b=this.card(f)+(this.opt==='C'&&this.open===f?this.tray(f,27):'')+'<div class="vgap"></div>'+this.grid(r,'helper')}
+    else b=this.grid(names,this.style==='chips'?'chip':'tile');
+    if(this.opt==='D'&&names.includes(this.sel)&&ds(this.sel).length)
+      b+=`<div class="strip"><div class="hd">${this.sel}<span>${count(this.sel)}</span></div>${this.rows(this.sel)}</div>`;
+    return `<div class="gh">${I.down}${name}</div><div class="gbody" style="width:${this.inner}px">${b}</div>`}
+  render(){
+    const f=document.activeElement,key=this.el.contains(f)?['agent','dispatch'].map(k=>f.dataset[k]&&`[data-${k}="${f.dataset[k]}"]`).find(Boolean):null;
+    this.win.innerHTML=`<div class="content" style="left:${this.w}px"><div class="crumb">${this.cw<30?'':this.active?`<span>${this.sel}</span>${I.right}${this.active}`:this.sel}</div><div class="lines">${[70,88,54,0,82,64,91,40,0,76,58].map(n=>`<i style="width:${n}%"></i>`).join('')}</div></div>
+      <div class="side" style="width:${this.w-14}px"><div class="lights"><i></i><i></i><i></i></div><div class="scroll"><div class="machine"><i></i>Dionysus</div>${SECTIONS.map(s=>this.section(s)).join('')}</div></div>`;
+    const sc=this.win.querySelector('.scroll');sc.classList.toggle('over',sc.scrollHeight>sc.clientHeight+1);
+    this.stage.querySelector('.pop')?.remove();
+    if(this.isPop&&this.open)this.popover(this.open);
+    this.anim=false;
+    if(key)this.el.querySelector(key)?.focus({preventScroll:true});
+  }
+  popover(a){
+    const t=this.win.querySelector(`[data-agent="${a}"]`).getBoundingClientRect(),o=this.stage.getBoundingClientRect();
+    const p=document.createElement('div');p.className='pop';p.setAttribute('role','dialog');p.setAttribute('aria-label',`${a} dispatches`);
+    p.innerHTML=`<i class="arr"></i><header><b>${a}<span>${count(a)}</span></b><small>${AG[a].d}</small></header><div class="ls">${this.rows(a)}</div>`;
+    this.stage.append(p);
+    const mid=t.top-o.top+t.height/2,top=Math.max(36,Math.min(mid-p.offsetHeight/2,this.h-p.offsetHeight-8));
+    p.style.left=`${t.right-o.left+9}px`;p.style.top=`${top}px`;
+    p.querySelector('.arr').style.top=`${mid-top-5.5}px`;
+  }
+  setOpen(a){if(this.open===a)return;this.open=a;this.anim=!!a;this.render()}
+  toggle(a){this.setOpen(this.open===a?null:a)}
+  pick(a,d){this.sel=a;this.active=d;if(this.isPop)this.open=null;this.render()}
+  stop(){clearTimeout(this.rest);clearTimeout(this.grace);this.rest=this.grace=null;this.at=null}
+  bind(){
+    const el=this.stage;
+    el.addEventListener('click',e=>{
+      const b=e.target.closest('[data-badge]'),x=e.target.closest('[data-shut]'),d=e.target.closest('[data-dispatch]'),a=e.target.closest('[data-agent]');
+      if(this.dragged){this.dragged=false;return}
+      if(b)return this.toggle(b.dataset.badge);
+      if(x){this.shut.has(x.dataset.shut)?this.shut.delete(x.dataset.shut):this.shut.add(x.dataset.shut);return this.render()}
+      if(d){if(!d.classList.contains('inert'))this.pick(d.dataset.of,d.dataset.dispatch);return}
+      if(a){this.stop();return this.pick(a.dataset.agent,null)}
+      if(this.isPop&&!e.target.closest('.pop'))this.setOpen(null)});
+    el.addEventListener('contextmenu',e=>{e.preventDefault();this.stop();if(this.isPop)this.setOpen(null)});
+    // A press or drag never opens a popover, and a drag closes an open one.
+    el.addEventListener('pointerdown',e=>{this.down=[e.clientX,e.clientY];this.dragged=false;clearTimeout(this.rest)});
+    addEventListener('pointerup',()=>{this.down=null});
+    if(this.isPop)document.addEventListener('pointerdown',e=>{if(!this.el.contains(e.target)&&this.touched)this.setOpen(null)});
+    el.addEventListener('pointermove',e=>{
+      this.touched=true;
+      if(this.down&&e.target.closest('.ag')&&Math.hypot(e.clientX-this.down[0],e.clientY-this.down[1])>REST_SLOP){this.dragged=true;if(this.isPop)this.setOpen(null)}
+      if(this.opt==='A')this.hover(e)});
+    if(this.opt==='A')el.addEventListener('pointerleave',()=>{clearTimeout(this.rest);this.at=null;this.closeSoon(true)});
+    el.addEventListener('keydown',e=>this.key(e));
+  }
+  closeSoon(){if(this.open&&!this.grace)this.grace=setTimeout(()=>{this.grace=null;this.setOpen(null)},GRACE_MS)}
+  keep(){clearTimeout(this.grace);this.grace=null}
+  hover(e){
+    if(this.down)return clearTimeout(this.rest);
+    const pop=e.target.closest('.pop'),a=e.target.closest('[data-agent]')?.dataset.agent;
+    const px=this.lx??e.clientX;this.lx=e.clientX;
+    if(pop||(a&&a===this.open)){this.keep();clearTimeout(this.rest);this.at=null;return}
+    // Rest: the timer restarts whenever the pointer moves past the slop, so a sweep never fires.
+    if(a&&ds(a).length){
+      if(!this.at||this.at.a!==a||Math.hypot(e.clientX-this.at.x,e.clientY-this.at.y)>REST_SLOP){
+        this.at={a,x:e.clientX,y:e.clientY};clearTimeout(this.rest);
+        this.rest=setTimeout(()=>{this.at=null;this.keep();this.setOpen(a)},REST_MS)}
+    }else{clearTimeout(this.rest);this.at=null}
+    if(!this.open)return;
+    // Travel: while the pointer heads for the popover, the grace period starts over.
+    const r=this.stage.querySelector('.pop').getBoundingClientRect();
+    if(e.clientX>px&&e.clientX<r.left&&e.clientY>r.top-12&&e.clientY<r.bottom+12)this.keep();
+    this.closeSoon();
+  }
+  key(e){
+    const t=e.target,a=t.dataset.agent,d=t.dataset.dispatch,go=s=>this.el.querySelector(s)?.focus({preventScroll:true});
+    const step=(s,n)=>{const l=[...this.el.querySelectorAll(s)];l[l.indexOf(t)+n]?.focus({preventScroll:true})};
+    const k=e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Escape'].includes(k))return;
+    if(!a&&!d)return;e.preventDefault();
+    if(a){
+      if(k==='ArrowDown')step('[data-agent]',1);else if(k==='ArrowUp')step('[data-agent]',-1);
+      else if(k==='Enter')this.pick(a,null);
+      else if(k==='ArrowRight'&&ds(a).length){this.stop();if(this.opt==='D'){if(this.sel!==a)this.pick(a,null)}else this.setOpen(a);go('[data-dispatch]')}
+      else if((k==='ArrowLeft'||k==='Escape')&&this.opt!=='D')this.setOpen(null);
+    }else{
+      const of=t.dataset.of;
+      if(k==='ArrowDown')step('[data-dispatch]',1);else if(k==='ArrowUp')step('[data-dispatch]',-1);
+      else if(k==='Enter'&&!t.classList.contains('inert')){this.pick(of,d);if(this.isPop)go(`[data-agent="${of}"]`)}
+      else if(k==='Escape'||k==='ArrowLeft'){if(this.opt!=='D')this.setOpen(null);go(`[data-agent="${of}"]`)}
+    }}
+}
+
+const OPTS={
+A:{t:'A. Hover popover',g:'Rest on an agent for half a second and its dispatches appear beside it.',
+  s:'The closest to the idea as described. Rest on a tile, chip or card; the popover opens at its right edge and stays while the pointer travels into it.',
+  n:[['Opens','Pointer rests on the agent for 450 ms. Moving more than 4 pt restarts the wait, so sweeping the grid opens nothing.'],
+   ['Closes','300 ms after the pointer leaves both. Heading toward the popover restarts that time. Also on Esc, a click, a right-click or a drag.'],
+   ['Keyboard','None from hover itself. → on the selected agent opens it, ↑↓ move, Return opens, ← or Esc goes back.'],
+   ['VoiceOver','Hover can\'t be reached. Needs a “Show Dispatches” action on the agent.'],
+   ['Drag','A press cancels the wait. While open, the popover covers the drop targets to its right, so a drag closes it first.'],
+   ['Selection','Hovering selects nothing. The popover covers neighbours you may have been heading for.'],
+   ['Context menu','Right-click closes it and shows the agent menu.'],
+   ['Tooltips','Direct conflict: every tile, chip and card already has a name and detail tooltip. The popover has to replace it for agents with dispatches and repeat both lines.'],
+   ['iOS','No equivalent gesture. Long-press menu gets a Dispatches submenu.']]},
+B:{t:'B. Count is a button',rec:1,g:'Click the count and the same popover opens. Clicking the agent still opens the agent.',
+  s:'The count already has to be there to say an agent has dispatches. Making it the control needs no timing, and pointing at a tile keeps meaning what it does now.',
+  n:[['Opens','Click the count. It fills with the accent color under the pointer and while open.'],
+   ['Closes','Opening a dispatch, clicking anywhere else, clicking the count again, or Esc. Moving the pointer away doesn\'t close it.'],
+   ['Keyboard','→ on the selected agent opens it with the first dispatch focused. ↑↓ move, Return opens, ← or Esc goes back. → is unused in the sidebar today.'],
+   ['VoiceOver','The agent stays one element. Its value gains “4 dispatches running” and it gains a “Show Dispatches” action.'],
+   ['Drag','A press on the count must not start a drag. The click region only excludes a trailing strip today, so it needs a second exclusion.'],
+   ['Selection','Opening the list selects nothing. Opening a dispatch keeps the ring on its agent; today the ring disappears.'],
+   ['Context menu','Unchanged on the tile and on the count. Add a Dispatches submenu there as a second way in.'],
+   ['Tooltips','No conflict: the count gets its own (“4 of 7 running”), as in Rows.'],
+   ['Cost','The count is 16 pt, with a 24 pt click area. On a two-column chip it takes about 21 pt from the name.'],
+   ['iOS','The count is too small to tap (44 pt minimum). It stays as a label, and the long-press menu gets the Dispatches submenu.']]},
+C:{t:'C. Inline tray',g:'The count expands a tray under the grid line, holding the normal dispatch rows.',
+  s:'Rows come to the grid. The tray stays open while you work, so it suits watching a fan-out, and it moves everything below it.',
+  n:[['Opens','Click the count, which carries a chevron. One tray at a time; a notch marks whose it is.'],
+   ['Closes','Click the count again, or open another agent\'s tray. Opening a dispatch leaves it open.'],
+   ['Keyboard','→ expands and ← collapses. Tray rows then join the ↑↓ order after their agent.'],
+   ['VoiceOver','Best of the four: tray rows are ordinary elements following the agent, with expanded or collapsed spoken.'],
+   ['Drag','Hardest here. The grid is one list row whose drop index comes from tile positions, so a tray in the middle changes that math. Collapse it when a drag starts.'],
+   ['Selection','The open dispatch row fills with the accent color, as in Rows.'],
+   ['Context menu','Unchanged on tiles; tray rows have none, as now.'],
+   ['Tooltips','No conflict.'],
+   ['Cost','Seven dispatches push the grid down 185 pt, and the tray resizes as dispatches start and end. At 220 pt, names in it truncate at about 13 characters.'],
+   ['iOS','Fits: a tray cell under the tile line, opened from the long-press menu.']]},
+D:{t:'D. Selected-agent strip',g:'Select an agent and its dispatches show at the bottom of its section.',
+  s:'No new control. The section shows the dispatches of whichever agent you are in, and nothing when that agent has none.',
+  n:[['Opens','Selecting an agent. A click also opens that agent in the content area, so you can\'t look without switching.'],
+   ['Closes','Selecting an agent in another section, or one without dispatches.'],
+   ['Keyboard','↑↓ already select. → moves into the strip, ← returns.'],
+   ['VoiceOver','Strip rows are ordinary elements after the last tile, some distance from their agent. Needs a heading.'],
+   ['Drag','None with tiles. The sections below move whenever the strip appears.'],
+   ['Selection','Tied to it. Stepping through agents with ↓ makes everything under the section jump at each stop.'],
+   ['Context menu','Unchanged.'],
+   ['Tooltips','No conflict.'],
+   ['Cost','Only ever one agent\'s dispatches, and far from its tile in a long section.'],
+   ['iOS','No lasting selection on iPhone, where a tap pushes the agent. Its dispatches would go on the agent screen instead.']]}};
+
+const H=548,OPEN={A:430,B:430,C:548,D:548},$=id=>document.getElementById(id);
+for(const k of 'ABCD'){
+  const o=OPTS[k],g=document.createElement('div');
+  g.innerHTML=`<h3>${o.t}${o.rec?'<span class="rec">Recommended</span>':''}</h3><p class="g-t">${o.g}</p>`;$('glance').append(g);
+  new Frame(g,{id:`${k}-glance`,opt:k,style:'tiles',w:220,cw:126,h:500,open:k==='D'?null:'leo-app',sel:k==='D'?'leo-app':'trader'});
+  const s=document.createElement('section');s.className='block';s.id=`option-${k}`;
+  s.innerHTML=`<h2>${o.t}${o.rec?'<span class="rec">Recommended</span>':''}</h2><p class="sum">${o.s}</p><div class="opt"><div class="frames"></div><dl class="notes">${o.n.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div>`;
+  $('options').append(s);
+  const F=s.querySelector('.frames'),d=k==='D',mk=(id,cap,cfg)=>new Frame(F,{id:`${k}-${id}`,cap,opt:k,h:id.startsWith('rest')?H:OPEN[k],...cfg});
+  mk('rest-tiles','<b>Tiles</b>, 220 pt, resting',{style:'tiles',w:220,cw:22,sel:'trader'});
+  mk('rest-chips','<b>Chips</b>, 300 pt, resting',{style:'chips',w:300,cw:22,sel:'trader'});
+  mk('rest-focus','<b>Focus</b>, 220 pt, resting',{style:'focus',w:220,cw:22,sel:'trader'});
+  mk('rest-light','<b>Chips</b>, 220 pt, resting, light',{style:'chips',w:220,cw:16,sel:'trader',dark:false});
+  mk('many-tiles','<b>Tiles</b>, 300 pt. leo-app has 7 dispatches, 2 of them nested',{style:'tiles',w:300,cw:280,open:d?null:'leo-app',sel:d?'leo-app':'trader'});
+  mk('many-chips','<b>Chips</b>, 220 pt. The same 7 dispatches',{style:'chips',w:220,cw:290,open:d?null:'leo-app',sel:d?'leo-app':'trader'});
+  mk('one-focus','<b>Focus</b>, 300 pt. leo-daemon has 1, already open on the right',{style:'focus',w:300,cw:280,open:d?null:'leo-daemon',sel:'leo-daemon',active:'agent_shell env'});
+  mk('done-light','<b>Tiles</b>, 220 pt, light. olympus has only finished runs',{style:'tiles',w:220,cw:290,open:d?null:'olympus',sel:d?'olympus':'trader',dark:false});
+}
+$('verdict').innerHTML=`<div class="two"><div><h2>Recommendation: B, with the same list in the agent's context menu</h2>
+<p>The grid styles need the count whichever option wins, because right now nothing says an agent has dispatches. Once it is there, clicking it is the obvious next move, and it needs no hover timing, no layout change and no tooltip rework.</p>
+<p>Hover on the whole tile loses because the tile already uses hover for its name and detail tooltip, and in Tiles that tooltip is the only place the name appears. If B feels a click too slow, let resting on <i>the count</i> open the popover too; the tile stays quiet.</p>
+<p>The Dispatches submenu covers what a 16 pt target can't: VoiceOver, keyboard users and iOS all get the same route.</p></div>
+<div><h2>What the code says</h2><ul>
+<li>Only live dispatches are listed. One that ended (done, failed, released) leaves at once. “Only finished” here means runs whose turn is over but which are still parked and open, like olympus. ghast's have all ended, so it shows no count.</li>
+<li>A click opens the dispatch in the content area with its agent still selected behind it. ⌘-click uses a new window. A run the daemon can't attach to is listed but inert, like <i>ask card list</i> here.</li>
+<li>With a dispatch open, a tile loses its selection ring today. These mockups keep it.</li>
+<li>The ↑↓ order already includes the dispatches of grid agents, though nothing draws them. ↓ from a tile can therefore select something invisible. Fix that with any option.</li>
+<li>iOS shows no dispatches in any style and ignores their events, so its half starts with the data.</li></ul></div></div>
+<table><tr><th></th><th>Look without switching agent</th><th>Moves the sidebar</th><th>Works without a pointer</th><th>Existing behavior it disturbs</th><th>Best at</th></tr>
+<tr><td>A. Hover popover</td><td>Yes</td><td>No</td><td>Only with extra routes</td><td>Tooltips, aiming at neighbours</td><td>Quick peeks</td></tr>
+<tr><td>B. Count is a button</td><td>Yes</td><td>No</td><td>Yes: → key and VoiceOver action</td><td>Press region on the count</td><td>Opening one dispatch</td></tr>
+<tr><td>C. Inline tray</td><td>Yes</td><td>Yes, and again as runs end</td><td>Yes, natively</td><td>Drop positions, scroll position</td><td>Watching a fan-out</td></tr>
+<tr><td>D. Selected-agent strip</td><td>No</td><td>Yes, on each selection</td><td>Yes, natively</td><td>Arrow-key stepping</td><td>Staying with one agent</td></tr></table>`;
+</script>
+</body>
+</html>
