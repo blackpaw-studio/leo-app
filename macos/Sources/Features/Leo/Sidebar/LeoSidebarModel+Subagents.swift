@@ -17,7 +17,7 @@ extension LeoSidebarModel {
     /// The dispatches under `row`, at any depth, that are running now (a
     /// stalled one is shown as stalled, not running).
     func runningSubagentCount(for row: LeoAgentRow) -> Int {
-        dispatchChildren(for: row).filter { $0.dispatch.status == "running" && !$0.dispatch.stalled }.count
+        dispatchChildren(for: row).filter(\.dispatch.isCountedAsRunning).count
     }
 
     func toggleSubagentsCollapsed(_ row: LeoAgentRow) {
