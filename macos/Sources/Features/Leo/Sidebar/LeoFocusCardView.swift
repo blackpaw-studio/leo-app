@@ -39,9 +39,14 @@ struct LeoFocusCardView: View {
                     )
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.displayName).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-                    HStack(spacing: 4) {
-                        stateLine(presentation)
-                        Spacer(minLength: 0)
+                    HStack(spacing: 3) {
+                        // With both badges in a narrow sidebar the word
+                        // matters more than the symbol.
+                        ViewThatFits(in: .horizontal) {
+                            stateLine(presentation, showsSymbol: true)
+                            stateLine(presentation, showsSymbol: false)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         LeoDispatchCountBadge(count: dispatchCount)
                         LeoUnreadCountBadge(count: unreadCount)
                     }
@@ -66,11 +71,13 @@ struct LeoFocusCardView: View {
         .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount, dispatches: dispatchCount))
     }
 
-    private func stateLine(_ presentation: LeoAgentRowPresentation) -> some View {
+    private func stateLine(_ presentation: LeoAgentRowPresentation, showsSymbol: Bool) -> some View {
         HStack(spacing: 3) {
-            Image(systemName: presentation.state.symbolName)
-                .symbolRenderingMode(.hierarchical)
-                .font(.system(size: 10))
+            if showsSymbol {
+                Image(systemName: presentation.state.symbolName)
+                    .symbolRenderingMode(.hierarchical)
+                    .font(.system(size: 10))
+            }
             Text(presentation.state.trailingWord ?? presentation.state.accessibilityLabel)
                 .font(.system(size: 11))
                 .lineLimit(1)
