@@ -1,6 +1,6 @@
 # Dispatches on hover in Tiles, Chips and Focus
 
-**Status:** draft, awaiting Evan's approval · **Platforms:** Mac now, iOS deferred (see iOS)
+**Status:** approved (Evan, 2026-12-22) · **Platforms:** Mac now, iOS deferred (see iOS)
 
 ## Problem
 
