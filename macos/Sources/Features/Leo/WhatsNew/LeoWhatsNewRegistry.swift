@@ -50,6 +50,16 @@ enum LeoWhatsNewRegistry {
                 title: "Approve blocked actions from Leo Chat on Mac.",
                 body: "When auto mode blocks an agent's action, its card now has Approve and Deny. The first approval pairs this Mac with the daemon; Settings ▸ Machines shows and resets it.",
                 action: nil,
+                isSatisfied: nil),
+            LeoWhatsNewCard(
+                id: "grid-dispatch-hover",
+                // The version this ships in; check it against the tag at release.
+                // swiftlint:disable:next force_unwrapping
+                introducedIn: LeoAppVersion("0.41.11")!,
+                symbol: "list.bullet.indent",
+                title: "See dispatches from Tiles, Chips and Focus",
+                body: "Agents with dispatches now show a count. Rest the pointer on one to list its dispatches, and click one to open it. From the keyboard, select the agent and press →.",
+                action: nil,
                 isSatisfied: nil)
         ]
     }

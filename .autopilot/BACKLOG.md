@@ -4081,3 +4081,7 @@ Verified: /Users/evan/.leo/agents/leoterm/.git/autopilot/worktree/.autopilot/sho
 Note: the Mac IDE Changes review (docs/specs/2026-12-05-ide-changes-review.md) keeps its scope/diff model, hunk classification, patch building, review comments and message formatting in LeoKit, so an iOS surface (read the diff, comment on lines, Send Review to the agent) can reuse them; the UI would be UIKit + TCA with touch-first hunk and comment affordances. Mac only for now.
 Source: Changes review spec (platform call)
 Also: per-turn diff and Undo Turn (docs/specs/2026-12-21-per-turn-diff-undo.md) shipped Mac-only. Its wire types and client are in LeoKit (`Turns/`); iOS needs the turn list, the turn diff and Undo/Redo in UIKit.
+
+## B-514 · iOS: an agent's dispatches (count and list)   [idea]
+Note: the Mac grid sections (Tiles, Chips, Focus) show a dispatch count and list the dispatches on hover (docs/specs/2026-12-22-section-dispatch-hover.md). iOS has no hover: decode dispatch events, show `LeoDispatchCount` (already in LeoKit) on the agent, and add a Dispatches submenu to the long-press menu. UIKit + TCA.
+Source: section dispatch hover spec (platform call)
