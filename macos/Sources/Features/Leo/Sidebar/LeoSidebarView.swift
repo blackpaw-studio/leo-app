@@ -616,6 +616,7 @@ struct LeoSidebarView: View {
             inWorkingSection: section.id == LeoSidebarLayout.workingSectionID,
             unreadCount: unread.count(for: row.id),
             subagents: isGrid ? nil : subagents(for: row),
+            dispatchCount: isGrid ? model.dispatchCount(for: row) : nil,
             presentation: presentation,
             dragSource: dragSource(for: row, isTile: isGrid)
         )

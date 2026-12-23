@@ -27,6 +27,7 @@ struct LeoAgentTileView: View {
     let unreadCount: Int
     /// The tile's side: a Focus section's helpers are smaller than a tiles section's.
     var size = LeoAgentTileMetrics.size
+    var dispatchCount: LeoDispatchCount?
 
     var body: some View {
         let tile = LeoAgentTilePresentation(row: row, error: error)
@@ -39,11 +40,12 @@ struct LeoAgentTileView: View {
             .opacity(tile.isDimmed ? LeoAgentTileMetrics.dimmedOpacity : 1)
             .overlay(alignment: .bottomTrailing) { LeoAgentStatusDotView(color: LeoAgentTileColors.dot(tile.dot)).offset(x: 3, y: 3) }
             .overlay(alignment: .topTrailing) { LeoAgentBadgeView(badge: tile.badge, unreadCount: unreadCount).offset(x: 5, y: -5) }
+            .overlay(alignment: .bottomLeading) { LeoDispatchCountBadge(count: dispatchCount).offset(x: -3, y: 4) }
             .contentShape(Rectangle())
             .help(tile.help)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(LeoAgentAccessibility.label(name: row.displayName))
-            .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount))
+            .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount, dispatches: dispatchCount))
     }
 }
 

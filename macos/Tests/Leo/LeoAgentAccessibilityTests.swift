@@ -41,6 +41,14 @@ struct LeoAgentAccessibilityTests {
         #expect(state < unread && unread < progress)
     }
 
+    @Test func theValueSaysHowManyDispatchesThereAre() {
+        let running = LeoDispatchCount([LeoDispatch(id: "d1", status: "running"), LeoDispatch(id: "d2", status: "running")])
+        let without = LeoAgentAccessibility.value(row: row(), error: nil, unreadCount: 0)
+        let with = LeoAgentAccessibility.value(row: row(), error: nil, unreadCount: 0, dispatches: running)
+        #expect(with == without + ", 2 dispatches running")
+        #expect(LeoAgentAccessibility.value(row: row(), error: nil, unreadCount: 0, dispatches: LeoDispatchCount([])) == without)
+    }
+
     @Test func noUnreadMeansNoUnreadPhrase() {
         #expect(!LeoAgentAccessibility.value(row: row(), error: nil, unreadCount: 0).contains("unread"))
     }

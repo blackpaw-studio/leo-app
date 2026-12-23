@@ -140,6 +140,8 @@ struct LeoAgentRowView: View {
     var unreadCount = 0
     /// B-331: the dispatch rows' collapse, for a row that has any.
     var subagents: LeoAgentRowContent.Subagents?
+    /// A grid member's dispatch count; rows list the dispatches themselves.
+    var dispatchCount: LeoDispatchCount?
     /// How the agent is drawn (its section's style); the click, menu and sheets
     /// are the row's whichever it is.
     var presentation = Presentation.row
@@ -164,13 +166,16 @@ struct LeoAgentRowView: View {
     @ViewBuilder private var rowContent: some View {
         switch presentation {
         case .tile:
-            LeoAgentTileView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount)
+            LeoAgentTileView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount, dispatchCount: dispatchCount)
         case .helperTile:
-            LeoAgentTileView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount, size: LeoAgentTileMetrics.helperSize)
+            LeoAgentTileView(
+                row: row, error: error, isSelected: isSelected, unreadCount: unreadCount,
+                size: LeoAgentTileMetrics.helperSize, dispatchCount: dispatchCount
+            )
         case .chip:
-            LeoAgentChipView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount)
+            LeoAgentChipView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount, dispatchCount: dispatchCount)
         case .card:
-            LeoFocusCardView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount)
+            LeoFocusCardView(row: row, error: error, isSelected: isSelected, unreadCount: unreadCount, dispatchCount: dispatchCount)
         case .row, .compact:
             LeoAgentRowContent(
                 row: row, error: error, moveStage: actions.moveStages[row.id], isSelected: isSelected, isPending: actions.pendingActions.contains(row.id),

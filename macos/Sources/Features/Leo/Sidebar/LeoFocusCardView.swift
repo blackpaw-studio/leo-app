@@ -22,6 +22,7 @@ struct LeoFocusCardView: View {
     let error: String?
     let isSelected: Bool
     let unreadCount: Int
+    var dispatchCount: LeoDispatchCount?
 
     var body: some View {
         let card = LeoAgentTilePresentation(row: row, error: error)
@@ -41,6 +42,7 @@ struct LeoFocusCardView: View {
                     HStack(spacing: 4) {
                         stateLine(presentation)
                         Spacer(minLength: 0)
+                        LeoDispatchCountBadge(count: dispatchCount)
                         LeoUnreadCountBadge(count: unreadCount)
                     }
                 }
@@ -61,7 +63,7 @@ struct LeoFocusCardView: View {
         .help(card.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(LeoAgentAccessibility.label(name: row.displayName, isFocus: true))
-        .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount))
+        .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount, dispatches: dispatchCount))
     }
 
     private func stateLine(_ presentation: LeoAgentRowPresentation) -> some View {

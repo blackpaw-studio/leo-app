@@ -77,6 +77,20 @@ import Testing
         #expect(model.runningSubagentCount(for: alpha) == 1)
     }
 
+    @Test func theDispatchCountIgnoresEveryCollapse() {
+        let model = model()
+        let expected = model.dispatchCount(for: alpha)
+        #expect(expected.listed == 3)
+        #expect(expected.running == 1)
+
+        model.toggleDispatchCollapsed(LeoDispatchRef(host: .local, id: "a1"))
+        #expect(model.dispatchCount(for: alpha) == expected, "a folded nested dispatch")
+        model.toggleSubagentsCollapsed(alpha)
+        #expect(model.dispatchCount(for: alpha) == expected, "a collapsed agent")
+        model.toggleHideSubagents()
+        #expect(model.dispatchCount(for: alpha) == expected, "Hide Subagents")
+    }
+
     @Test func collapsingDoesNotChangeTheParentsOwnState() {
         let model = model()
         let before = model.rows.first { $0.id == alpha.id }

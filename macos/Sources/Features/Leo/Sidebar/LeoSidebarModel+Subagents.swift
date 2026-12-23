@@ -20,6 +20,12 @@ extension LeoSidebarModel {
         dispatchChildren(for: row).filter(\.dispatch.isCountedAsRunning).count
     }
 
+    /// What a grid member's count and popover say. It covers every dispatch
+    /// under `row`: a grid has no control to undo a collapse, so none applies.
+    func dispatchCount(for row: LeoAgentRow) -> LeoDispatchCount {
+        LeoDispatchCount(dispatchChildren(for: row).map(\.dispatch))
+    }
+
     func toggleSubagentsCollapsed(_ row: LeoAgentRow) {
         update(preferences.togglingSubagents(of: row.id))
         if areSubagentsCollapsed(row) { moveSelectionOutOfCollapsedAgent(row.id) }

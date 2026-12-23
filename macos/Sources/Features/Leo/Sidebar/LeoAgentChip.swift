@@ -35,6 +35,7 @@ struct LeoAgentChipView: View {
     let error: String?
     let isSelected: Bool
     let unreadCount: Int
+    var dispatchCount: LeoDispatchCount?
 
     var body: some View {
         let chip = LeoAgentTilePresentation(row: row, error: error)
@@ -55,6 +56,7 @@ struct LeoAgentChipView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            LeoDispatchCountBadge(count: dispatchCount)
             end(chip)
         }
         .opacity(chip.isDimmed ? LeoAgentTileMetrics.dimmedOpacity : 1)
@@ -67,7 +69,7 @@ struct LeoAgentChipView: View {
         .help(chip.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(LeoAgentAccessibility.label(name: row.displayName))
-        .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount))
+        .accessibilityValue(LeoAgentAccessibility.value(row: row, error: error, unreadCount: unreadCount, dispatches: dispatchCount))
     }
 
     /// The unread count if there is one, else the attention color or the status dot.
