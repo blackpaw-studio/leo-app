@@ -337,6 +337,7 @@ struct LeoSidebarView: View {
                 }
             }
             .listStyle(.sidebar)
+            .leoHoldsScrollPosition(listing: { [model] in model.query })
             .leoDispatchPopover(dispatchPopover, model: model, terminals: terminals, windowID: windowID, shown: shown)
             .background {
                 if let pluginSurfaces {

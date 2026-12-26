@@ -59,7 +59,7 @@ struct LeoDispatchPopoverArea: NSViewRepresentable {
 final class LeoDispatchPopoverAreaView: NSView {
     private weak var controller: LeoDispatchPopoverController?
     private var windowObservers: [NSObjectProtocol] = []
-    private var scrollObserver: NSObjectProtocol?
+    private var scrollObservers: [NSObjectProtocol] = []
     private weak var clipView: NSClipView?
     private var scrolledTo = CGPoint.zero
     private var pointerArea: NSTrackingArea?
@@ -73,7 +73,7 @@ final class LeoDispatchPopoverAreaView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     deinit {
-        (windowObservers + [scrollObserver].compactMap { $0 }).forEach(NotificationCenter.default.removeObserver)
+        (windowObservers + scrollObservers).forEach(NotificationCenter.default.removeObserver)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -121,16 +121,21 @@ final class LeoDispatchPopoverAreaView: NSView {
 
     private func observeScroll() {
         guard clipView?.window == nil, let found = LeoTerminalsViewport.tableScrollView(behind: self) else { return }
-        if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        scrollObservers.forEach(NotificationCenter.default.removeObserver)
         let clip = found.contentView
         clip.postsBoundsChangedNotifications = true
         clipView = clip
         scrolledTo = clip.bounds.origin
-        scrollObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: clip, queue: nil
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.scrolled() }
-        }
+        scrollObservers = [
+            NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scrolled() }
+            },
+            // The list holding its rows in place moves nothing on screen.
+            NotificationCenter.default.addObserver(forName: .leoSidebarWillHoldScroll, object: clip, queue: nil) { [weak self] note in
+                let origin = note.userInfo?[LeoSidebarScrollHold.originKey] as? CGPoint
+                MainActor.assumeIsolated { if let origin { self?.scrolledTo = origin } }
+            },
+        ]
     }
 
     private func scrolled() {
