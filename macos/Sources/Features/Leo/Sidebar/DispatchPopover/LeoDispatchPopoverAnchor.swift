@@ -135,6 +135,10 @@ final class LeoDispatchPopoverAreaView: NSView {
                 let origin = note.userInfo?[LeoSidebarScrollHold.originKey] as? CGPoint
                 MainActor.assumeIsolated { if let origin { self?.scrolledTo = origin } }
             },
+            // Rows that did move on screen may have taken the popover's agent along.
+            NotificationCenter.default.addObserver(forName: .leoSidebarRowsDidMove, object: clip, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.controller?.rowsMoved() }
+            },
         ]
     }
 

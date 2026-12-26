@@ -37,6 +37,7 @@ import SwiftUI
         moved: { [weak self] in self?.pointerMoved() })
     /// What the popover was last shown beside, to notice it moving.
     private var shown: (slot: LeoDispatchGridSlot, anchor: ObjectIdentifier, frame: CGRect)?
+    private var isMoveCheckScheduled = false
 
     init(
         presenter: (any LeoDispatchPopoverPresenting)? = nil,
@@ -97,6 +98,18 @@ import SwiftUI
     /// moved the views.
     func gridChanged() {
         scheduler.schedule { [weak self] in self?.reconcile() }
+    }
+
+    /// The list moved rows without any change to the grids: if the open
+    /// popover's agent moved with them, it is placed again or closed.
+    func rowsMoved() {
+        // Once a turn: the table reports each row it moves.
+        guard openAgent != nil, !isMoveCheckScheduled else { return }
+        isMoveCheckScheduled = true
+        scheduler.schedule { [weak self] in
+            self?.isMoveCheckScheduled = false
+            self?.reconcile()
+        }
     }
 
     // MARK: Keyboard

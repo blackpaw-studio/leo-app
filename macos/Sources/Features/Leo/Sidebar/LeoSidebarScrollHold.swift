@@ -26,12 +26,13 @@ enum LeoSidebarScrollHold {
     }
 
     /// The offset that holds the rows in place. `recorded` is the offset they
-    /// were last seen at; when the list got too short for it, AppKit has
-    /// already clamped `current`, so the move is measured from `recorded`.
+    /// were last seen at; when the list got too short for it and `current` is
+    /// its new end, AppKit has clamped there, so the move is measured from
+    /// `recorded`. Anywhere else, `current` is where someone scrolled to.
     /// An overscroll in progress is left alone, and none is added.
     static func offset(current: CGFloat, recorded: CGFloat, shift: CGFloat, limits: ClosedRange<CGFloat>) -> CGFloat {
         let tolerance: CGFloat = 0.5
-        let isClamped = recorded > limits.upperBound + tolerance && current <= limits.upperBound + tolerance
+        let isClamped = recorded > limits.upperBound + tolerance && abs(current - limits.upperBound) <= tolerance
         let base = isClamped ? recorded : current
         return min(max(base + shift, min(limits.lowerBound, current)), max(limits.upperBound, current))
     }
@@ -41,6 +42,9 @@ extension Notification.Name {
     /// Posted with the list's clip view just before the offset is changed to
     /// hold its rows in place, which is not a scroll the user sees.
     static let leoSidebarWillHoldScroll = Notification.Name("leoSidebarWillHoldScroll")
+    /// Posted with the list's clip view after the table moved rows, whether or
+    /// not the list scrolled to hold them.
+    static let leoSidebarRowsDidMove = Notification.Name("leoSidebarRowsDidMove")
 }
 
 extension View {
@@ -62,6 +66,33 @@ private struct LeoSidebarScrollHoldBackdrop: NSViewRepresentable {
     }
 }
 
+/// Sits in a held row view and notes it leaving the table. The table does that
+/// to a view before handing it to another row, as when it reloads a row that
+/// changed, so one that left is no longer known to be the row it was.
+final class LeoSidebarRowSentinel: NSView {
+    private(set) var hasLeft = false
+
+    /// The sentinel in `row`, starting over.
+    static func watching(_ row: NSView) -> LeoSidebarRowSentinel {
+        if let sentinel = row.subviews.lazy.compactMap({ $0 as? LeoSidebarRowSentinel }).first {
+            sentinel.hasLeft = false
+            return sentinel
+        }
+        let sentinel = LeoSidebarRowSentinel(frame: .zero)
+        row.addSubview(sentinel)
+        return sentinel
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { hasLeft = true }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func isAccessibilityElement() -> Bool { false }
+}
+
 /// The view behind the sidebar list that watches its table's rows. It takes
 /// no part in hit testing.
 ///
@@ -71,11 +102,13 @@ private struct LeoSidebarScrollHoldBackdrop: NSViewRepresentable {
 final class LeoSidebarScrollHoldView: NSView {
     private struct Held {
         weak var view: NSTableRowView?
+        weak var sentinel: LeoSidebarRowSentinel?
         let index: Int
         /// The row's top in the table, not on screen.
         let top: CGFloat
-        /// Cut off by the top edge.
-        let isClipped: Bool
+        /// Cut off by the top edge with no more than a line of text showing.
+        /// A row showing more, like a grid's one tall row, is held itself.
+        let isSliver: Bool
     }
 
     private struct Record {
@@ -91,6 +124,9 @@ final class LeoSidebarScrollHoldView: NSView {
     private weak var scrollView: NSScrollView?
     private var record: Record?
     private var isHolding = false
+    /// The hold has scrolled since the record was read, so the table may have
+    /// given rows' views to other rows, whatever the offsets say.
+    private var hasHeldSinceRecord = false
     private var isRecordScheduled = false
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -141,7 +177,8 @@ final class LeoSidebarScrollHoldView: NSView {
         let visible = table.rows(in: table.visibleRect)
         let rows = (visible.location ..< NSMaxRange(visible)).compactMap { index -> Held? in
             guard let view = table.rowView(atRow: index, makeIfNecessary: false) else { return nil }
-            return Held(view: view, index: index, top: view.frame.minY, isClipped: view.frame.minY < offset - 0.5)
+            let isSliver = view.frame.minY < offset - 0.5 && view.frame.maxY - offset <= LeoAgentRowMetrics.nameLineHeight
+            return Held(view: view, sentinel: .watching(view), index: index, top: view.frame.minY, isSliver: isSliver)
         }
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSView.frameDidChangeNotification, object: nil)
@@ -151,59 +188,74 @@ final class LeoSidebarScrollHoldView: NSView {
         }
         record = Record(
             rows: rows, offset: offset, documentHeight: table.frame.height, rowCount: table.numberOfRows, listing: listing())
+        hasHeldSinceRecord = false
     }
 
-    /// A change of offset with the list as tall as before is a scroll; with a
-    /// new height it may be AppKit clamping under a change still being made.
+    /// A change of offset is a scroll, read afresh, unless it is AppKit
+    /// clamping under a change still being made.
     @objc private func scrolled() {
         guard !isHolding else { return }
-        guard table?.frame.height == record?.documentHeight else { return rowsMoved() }
+        guard !isClampedByAppKit else { return rowsMoved() }
         takeRecord()
         // Rows the scroll brought in are only there once the table has laid out.
         scheduleRecord()
     }
 
+    /// Back to the new end of a list that got shorter.
+    private var isClampedByAppKit: Bool {
+        guard let scrollView, let table, let record, table.frame.height < record.documentHeight else { return false }
+        let current = scrollView.contentView.bounds.minY
+        return current < record.offset && abs(current - limits(of: scrollView, table).upperBound) <= 0.5
+    }
+
+    private func limits(of scrollView: NSScrollView, _ table: NSTableView) -> ClosedRange<CGFloat> {
+        let top = -scrollView.contentInsets.top
+        return top ... max(top, table.frame.height - scrollView.contentView.bounds.height + scrollView.contentInsets.bottom)
+    }
+
     @objc private func rowsMoved() {
         holdRows()
         scheduleRecord()
+        NotificationCenter.default.post(name: .leoSidebarRowsDidMove, object: scrollView?.contentView)
     }
 
     private func holdRows() {
         guard !isHolding, let scrollView, let table, let record else { return }
         let clip = scrollView.contentView
-        let top = -scrollView.contentInsets.top
+        let limits = limits(of: scrollView, table)
         // At the top the list stays at the top, and shows what arrives there.
-        guard record.offset > top + 0.5, record.listing == listing() else { return }
+        guard record.offset > limits.lowerBound + 0.5, record.listing == listing() else { return }
         let current = clip.bounds.minY
         // The table reuses the views of rows scrolled away, before the next
         // record. Once the offset has changed, only a view still at its row
         // is known to be the same row.
-        let isScrolled = abs(current - record.offset) > 0.5
+        let isScrolled = hasHeldSinceRecord || abs(current - record.offset) > 0.5
         let listed = record.rows.filter { held in
+            guard held.sentinel?.hasLeft == false else { return false }
             let index = held.view.map { table.row(for: $0) } ?? -1
             return index >= 0 && (!isScrolled || index == held.index)
         }
-        // With the same rows, one cut off by the top edge that changes height
-        // grows off screen; with rows added or removed it is where a section
-        // may just have been opened, so it counts.
-        let whole = listed.filter { !$0.isClipped }
+        // With the same rows, a sliver that changes height grows off screen;
+        // with rows added or removed it is where a section may just have been
+        // opened, so it counts.
+        let whole = listed.filter { !$0.isSliver }
         let anchors = table.numberOfRows == record.rowCount && !whole.isEmpty ? whole : listed
         let shift = LeoSidebarScrollHold.shift(rowMoves: anchors.compactMap { held in held.view.map { $0.frame.minY - held.top } })
-        let bottom = max(top, table.frame.height - clip.bounds.height + scrollView.contentInsets.bottom)
-        let offset = LeoSidebarScrollHold.offset(current: current, recorded: record.offset, shift: shift, limits: top ... bottom)
+        let offset = LeoSidebarScrollHold.offset(current: current, recorded: record.offset, shift: shift, limits: limits)
         guard abs(offset - current) > 0.5 else { return }
         // What moved is accounted for from here on.
         self.record = Record(
-            rows: record.rows.map { held in
+            rows: listed.map { held in
                 Held(
-                    view: held.view, index: held.view.map { table.row(for: $0) } ?? held.index,
-                    top: held.view?.frame.minY ?? held.top, isClipped: held.isClipped)
+                    view: held.view, sentinel: held.sentinel, index: held.view.map { table.row(for: $0) } ?? held.index,
+                    top: held.view?.frame.minY ?? held.top, isSliver: held.isSliver)
             },
             offset: offset, documentHeight: table.frame.height, rowCount: table.numberOfRows, listing: record.listing)
         let origin = NSPoint(x: clip.bounds.minX, y: offset)
         isHolding = true
         defer { isHolding = false }
         NotificationCenter.default.post(name: .leoSidebarWillHoldScroll, object: clip, userInfo: [LeoSidebarScrollHold.originKey: origin])
+        hasHeldSinceRecord = true
         clip.scroll(to: origin)
         scrollView.reflectScrolledClipView(clip)
     }
