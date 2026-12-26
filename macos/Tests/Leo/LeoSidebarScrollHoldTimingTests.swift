@@ -131,6 +131,7 @@ struct LeoSidebarScrollHoldTimingTests {
         let frame = NSRect(x: 0, y: 0, width: 300, height: 600)
         window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
+        window.isReleasedWhenClosed = false
         table.addTableColumn(NSTableColumn(identifier: .init("row")))
         table.headerView = nil
         table.style = .plain
