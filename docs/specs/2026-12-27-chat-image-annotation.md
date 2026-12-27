@@ -24,8 +24,8 @@ mockup and this text differ, this text wins.
   edits, and only its × removes it. Other pending attachments behave as today.
 
 Any still image in the thread qualifies, whether the agent or the user sent it.
-Annotate is hidden for animated images, for SVG, and for images the daemon has
-pruned.
+Annotate is hidden for animated images, for SVG, for images over 100 megapixels, and
+for images the daemon has pruned.
 
 ## Editor
 
@@ -42,7 +42,9 @@ selected mark. One stroke width per tool, scaled to the image so marks look the 
   draws, two fingers zoom and pan. Mac: trackpad pinch and scroll.
 - Mac keys: ⌘Z, ⇧⌘Z, Delete for the selected mark, Escape. Escape first ends text
   entry, then clears the selection, then cancels the editor.
-- Cancel with unsaved marks asks before discarding.
+- Cancel with unsaved marks asks before discarding. On the Mac, switching agents keeps
+  the open editor with its agent instead of asking; closing the window or quitting
+  drops it, as it does composer drafts.
 
 Mac: the editor replaces the viewer content in the same place (pane or full window);
 the viewer's own Escape and arrow-key monitors are off while it is open. There is no
@@ -60,7 +62,7 @@ Two buttons, both disabled until there is at least one mark:
   reads **Update** and replaces that attachment in place.
 - **Send:** sends the marked-up image now, with an optional caption typed in the
   editor. It does not touch the composer's existing text or attachments. On success
-  the editor closes; on failure it stays open with the marks, caption and error.
+  the editor and viewer close; on failure it stays open with the marks, caption and error.
   When the editor was opened from a composer attachment, Send and the caption are
   not offered.
 
