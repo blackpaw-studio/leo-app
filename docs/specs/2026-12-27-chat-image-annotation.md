@@ -8,13 +8,20 @@ each app supplies the canvas view, input handling and layout. No daemon change.
 Open an image from a Leo Chat thread, mark it up, and send the marked-up copy
 to that thread's agent with or without a message.
 
+## Layout
+
+Direction A, "bars above and below", approved 2026-12-27. Mockups:
+`docs/mockups/2026-12-27-chat-image-annotation/a.png` and `states.png`. Where a
+mockup and this text differ, this text wins.
+
 ## Entry points
 
 - **Viewer:** an Annotate button, on the image being shown.
 - **Thumbnail:** Annotate in the image's context menu (Mac: added to the existing
   menu; iOS: a new long-press menu with Annotate only).
 - **Composer:** clicking or tapping an annotated attachment reopens it with its
-  marks still editable. Other pending attachments behave as today.
+  marks still editable. On iOS an annotated attachment gets its own chip: tapping it
+  edits, and only its × removes it. Other pending attachments behave as today.
 
 Any still image in the thread qualifies, whether the agent or the user sent it.
 Annotate is hidden for animated images, for SVG, and for images the daemon has
@@ -22,8 +29,9 @@ pruned.
 
 ## Editor
 
-Tools: **pen, arrow, box, text**. Six fixed colors, default red. One stroke width
-per tool, scaled to the image so marks look the same on a small and a large image.
+Tools: **pen, arrow, box, text**. Six fixed colors: red (default), yellow, green,
+blue, black, white. Picking a color affects new marks and the text being typed, not a
+selected mark. One stroke width per tool, scaled to the image so marks look the same on a small and a large image.
 
 - Pen, arrow and box: drag to draw. Text: click or tap to place, type, commit by
   clicking elsewhere. Text gets a contrasting outline so it reads on any background.
@@ -37,7 +45,8 @@ per tool, scaled to the image so marks look the same on a small and a large imag
 - Cancel with unsaved marks asks before discarding.
 
 Mac: the editor replaces the viewer content in the same place (pane or full window);
-the viewer's own Escape and arrow-key monitors are off while it is open. iOS:
+the viewer's own Escape and arrow-key monitors are off while it is open. There is no
+switching between pane and full window while editing. iOS:
 full-screen, with paging and drag-to-dismiss off.
 
 ## Finishing
@@ -46,11 +55,14 @@ Two buttons, both disabled until there is at least one mark:
 
 - **Add to Message:** closes the editor and viewer, adds the marked-up image to the
   thread's composer, and focuses the text field. Marks stay editable until the
-  message is sent. Editing again replaces the attachment in place.
+  message is sent. A caption typed in the editor is appended to the composer's text
+  on a new line. When the editor was opened from a composer attachment, this button
+  reads **Update** and replaces that attachment in place.
 - **Send:** sends the marked-up image now, with an optional caption typed in the
   editor. It does not touch the composer's existing text or attachments. On success
   the editor closes; on failure it stays open with the marks, caption and error.
-  When the editor was opened from a composer attachment, Send is not offered.
+  When the editor was opened from a composer attachment, Send and the caption are
+  not offered.
 
 ## What the agent gets
 
