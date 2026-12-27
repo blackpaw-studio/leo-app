@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>C. Floating palette</title><link rel="stylesheet" href="kit.css"><body><script src="kit.js"></script>
+<script>
+const palette = (sel) => `<div class="float" style="bottom:12px;left:50%;transform:translateX(-50%)">${tools(sel)}<span class="vsep" style="margin:0 4px"></span><span class="ib" style="width:34px;gap:2px"><i style="width:15px;height:15px;border-radius:50%;background:${RED};box-shadow:inset 0 0 0 1px rgba(0,0,0,.28)"></i><span style="width:10px;display:inline-flex">${ic('down', 2)}</span></span><span class="vsep" style="margin:0 4px"></span>${ib('undo')}${ib('redo', 'dim')}${ib('trash')}</div>`
+const over = `<div class="over">${btn('Cancel')}${sp}${btn('Add to Message')}${btn('Send…', 'pri')}</div>`
+const pane = `<div class="canvas">${over}${web(304)}${palette('box')}</div>`
+const full = `<div class="canvas">${over}${web(924, { night: true })}${palette('arrow')}
+  <div class="pop" style="right:8px;top:48px"><div style="font-weight:600;margin-bottom:8px">Send to fernway-web</div><div class="line">${field('Fix these two', true)}${btn('Send', 'pri')}</div></div></div>`
+const topBar = `<div class="ptop">${glass(t44('x'))}${sp}${glass('Add to Message', 't')}${glass('Send…', 't pri')}</div>`
+const draw = phone('p402', `${topBar}${stage(114, 158, app(278))}
+  <div class="pbot" style="bottom:34px;align-items:center">${glass(t44('undo') + t44('redo', 'dim') + t44('trash'))}
+  ${glass(ptools('box') + '<span class="vline" style="width:1px;height:26px;margin:0 8px"></span>' + pdot(COLORS[0]), '', 'padding:4px;border-radius:26px')}</div>`)
+const type = phone('p375', `${topBar}${stage(62, 324, app(129))}
+  <div class="pbot" style="bottom:270px"><div class="line">${pfield('Move the button up', true)}${glass('Send', 't pri')}</div></div>${keyboard(['up', 'upward', 'upper'], 'send')}`)
+board('C. Floating palette', 'The image takes the whole space and the controls float over it. The caption stays out of the way until you choose Send…',
+  row(tile('Mac, chat pane', 'At its 320 pt minimum width', paneWindow(pane)), tile('Mac, full window', 'After clicking Send…, over a dark image. Controls cover its edges.', fullWindow(full))),
+  row(tile('iPhone, drawing', '402 pt wide', draw), tile('Smallest iPhone, after tapping Send…', '375 × 667 pt', type), notes([
+    ['Tools and colors', 'One palette at the bottom holds everything. The color dot opens the six colors.', 'Every floating control has a solid fill and an edge, so it reads over light and dark images.'],
+    ['Finishing', 'Add to Message works in one click. Send… opens the caption, then Return or Send sends it.'],
+    ['Good', 'The largest image in a full window, and the least chrome while drawing.'],
+    ['Cost', 'Controls cover the edges of the image, so you may have to pan to mark a corner.', 'Send takes two steps. Colors are hidden. Clear All is a trash icon.'],
+  ])))
+</script></body></html>

@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>B. Side rail</title><link rel="stylesheet" href="kit.css"><body><script src="kit.js"></script>
+<script>
+const rail = (sel) => `<div class="rail">${tools(sel)}${hs}<span class="grid">${swatches()}</span>${hs}${ib('undo')}${ib('redo', 'dim')}${ib('trash')}</div>`
+const head = (h) => `<div class="bar top" style="height:${h}px">${btn('Cancel')}${sp}${btn('Add to Message')}${btn('Send', 'pri')}</div>`
+const foot = `<div class="bar bot" style="height:44px">${field('Caption to send with it (optional)')}</div>`
+const pane = `${head(40)}<div class="split">${rail('box')}<div class="canvas">${web(252)}</div></div>${foot}`
+const full = `${head(44)}<div class="split">${rail('arrow')}<div class="canvas">${web(774, { night: true })}</div></div>${foot}`
+const topBar = `<div class="ptop">${glass(t44('x'))}${sp}${glass('Add to Message', 't')}${glass('Send', 't pri')}</div>`
+const draw = phone('p402', `${topBar}${stage(114, 98, app(304), 'right:60px')}
+  <span class="g vrail" style="top:150px">${ptools('box')}<span class="vline"></span>${pdot(COLORS[0])}</span>
+  <span class="g vrail" style="top:494px">${t44('undo')}${t44('redo', 'dim')}${t44('trash')}</span>
+  <div class="pbot" style="bottom:40px"><div class="line">${pfield()}</div></div>`)
+const zoomed = app(375, { style: 'position:absolute;left:-14px;top:-486px', marks: box(12, 744, 366, 82, RED, 5) + arrow(120, 640, 170, 730, RED, 6) + text(56, 626, 'Too low', RED, 28) + '<rect x="165" y="602" width="2.5" height="32" fill="#0a74f0"/>' })
+const type = phone('p375', `${topBar}${stage(62, 260, zoomed, 'right:68px')}
+  <span class="g vrail" style="top:64px">${pdots()}</span>${keyboard(['low', 'lower', 'lows'])}`)
+board('B. Side rail', 'Tools run down one edge. Cancel, Add to Message and Send share the top bar. The caption has its own line at the bottom.',
+  row(tile('Mac, chat pane', 'At its 320 pt minimum width', paneWindow(pane)), tile('Mac, full window', 'Dark image', fullWindow(full))),
+  row(tile('iPhone, drawing', '402 pt wide', draw), tile('Smallest iPhone, typing a text mark', '375 × 667 pt. The rail shows only colors.', type), notes([
+    ['Tools and colors', 'Mac: one column of tools, colors and history.', 'iPhone: the rail sits by the right thumb. The color dot swaps the rail for six colors.'],
+    ['Finishing', 'Both buttons are always in the top bar. Send is filled, Add to Message is plain.', 'The field says the caption is sent, because Send is at the other end of the pane.'],
+    ['Good', 'Best use of a full window. A tall screenshot stays large on iPhone.'],
+    ['Cost', 'The rail takes 52 pt of a 320 pt pane, so a wide screenshot shrinks from 304 to 252 pt.', 'Clear All becomes a trash icon that can be read as deleting one mark. The caption is far from Send. The rail favors right hands.'],
+  ])))
+</script></body></html>

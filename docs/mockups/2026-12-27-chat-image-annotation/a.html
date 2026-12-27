@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>A. Bars above and below</title><link rel="stylesheet" href="kit.css"><body><script src="kit.js"></script>
+<script>
+const finishPane = `<div class="bar bot" style="flex-direction:column;align-items:stretch;padding:10px 12px;gap:8px">
+  <div class="line">${field()}${btn('Send', 'pri')}</div>
+  <div class="line" style="align-items:center">${btn('Add to Message')}<span class="hint">Keep writing in the chat</span></div></div>`
+const pane = `<div class="bar top" style="height:36px">${btn('Cancel')}${sp}<span>${ib('undo')}${ib('redo', 'dim')}</span>${btn('Clear All')}</div>
+  <div class="bar top" style="height:40px;justify-content:space-between">${seg('box')}<span class="sws">${swatches()}</span></div>
+  <div class="canvas">${web(304)}</div>${finishPane}`
+const full = `<div class="bar top" style="height:44px">${btn('Cancel')}${sp}${seg('arrow')}<span style="width:8px"></span><span class="sws">${swatches()}</span>${sp}<span>${ib('undo')}${ib('redo', 'dim')}</span>${btn('Clear All')}</div>
+  <div class="canvas">${web(738, { night: true })}</div>
+  <div class="bar bot" style="height:52px">${btn('Add to Message')}<span class="hint">Keep writing in the chat</span>${sp}<span class="line" style="width:440px">${field()}${btn('Send', 'pri')}</span></div>`
+const draw = phone('p402', `<div class="ptop">${glass(t44('x'))}${sp}${glass(t44('undo') + t44('redo', 'dim'))}${glass('Clear All', 't')}</div>
+  ${stage(114, 206, app(254))}
+  <div class="pbot" style="bottom:34px">${glass(ptools('box') + '<span class="vline" style="width:1px;height:26px;margin:0 8px"></span>' + pdot(COLORS[0]), '', 'align-self:center;padding:4px;border-radius:26px')}
+  <div class="line">${pfield()}${glass('Send', 't pri')}</div>${glass('Add to Message', 'wide')}</div>`)
+const type = phone('p375', `<div class="ptop">${glass(t44('x'))}${sp}${glass(t44('undo') + t44('redo', 'dim'))}${glass('Clear All', 't')}</div>
+  ${stage(62, 324, app(129))}
+  <div class="pbot" style="bottom:270px"><div class="line">${pfield('Move the button up', true)}${glass('Send', 't pri')}</div></div>${keyboard(['up', 'upward', 'upper'], 'send')}`)
+board('A. Bars above and below <span class="rec">Recommended</span>', 'Tools sit above the image. Finishing sits below it, where the chat composer was. Nothing covers the image and nothing is hidden on the Mac.',
+  row(tile('Mac, chat pane', 'At its 320 pt minimum width', paneWindow(pane)), tile('Mac, full window', 'Same bars, one row each. Dark image.', fullWindow(full))),
+  row(tile('iPhone, drawing', '402 pt wide', draw), tile('Smallest iPhone, typing the caption', '375 × 667 pt', type), notes([
+    ['Tools and colors', 'Mac: a segmented control and six swatches in one row.', 'iPhone: one row of tools. The color dot opens a palette of six.'],
+    ['Finishing', 'Send is the only filled button. The caption field is joined to it, so it is clear the caption goes with Send. Return sends.', 'Add to Message is a plain button with its own line. It takes the image back to the chat.'],
+    ['Good', 'Every action has a word or a fixed place. The image keeps the full pane width.', 'Works the same in both Mac sizes and on iPhone.'],
+    ['Cost', 'The most space used above and below. A tall screenshot on iPhone is 254 pt wide, against 304 in B and 278 in C.'],
+  ])))
+</script></body></html>

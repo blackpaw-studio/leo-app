@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>States</title><link rel="stylesheet" href="kit.css"><body><script src="kit.js"></script>
+<script>
+const topBar = `<div class="bar top" style="height:36px">${btn('Cancel')}${sp}<span>${ib('undo')}${ib('redo', 'dim')}</span>${btn('Clear All')}</div>`
+const toolbar = (sel) => `<div class="bar top" style="height:40px;justify-content:space-between">${seg(sel)}<span class="sws">${swatches()}</span></div>`
+const finish = (o = {}) => `<div class="bar bot" style="flex-direction:column;align-items:stretch;padding:10px 12px;gap:8px">${o.err || ''}
+  <div class="line">${field(o.caption, false).replace('class="field ', o.typed ? 'style="color:var(--label)" class="field ' : 'class="field ')}${btn(o.send || 'Send', o.off ? 'pri off' : 'pri')}</div>
+  <div class="line" style="align-items:center">${btn('Add to Message', o.off ? 'off' : '')}<span class="hint">Keep writing in the chat</span></div></div>`
+const pane = (o = {}) => paneWindow(`${topBar}${toolbar(o.sel || 'box')}<div class="canvas">${web(304, o)}${o.call || ''}</div>${finish()}`, { h: 560, dark: o.dark })
+const selected = pane({ sel: 'select', marks: WEB_MARKS + dashed(842, 92, 356, 186, 5), call: `<div class="call" style="right:10px;top:174px"><span>Delete<kbd>⌫</kbd></span></div>` })
+
+const phTop = `<div class="ptop">${glass(t44('x'))}${sp}${glass(t44('undo') + t44('redo', 'dim'))}${glass('Clear All', 't')}</div>`
+const phBot = (sel) => `<div class="pbot" style="bottom:34px">${glass(ptools(sel) + '<span class="vline" style="width:1px;height:26px;margin:0 8px"></span>' + pdot(COLORS[0]), '', 'align-self:center;padding:4px;border-radius:26px')}
+  <div class="line">${pfield()}${glass('Send', 't pri')}</div>${glass('Add to Message', 'wide')}</div>`
+const phSelected = phone('p402', `${phTop}${stage(114, 206, app(254, { marks: APP_MARKS + dashed(28, 594, 122, 44, 2.6) }))}
+  <div class="callout" style="left:62px;top:440px">${glass('<span>Edit</span><span>Delete</span>')}</div>${phBot('select')}`)
+const zoomed = app(375, { style: 'position:absolute;left:0;top:-521px', marks: box(12, 744, 366, 82, RED, 5) + arrow(120, 640, 170, 730, RED, 6) + text(56, 626, 'Too low', RED, 28) + '<rect x="165" y="602" width="2.5" height="32" fill="#0a74f0"/>' })
+const phText = phone('p375', `${stage(62, 330, zoomed)}${phTop}
+  <div class="pbot" style="bottom:270px;align-items:center">${glass(pdots(), '', 'padding:4px;border-radius:26px')}</div>${keyboard(['low', 'lower', 'lows'])}`)
+
+const thumb = (w) => `<span style="border-radius:5px;overflow:hidden;display:inline-flex;flex:none">${web(w)}</span>`
+const bubble = (t) => `<div style="background:var(--bubble);border-radius:14px;padding:8px 12px;align-self:flex-start;max-width:270px">${t}</div>`
+const macComposer = paneWindow(`<div class="bar top" style="height:36px;font-weight:600">Chat${sp}${ib('x')}</div>
+  <div style="flex:1;padding:14px 12px;display:flex;flex-direction:column;gap:8px;justify-content:flex-end;min-height:0;overflow:hidden">${bubble('The new page is up. Here is how it looks.')}<div style="border-radius:12px;overflow:hidden;align-self:flex-start;display:flex;border:1px solid var(--ctl-edge)">${web(230, { marks: '' })}</div></div>
+  <div style="padding:12px;display:flex;flex-direction:column;gap:6px">
+    <div class="line" style="gap:6px">
+      <span style="display:flex;align-items:center;gap:7px;background:var(--chip);border-radius:9px;padding:4px 8px 4px 4px">${thumb(34)}<span style="line-height:1.25"><span style="display:block;font-size:12px;white-space:nowrap">page-annotated.png</span><span style="display:block;font-size:11px;color:var(--label-2)">Click to edit</span></span><span style="color:var(--label-2)">${ic('xfill')}</span></span>
+      <span style="display:flex;align-items:center;gap:5px;background:var(--chip);border-radius:14px;padding:0 8px;height:26px;align-self:center">${ic('doc')}log.txt<span style="color:var(--label-2);display:flex">${ic('xfill')}</span></span></div>
+    <div style="display:flex;align-items:center;gap:8px;border-radius:18px;background:var(--track);box-shadow:inset 0 0 0 .5px var(--ctl-edge);padding:8px 12px"><span style="color:var(--label-2);display:flex">${ic('clip')}</span><span style="flex:1">Please fix these two<i class="caret" style="vertical-align:-2px"></i></span><span style="color:var(--label-2);display:flex">${ic('mic')}</span><span style="color:var(--accent);display:flex">${ic('up').replace('class="ic"', 'class="ic" style="width:20px;height:20px"')}</span></div></div>`, { h: 560 })
+const phComposer = `<div class="phone p375" style="height:326px;border-radius:0 0 6px 6px;--xk:#1c1c1e">
+  <div style="position:absolute;left:16px;top:14px;background:#262629;border-radius:18px;padding:10px 14px;max-width:290px">Here is the basket page on a phone.</div>
+  <div style="position:absolute;left:0;right:0;bottom:0;padding:10px 12px 16px;border-top:.5px solid #3a3a3c;background:#141416">
+   <div class="line" style="margin-bottom:10px;align-items:center"><span style="display:flex;align-items:center;background:#303034;border-radius:14px;padding:6px 0 6px 6px;height:64px"><span style="width:44px;height:52px;border-radius:9px;overflow:hidden;position:relative;display:block">${app(44, { style: 'position:absolute;bottom:0;left:0' })}</span><span style="margin-left:10px;line-height:1.25"><span style="font-size:15px;display:block;white-space:nowrap">basket-annotated.png</span><span style="display:block;font-size:13px;color:rgba(235,235,245,.66)">Tap to edit</span></span><span class="t44" style="color:#b9b9c0">${ic('xfill')}</span></span></div>
+   <div class="line" style="align-items:center"><span class="t44" style="color:#b9b9c0;width:36px">${ic('plus').replace('class="ic"', 'class="ic" style="width:29px;height:29px"')}</span><span class="pf on" style="height:40px">Please move this up<i class="caret"></i></span><span class="t44" style="color:#2f8cff;width:36px">${ic('up').replace('class="ic"', 'class="ic" style="width:29px;height:29px"')}</span></div></div></div>`
+
+const strip = (t, inner) => `<div><p class="cap" style="margin-bottom:10px">${t}</p><div class="mac" style="width:320px;border-radius:8px">${inner}</div></div>`
+const err = `<div class="err">${ic('warn')}Couldn’t send. Check the connection.</div>`
+const reopened = `<div class="bar bot" style="height:48px"><span class="hint">Updates the attachment</span>${sp}${btn('Add to Message', 'pri')}</div>`
+board('States, in direction A', 'The recommended layout with a mark selected, with the image back in the composer, and in light and dark.',
+  row(tile('Mac, light', 'Follows the system appearance', pane()), tile('Mac, dark', 'Same image, dark chrome', pane({ dark: true })), tile('Mac, a mark is selected', 'Drag to move it. Delete is by the mark and on the keyboard.', selected)),
+  row(tile('iPhone, a mark is selected', 'Text also offers Edit. No resize handles.', phSelected), tile('Smallest iPhone, typing a text mark', 'The six colors replace the tools. The image moves to the text.', phText),
+    `<div>${tile('Mac, image in the composer', 'The marked-up image shows its marks. Other files look as they do today.', macComposer)}</div>`),
+  row(tile('iPhone, image in the composer', 'Tapping the image edits it. Only the × removes it.', phComposer),
+    `<div><div class="row" style="gap:32px">${strip('No marks yet', finish({ off: true }))}${strip('Send failed', finish({ err, caption: 'Fix these two', typed: true, send: 'Try Again' }))}</div><div style="margin-top:32px">${strip('Reopened from the composer', reopened)}</div></div>`))
+</script></body></html>
