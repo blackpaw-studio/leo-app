@@ -7,6 +7,13 @@ import UniformTypeIdentifiers
 @testable import LeoKit
 
 struct ImageAnnotationExporterTests {
+    /// Held by the suite so its folder outlives each test's last read.
+    private let fixtures: AnnotationFixtures
+
+    init() throws {
+        fixtures = try AnnotationFixtures()
+    }
+
     private func export(
         _ source: URL, named name: String = "shot.png", marks: [ImageMark] = [], in folder: AnnotationFixtures,
         maximumBytes: Int = LeoChatUpload.maximumBytes
@@ -26,7 +33,6 @@ struct ImageAnnotationExporterTests {
 
     @Test(arguments: 1...8)
     func exportsUprightForEveryOrientation(orientation: Int) async throws {
-        let fixtures = try AnnotationFixtures()
         let source = try fixtures.image(
             "in.jpg", type: .jpeg, width: 400, height: 200,
             properties: [kCGImagePropertyOrientation: orientation]
@@ -53,7 +59,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func dropsLocationAndOrientationAndLeavesTheOriginalAlone() async throws {
-        let fixtures = try AnnotationFixtures()
         let source = try fixtures.image("in.jpg", type: .jpeg, properties: [
             kCGImagePropertyOrientation: 6,
             kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 40.7, kCGImagePropertyGPSLatitudeRef: "N"],
@@ -74,7 +79,6 @@ struct ImageAnnotationExporterTests {
 
     @Test(arguments: [(UTType.png, "png", "image/png"), (.jpeg, "jpg", "image/jpeg"), (.heic, "jpg", "image/jpeg")])
     func pngStaysPNGAndEverythingElseBecomesJPEG(type: UTType, ext: String, mime: String) async throws {
-        let fixtures = try AnnotationFixtures()
         let source = try fixtures.image("in", type: type)
         let result = try await export(source, named: "photo.bin", in: fixtures)
         #expect(result.filename == "photo-annotated.\(ext)")
@@ -84,7 +88,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func theAttachmentKeepsItsOwnCopyOfTheSource() async throws {
-        let fixtures = try AnnotationFixtures()
         let source = try fixtures.image("in.png", type: .png)
         let first = try await export(source, in: fixtures)
         #expect(first.attachment.source.url.lastPathComponent == "source")
@@ -98,7 +101,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func aPNGOverTheLimitBecomesAJPEGOnWhite() async throws {
-        let fixtures = try AnnotationFixtures()
         let source = try fixtures.noise("in.png", side: 64, clearCorner: true)
         let full = try await export(source, in: fixtures)
         let bytes = try Data(contentsOf: full.url).count
@@ -114,7 +116,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func throwsWhenEvenTheJPEGIsTooLarge() async throws {
-        let fixtures = try AnnotationFixtures()
         let source = try fixtures.image("in.png", type: .png)
         await #expect {
             try await export(source, in: fixtures, maximumBytes: 10)
@@ -125,7 +126,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func keepsAWideColorSpaceAndDrawsRedOnGray() async throws {
-        let fixtures = try AnnotationFixtures()
         let wide = try fixtures.image("p3.png", type: .png, space: try #require(CGColorSpace(name: CGColorSpace.displayP3)))
         let kept = try await export(wide, in: fixtures)
         #expect(try AnnotationPixels.properties(kept.url)[kCGImagePropertyProfileName] as? String == "Display P3")
@@ -138,7 +138,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func failsForAnUnreadableSource() async throws {
-        let fixtures = try AnnotationFixtures()
         let source = try fixtures.file("broken.png", Data("not an image".utf8))
         let attachment = ImageAnnotationAttachment(
             source: ImageAnnotationSource(url: source, filename: "broken.png"),
@@ -166,7 +165,6 @@ struct ImageAnnotationExporterTests {
     // MARK: Source
 
     @Test func stillImagesAreAnnotatable() throws {
-        let fixtures = try AnnotationFixtures()
         for (name, type) in [("a.png", UTType.png), ("a.jpg", .jpeg), ("a.heic", .heic), ("a.gif", .gif), ("a.tiff", .tiff)] {
             #expect(ImageAnnotationSource.isAnnotatable(try fixtures.image(name, type: type)), "\(name)")
         }
@@ -174,7 +172,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func animatedImagesAreNotAnnotatable() throws {
-        let fixtures = try AnnotationFixtures()
         for (name, type) in [("a.gif", UTType.gif), ("a.png", .png), ("a.heics", UTType("public.heics")!)] {
             let url = try fixtures.image(name, type: type, frames: 2)
             #expect(!ImageAnnotationSource.isAnnotatable(url), "\(name)")
@@ -183,7 +180,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func otherKindsAreNotAnnotatable() throws {
-        let fixtures = try AnnotationFixtures()
         let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#
         #expect(!ImageAnnotationSource.isAnnotatable(try fixtures.file("a.svg", Data(svg.utf8))))
         #expect(!ImageAnnotationSource.isAnnotatable(try fixtures.pdf("a.pdf")))
@@ -192,7 +188,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func imagesOverThePixelLimitAreNotAnnotatable() throws {
-        let fixtures = try AnnotationFixtures()
         let url = try fixtures.image("a.png", type: .png, width: 40, height: 20)
         #expect(ImageAnnotationSource.isAnnotatable(url, maximumPixels: 800))
         #expect(!ImageAnnotationSource.isAnnotatable(url, maximumPixels: 799))
@@ -200,7 +195,6 @@ struct ImageAnnotationExporterTests {
     }
 
     @Test func theDisplayImageIsUprightAndNoLargerThanAsked() async throws {
-        let fixtures = try AnnotationFixtures()
         let source = try fixtures.image(
             "a.jpg", type: .jpeg, width: 40, height: 20, properties: [kCGImagePropertyOrientation: 6]
         )

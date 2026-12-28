@@ -58,6 +58,7 @@ struct ImageAnnotationEditing {
     var annotation: ImageAnnotation { get }; var tool: ImageAnnotationTool { get }   // starts at .pen
     var color: ImageAnnotationColor { get }                                          // starts at .red
     var selection: UUID? { get }; var textEntry: TextEntry? { get }
+    var visibleMarks: [ImageMark] { get }      // marks minus the one in the text view; draw these
     var hasUnsavedMarks: Bool { get }          // marks or non-blank typed text differ from the opening state
     var canFinish: Bool { get }                // at least one mark, or non-blank text being typed
     init(annotation: ImageAnnotation)
@@ -96,6 +97,7 @@ struct ImageAnnotationAttachment { let source: ImageAnnotationSource; let annota
 struct ImageAnnotationExport { let url: URL; let filename: String; let mime: String; let attachment: ImageAnnotationAttachment }
 
 enum ImageAnnotationExporter {
+    enum Failure: Error, LocalizedError { case unreadable, writeFailed }  // also throws LeoChatUpload.Failure.tooLarge
     static func export(_: ImageAnnotationAttachment, into folder: URL,
                        maximumBytes: Int = LeoChatUpload.maximumBytes) async throws -> ImageAnnotationExport
     static func filename(original: String, isPNG: Bool) -> String
