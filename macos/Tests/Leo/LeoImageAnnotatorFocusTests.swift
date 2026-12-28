@@ -9,7 +9,7 @@ import Testing
 /// pane, and Escape from the caption. Serialized, and focus is checked as it
 /// is given: SwiftUI's text fields share one field editor in the app, so a
 /// field focused by another test takes it away again.
-@MainActor @Suite(.serialized) final class LeoImageAnnotatorFocusTests {
+@MainActor @Suite(.serialized, .timeLimit(.minutes(1))) final class LeoImageAnnotatorFocusTests {
     private static let alpha = LeoAgentID(host: .local, name: "alpha")
 
     private final class KeyableWindow: NSWindow {
@@ -27,12 +27,18 @@ import Testing
     private let client = FakeChatClient()
     private let chat: LeoChatPaneModel
     private let session: LeoWindowSession
-    private let window = KeyableWindow(
-        contentRect: NSRect(x: -6000, y: -6000, width: 360, height: 520), styleMask: .borderless, backing: .buffered, defer: false)
+    private let window = makeWindow()
 
     init() {
         session = LeoWindowSession(window: window, defaults: LeoInMemoryDefaults())
         chat = LeoChatPaneModel(clients: [.local: client], recorder: FakeVoiceRecorder(), attachmentDirectory: folder)
+    }
+
+    private static func makeWindow() -> KeyableWindow {
+        let window = KeyableWindow(
+            contentRect: NSRect(x: -6000, y: -6000, width: 360, height: 520), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        return window
     }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
@@ -40,10 +46,12 @@ import Testing
     /// The pane with the editor open on a small image.
     private func openEditor() async throws -> LeoImageAnnotatorModel {
         let row = LeoAgentRow(host: .local, name: "alpha", template: nil, status: .running, activity: .idle, actionDetail: nil)
-        window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(
             rootView: LeoChatPane(row: row, chat: chat, session: session, viewer: session.chatViewer, close: {}, start: {}))
         window.orderBack(nil)
+        // As when the user works in it. A window an earlier suite left key
+        // would have the editor leave the caption alone.
+        window.makeKey()
         session.chatViewer.chatOnScreenChanged(to: Self.alpha)
         await chat.show(Self.alpha)
         let image = try AnnotationFixture.image("a.png", in: folder)
@@ -53,18 +61,34 @@ import Testing
         return try #require(session.chatViewer.editorOnScreen).model
     }
 
-    /// Lets SwiftUI and the decode run until `condition` holds.
+    /// Lets SwiftUI and the decode run until `condition` holds, however busy
+    /// the machine is. The suite's time limit ends one that never does.
     private func wait(until condition: () -> Bool) async throws {
-        for _ in 0..<500 where !condition() {
-            await Task.yield()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-        }
-        try #require(condition())
+        while !condition() { try await runOnce() }
+    }
+
+    private func runOnce() async throws {
+        try Task.checkCancellation()
+        await Task.yield()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
     }
 
     private func field(placeholder: String, in view: NSView) -> NSTextField? {
         if let field = view as? NSTextField, field.isEditable, field.placeholderString == placeholder { return field }
         return view.subviews.lazy.compactMap { self.field(placeholder: placeholder, in: $0) }.first
+    }
+
+    private func captionField() throws -> NSTextField {
+        let content = try #require(window.contentView)
+        return try #require(field(placeholder: "Caption (optional)", in: content))
+    }
+
+    /// Focuses `field` and lets the app finish that turn, as it does between
+    /// a click and the next key. SwiftUI drops a key sent in the same turn.
+    private func click(_ field: NSTextField) async throws {
+        window.makeFirstResponder(field)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        try await runOnce()
     }
 
     @Test func theCanvasTakesTheKeysAndTheComposerGetsThemBack() async throws {
@@ -81,9 +105,8 @@ import Testing
         defer { window.close() }
         let model = try await openEditor()
         model.edit { $0.adding(AnnotationFixture.boxShape, id: UUID()) }
-        let content = try #require(window.contentView)
-        let caption = try #require(field(placeholder: "Caption (optional)", in: content))
-        window.makeFirstResponder(caption)
+        let caption = try captionField()
+        try await click(caption)
         try #require(window.firstResponder as? NSTextView).doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         #expect(model.isConfirmingDiscard)
         model.isConfirmingDiscard = false
@@ -96,10 +119,9 @@ import Testing
         await client.failUploads("Check the connection.")
         let model = try await openEditor()
         model.edit { $0.adding(AnnotationFixture.boxShape, id: UUID()) }
-        let content = try #require(window.contentView)
-        let caption = try #require(field(placeholder: "Caption (optional)", in: content))
+        let caption = try captionField()
         if fromCaption {
-            window.makeFirstResponder(caption)
+            try await click(caption)
             try #require(window.firstResponder as? NSTextView).insertNewline(nil)
             window.focusedFields = []
         } else {
@@ -120,9 +142,8 @@ import Testing
         await client.holdSends()
         let model = try await openEditor()
         model.edit { $0.adding(AnnotationFixture.boxShape, id: UUID()) }
-        let content = try #require(window.contentView)
-        let caption = try #require(field(placeholder: "Caption (optional)", in: content))
-        window.makeFirstResponder(caption)
+        let caption = try captionField()
+        try await click(caption)
         try #require(window.firstResponder as? NSTextView).insertNewline(nil)
         try await waitForHeldSend()
         try await wait { self.window.firstResponder is LeoImageAnnotationOverlayView }
@@ -157,11 +178,7 @@ import Testing
     }
 
     private func waitForHeldSend() async throws {
-        for _ in 0..<500 where await client.sent.isEmpty {
-            await Task.yield()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-        }
-        try #require(await !client.sent.isEmpty)
+        while await client.sent.isEmpty { try await runOnce() }
     }
 
     private var exportFolders: [String] {
@@ -169,7 +186,7 @@ import Testing
     }
 
     @Test func aFailedSendLeavesTypingInAnotherWindowAlone() {
-        let other = NSWindow()
+        let other = Self.makeWindow()
         #expect(!LeoImageAnnotatorView.canFocusText(in: window, keyWindow: other))
         #expect(LeoImageAnnotatorView.canFocusText(in: window, keyWindow: window))
     }
