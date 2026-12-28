@@ -4,6 +4,25 @@ import LeoKit
 
 /// The requests the reducer runs: answering and settling prompts, paging, read marks.
 extension ChatThread {
+    /// Uploads the files, then posts the message, finishing even if the app
+    /// leaves the foreground.
+    func delivery(
+        _ outgoing: Composer.Outgoing, replyTo: String?, state: State
+    ) -> @Sendable () async throws -> LeoChatMessage {
+        let (daemon, agent) = (state.daemon, state.agentName)
+        return { [backgroundTask, chatClient, secrets] in
+            try await backgroundTask.run(Self.sendTaskName) {
+                let connection = try secrets.connection(for: daemon)
+                var ids: [String] = []
+                for file in outgoing.files { ids.append(try await chatClient.upload(connection, file).id) }
+                // A cancelled send never posts its message.
+                try Task.checkCancellation()
+                let draft = LeoChatDraft(text: outgoing.messageText, replyTo: replyTo, attachmentIDs: ids)
+                return try await chatClient.send(connection, agent, draft)
+            }
+        }
+    }
+
     func submit(_ answer: LeoChatAnswer, to id: String, state: inout State) -> Effect<Action> {
         state.answering.insert(id)
         let (daemon, agent) = (state.daemon, state.agentName)

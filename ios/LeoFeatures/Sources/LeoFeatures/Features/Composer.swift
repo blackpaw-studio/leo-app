@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import Foundation
+import LeoKit
 
 /// A chat thread's composer: text, picked attachments, and hold-to-record
 /// voice notes (capped at ten minutes; a finished note joins the draft and
@@ -30,6 +31,12 @@ public struct Composer {
     public struct Outgoing: Equatable, Sendable {
         public let text: String
         public let files: [ChatFile]
+
+        /// What the agent reads: the text, or what was marked up when there is
+        /// none and every file is an annotated image.
+        var messageText: String {
+            ImageAnnotationMessage.text(text, originals: files.map { $0.annotated?.source.filename })
+        }
     }
 
     @ObservableState
@@ -53,6 +60,26 @@ public struct Composer {
         public var canSend: Bool { outgoing != nil && !isSending }
         public var isSending: Bool { sending != nil }
         public var isRecording: Bool { recording != .idle }
+
+        /// Attaches a marked-up image after what is already in the draft.
+        mutating func addAnnotated(_ file: ChatFile, caption: String) {
+            attachments.append(file)
+            text = ImageAnnotationMessage.appending(caption: caption, to: text)
+            hint = nil
+        }
+
+        /// Puts a re-edited image where the old version was. The new id keeps
+        /// a send in flight from clearing it. Returns the version replaced.
+        mutating func updateAnnotated(_ id: ChatFile.ID, with file: ChatFile) -> ChatFile? {
+            hint = nil
+            guard let index = attachments.index(id: id) else {
+                attachments.append(file)
+                return nil
+            }
+            let old = attachments.remove(at: index)
+            attachments.insert(file, at: index)
+            return old
+        }
 
         /// Starts sending the draft; nil when there is nothing to send or
         /// a send is already in flight.
@@ -95,6 +122,8 @@ public struct Composer {
 
         @CasePathable
         public enum Delegate {
+            /// An annotated image was taken out; its file may have no use now.
+            case removed(ChatFile)
             case send(Outgoing)
         }
     }
@@ -208,8 +237,8 @@ public struct Composer {
                 return .none
 
             case .removeAttachmentTapped(let id):
-                state.attachments.remove(id: id)
-                return .none
+                guard let file = state.attachments.remove(id: id), file.annotated != nil else { return .none }
+                return .send(.delegate(.removed(file)))
 
             case .sendButtonTapped:
                 guard let outgoing = state.beginSend() else { return .none }

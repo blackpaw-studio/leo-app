@@ -268,6 +268,11 @@ public struct AppFeature {
                     }
                     return .none
 
+                case .chat(.annotator(.presented(.discardPrompt(.presented(.keepEditing))))):
+                    // The user chose the marks over the notification's thread.
+                    state.pendingChat = nil
+                    return .none
+
                 case .tabSelected(let tab):
                     state.selectedTab = tab
                     return .none
@@ -321,6 +326,7 @@ public struct AppFeature {
             .ifLet(\.chat, action: \.chat) { ChatThread() }
             Reduce { state, _ in
                 state.openPendingAgent()
+                state.leaveAnnotatorForPendingChat()
                 let opening = state.readyPendingChat().map { openChat($0, state: &state) } ?? .none
                 state.syncDetail()
                 state.syncAppearance()

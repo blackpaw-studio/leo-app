@@ -7,7 +7,7 @@ import UIKit
 /// line for system notes. Carries attachments, an open prompt's answer
 /// controls and, on task cards, a reply button. An `ask` that
 /// follows up the agent's post sits tight under it.
-final class ChatMessageCell: UICollectionViewCell {
+final class ChatMessageCell: UICollectionViewCell, UIContextMenuInteractionDelegate {
     enum Event {
         /// An option tapped in an open prompt.
         case choice(String)
@@ -23,6 +23,8 @@ final class ChatMessageCell: UICollectionViewCell {
         case questionsSubmit
         /// "Answer in terminal" on a questions card.
         case questionsDismiss
+        /// Annotate, from an image's long-press menu.
+        case annotate(LeoChatAttachment)
         case openAttachment(LeoChatAttachment)
         case playVoice(LeoChatAttachment)
         case reply
@@ -325,6 +327,10 @@ final class ChatMessageCell: UICollectionViewCell {
                 imageView.accessibilityTraits = [.image, .button]
                 imageView.isAccessibilityElement = true
                 tappedAttachments[ObjectIdentifier(imageView)] = attachment
+                if AnnotatableFiles.shared.contains(url) {
+                    imageView.addInteraction(UIContextMenuInteraction(delegate: self))
+                    imageView.accessibilityCustomActions = [annotateAccessibilityAction(attachment)]
+                }
                 return imageView
             }
         }
@@ -365,6 +371,26 @@ final class ChatMessageCell: UICollectionViewCell {
     @objc private func imageTapped(_ recognizer: UITapGestureRecognizer) {
         guard let view = recognizer.view, let attachment = tappedAttachments[ObjectIdentifier(view)] else { return }
         onEvent(.openAttachment(attachment))
+    }
+
+    private func annotateAccessibilityAction(_ attachment: LeoChatAttachment) -> UIAccessibilityCustomAction {
+        UIAccessibilityCustomAction(name: String(localized: "Annotate")) { [weak self] _ in
+            self?.onEvent(.annotate(attachment))
+            return true
+        }
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard let view = interaction.view, let attachment = tappedAttachments[ObjectIdentifier(view)] else { return nil }
+        return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
+            let annotate = UIAction(title: String(localized: "Annotate"), image: UIImage(systemName: "pencil.tip.crop.circle")) { _ in
+                self?.onEvent(.annotate(attachment))
+            }
+            annotate.accessibilityIdentifier = "chat.image.annotate"
+            return UIMenu(children: [annotate])
+        })
     }
 
     private func linkButton(_ title: String, _ event: @escaping ((Event) -> Void) -> Void) -> UIButton {

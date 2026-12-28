@@ -11,13 +11,25 @@ public struct ChatFile: Equatable, Identifiable, Sendable {
     public let filename: String
     public let mime: String
     public let kind: Kind
+    /// Set on a marked-up image: what reopening it in the editor needs.
+    public let annotated: ImageAnnotationAttachment?
 
-    public init(id: UUID, url: URL, filename: String, mime: String, kind: Kind) {
+    public init(
+        id: UUID, url: URL, filename: String, mime: String, kind: Kind, annotated: ImageAnnotationAttachment? = nil
+    ) {
         self.id = id
         self.url = url
         self.filename = filename
         self.mime = mime
         self.kind = kind
+        self.annotated = annotated
+    }
+
+    /// The exported file, ready to attach or upload.
+    init(id: UUID, export: ImageAnnotationExport) {
+        self.init(
+            id: id, url: export.url, filename: export.filename, mime: export.mime, kind: .photo, annotated: export.attachment
+        )
     }
 }
 
