@@ -15,6 +15,8 @@ final class LeoImageAnnotationCanvasView: NSView {
     private let imageView: LeoImageLayerView
     private var zoom = LeoImageZoom()
     private var focusRequest = 0
+    /// Asked for the keys and hasn't taken them yet.
+    private var isFocusPending = false
 
     init(model: LeoImageAnnotatorModel, image: CGImage) {
         overlay = LeoImageAnnotationOverlayView(model: model)
@@ -32,8 +34,24 @@ final class LeoImageAnnotationCanvasView: NSView {
         overlay.modelChanged()
         guard focusRequest != self.focusRequest else { return }
         self.focusRequest = focusRequest
-        // Not during a SwiftUI update, and a new canvas isn't in its window yet.
-        DispatchQueue.main.async { [weak self] in self?.overlay.takeFocus() }
+        isFocusPending = true
+        takePendingFocus()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        takePendingFocus()
+    }
+
+    /// Not during a SwiftUI update. A new canvas may not be in its window by
+    /// then either; the request waits for it.
+    private func takePendingFocus() {
+        guard isFocusPending else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, isFocusPending, window != nil else { return }
+            isFocusPending = false
+            overlay.takeFocus()
+        }
     }
 
     // MARK: Zoom

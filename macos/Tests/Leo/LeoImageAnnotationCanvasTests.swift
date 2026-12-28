@@ -122,6 +122,24 @@ import Testing
         return rect.origin
     }
 
+    // MARK: Focus
+
+    /// Opening the editor asks for the keys before SwiftUI has put the canvas
+    /// in the window; Escape and Delete would then do nothing until a click.
+    @Test func keysAskedForBeforeTheCanvasIsInItsWindowArriveWithIt() async throws {
+        let stage = try Stage()
+        stage.canvas.removeFromSuperview()
+        stage.canvas.update(focusRequest: 1)
+        await mainQueueDrained()
+        stage.backstop.addSubview(stage.canvas)
+        await mainQueueDrained()
+        #expect(stage.window.firstResponder === stage.canvas.overlay)
+    }
+
+    private func mainQueueDrained() async {
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+    }
+
     // MARK: Drawing
 
     @Test(arguments: [false, true])
