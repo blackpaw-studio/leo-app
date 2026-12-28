@@ -21,30 +21,27 @@ final class ImageDrawGestureRecognizer: UIGestureRecognizer {
 
     private var tracked: UITouch?
     private var points: [CGPoint] = []
+    /// Touches that are down but don't draw: a palm, or fingers zooming.
+    /// While any is, this recognizer neither fails nor ends, because UIKit
+    /// would then keep a Pencil landing beside them from it.
+    private var resting: Set<UITouch> = []
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        let pencil = touches.first { $0.type == .pencil }
-        guard let current = tracked else {
-            guard let touch = pencil ?? touches.first else { return }
-            // Two fingers landing together are never a stroke.
-            guard pencil != nil || touches.count == 1 else {
-                state = .failed
-                return
-            }
-            touches.filter { $0 !== touch }.forEach { ignore($0, for: event) }
-            start(touch)
-            state = .began
-            return
-        }
-        if current.type == .pencil {
-            touches.forEach { ignore($0, for: event) }
-        } else if let pencil {
-            ignore(current, for: event)
-            touches.filter { $0 !== pencil }.forEach { ignore($0, for: event) }
+        if isPencilStroke {
+            resting.formUnion(touches)
+        } else if let pencil = touches.first(where: { $0.type == .pencil }) {
+            if let tracked { resting.insert(tracked) }
+            resting.formUnion(touches.subtracting([pencil]))
             start(pencil)
-            state = .changed
+        } else if let finger = touches.first, touches.count == 1, tracked == nil, resting.isEmpty {
+            start(finger)
         } else {
-            cancel()
+            // Two or more fingers are never a stroke.
+            resting.formUnion(touches)
+            guard let tracked else { return }
+            resting.insert(tracked)
+            clear()
+            onChange(.cancelled)
         }
     }
 
@@ -56,20 +53,25 @@ final class ImageDrawGestureRecognizer: UIGestureRecognizer {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let tracked, touches.contains(tracked) else { return }
-        let stroke = points + [tracked.preciseLocation(in: view)]
-        clear()
-        onChange(.ended(stroke))
-        state = .ended
+        if let tracked, touches.contains(tracked) {
+            let stroke = points + [tracked.preciseLocation(in: view)]
+            clear()
+            onChange(.ended(stroke))
+        }
+        lift(touches)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard let tracked, touches.contains(tracked) else { return }
-        cancel()
+        if let tracked, touches.contains(tracked) {
+            clear()
+            onChange(.cancelled)
+        }
+        lift(touches)
     }
 
     override func reset() {
         super.reset()
+        resting = []
         // UIKit resets a recognizer that was disabled or preempted mid-stroke.
         if tracked != nil {
             clear()
@@ -77,8 +79,8 @@ final class ImageDrawGestureRecognizer: UIGestureRecognizer {
         }
     }
 
-    // Two-finger zooming and panning go on beside this recognizer, which bows
-    // out by itself when a second finger lands.
+    // Two-finger zooming and panning go on beside this recognizer, which stops
+    // drawing by itself when a second finger lands.
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 
@@ -86,12 +88,14 @@ final class ImageDrawGestureRecognizer: UIGestureRecognizer {
         tracked = touch
         points = [touch.preciseLocation(in: view)]
         onChange(.moved(points))
+        state = state == .possible ? .began : .changed
     }
 
-    private func cancel() {
-        clear()
-        onChange(.cancelled)
-        state = .cancelled
+    /// Finishes once nothing is down any more.
+    private func lift(_ touches: Set<UITouch>) {
+        resting.subtract(touches)
+        guard tracked == nil, resting.isEmpty else { return }
+        state = state == .possible ? .failed : .ended
     }
 
     private func clear() {

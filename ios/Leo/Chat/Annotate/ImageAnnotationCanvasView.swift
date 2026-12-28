@@ -31,6 +31,8 @@ final class ImageAnnotationCanvasView: UIView, UIScrollViewDelegate {
     /// canvas (the keyboard, a rotation) keeps their zoom.
     private var isFitted = true
     private var laidOutSize = CGSize.zero
+    /// The image has to be laid out again though the canvas kept its size.
+    private var needsRefit = false
     private var isEnabled = false
 
     init(editing: ImageAnnotationEditing) {
@@ -64,6 +66,9 @@ final class ImageAnnotationCanvasView: UIView, UIScrollViewDelegate {
         drawRecognizer.onChange = { [weak self] in self?.touchChanged($0) }
         overlay.addGestureRecognizer(drawRecognizer)
         scrollView.panGestureRecognizer.minimumNumberOfTouches = 2
+        // A scroll view has no pinch recognizer until it can zoom; `layoutImage`
+        // sets the real limit.
+        scrollView.maximumZoomScale = Self.minimumMaximumZoom
         // Pencils draw; they never pan or zoom.
         let fingers = [NSNumber(value: UITouch.TouchType.direct.rawValue), NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
         for recognizer in zoomRecognizers {
@@ -110,10 +115,11 @@ final class ImageAnnotationCanvasView: UIView, UIScrollViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard bounds.size != laidOutSize, bounds.width > 0, bounds.height > 0 else { return }
+        guard needsRefit || bounds.size != laidOutSize, bounds.width > 0, bounds.height > 0 else { return }
         // What was in the middle stays there.
         let center = viewport.normalized(CGPoint(x: laidOutSize.width / 2, y: laidOutSize.height / 2))
         laidOutSize = bounds.size
+        needsRefit = false
         // The keyboard resizes the canvas inside its own animation. The image
         // and its marks have to move as one, so neither animates.
         UIView.performWithoutAnimation {
@@ -208,7 +214,7 @@ final class ImageAnnotationCanvasView: UIView, UIScrollViewDelegate {
             old.resignFirstResponder()
             old.removeFromSuperview()
             // Fit again in the same layout pass that takes the keyboard away.
-            laidOutSize = .zero
+            needsRefit = true
             setNeedsLayout()
             return
         }

@@ -146,6 +146,40 @@ final class LeoChatAnnotateTests: XCTestCase {
         waitUntil(element(app, "chat.annotate.canvas"), "exists == false", "the editor closed")
     }
 
+    /// How much of `view`'s width the picture takes, from the page's white
+    /// against the black around it.
+    private func imageWidth(in view: XCUIElement) throws -> CGFloat {
+        let shot = try XCTUnwrap(view.screenshot().image.cgImage)
+        let columns = 200
+        let band = CGRect(x: 0, y: CGFloat(shot.height) * 0.45, width: CGFloat(shot.width), height: CGFloat(shot.height) * 0.1)
+        var pixels = [UInt8](repeating: 0, count: columns)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixels, width: columns, height: 1, bitsPerComponent: 8, bytesPerRow: columns,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ))
+        context.interpolationQuality = .high
+        context.draw(try XCTUnwrap(shot.cropping(to: band)), in: CGRect(x: 0, y: 0, width: columns, height: 1))
+        let lit = pixels.indices.filter { pixels[$0] > 100 }
+        return CGFloat(try XCTUnwrap(lit.last) - XCTUnwrap(lit.first) + 1) / CGFloat(columns)
+    }
+
+    func testPinchingZoomsTheImageAndDrawsNothing() throws {
+        let app = openEditor()
+        let canvas = element(app, "chat.annotate.canvas")
+        let fitted = try imageWidth(in: canvas)
+        canvas.pinch(withScale: 3, velocity: 3)
+        // A synthetic pinch lands well short of the scale it was asked for.
+        XCTAssertGreaterThan(try imageWidth(in: canvas), fitted * 1.15, "the image grew")
+        XCTAssertTrue(canvas.label.contains("0"), "the pinch drew nothing")
+        XCTAssertFalse(element(app, "chat.annotate.undo").isEnabled)
+
+        tap(app, "chat.annotate.tool.box")
+        let (from, to) = (CGVector(dx: 0.2, dy: 0.3), CGVector(dx: 0.8, dy: 0.6))
+        canvas.coordinate(withNormalizedOffset: from).press(forDuration: 0.05, thenDragTo: canvas.coordinate(withNormalizedOffset: to))
+        waitUntil(canvas, "label CONTAINS '1'", "one finger still draws")
+        snapshot("11-zoomed")
+    }
+
     func testSendingGoesBackToTheThread() {
         let app = openEditor()
         drag(app, "box", (0.03, 0.88), (0.97, 0.97))

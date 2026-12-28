@@ -123,6 +123,18 @@ struct ImageAnnotationCanvasTests {
         )))
     }
 
+    /// The overlay covers the scroll view, so recognizers left on that would
+    /// never see a touch.
+    @Test func bothZoomGesturesListenWhereTheTouchesLand() throws {
+        let host = Host()
+        let scrollView = host.canvas.scrollView
+        let pinch = try #require(scrollView.pinchGestureRecognizer)
+        for recognizer in [pinch, scrollView.panGestureRecognizer] {
+            #expect(recognizer.view === host.canvas.drawRecognizer.view)
+            #expect(!recognizer.allowedTouchTypes.contains(NSNumber(value: UITouch.TouchType.pencil.rawValue)))
+        }
+    }
+
     @Test func aTouchDownAloneDrawsNothing() {
         let host = Host(tool: .pen)
         host.tap(host.point(0.5, 0.5))
@@ -160,6 +172,7 @@ struct ImageAnnotationCanvasTests {
         host.move(pencil)
         host.down(FakeTouch(host.point(0.8, 0.8)))
         #expect(host.canvas.scrollView.panGestureRecognizer.isEnabled == false)
+        #expect(host.canvas.scrollView.pinchGestureRecognizer?.isEnabled == false)
         pencil.point = host.point(0.6, 0.6)
         host.move(pencil)
         host.up(pencil)
@@ -181,6 +194,53 @@ struct ImageAnnotationCanvasTests {
         let box = try host.firstBox()
         #expect(host.marks.count == 1)
         #expect(isClose(box, CGRect(x: 0.1, y: 0.1, width: 0.4, height: 0.4)))
+    }
+
+    /// UIKit gives no more touches to a recognizer that has failed or ended
+    /// until every finger is up, and a palm may rest all along.
+    private func stillListens(_ host: Host) -> Bool {
+        [.possible, .began, .changed].contains(host.canvas.drawRecognizer.state)
+    }
+
+    @Test(arguments: [true, false])
+    func aPencilDrawsPastAPalmThatLandedAsTwoTouches(together: Bool) throws {
+        let host = Host()
+        let (heel, side) = (FakeTouch(host.point(0.9, 0.9)), FakeTouch(host.point(0.8, 0.95)))
+        if together {
+            host.down(heel, side)
+        } else {
+            host.down(heel)
+            host.down(side)
+        }
+        #expect(stillListens(host))
+        for corner in [0.1, 0.2] {
+            let pencil = FakeTouch(host.point(corner, 0.1), .pencil)
+            host.down(pencil)
+            pencil.point = host.point(corner + 0.4, 0.5)
+            host.move(pencil)
+            host.up(pencil)
+            #expect(stillListens(host), "the palm still rests")
+        }
+        #expect(host.marks.count == 2)
+        let box = try host.firstBox()
+        #expect(isClose(box, CGRect(x: 0.1, y: 0.1, width: 0.4, height: 0.4)))
+
+        host.up(heel)
+        host.up(side)
+        #expect(!stillListens(host))
+        #expect(host.marks.count == 2)
+    }
+
+    @Test func aFingerPutBackDuringAZoomDrawsNothing() {
+        let host = Host(tool: .pen)
+        let (first, second) = (FakeTouch(host.point(0.2, 0.2)), FakeTouch(host.point(0.8, 0.8)))
+        host.down(first, second)
+        host.up(second)
+        host.drag(from: host.point(0.8, 0.8), to: host.point(0.5, 0.5))
+        #expect(host.marks.isEmpty)
+        host.up(first)
+        host.drag(from: host.point(0.8, 0.8), to: host.point(0.5, 0.5))
+        #expect(host.marks.count == 1)
     }
 
     // MARK: Selecting
@@ -263,6 +323,26 @@ struct ImageAnnotationCanvasTests {
         host.canvas.frame.size.height = 150
         host.canvas.layoutIfNeeded()
         #expect(host.canvas.bounds.intersection(entry.frame).height >= entry.frame.height - 1)
+    }
+
+    @Test func finishingTextOnAZoomedImageStaysAtThatPlace() throws {
+        let host = Host(tool: .text)
+        let (canvas, scrollView) = (host.canvas, host.canvas.scrollView)
+        scrollView.zoomScale = 3
+        canvas.scrollViewDidEndZooming(scrollView, with: canvas.imageView, atScale: 3)
+        scrollView.contentOffset = CGPoint(x: 400, y: 30)
+        host.tap(CGPoint(x: 100, y: 150))
+        try #require(canvas.textEntry).insertText("Low")
+        canvas.layoutIfNeeded()
+        func middle() -> CGPoint { canvas.viewport.normalized(CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY)) }
+        let (before, width) = (middle(), canvas.viewport.imageRect.width)
+
+        host.tap(CGPoint(x: 280, y: 380))
+        canvas.layoutIfNeeded()
+        #expect(canvas.textEntry == nil)
+        // A hundredth of the image, as in `isClose`.
+        #expect(abs(middle().x - before.x) < 0.01 && abs(middle().y - before.y) < 0.01)
+        #expect(abs(canvas.viewport.imageRect.width - width) < 1, "still zoomed")
     }
 
     @Test func textCanBeReopenedFromItsMenu() throws {
