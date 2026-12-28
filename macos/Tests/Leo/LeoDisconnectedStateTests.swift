@@ -51,9 +51,9 @@ import Testing
         #expect(!LeoMenuCommands.canReconnect(hasLeoSession: false, connectivity: .disconnected(reason: "x", isRetrying: false)))
     }
 
-    /// Q7: ⇧⌘R reconnects every machine that is down, including one already
-    /// retrying (the retry may be stuck), and leaves a first connect alone.
-    @Test func reconnectTargetsEveryMachineThatIsDown() {
+    /// Q7: ⇧⌘R reconnects every machine that isn't connected, including one
+    /// still connecting or already retrying: either may be stuck.
+    @Test func reconnectTargetsEveryMachineThatIsNotConnected() {
         let machines: [(host: LeoHostID, connectivity: LeoConnectivity)] = [
             (.local, .connected),
             (.remote("a"), .failed(message: "refused")),
@@ -62,9 +62,9 @@ import Testing
             (.remote("d"), .loading),
         ]
 
-        #expect(LeoMenuCommands.machinesToReconnect(machines) == [.remote("a"), .remote("b"), .remote("c")])
+        #expect(LeoMenuCommands.machinesToReconnect(machines) == [.remote("a"), .remote("b"), .remote("c"), .remote("d")])
         #expect(LeoMenuCommands.canReconnect(hasLeoSession: true, machines: machines))
-        #expect(!LeoMenuCommands.canReconnect(hasLeoSession: true, machines: [(.local, .connected), (.remote("d"), .loading)]))
+        #expect(LeoMenuCommands.canReconnect(hasLeoSession: true, machines: [(.local, .connected), (.remote("d"), .loading)]))
         #expect(LeoMenuCommands.canReconnect(hasLeoSession: true, machines: [(.local, .connected), (.remote("c"), .disconnected(reason: "x", isRetrying: true))]))
         #expect(!LeoMenuCommands.canReconnect(hasLeoSession: false, machines: machines))
     }

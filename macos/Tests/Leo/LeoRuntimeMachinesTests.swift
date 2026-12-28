@@ -211,9 +211,9 @@ import Testing
         #expect(runtime.clients.daemon(for: .remote("a")) != nil, "the stale build's client replaced the live one")
     }
 
-    /// ⇧⌘R and Retry leave a first connect alone: its ssh may be waiting on
-    /// a signature prompt the user is about to answer.
-    @Test func reconnectingAllLeavesAFirstConnectAlone() async throws {
+    /// ⇧⌘R and Retry also restart a machine whose connection is still being
+    /// made (its sidebar shows Loading, which offers no Retry of its own).
+    @Test func reconnectingAllAlsoRestartsAMachineThatIsStillConnecting() async throws {
         let tunnels = LeoFakeTunnels()
         tunnels.script("evan@b", .hangs)
         let runtime = try makeRuntime(machines: ["a", "b"], tunnels: tunnels)
@@ -221,12 +221,10 @@ import Testing
         start(runtime)
         try await until { @MainActor in rows(runtime, "a") == ["a-agent"] && tunnels.tunnels("evan@b").count == 1 }
 
-        let generation = runtime.machines.generation(for: .remote("b"))
-
         runtime.model.retryRequested()
 
-        #expect(runtime.machines.generation(for: .remote("b")) == generation)
-        #expect(tunnels.tunnels("evan@b").map(\.terminationCount) == [0])
+        try await until { tunnels.tunnels("evan@b").count == 2 }
+        #expect(tunnels.tunnels("evan@a").count == 1)
     }
 
     /// Disable saves the whole machine list, and the store refuses names

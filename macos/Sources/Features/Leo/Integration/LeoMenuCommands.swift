@@ -140,10 +140,13 @@ enum LeoMenuCommands {
         hasLeoSession && !machinesToReconnect(machines).isEmpty
     }
 
-    /// The machines ⇧⌘R reconnects: every one that is down, in order. A first
-    /// connect is left alone: its ssh may be waiting on a signature prompt.
+    /// The machines ⇧⌘R reconnects: every one that isn't connected, in
+    /// order, including one still connecting or already retrying: either may
+    /// be waiting on a signature prompt nobody was shown.
     static func machinesToReconnect(_ machines: [(host: LeoHostID, connectivity: LeoConnectivity)]) -> [LeoHostID] {
-        machines.filter { canReconnect(hasLeoSession: true, connectivity: $0.connectivity) }.map(\.host)
+        machines.filter { machine in
+            machine.connectivity == .loading || canReconnect(hasLeoSession: true, connectivity: machine.connectivity)
+        }.map(\.host)
     }
 
     private static func enabled(_ context: AgentContext, _ pick: (LeoRowActionAvailability) -> Bool) -> Bool {

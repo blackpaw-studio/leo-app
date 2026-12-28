@@ -32,9 +32,6 @@ import OSLog
     @Published private var states: [LeoHostID: LeoHostConnectionState] = [:]
     /// Machines whose stream is being redialed past the quiet attempts.
     @Published private var redialing: Set<LeoHostID> = []
-    /// Machines that have failed since they were last connected, whether
-    /// waiting out a backoff or retrying now.
-    private var downMachines: Set<LeoHostID> = []
 
     let environment: LeoMachineConnectionEnvironment
     private let store: LeoHostStore
@@ -289,11 +286,10 @@ import OSLog
         if isRedialing { redialing.insert(host) } else { redialing.remove(host) }
     }
 
-    /// Reconnects every machine that is down, including one whose retry is in
-    /// flight (Agents ▸ Reconnect, a banner's Retry). A connected machine and
-    /// a first connect are left alone.
+    /// Reconnects every enabled machine that isn't connected, including one
+    /// still trying (Agents ▸ Reconnect, a banner's Retry).
     func reconnectUnavailable() {
-        downMachines.forEach(reconnect)
+        connections.filter { !Self.isConnected($0.value.state) }.keys.forEach(reconnect)
     }
 
     /// The quit hook: tears every tunnel down at once (and waits on any
@@ -361,7 +357,6 @@ import OSLog
         commandLimiters[host] = nil
         gitVersionCaches[host] = nil
         redialing.remove(host)
-        downMachines.remove(host)
         stampIfLeavingConnected(host, to: nil)
         states[host] = nil
         guard let connection = connections.removeValue(forKey: host) else { return }
@@ -384,11 +379,9 @@ import OSLog
         redialing.remove(host)
         switch state {
         case .connected:
-            downMachines.remove(host)
             backoffs[host, default: Self.makeBackoff()].connected(at: uptime())
             cancelRetry(for: host)
         case .failed:
-            downMachines.insert(host)
             scheduleRetry(for: host)
         case .connecting:
             break
