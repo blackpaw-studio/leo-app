@@ -31,13 +31,14 @@ public struct ImageAnnotation: Equatable, Sendable {
     /// image's edges.
     public func moving(_ id: UUID, by vector: CGVector) -> Self {
         guard let mark = marks.first(where: { $0.id == id }) else { return self }
-        let extent = mark.shape.extent
+        let (shape, extent) = placed(mark)
+        // A mark already past an edge is never pushed by the clamp itself.
         let clamped = CGVector(
-            dx: min(max(vector.dx, -extent.minX), 1 - extent.maxX),
-            dy: min(max(vector.dy, -extent.minY), 1 - extent.maxY)
+            dx: min(max(vector.dx, min(-extent.minX, 0)), max(1 - extent.maxX, 0)),
+            dy: min(max(vector.dy, min(-extent.minY, 0)), max(1 - extent.maxY, 0))
         )
         guard clamped != .zero else { return self }
-        return replacing(mark.with(mark.shape.translated(by: clamped)))
+        return replacing(mark.with(shape.translated(by: clamped)))
     }
 
     public func removing(_ id: UUID) -> Self {
@@ -64,6 +65,15 @@ public struct ImageAnnotation: Equatable, Sendable {
         next.past.append(marks)
         next.marks = following
         return next
+    }
+
+    /// The mark's shape and the box that has to stay in the image. Text is
+    /// taken from where it shows, which the layout may have shifted.
+    private func placed(_ mark: ImageMark) -> (ImageMark.Shape, CGRect) {
+        guard case .text(let text, let origin) = mark.shape else { return (mark.shape, mark.shape.extent) }
+        let layout = ImageAnnotationTextLayout(text, at: origin, pixelSize: pixelSize)
+        let shown = CGPoint(x: layout.origin.x / pixelSize.width, y: layout.origin.y / pixelSize.height)
+        return (.text(text, at: shown), ImageAnnotationRenderer.bounds(of: mark, pixelSize: pixelSize))
     }
 
     private func changing(to newMarks: [ImageMark]) -> Self {

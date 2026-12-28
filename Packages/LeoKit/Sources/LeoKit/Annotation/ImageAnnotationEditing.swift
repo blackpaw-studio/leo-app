@@ -106,6 +106,14 @@ public struct ImageAnnotationEditing: Equatable, Sendable {
         return next
     }
 
+    /// Selects the mark at an image-normalized point, or nothing. `tolerance`
+    /// is in image pixels.
+    public func selecting(at point: CGPoint, tolerance: CGFloat) -> Self {
+        var next = committingText(newID: UUID())
+        next.selection = ImageAnnotationRenderer.mark(at: point, tolerance: tolerance, in: next.annotation)
+        return next
+    }
+
     public func movingSelection(by vector: CGVector) -> Self {
         var next = committingText(newID: UUID())
         guard let selection = next.selection else { return next }
