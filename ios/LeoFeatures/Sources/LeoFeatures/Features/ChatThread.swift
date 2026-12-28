@@ -17,6 +17,14 @@ public struct ChatThread {
         case loading
     }
 
+    /// Where closing the annotation editor leaves the user.
+    public enum AnnotatorExit: Equatable, Sendable {
+        /// Back where it was opened: the image viewer, if one was up.
+        case toOrigin
+        /// In the thread, with the image viewer closed too.
+        case toThread
+    }
+
     @ObservableState
     public struct State: Equatable, Identifiable {
         public var daemon: PairedDaemon
@@ -25,6 +33,10 @@ public struct ChatThread {
         /// doesn't report it (stopped and pruned, or not connected yet).
         public var agent: Agent?
         @Presents public var alert: AlertState<Never>?
+        /// The image annotation editor, over the thread or its image viewer.
+        @Presents public var annotator: ImageAnnotator.State?
+        /// Where the editor's last close goes.
+        public var annotatorExit = AnnotatorExit.toOrigin
         /// The full terminal, pushed from the header's Terminal button.
         @Presents public var terminal: Terminal.State?
         /// Message ids with an answer in flight.
@@ -33,6 +45,8 @@ public struct ChatThread {
         public var askDrafts: [String: LeoChatAskDraft] = [:]
         public var attachmentFiles: [String: AttachmentFile] = [:]
         public var composer = Composer.State()
+        /// Goes up when the composer should take the keyboard.
+        public var composerFocusRequests = 0
         public var hasMore = false
         public var isLoading = false
         public var isLoadingOlder = false
@@ -84,6 +98,11 @@ public struct ChatThread {
             hasMore = page.hasMore
             merge(page.messages.filter { !liveSinceFetch.contains($0.id) })
             liveSinceFetch = []
+        }
+
+        /// Shows a message just sent, unless the live event brought it (newer) already.
+        mutating func mergeSent(_ message: LeoChatMessage) {
+            if messages[id: message.id] == nil, belongs(message) { merge([message]) }
         }
 
         /// Upserts, keeping time order (ties by id: ULIDs sort by time). A
@@ -145,6 +164,13 @@ public struct ChatThread {
 
     public enum Action {
         case alert(PresentationAction<Never>)
+        /// Annotate on a thread's image. Ignored unless its file is loaded and
+        /// can be annotated.
+        case annotateTapped(LeoChatAttachment)
+        /// An annotated attachment in the composer, tapped to edit its marks.
+        case annotatedChipTapped(ChatFile.ID)
+        case annotationSendResponse(Result<LeoChatMessage, any Error>)
+        case annotator(PresentationAction<ImageAnnotator.Action>)
         case answerResponse(messageID: String, LeoChatAnswer, Result<LeoChatMessage?, any Error>)
         /// A choice tapped: `buttons` answer at once, `radio` and
         /// `checkboxes` update the draft.
@@ -191,7 +217,9 @@ public struct ChatThread {
 
     @Dependency(\.backgroundTask) var backgroundTask
     @Dependency(\.chatClient) var chatClient
+    @Dependency(\.imageAnnotation) var imageAnnotation
     @Dependency(\.secrets) var secrets
+    @Dependency(\.uuid) var uuid
 
     public init() {}
 
@@ -202,6 +230,9 @@ public struct ChatThread {
             switch action {
             case .alert:
                 return .none
+
+            case .annotateTapped, .annotatedChipTapped, .annotationSendResponse, .annotator:
+                return annotate(action, state: &state)
 
             case .answerResponse(let id, _, .success(let updated?)):
                 state.answering.remove(id)
@@ -286,17 +317,8 @@ public struct ChatThread {
                 return markRead(message.id, state: state)
 
             case .composer(.delegate(.send(let outgoing))):
-                let (daemon, agent, replyTo) = (state.daemon, state.agentName, state.replyTo)
-                return .run { [backgroundTask, chatClient, secrets] send in
-                    await send(.sendResponse(Result {
-                        try await backgroundTask.run(Self.sendTaskName) {
-                            let connection = try secrets.connection(for: daemon)
-                            var ids: [String] = []
-                            for file in outgoing.files { ids.append(try await chatClient.upload(connection, file).id) }
-                            return try await chatClient.send(connection, agent, LeoChatDraft(text: outgoing.text, replyTo: replyTo, attachmentIDs: ids))
-                        }
-                    }))
-                }
+                let deliver = delivery(outgoing, replyTo: state.replyTo, state: state)
+                return .run { send in await send(.sendResponse(Result { try await deliver() })) }
 
             case .composer, .infoButtonTapped, .strip, .terminal:
                 return .none
@@ -399,11 +421,11 @@ public struct ChatThread {
                 return loadNewest(state: &state)
 
             case .sendResponse(.success(let message)):
+                let sent = state.composer.sending?.files ?? []
                 state.composer.finishSend()
                 state.replyTo = nil
-                // The live event may have brought it (newer) already.
-                if state.messages[id: message.id] == nil, state.belongs(message) { state.merge([message]) }
-                return .none
+                state.mergeSent(message)
+                return discardExports(of: sent, state: state)
 
             case .sendResponse(.failure(let error)):
                 state.composer.sending = nil
@@ -419,6 +441,7 @@ public struct ChatThread {
             }
         }
         .ifLet(\.$alert, action: \.alert)
+        .ifLet(\.$annotator, action: \.annotator) { ImageAnnotator() }
         .ifLet(\.$terminal, action: \.terminal) { Terminal() }
     }
 
