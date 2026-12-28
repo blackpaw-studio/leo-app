@@ -101,12 +101,18 @@ final class LeoImageAnnotationTextEntry: NSTextView, NSTextViewDelegate {
         markedTextAttributes = attributes.merging([.underlineStyle: NSUnderlineStyle.single.rawValue]) { $1 }
     }
 
-    /// Keeps what an input method was still composing, as typed so far.
+    /// Text an input method is still composing counts as typed. AppKit sends
+    /// no change for it, and Send or a tool may be pressed before it is done.
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        onType(self.string)
+    }
+
+    /// Ends what an input method is still composing, as typed so far.
     func finishComposing() {
         guard hasMarkedText() else { return }
         unmarkText()
         inputContext?.discardMarkedText()
-        onType(string)
     }
 
     // MARK: Keyboard
@@ -120,6 +126,24 @@ final class LeoImageAnnotationTextEntry: NSTextView, NSTextViewDelegate {
     /// Tab leaves the text rather than adding a tab to it.
     override func insertTab(_ sender: Any?) { window?.selectKeyView(following: self) }
     override func insertBacktab(_ sender: Any?) { window?.selectKeyView(preceding: self) }
+
+    /// A text view has no undo action of its own, so without these the
+    /// canvas would answer and drop the whole text.
+    @objc func undo(_ sender: Any?) {
+        if !hasMarkedText() { ownUndoManager.undo() }
+    }
+
+    @objc func redo(_ sender: Any?) {
+        if !hasMarkedText() { ownUndoManager.redo() }
+    }
+
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)): !hasMarkedText() && ownUndoManager.canUndo
+        case #selector(redo(_:)): !hasMarkedText() && ownUndoManager.canRedo
+        default: super.validateMenuItem(item)
+        }
+    }
 
     override func resignFirstResponder() -> Bool {
         let resigns = super.resignFirstResponder()

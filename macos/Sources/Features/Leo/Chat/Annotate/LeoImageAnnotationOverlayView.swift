@@ -267,7 +267,6 @@ final class LeoImageAnnotationOverlayView: NSView, NSMenuItemValidation {
 
     /// Ends text entry, keeping what an input method is still composing.
     private func commitText() {
-        textEntry?.finishComposing()
         edit { $0.committingText(newID: UUID()) }
     }
 
@@ -281,8 +280,10 @@ final class LeoImageAnnotationOverlayView: NSView, NSMenuItemValidation {
 
     private func syncTextEntry() {
         guard let entry = model.editing.textEntry else {
-            textEntry?.removeFromSuperview()
+            let ended = textEntry
             textEntry = nil
+            ended?.finishComposing()
+            ended?.removeFromSuperview()
             return
         }
         let view = textEntry ?? makeTextEntry()
@@ -320,6 +321,10 @@ final class LeoImageAnnotationOverlayView: NSView, NSMenuItemValidation {
         }
         if case .text = mark.shape { selectionBar.offersEdit = true } else { selectionBar.offersEdit = false }
         selectionBar.isHidden = false
-        selectionBar.frame = LeoImageAnnotationSelectionBar.frame(size: selectionBar.size, beside: outline, in: bounds)
+        let pixelSize = model.editing.annotation.pixelSize
+        let others = model.editing.annotation.marks.filter { $0.id != mark.id }
+            .map { viewRect(ImageAnnotationRenderer.bounds(of: $0, pixelSize: pixelSize)) }
+        selectionBar.frame = LeoImageAnnotationSelectionBar.frame(
+            size: selectionBar.size, beside: outline, in: bounds, avoiding: others)
     }
 }

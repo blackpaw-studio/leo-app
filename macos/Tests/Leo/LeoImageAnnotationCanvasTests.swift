@@ -182,6 +182,34 @@ import Testing
         #expect(boxOrigin(stage).map { isNear($0, CGPoint(x: 0.3, y: 0.3)) } == true)
     }
 
+    /// A narrow pane: a box over the selected text, a circle under it, and
+    /// room at the left only a little lower than the text's middle.
+    @Test func editAndDeleteSlideAlongASideToStayClearOfMarks() {
+        let bounds = CGRect(x: 0, y: 0, width: 320, height: 400)
+        let selected = CGRect(x: 228, y: 156, width: 48, height: 25)
+        let box = CGRect(x: 219, y: 120, width: 85, height: 39), circle = CGRect(x: 176, y: 193, width: 41, height: 22)
+        let bar = LeoImageAnnotationSelectionBar.frame(
+            size: CGSize(width: 129, height: 27), beside: selected, in: bounds, avoiding: [box, circle])
+        #expect(bounds.contains(bar))
+        #expect(!bar.intersects(selected) && !bar.intersects(box) && !bar.intersects(circle))
+    }
+
+    @Test func deleteStaysClearOfAMarkRightUnderTheSelection() throws {
+        let under = ImageMark(id: UUID(), color: .red, shape: .text("Cut off", at: CGPoint(x: 0.35, y: 0.65)))
+        let stage = try Stage(marks: [Self.box, under])
+        stage.pick(.select)
+        try stage.click(Self.onBox)
+        let overlay = stage.canvas.overlay, image = overlay.imageRect()
+        let bar = try #require(overlay.subviews.first { $0 is LeoImageAnnotationSelectionBar })
+        let bounds = ImageAnnotationRenderer.bounds(of: under, pixelSize: Stage.pixelSize)
+        let covered = CGRect(
+            x: image.minX + bounds.minX * image.width, y: image.minY + bounds.minY * image.height,
+            width: bounds.width * image.width, height: bounds.height * image.height)
+        #expect(!bar.isHidden)
+        #expect(overlay.bounds.contains(bar.frame))
+        #expect(!bar.frame.intersects(covered))
+    }
+
     @Test func doubleClickingTextEditsItInPlace() throws {
         let stage = try Stage(marks: [Self.label])
         stage.pick(.select)
@@ -215,6 +243,51 @@ import Testing
         }
         #expect(text == "にほん")
         #expect(stage.window.firstResponder === stage.canvas.overlay)
+    }
+
+    enum Ending: CaseIterable { case send, addToMessage, tool }
+
+    /// Nothing tells the canvas first when a button outside it is pressed.
+    @Test(arguments: Ending.allCases)
+    func finishingKeepsWhatAnInputMethodIsStillComposing(_ ending: Ending) async throws {
+        let stage = try Stage()
+        stage.pick(.text)
+        try stage.click(CGPoint(x: 0.3, y: 0.3))
+        try #require(stage.entry).setMarkedText(
+            "にほん", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        switch ending {
+        case .send: await stage.model.send(refusal: nil)
+        case .addToMessage: await stage.model.addToMessage()
+        case .tool: stage.model.edit { $0.picking(.pen) }
+        }
+        stage.canvas.update(focusRequest: 0)
+        #expect(stage.entry == nil)
+        #expect(stage.marks.count == 1)
+        guard case .text(let text, _)? = stage.marks.first?.shape else {
+            Issue.record("Expected text")
+            return
+        }
+        #expect(text == "にほん")
+    }
+
+    @Test func undoWhileTypingUndoesTypingAndKeepsTheTextOpen() throws {
+        let stage = try Stage(marks: [Self.box])
+        stage.pick(.text)
+        try stage.click(CGPoint(x: 0.7, y: 0.7))
+        let entry = try #require(stage.entry)
+        let undo = NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        #expect(!entry.validateMenuItem(undo))
+        entry.insertText("Hi", replacementRange: NSRange(location: 0, length: 0))
+        #expect(entry.validateMenuItem(undo))
+
+        stage.window.firstResponder?.tryToPerform(Selector(("undo:")), with: nil)
+        #expect(stage.entry === entry)
+        #expect(stage.model.editing.textEntry?.text == "")
+        #expect(stage.marks.count == 1)
+        #expect(entry.validateMenuItem(redo))
+        stage.window.firstResponder?.tryToPerform(Selector(("redo:")), with: nil)
+        #expect(stage.model.editing.textEntry?.text == "Hi")
     }
 
     @Test func pickingAToolWhileTypingCommitsTheTextAndKeepsTheKeyboard() async throws {

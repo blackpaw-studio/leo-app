@@ -73,14 +73,34 @@ final class LeoImageAnnotationSelectionBar: NSView {
     /// A click between the buttons isn't a click on the image.
     override func mouseDown(with event: NSEvent) {}
 
-    /// Under the outline, or over it when there is no room, and inside `bounds`.
-    static func frame(size: CGSize, beside outline: CGRect, in bounds: CGRect) -> CGRect {
-        let below = outline.maxY + gap
-        let fitsBelow = below + size.height + gap <= bounds.maxY
-        let y = fitsBelow ? below : max(outline.minY - gap - size.height, bounds.minY + gap)
-        let rightmost = max(bounds.maxX - gap - size.width, bounds.minX)
-        let x = min(max(outline.maxX - size.width, bounds.minX + gap), rightmost)
-        return CGRect(origin: CGPoint(x: x, y: y), size: size).integral
+    /// Under the outline, over it, or at its right or left: the first with
+    /// room inside `bounds` that covers none of `others`, sliding along that
+    /// side if it has to. When every side covers one, under it, or over it
+    /// when there is no room below.
+    static func frame(size: CGSize, beside outline: CGRect, in bounds: CGRect, avoiding others: [CGRect]) -> CGRect {
+        let room = bounds.insetBy(dx: gap, dy: gap)
+        let x = min(max(outline.maxX - size.width, room.minX), max(room.maxX - size.width, bounds.minX))
+        let y = min(max(outline.midY - size.height / 2, room.minY), max(room.maxY - size.height, bounds.minY))
+        let xs = stops(from: x, length: size.width, along: outline.minX...outline.maxX, past: others.map { $0.minX...$0.maxX })
+        let ys = stops(from: y, length: size.height, along: outline.minY...outline.maxY, past: others.map { $0.minY...$0.maxY })
+        let below = outline.maxY + gap, above = outline.minY - gap - size.height
+        let right = outline.maxX + gap, left = outline.minX - gap - size.width
+        let origins = [below, above].flatMap { y in xs.map { CGPoint(x: $0, y: y) } }
+            + [right, left].flatMap { x in ys.map { CGPoint(x: x, y: $0) } }
+        let clear = origins.map { CGRect(origin: $0, size: size) }
+            .first { frame in room.contains(frame) && !others.contains(where: frame.intersects) }
+        let fallback = CGRect(x: x, y: below + size.height <= room.maxY ? below : max(above, room.minY), width: size.width, height: size.height)
+        return (clear ?? fallback).integral
+    }
+
+    /// Where the bar can go along one side: its usual place, then just past
+    /// either end of each mark, nearest first, while still beside the outline.
+    private static func stops(
+        from usual: CGFloat, length: CGFloat, along side: ClosedRange<CGFloat>, past others: [ClosedRange<CGFloat>]
+    ) -> [CGFloat] {
+        let past = others.flatMap { [$0.upperBound.rounded(.up), ($0.lowerBound - length).rounded(.down)] }
+            .filter { $0 < side.upperBound && $0 + length > side.lowerBound }
+        return [usual] + past.sorted { abs($0 - usual) < abs($1 - usual) }
     }
 
     @objc private func editPressed() { onEdit() }
