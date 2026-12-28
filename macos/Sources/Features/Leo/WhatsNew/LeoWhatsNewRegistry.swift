@@ -60,6 +60,16 @@ enum LeoWhatsNewRegistry {
                 title: "See dispatches from Tiles, Chips and Focus",
                 body: "Agents with dispatches now show a count. Rest the pointer on one to list its dispatches, and click one to open it. From the keyboard, select the agent and press →.",
                 action: nil,
+                isSatisfied: nil),
+            LeoWhatsNewCard(
+                id: "annotate-chat-images",
+                // The version this ships in; check it against the tag at release.
+                // swiftlint:disable:next force_unwrapping
+                introducedIn: LeoAppVersion("0.41.13")!,
+                symbol: "pencil.tip.crop.circle",
+                title: "Mark up images in Leo Chat",
+                body: "Open an image from the chat, or right-click it, and choose Annotate. Draw, add arrows, boxes or text, then send it back to the agent or add it to your message.",
+                action: nil,
                 isSatisfied: nil)
         ]
     }
