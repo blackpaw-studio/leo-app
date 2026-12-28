@@ -40,6 +40,9 @@ struct LeoChatAttachmentView: View {
     /// the message's images.
     var siblings: [LeoChatAttachment] = []
     @Environment(\.openChatAttachment) private var openAttachment
+    @Environment(\.annotateChatAttachment) private var annotate
+    /// Whether the loaded image can be marked up.
+    @State private var isAnnotatable = false
 
     var body: some View {
         if !attachment.available {
@@ -60,6 +63,7 @@ struct LeoChatAttachmentView: View {
                 .overlay { dragSource(preview: LeoChatAttachmentDragSource.thumbnail(of: url, fallback: fileIcon)) }
                 .help(attachment.filename)
                 .contextMenu { openMenu }
+                .task(id: url) { isAnnotatable = await LeoAnnotateEligibility.shared.isAnnotatable(url) }
         case .failed:
             fileRow(subtitle: subtitle, isEnabled: true)
         case .loading, nil:
@@ -98,6 +102,7 @@ struct LeoChatAttachmentView: View {
     @ViewBuilder private var openMenu: some View {
         Button("Open Full Window") { open(fullWindow: true) }
         Button("Open in Default App", action: openInDefaultApp)
+        if isAnnotatable, let annotate { Button("Annotate") { annotate(attachment) } }
         Divider()
         Button(LeoChatAttachmentExport.downloadMenuTitle, action: downloadTo)
     }

@@ -168,7 +168,11 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
                     LeoChatFullWindowHost(
                         // Not the split's edges: its Back row sits under
                         // the toolbar, not behind it.
-                        viewer: leoSession.chatViewer, session: leoSession, ignoredEdges: []
+                        viewer: leoSession.chatViewer, session: leoSession, chat: runtime.chat, ignoredEdges: [],
+                        refusal: {
+                            LeoSidebarSelection.shownRow(model: runtime.model, terminals: leoSession.terminals)
+                                .flatMap(LeoChatSendGate.refusal(for:))
+                        }
                     )
                 } else {
                     terminalContent

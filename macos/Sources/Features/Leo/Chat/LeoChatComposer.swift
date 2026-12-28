@@ -15,6 +15,8 @@ struct LeoChatComposer: View {
     let focusRequest: Int
     /// Consumes a pending focus request (true once per request).
     let takeFocusRequest: () -> Bool
+    /// Opens an annotated attachment in the image editor again.
+    let reopenAnnotated: (LeoChatOutgoingFile) -> Void
     @FocusState private var isTextFocused: Bool
 
     /// The field's inset from the pane's edges.
@@ -138,21 +140,30 @@ struct LeoChatComposer: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(draft.files) { file in
-                    HStack(spacing: 4) {
-                        Image(systemName: file.isVoiceNote ? "waveform" : "doc")
-                        Text(file.filename).lineLimit(1).truncationMode(.middle).frame(maxWidth: 140)
-                        Button { chat.removeFile(file.id) } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.borderless)
+                    if file.annotated != nil {
+                        LeoAnnotatedFileChip(file: file, edit: { reopenAnnotated(file) }, remove: { chat.removeFile(file.id) })
                             .disabled(isSending)
-                            .accessibilityLabel("Remove \(file.filename)")
+                    } else {
+                        chip(file)
                     }
-                    .font(.callout)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(.quaternary))
                 }
             }
         }
+    }
+
+    private func chip(_ file: LeoChatOutgoingFile) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: file.isVoiceNote ? "waveform" : "doc")
+            Text(file.filename).lineLimit(1).truncationMode(.middle).frame(maxWidth: 140)
+            Button { chat.removeFile(file.id) } label: { Image(systemName: "xmark.circle.fill") }
+                .buttonStyle(.borderless)
+                .disabled(isSending)
+                .accessibilityLabel("Remove \(file.filename)")
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(.quaternary))
     }
 
     private func send() {

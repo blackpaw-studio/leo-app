@@ -17,7 +17,7 @@ struct LeoChatViewerIconButton: View {
     }
 }
 
-/// The open chat file over the whole window: sidebar, terminal and
+/// The open chat file, or the image editor in its place, over the whole window: sidebar, terminal and
 /// chat. It sits above the sidebar split in the window's top-level
 /// stack rather than inside the split, so the split's items, priorities and
 /// delegate stay as they are. It ignores the same edges as the split, so it
@@ -26,11 +26,19 @@ struct LeoChatViewerIconButton: View {
 struct LeoChatFullWindowHost: View {
     @ObservedObject var viewer: LeoChatViewerModel
     let session: LeoWindowSession
+    let chat: LeoChatPaneModel
     let ignoredEdges: Edge.Set
+    /// Why the shown agent can't take a message now, if it can't.
+    let refusal: () -> String?
 
     var body: some View {
-        if let document = viewer.fullWindowDocument {
-            overlay(for: document)
+        if let editor = viewer.editorOnScreen, editor.isFullWindow {
+            cover {
+                LeoImageAnnotatorView(model: editor.model, session: session, refusal: refusal)
+                    .id(ObjectIdentifier(editor.model))
+            }
+        } else if let document = viewer.fullWindowDocument {
+            cover { file(document) }
         }
     }
 
@@ -40,7 +48,7 @@ struct LeoChatFullWindowHost: View {
         return { session.stepChatGallery($0) }
     }
 
-    private func overlay(for document: LeoChatViewerDocument) -> some View {
+    private func file(_ document: LeoChatViewerDocument) -> some View {
         VStack(spacing: 0) {
             header(for: document)
             Divider()
@@ -53,14 +61,18 @@ struct LeoChatFullWindowHost: View {
             )
             .id(document.attachmentID)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor))
-        .contentShape(Rectangle())
-        // Swallow drops, so a file dragged over the overlay can't reach the
-        // chat or terminal underneath.
-        .onDrop(of: [.fileURL], isTargeted: nil) { _ in false }
-        .ignoresSafeArea(.container, edges: ignoredEdges)
-        .modifier(ModalTrait())
+    }
+
+    private func cover(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .textBackgroundColor))
+            .contentShape(Rectangle())
+            // Swallow drops, so a file dragged over the overlay can't reach the
+            // chat or terminal underneath.
+            .onDrop(of: [.fileURL], isTargeted: nil) { _ in false }
+            .ignoresSafeArea(.container, edges: ignoredEdges)
+            .modifier(ModalTrait())
     }
 
     private func header(for document: LeoChatViewerDocument) -> some View {
@@ -71,6 +83,9 @@ struct LeoChatFullWindowHost: View {
             Text(document.displayName).font(.headline).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
             if let position = viewer.galleryPosition { galleryControls(position) }
+            if let agent = viewer.shown?.agent {
+                LeoAnnotateButton(url: document.url) { session.annotate(document, for: agent, in: chat) }
+            }
             LeoChatViewerIconButton(
                 systemImage: "arrow.up.forward.app", title: "Open in Default App", action: { NSWorkspace.shared.open(document.url) }
             )

@@ -33,7 +33,8 @@ struct LeoChatLayoutHost<Terminal: View>: View {
         let row = LeoSidebarSelection.shownRow(model: model, terminals: terminals)
         let layout = session.chatLayout(for: row, contentWidth: contentWidth)
         let stripKind = stripKind(for: row, layout: layout)
-        let isFileViewerOpen = viewer.document(for: row?.id) != nil || viewer.isFullWindow
+        let isFileViewerOpen = viewer.document(for: row?.id) != nil || viewer.editor(for: row?.id) != nil || viewer.isFullWindow
+        let chatOnScreen = layout.showsChat ? row?.id : nil
         let shouldPoll = LeoChatTerminalStripRule.shouldPoll(
             stripVisible: stripKind == .strip, isWindowVisible: session.isWindowVisible, isFileViewerOpen: isFileViewerOpen)
         let pollAgent = shouldPoll ? row?.id : nil
@@ -81,7 +82,9 @@ struct LeoChatLayoutHost<Terminal: View>: View {
         .onAppear {
             session.setObservedContentWidth(contentWidth)
             session.setSideBySideChatWidth(sideBySideChatWidth)
+            session.chatViewer.chatOnScreenChanged(to: chatOnScreen)
         }
+        .onChange(of: chatOnScreen) { session.chatViewer.chatOnScreenChanged(to: $0) }
         .onChange(of: sideBySideChatWidth) { session.setSideBySideChatWidth($0) }
         .onChange(of: contentWidth) { session.setObservedContentWidth($0) }
         .onChange(of: layout) { _ in handBackHiddenTerminalFocus(layout) }
@@ -171,6 +174,9 @@ struct LeoChatPane: View {
 
     var body: some View {
         let document = viewer.document(for: row.id)
+        let editor = viewer.editor(for: row.id)
+        // Under a full-window editor too, so Tab can't reach a hidden composer.
+        let isThreadShown = document == nil && editor == nil
         VStack(spacing: 0) {
             // The thread's own header moved to the toolbar (name, task
             // filter) and the switcher (Close Chat); the file viewer keeps its.
@@ -183,10 +189,10 @@ struct LeoChatPane: View {
             // at the same scroll position.
             ZStack {
                 LeoChatThreadView(chat: chat, topInset: strip?.topInset ?? 0)
-                    .opacity(document == nil ? 1 : 0)
-                    .disabled(document != nil)
-                    .accessibilityHidden(document != nil)
-                if let strip, document == nil {
+                    .opacity(isThreadShown ? 1 : 0)
+                    .disabled(!isThreadShown)
+                    .accessibilityHidden(!isThreadShown)
+                if let strip, isThreadShown {
                     LeoChatStripOverlay(strip: strip)
                         .frame(maxHeight: .infinity, alignment: .top)
                 }
@@ -195,7 +201,7 @@ struct LeoChatPane: View {
                 if let document, !viewer.isFullWindow { fileViewer(document) }
             }
             if let feedbackControl { LeoControlFeedbackBanner(row: row, control: feedbackControl) }
-            if document == nil {
+            if isThreadShown {
                 if let prompt = LeoChatStartBar.prompt(for: row.status, movedTo: row.movedTo) {
                     Divider()
                     startBar(prompt)
@@ -203,10 +209,19 @@ struct LeoChatPane: View {
                 Divider()
                 LeoChatComposer(
                     chat: chat, agent: row.id, agentName: row.displayName, agentStatus: row.status, movedTo: row.movedTo,
-                    focusRequest: session.chatFocusRequest, takeFocusRequest: session.takeChatFocusRequest
+                    focusRequest: session.chatFocusRequest, takeFocusRequest: session.takeChatFocusRequest,
+                    reopenAnnotated: { session.reopenAnnotated($0, for: row.id, in: chat) }
                 )
             }
         }
+        // Over the header, thread and composer alike; the thread stays mounted.
+        .overlay {
+            if let editor, !editor.isFullWindow {
+                LeoImageAnnotatorView(model: editor.model, session: session, refusal: { LeoChatSendGate.refusal(for: row) })
+                    .id(ObjectIdentifier(editor.model))
+            }
+        }
+        .environment(\.annotateChatAttachment) { session.annotate($0, for: row.id, in: chat) }
         .environment(\.replyToChatMessage) { session.reply(to: $0, in: chat) }
         .environment(\.openChatAttachment) { attachment, fullWindow, gallery in
             let agent = row.id
@@ -247,6 +262,7 @@ struct LeoChatPane: View {
             LeoChatViewerIconButton(systemImage: "chevron.backward", title: "Back to Chat", action: session.closeChatViewer)
             Text(document.displayName).font(.headline).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
+            LeoAnnotateButton(url: document.url) { session.annotate(document, for: row.id, in: chat) }
             LeoChatViewerIconButton(
                 systemImage: "arrow.up.left.and.arrow.down.right", title: "Open Full Window", action: viewer.enterFullWindow
             )
@@ -280,7 +296,7 @@ struct LeoChatPane: View {
 
     private func drop(_ providers: [NSItemProvider]) -> Bool {
         // Files dropped under the viewer would join a draft nobody can see.
-        guard viewer.document(for: row.id) == nil, !viewer.isFullWindow else { return false }
+        guard viewer.document(for: row.id) == nil, viewer.editor(for: row.id) == nil, !viewer.isFullWindow else { return false }
         let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         guard !fileProviders.isEmpty else { return false }
         // The drop belongs to the agent shown now, even if the selection
@@ -323,6 +339,10 @@ enum LeoChatSendGate {
         case .restoring:
             "\(agentName) is still starting, so this wasn\u{2019}t sent. Send again once it\u{2019}s running."
         }
+    }
+
+    static func refusal(for row: LeoAgentRow) -> String? {
+        refusal(for: row.status, agentName: row.displayName, movedTo: row.movedTo)
     }
 
     /// The composer field's placeholder: "Start" only where Start is on offer.

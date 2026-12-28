@@ -5,7 +5,7 @@ import Testing
 @testable import Ghostty
 @testable import LeoKit
 
-/// Opening a file from the chat and coming back leaves a reader who had
+/// Opening a file from the chat, or annotating an image, and coming back leaves a reader who had
 /// scrolled up where they were, with the live terminal strip up the whole time:
 /// the strip's inset must not follow the viewer, or the thread would move
 /// under them (and a reader near the bottom would be re-pinned to it).
@@ -28,7 +28,11 @@ import Testing
         }
     }
 
-    @Test func openingAndClosingAFileKeepsAScrolledUpReadersPlace() async throws {
+    /// What takes the thread's place.
+    enum Cover: CaseIterable { case file, imageEditor }
+
+    @Test(arguments: Cover.allCases)
+    func openingAndClosingAFileKeepsAScrolledUpReadersPlace(_ cover: Cover) async throws {
         let client = FakeChatClient()
         await client.enqueuePage((0 ..< 20).map {
             LeoChatMessage(
@@ -63,16 +67,38 @@ import Testing
         await Self.settle()
         let readerOffset = clip.bounds.origin.y
 
-        let file = FileManager.default.temporaryDirectory.appending(path: "leo-pane-viewer-\(UUID().uuidString).md")
-        try Data("# A file".utf8).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
-        await session.chatViewer.open(
-            LeoChatAttachment(id: "f1", filename: "a.md", mime: "text/markdown", bytes: 8), for: Self.alpha, download: { file })
-        try #require(session.chatViewer.document(for: Self.alpha) != nil, "the file should be open")
-        await Self.settle()
-        session.chatViewer.close()
-        await Self.settle()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "leo-pane-viewer-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        switch cover {
+        case .file: try await Self.openAndCloseFile(in: session, folder: folder)
+        case .imageEditor: try await Self.openAndCancelEditor(in: session, chat: chat, folder: folder)
+        }
 
         #expect(abs(clip.bounds.origin.y - readerOffset) <= Self.scrollJitter)
+    }
+
+    private static func openAndCloseFile(in session: LeoWindowSession, folder: URL) async throws {
+        let file = folder.appending(path: "a.md")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("# A file".utf8).write(to: file)
+        await session.chatViewer.open(
+            LeoChatAttachment(id: "f1", filename: "a.md", mime: "text/markdown", bytes: 8), for: alpha, download: { file })
+        try #require(session.chatViewer.document(for: alpha) != nil, "the file should be open")
+        await settle()
+        session.chatViewer.close()
+        await settle()
+    }
+
+    private static func openAndCancelEditor(in session: LeoWindowSession, chat: LeoChatPaneModel, folder: URL) async throws {
+        let image = try AnnotationFixture.image("a.png", in: folder)
+        let document = LeoChatViewerDocument(attachmentID: "i1", filename: "a.png", url: image, body: .file(.image))
+        session.chatViewer.chatOnScreenChanged(to: alpha)
+        session.annotate(document, for: alpha, in: chat)
+        for _ in 0..<100 where session.chatViewer.editor(for: alpha) == nil { await settle() }
+        let editor = try #require(session.chatViewer.editor(for: alpha), "the editor should be open").model
+        await settle()
+        editor.cancel()
+        await settle()
+        try #require(session.chatViewer.editor(for: alpha) == nil)
     }
 }
