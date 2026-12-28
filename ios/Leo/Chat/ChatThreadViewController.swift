@@ -27,7 +27,8 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
     private lazy var composer = ComposerView(
         store: store.scope(state: \.composer, action: \.composer),
         pick: { [weak self] in self?.pick($0) },
-        pasteAttachments: { [weak self] in self?.pickerDelegate.attachPasted($0) }
+        pasteAttachments: { [weak self] in self?.pickerDelegate.attachPasted($0) },
+        editAnnotated: { [weak self] in self?.store.send(.annotatedChipTapped($0)) }
     )
     private let replyBanner = UIButton(configuration: .plain())
     /// Everything but Terminal: the agent's info, the task filter and, while
@@ -63,6 +64,10 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
     private var wasSending = false
     /// The full-screen image viewer, while one is up.
     private weak var imageViewer: ChatImageViewerController?
+    /// The annotation editor, over the image viewer or the thread.
+    private weak var annotator: ImageAnnotatorViewController?
+    private var handledFocusRequests = 0
+    private var wasSendingAnnotated = false
 
     init(store: StoreOf<ChatThread>) {
         self.store = store
@@ -146,6 +151,7 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
             TerminalViewController(store: store)
         }
         observe { [weak self] in self?.render() }
+        observe { [weak self] in self?.presentAnnotator() }
         store.send(.task)
     }
 
@@ -231,6 +237,9 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         // Any send (text or voice note) starts as the composer's draft going out.
         if store.composer.isSending, !wasSending { pin.userSent() }
         wasSending = store.composer.isSending
+        let isSendingAnnotated = store.annotator?.phase == .sending
+        if isSendingAnnotated, !wasSendingAnnotated { pin.userSent() }
+        wasSendingAnnotated = isSendingAnnotated
         shownIDs = ids
 
         collectionView.layoutIfNeeded()
@@ -248,6 +257,39 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         }
         renderEmptyState()
         imageViewer?.refresh()
+    }
+
+    // MARK: Annotating
+
+    /// Shows the editor over whatever it was opened from. It leaves by itself,
+    /// so it also goes when this thread is replaced under it.
+    private func presentAnnotator() {
+        // Read the store first: returning before that would end the observation,
+        // and the next editor would never open.
+        guard let editor = store.scope(state: \.annotator, action: \.annotator.presented), annotator == nil else { return }
+        let (store, ref) = (store, store.ref)
+        let controller = ImageAnnotatorViewController(store: editor, exit: {
+            // Another thread's state now: the viewer belongs to this one.
+            if store.ref != ref { return .toThread }
+            guard store.annotator == nil else { return nil }
+            return store.annotatorExit == .toThread ? .toThread : .toOrigin
+        })
+        controller.onDismissed = { [weak self] in
+            guard let self else { return }
+            annotator = nil
+            focusComposerIfRequested()
+            // Opened again while this one was still leaving.
+            presentAnnotator()
+        }
+        annotator = controller
+        view.endEditing(true)
+        (imageViewer ?? self).present(controller, animated: true)
+    }
+
+    private func focusComposerIfRequested() {
+        guard store.composerFocusRequests != handledFocusRequests else { return }
+        handledFocusRequests = store.composerFocusRequests
+        composer.focus()
     }
 
     // MARK: Terminal strip
@@ -485,6 +527,8 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         case .questionChoice, .questionText, .questionsSubmit, .questionsDismiss:
             if event.settlesCard { settleReveal.acted(on: message.id) }
             event.questionsAction(messageID: message.id).map { store.send($0) }
+        case .annotate(let attachment):
+            store.send(.annotateTapped(attachment))
         case .openAttachment(let attachment):
             open(attachment, in: message)
         case .playVoice(let attachment):
@@ -509,7 +553,8 @@ final class ChatThreadViewController: UIViewController, UICollectionViewDelegate
         imageViewer = ChatImageViewerController.present(
             from: self, gallery: gallery,
             file: { [weak self] id in self?.store.attachmentFiles[id] ?? .loading },
-            need: { [weak self] in self?.store.send(.attachmentNeeded($0)) }
+            need: { [weak self] in self?.store.send(.attachmentNeeded($0)) },
+            annotate: { [weak self] in self?.store.send(.annotateTapped($0)) }
         )
     }
 

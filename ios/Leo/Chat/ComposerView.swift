@@ -13,10 +13,12 @@ final class ComposerView: UIView, UITextViewDelegate {
     /// The mic/send touch target: the 44pt HIG minimum, with the 36pt look kept by insets.
     private static let actionSide: CGFloat = 44
     private static let maximumTextHeight: CGFloat = 140
+    private static let chipHeight: CGFloat = 34
 
     private let store: StoreOf<Composer>
     private let pick: (Source) -> Void
     private let pasteAttachments: ([NSItemProvider]) -> Void
+    private let editAnnotated: (ChatFile.ID) -> Void
     private lazy var textView = PasteAwareTextView { [weak self] in self?.pasteAttachments($0) }
     private let placeholder = UILabel()
     private let attachButton = UIButton(type: .system)
@@ -27,15 +29,18 @@ final class ComposerView: UIView, UITextViewDelegate {
     private let chipScroller = UIScrollView()
     private let recordingLabel = UILabel()
     private var textHeight: NSLayoutConstraint!
+    private var chipRowHeight: NSLayoutConstraint!
     private var recordingTimer: Timer?
     private var showsMic = true
 
     init(
         store: StoreOf<Composer>,
         pick: @escaping (Source) -> Void,
-        pasteAttachments: @escaping ([NSItemProvider]) -> Void
+        pasteAttachments: @escaping ([NSItemProvider]) -> Void,
+        editAnnotated: @escaping (ChatFile.ID) -> Void = { _ in }
     ) {
         self.store = store
+        self.editAnnotated = editAnnotated
         self.pick = pick
         self.pasteAttachments = pasteAttachments
         super.init(frame: .zero)
@@ -89,6 +94,7 @@ final class ComposerView: UIView, UITextViewDelegate {
 
         chips.axis = .horizontal
         chips.spacing = 8
+        chips.alignment = .center
         chips.translatesAutoresizingMaskIntoConstraints = false
         chipScroller.showsHorizontalScrollIndicator = false
         chipScroller.addSubview(chips)
@@ -107,6 +113,7 @@ final class ComposerView: UIView, UITextViewDelegate {
         addSubview(column)
 
         textHeight = textView.heightAnchor.constraint(equalToConstant: 36)
+        chipRowHeight = chipScroller.heightAnchor.constraint(equalToConstant: Self.chipHeight)
         NSLayoutConstraint.activate([
             column.topAnchor.constraint(equalTo: topAnchor, constant: 8),
             column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
@@ -119,7 +126,7 @@ final class ComposerView: UIView, UITextViewDelegate {
             attachButton.heightAnchor.constraint(equalToConstant: 36),
             actionButton.widthAnchor.constraint(equalToConstant: Self.actionSide),
             actionButton.heightAnchor.constraint(equalToConstant: Self.actionSide),
-            chipScroller.heightAnchor.constraint(equalToConstant: 34),
+            chipRowHeight,
             chips.topAnchor.constraint(equalTo: chipScroller.contentLayoutGuide.topAnchor),
             chips.bottomAnchor.constraint(equalTo: chipScroller.contentLayoutGuide.bottomAnchor),
             chips.leadingAnchor.constraint(equalTo: chipScroller.contentLayoutGuide.leadingAnchor),
@@ -150,8 +157,13 @@ final class ComposerView: UIView, UITextViewDelegate {
 
         let attachments = store.attachments
         chipScroller.isHidden = attachments.isEmpty
+        chipRowHeight.constant = attachments.contains { $0.annotated != nil } ? AnnotatedChipView.height : Self.chipHeight
         chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for file in attachments {
+            if file.annotated != nil {
+                chips.addArrangedSubview(annotatedChip(file))
+                continue
+            }
             var configuration = UIButton.Configuration.gray()
             configuration.title = file.filename
             configuration.image = UIImage(systemName: "xmark.circle.fill")
@@ -164,6 +176,7 @@ final class ComposerView: UIView, UITextViewDelegate {
                 self?.store.send(.removeAttachmentTapped(file.id))
             })
             chip.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
+            chip.heightAnchor.constraint(equalToConstant: Self.chipHeight).isActive = true
             chip.accessibilityLabel = String(localized: "Remove \(file.filename)")
             chips.addArrangedSubview(chip)
         }
@@ -178,6 +191,17 @@ final class ComposerView: UIView, UITextViewDelegate {
             recordingTimer?.invalidate()
             recordingTimer = nil
         }
+    }
+
+    private func annotatedChip(_ file: ChatFile) -> UIView {
+        let chip = AnnotatedChipView(
+            file: file, scale: traitCollection.displayScale,
+            edit: { [weak self] in self?.editAnnotated(file.id) },
+            remove: { [weak self] in self?.store.send(.removeAttachmentTapped(file.id)) }
+        )
+        // The upload in flight owns the file.
+        chip.editButton.isEnabled = !store.isSending
+        return chip
     }
 
     private func startTimer(from start: Date) {

@@ -58,6 +58,7 @@
 		4786D8B6A7EDC453819A2408 /* TaskPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20051536EA35480E82295F58 /* TaskPanelView.swift */; };
 		494127E980DF78B990F8CD76 /* LeoKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7C4CB7ED94C7DDF2894E56F5 /* LeoKit */; };
 		49DFFA476CDBDD3A17C8E741 /* MeterLineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57A6CD6037FBCBC596DCEE0F /* MeterLineView.swift */; };
+		4A16FB49C166AD3939D30C76 /* AnnotatedChipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB656E7130C97170A9ECE745 /* AnnotatedChipView.swift */; };
 		4A17426C8214D9DDEFD25D26 /* ConfigItemViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20730F7D4E88EEB6CDC9DF47 /* ConfigItemViewController.swift */; };
 		4A70B7218DD15E34171BB0B2 /* TaskScreensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 866078F14A6A67D5765EDD0A /* TaskScreensTests.swift */; };
 		4F2A4BB3AA8CBE3BA1F79B5F /* AgentsSplitViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940CC90120F06C83AB4A2623 /* AgentsSplitViewController.swift */; };
@@ -71,6 +72,7 @@
 		5B17D4836F510CA07BB3683D /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1449AF007C779C9BAE7CC9 /* SceneDelegate.swift */; };
 		5DA21AA250E27BBAF2F4B3A7 /* KeyValueRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B08BB06CBB0AABFFD7068CB /* KeyValueRows.swift */; };
 		5E33999748F7BFB74748A8B0 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0798F4619AB2A887324F77 /* AppDelegate.swift */; };
+		60A4C1B388F41B174D76BCF6 /* LeoChatAnnotateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 537E87E4624CECB19012D830 /* LeoChatAnnotateTests.swift */; };
 		60BC2870152BF6ECA223CDFE /* LeoKit in Frameworks */ = {isa = PBXBuildFile; productRef = 231C958EAB8AA695DFC1C6ED /* LeoKit */; };
 		61C7847BB0226FB17CDD61F7 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB62374CAF4B0AB162EB0A3C /* NotificationService.swift */; };
 		6284C2784E803A0500458645 /* TasksViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59740A69E25BA69E10AD4CD5 /* TasksViewController.swift */; };
@@ -89,6 +91,7 @@
 		6DE00E67AA520465482EBB49 /* LeoPolling.swift in Sources */ = {isa = PBXBuildFile; fileRef = E436CDEC33A74B3075E044FE /* LeoPolling.swift */; };
 		6F18F0E5564F090690F5D3EA /* ServiceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 814B887B4D27ECED43048979 /* ServiceViewController.swift */; };
 		6F30D471A3E498B502EE95B7 /* MachinesFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E33C69E01DC3265B930EAB6 /* MachinesFixture.swift */; };
+		705BCEC7D1F84F72C16CAEDC /* AnnotatorControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 052BA8057DA772464A5DB18A /* AnnotatorControls.swift */; };
 		70A1ECB27926EC7013123D11 /* ChatMarkdownViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5AA713B8C7C1978B376E206 /* ChatMarkdownViewerTests.swift */; };
 		711DE35986BE0385AC5407A3 /* ChatDeniedActionCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE6E8F250D0394CCAE2EA59D /* ChatDeniedActionCardView.swift */; };
 		71362955EA81D9B12FE9B8A7 /* ChatMarkdownViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A42BAA5050CD1ADA7BFCE8BF /* ChatMarkdownViewController.swift */; };
@@ -96,6 +99,7 @@
 		7224AF18FDB286110FFD8309 /* LeoSettingsScreensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D3C9F892F834E02CE81A74 /* LeoSettingsScreensTests.swift */; };
 		7463AB5755E2AB0DB8BCB90A /* AgentPromptCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5AD6E0B893FC97A7BD8C281 /* AgentPromptCell.swift */; };
 		74BDDFC2D5A6209B64C10203 /* LeoControls.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B934C431892F97A52F1E8921 /* LeoControls.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7531E7058E2EA7DFAECED94C /* ImageAnnotatorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B347031B6D84E8C1BCD81E4 /* ImageAnnotatorViewController.swift */; };
 		768A2610449D0FD03BED93AA /* ImageMarkMenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F685F89F540D9E92E91F248D /* ImageMarkMenuView.swift */; };
 		790C3B0A7CE9E13D2FA0B8F0 /* ChatMarkdownBlockViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F09BFB52133194442B3039B /* ChatMarkdownBlockViews.swift */; };
 		7BB11F057E27FF2F99C7B4D0 /* LeoE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249F5BD758358963B9AE6F8B /* LeoE2ETests.swift */; };
@@ -141,6 +145,7 @@
 		C46512C51916FB8B13731D9F /* TaskBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D197D91AC9BCE86979DEC5E5 /* TaskBarView.swift */; };
 		C6AE113DFD8099E85D7F69EA /* ChatImageViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB30022133A51871AA4727D2 /* ChatImageViewerTests.swift */; };
 		C742D594F0F4412B9EB51943 /* SchemaFormHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24A3AA43CAD3D033B9D6E5C /* SchemaFormHost.swift */; };
+		C837210EBA38317D3374401F /* ImageAnnotatorViewControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60F8336A3744E52F39490AA /* ImageAnnotatorViewControllerTests.swift */; };
 		C96E52A4D4AFAA0580A242AE /* MachinesHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = E80E49AC6DF9D2AF1C449A51 /* MachinesHost.swift */; };
 		C9D7F5EB7A3C2C3EE88255BE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A4590A54B9047670434E5737 /* Assets.xcassets */; };
 		CA43F74E91251D49D3438783 /* ChatImagesFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93DE95F40C18C29D8CFBEE67 /* ChatImagesFixture.swift */; };
@@ -158,6 +163,7 @@
 		DAEBC6A48F5A0B3862E8987D /* ChatMessageBodyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D44B5F211723FA180635336 /* ChatMessageBodyView.swift */; };
 		DBA634BDA3B7C6688C6216F3 /* PushClientLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57636A050F83D8C255CD37DB /* PushClientLive.swift */; };
 		DD8021B4BBC9BF41E43CD1E8 /* TaskPanelViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5519992F268DDD43A627F5 /* TaskPanelViewTests.swift */; };
+		DF2E08338D87C01326BA7959 /* AnnotatableFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDF0B02C5C579AE6ABE61ABE /* AnnotatableFiles.swift */; };
 		DF36DBFE0375DE2E47A8FF2D /* BriefFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7C4AD20805157922DF4FC7 /* BriefFixture.swift */; };
 		DF6972AB8409A39BF38BF683 /* LeoNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4C9E7687201F50B6862AC453 /* LeoNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E092B1F2FD246F8984A737F6 /* MachineCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C6F25CCCD87641CD218A9C /* MachineCell.swift */; };
@@ -233,6 +239,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		052BA8057DA772464A5DB18A /* AnnotatorControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatorControls.swift; sourceTree = "<group>"; };
 		0F8B9632E4FB5665D708DF0E /* LeoPushE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoPushE2ETests.swift; sourceTree = "<group>"; };
 		0FE39999ECDA1982AB15718A /* AgentsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentsViewController.swift; sourceTree = "<group>"; };
 		1748556E60A9506A5B900C93 /* BrowserFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserFixture.swift; sourceTree = "<group>"; };
@@ -262,6 +269,7 @@
 		35CC91E2C136D84061F083BB /* AppearanceFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceFixture.swift; sourceTree = "<group>"; };
 		36770E26AC7E79990AFA6F96 /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
 		38482350857C026362E8F7EE /* QRScannerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerViewController.swift; sourceTree = "<group>"; };
+		3B347031B6D84E8C1BCD81E4 /* ImageAnnotatorViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAnnotatorViewController.swift; sourceTree = "<group>"; };
 		3C198B98D681C59E1A77684A /* LeoInboxDismissTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoInboxDismissTests.swift; sourceTree = "<group>"; };
 		3C7C4AD20805157922DF4FC7 /* BriefFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BriefFixture.swift; sourceTree = "<group>"; };
 		3D066856306A48A2C49D8EB4 /* ConfigGolden.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigGolden.swift; sourceTree = "<group>"; };
@@ -283,6 +291,7 @@
 		517F37819D8EF92B650935BF /* RootTabBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabBarController.swift; sourceTree = "<group>"; };
 		520926774D23B50A5B70C6F4 /* ChatPresentationViewerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPresentationViewerTests.swift; sourceTree = "<group>"; };
 		53519A5973436AC023C802CA /* AgentEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentEntity.swift; sourceTree = "<group>"; };
+		537E87E4624CECB19012D830 /* LeoChatAnnotateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoChatAnnotateTests.swift; sourceTree = "<group>"; };
 		5467E07FF8706EAA9E043C85 /* ChatQuestionsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatQuestionsCard.swift; sourceTree = "<group>"; };
 		54D9136C96055AB2811BE750 /* LeoNotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LeoNotificationService.entitlements; sourceTree = "<group>"; };
 		57636A050F83D8C255CD37DB /* PushClientLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushClientLive.swift; sourceTree = "<group>"; };
@@ -351,6 +360,7 @@
 		A941323AEFDEAC4BE39D4BE1 /* DetailLineFitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailLineFitTests.swift; sourceTree = "<group>"; };
 		AAF56D7F1045B740E912F0F2 /* SchemaFieldControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchemaFieldControls.swift; sourceTree = "<group>"; };
 		AB62374CAF4B0AB162EB0A3C /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		AB656E7130C97170A9ECE745 /* AnnotatedChipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatedChipView.swift; sourceTree = "<group>"; };
 		AEAD0E0F3907256BB0BB8DAD /* Ghostty.icon */ = {isa = PBXFileReference; name = Ghostty.icon; path = ../../../images/Ghostty.icon; sourceTree = "<group>"; };
 		B021B3688B030A313B3A9ED2 /* ChatMarkdownText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarkdownText.swift; sourceTree = "<group>"; };
 		B404B94541233CEE0B328AAF /* ChatMarkdownTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarkdownTextTests.swift; sourceTree = "<group>"; };
@@ -379,6 +389,7 @@
 		D12B719CA960FDF1D15C0AC0 /* ImageAnnotationCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAnnotationCanvasView.swift; sourceTree = "<group>"; };
 		D197D91AC9BCE86979DEC5E5 /* TaskBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskBarView.swift; sourceTree = "<group>"; };
 		D1A1F7D0633E46F1B7A239E2 /* Leo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Leo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D60F8336A3744E52F39490AA /* ImageAnnotatorViewControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAnnotatorViewControllerTests.swift; sourceTree = "<group>"; };
 		D677076F517FB0C40E4A5214 /* LeoQuestionsCardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoQuestionsCardTests.swift; sourceTree = "<group>"; };
 		D7BDCBC134EA72C0D7D3E2A5 /* ChatTimeHeaderCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTimeHeaderCell.swift; sourceTree = "<group>"; };
 		D9F7D132D3B67A3EEBB2210E /* ChatsSplitViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatsSplitViewController.swift; sourceTree = "<group>"; };
@@ -411,6 +422,7 @@
 		FCF49D358A639A8B1B67EC7F /* LeoNavStackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeoNavStackTests.swift; sourceTree = "<group>"; };
 		FD0798F4619AB2A887324F77 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		FDB8658BBFA2AA1DC3C7C96E /* NavFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavFixture.swift; sourceTree = "<group>"; };
+		FDF0B02C5C579AE6ABE61ABE /* AnnotatableFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotatableFiles.swift; sourceTree = "<group>"; };
 		FFB2248F7CAE5FA82998FEB8 /* ImageAnnotationTextEntryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageAnnotationTextEntryView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -568,6 +580,7 @@
 				A941323AEFDEAC4BE39D4BE1 /* DetailLineFitTests.swift */,
 				2B7795E2AD35DC36E05E078B /* DialogAnchorTests.swift */,
 				684E71A0D7E62FCB3DF5A63A /* ImageAnnotationCanvasTests.swift */,
+				D60F8336A3744E52F39490AA /* ImageAnnotatorViewControllerTests.swift */,
 				A367FE1B657DE5E681571E6F /* KeyValueRowsTests.swift */,
 				40693F2B1417AC5A86C38BBA /* LaunchPolicyTests.swift */,
 				1B56BE8D340E5B21C286BEA8 /* LeoIOSBrowserTests.swift */,
@@ -687,6 +700,7 @@
 			children = (
 				C6AF6DEE35A5F6470895E567 /* LeoAppearanceTests.swift */,
 				3EE21802254FED46D02F52BF /* LeoBrowserE2ETests.swift */,
+				537E87E4624CECB19012D830 /* LeoChatAnnotateTests.swift */,
 				EA48314E749CAE519C24B9EC /* LeoChatImageViewerTests.swift */,
 				E11463CFFEED86D9960B7609 /* LeoChatMarkdownBubbleTests.swift */,
 				C857AD83FD8CECA32A4AB586 /* LeoChatMarkdownViewerTests.swift */,
@@ -846,9 +860,13 @@
 		E34BFE9F9EF764BFDB4A18EF /* Annotate */ = {
 			isa = PBXGroup;
 			children = (
+				FDF0B02C5C579AE6ABE61ABE /* AnnotatableFiles.swift */,
+				AB656E7130C97170A9ECE745 /* AnnotatedChipView.swift */,
+				052BA8057DA772464A5DB18A /* AnnotatorControls.swift */,
 				E28E44DC458CFC5E60A3CB82 /* AnnotatorStyle.swift */,
 				D12B719CA960FDF1D15C0AC0 /* ImageAnnotationCanvasView.swift */,
 				FFB2248F7CAE5FA82998FEB8 /* ImageAnnotationTextEntryView.swift */,
+				3B347031B6D84E8C1BCD81E4 /* ImageAnnotatorViewController.swift */,
 				E332531134005FE7B09C7770 /* ImageDrawGestureRecognizer.swift */,
 				F685F89F540D9E92E91F248D /* ImageMarkMenuView.swift */,
 				7F52C147B15C08D41F5F394A /* ImageMarksOverlayView.swift */,
@@ -1084,6 +1102,7 @@
 				ED0E6808D49EA3B77F920B18 /* DetailLineFitTests.swift in Sources */,
 				8EA25F32175AB6CB49437F95 /* DialogAnchorTests.swift in Sources */,
 				5B047745EEE1A5BCFB61CF13 /* ImageAnnotationCanvasTests.swift in Sources */,
+				C837210EBA38317D3374401F /* ImageAnnotatorViewControllerTests.swift in Sources */,
 				6789F4305E1CE53DF0968B75 /* KeyValueRowsTests.swift in Sources */,
 				EAF6C6A202480812F4F22E7D /* LaunchPolicyTests.swift in Sources */,
 				E30C2494BA45B309CA10BD07 /* LeoIOSBrowserTests.swift in Sources */,
@@ -1112,6 +1131,7 @@
 			files = (
 				52AF27E75BC9A3FA5D427A81 /* LeoAppearanceTests.swift in Sources */,
 				0210459E723B77A4A4B9AEB3 /* LeoBrowserE2ETests.swift in Sources */,
+				60A4C1B388F41B174D76BCF6 /* LeoChatAnnotateTests.swift in Sources */,
 				673E7F727DE3A80E546B822C /* LeoChatImageViewerTests.swift in Sources */,
 				1E24531B945C8FBC27AC867D /* LeoChatMarkdownBubbleTests.swift in Sources */,
 				C2FA0FE7C2BA197CE4F8098D /* LeoChatMarkdownViewerTests.swift in Sources */,
@@ -1161,6 +1181,9 @@
 				9E6D57D6BD37E1A2BC7B2502 /* AgentTileCell.swift in Sources */,
 				4F2A4BB3AA8CBE3BA1F79B5F /* AgentsSplitViewController.swift in Sources */,
 				F0277EE768ABDF3A4910CCB3 /* AgentsViewController.swift in Sources */,
+				DF2E08338D87C01326BA7959 /* AnnotatableFiles.swift in Sources */,
+				4A16FB49C166AD3939D30C76 /* AnnotatedChipView.swift in Sources */,
+				705BCEC7D1F84F72C16CAEDC /* AnnotatorControls.swift in Sources */,
 				F08008397D4EDC379FB6A147 /* AnnotatorStyle.swift in Sources */,
 				5E33999748F7BFB74748A8B0 /* AppDelegate.swift in Sources */,
 				674544CF6B9EBF24D05A110B /* AppearanceCells.swift in Sources */,
@@ -1212,6 +1235,7 @@
 				F87675DB161359B673F1856D /* DialogAnchors.swift in Sources */,
 				25E6C81610CA63A13970A58D /* ImageAnnotationCanvasView.swift in Sources */,
 				1A9F89168BF4480D6B074C24 /* ImageAnnotationTextEntryView.swift in Sources */,
+				7531E7058E2EA7DFAECED94C /* ImageAnnotatorViewController.swift in Sources */,
 				88D0D9E5943A67A01A28BAA4 /* ImageDrawGestureRecognizer.swift in Sources */,
 				768A2610449D0FD03BED93AA /* ImageMarkMenuView.swift in Sources */,
 				23C6B03056323E6A7FBC0926 /* ImageMarksOverlayView.swift in Sources */,

@@ -1,9 +1,11 @@
 import ComposableArchitecture
 import Foundation
+import ImageIO
 import LeoFeatures
 import LeoKit
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 
 @testable import Leo
 
@@ -159,6 +161,53 @@ struct ChatImageViewerTests {
         await settle { viewer.viewIfLoaded?.window != nil }
 
         #expect(host.disappearCount == 0)
+    }
+
+    // MARK: Annotate
+
+    /// Two frames: an animated image has no single picture to mark up.
+    private static func animatedGIF() throws -> URL {
+        let url = URL.temporaryDirectory.appending(path: "viewer-\(UUID().uuidString).gif")
+        let frame = try #require(UIImage(contentsOfFile: try png("frame", size: CGSize(width: 20, height: 20)).path)?.cgImage)
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
+        CGImageDestinationAddImage(destination, frame, nil)
+        CGImageDestinationAddImage(destination, frame, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return url
+    }
+
+    @Test func annotateFollowsThePageAndHidesForAnAnimatedImage() throws {
+        let still = try Self.png("still", size: CGSize(width: 50, height: 50))
+        var annotated: [String] = []
+        let files: [String: File] = ["a": .loaded(still), "b": .loaded(try Self.animatedGIF()), "c": .loaded(still)]
+        let viewer = ChatImageViewerController(
+            gallery: Self.gallery(["a", "b", "c"], start: 0), file: { files[$0] ?? .loading }, need: { _ in }, annotate: { annotated.append($0.id) }
+        )
+        viewer.loadViewIfNeeded()
+        #expect(viewer.annotateButton.isHidden == false)
+
+        let first = try #require(viewer.currentPage)
+        let second = try #require(viewer.pageViewController(viewer.pageController, viewControllerAfter: first) as? ChatImagePageController)
+        viewer.didShow(second)
+        #expect(viewer.annotateButton.isHidden)
+
+        let third = try #require(viewer.pageViewController(viewer.pageController, viewControllerAfter: second) as? ChatImagePageController)
+        viewer.pageController.setViewControllers([third], direction: .forward, animated: false)
+        viewer.didShow(third)
+        #expect(viewer.annotateButton.isHidden == false)
+        viewer.annotateButton.sendActions(for: .primaryActionTriggered)
+        #expect(annotated == ["c"])
+    }
+
+    @Test func annotateAppearsOnceTheImageHasLoaded() throws {
+        let files = LockIsolated<[String: File]>(["a": .loading])
+        let viewer = ChatImageViewerController(gallery: Self.gallery(["a"], start: 0), file: { files.value[$0] ?? .loading }, need: { _ in })
+        viewer.loadViewIfNeeded()
+        #expect(viewer.annotateButton.isHidden)
+        let url = try Self.png("a", size: CGSize(width: 50, height: 50))
+        files.withValue { $0["a"] = .loaded(url) }
+        viewer.refresh()
+        #expect(viewer.annotateButton.isHidden == false)
     }
 
     @Test func aShortSlowDragSpringsBackAFarOrFastOneDismisses() {
