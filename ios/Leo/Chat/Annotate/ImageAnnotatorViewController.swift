@@ -252,7 +252,8 @@ final class ImageAnnotatorViewController: UIViewController, UITextFieldDelegate,
         captionDismissal.isEnabled = isTypingCaption
         toolBar.render(tool: editing.tool, color: editing.textEntry?.color ?? editing.color, isTyping: isTypingMark)
         toolBar.isUserInteractionEnabled = isEditable
-        closeButton.isEnabled = isEditable
+        // Always a way out: while busy it stops that and goes back to editing.
+        closeButton.accessibilityLabel = isEditable ? String(localized: "Close") : String(localized: "Cancel")
         undoButton.isEnabled = isEditable && (editing.annotation.canUndo || isTypingMark)
         redoButton.isEnabled = isEditable && editing.annotation.canRedo
         clearButton.isEnabled = isEditable && editing.canFinish

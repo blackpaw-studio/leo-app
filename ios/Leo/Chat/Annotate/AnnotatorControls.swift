@@ -13,6 +13,9 @@ final class AnnotatorBarButton: UIButton {
 
     private static let disabledAlpha: CGFloat = 0.5
     private static let titleInset: CGFloat = 18
+    /// A lone spinner makes the button as tall as it is wide; this keeps it
+    /// from growing past the bar.
+    private static let spinnerInset: CGFloat = 12
 
     var onTap: () -> Void = {}
 
@@ -61,6 +64,9 @@ final class AnnotatorBarButton: UIButton {
     func render(title: String, isEnabled: Bool, isRunning: Bool) {
         configuration?.showsActivityIndicator = isRunning
         configuration?.title = isRunning ? nil : title
+        let inset = isRunning ? Self.spinnerInset : Self.titleInset
+        configuration?.contentInsets.leading = inset
+        configuration?.contentInsets.trailing = inset
         accessibilityLabel = title
         self.isEnabled = isEnabled
     }

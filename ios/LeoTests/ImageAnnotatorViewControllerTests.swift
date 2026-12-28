@@ -97,16 +97,25 @@ struct ImageAnnotatorViewControllerTests {
         #expect(controller.captionField.text == "Move it up")
     }
 
-    @Test func nothingCanBeTappedWhileSending() {
+    @Test(arguments: [ImageAnnotator.State.Phase.exporting(.send), .exporting(.add), .sending])
+    func onlyCloseWorksWhileBusyAndGoesBackToEditing(phase: ImageAnnotator.State.Phase) async {
         var state = Self.state(marks: 1)
-        state.phase = .sending
+        state.caption = "Move it up"
+        state.phase = phase
         let host = Host(state)
         let controller = host.controller
-        for button in [controller.sendButton, controller.addButton, controller.closeButton, controller.undoButton, controller.clearButton] {
+        for button in [controller.sendButton, controller.addButton, controller.undoButton, controller.clearButton] {
             #expect(button.isEnabled == false)
         }
         #expect(controller.captionField.isEnabled == false)
         #expect(controller.canvas.isUserInteractionEnabled == false)
+        #expect(controller.closeButton.isEnabled)
+
+        controller.closeButton.sendActions(for: .primaryActionTriggered)
+        await settle { controller.sendButton.isEnabled }
+        #expect(controller.addButton.isEnabled)
+        #expect(controller.captionField.text == "Move it up")
+        #expect(host.store.editing.annotation.marks.count == 1)
     }
 
     @Test func typingATextMarkSwapsTheToolsForTheColors() async throws {

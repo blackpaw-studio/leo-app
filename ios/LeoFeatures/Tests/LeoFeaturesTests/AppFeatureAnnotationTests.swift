@@ -60,12 +60,29 @@ struct AppFeatureAnnotationTests {
         #expect(store.state.pendingChat == nil)
     }
 
-    @Test func aSendFinishesFirstThenTheOtherThreadOpens() async {
-        let store = Self.store(hasMarks: true, phase: .sending)
+    @Test(arguments: [ImageAnnotator.State.Phase.exporting(.send), .sending])
+    func aSendDoesNotHoldUpTheOtherThread(phase: ImageAnnotator.State.Phase) async {
+        let store = Self.store(hasMarks: true, phase: phase)
         await store.send(.chatNotificationOpened(Self.hera))
         #expect(store.state.chat?.ref == Self.zeus)
-        #expect(store.state.chat?.annotator?.discardPrompt == nil)
+        #expect(store.state.chat?.annotator?.discardPrompt != nil)
 
+        await store.send(\.chat.annotator.discardPrompt.discard)
+        #expect(store.state.chat?.ref == Self.hera)
+        #expect(store.state.pendingChat == nil)
+    }
+
+    @Test func keepEditingLetsTheSendGoOn() async {
+        let store = Self.store(hasMarks: true, phase: .sending)
+        await store.send(.chatNotificationOpened(Self.hera))
+        await store.send(\.chat.annotator.discardPrompt.keepEditing)
+        #expect(store.state.chat?.annotator?.phase == .sending)
+        #expect(store.state.pendingChat == nil)
+    }
+
+    @Test func aSendThatFinishesWhileAskingOpensTheOtherThread() async {
+        let store = Self.store(hasMarks: true, phase: .sending)
+        await store.send(.chatNotificationOpened(Self.hera))
         await store.send(\.chat.annotationSendResponse.success, .make("09", direction: .inbound, second: 9))
         #expect(store.state.chat?.ref == Self.hera)
         #expect(store.state.pendingChat == nil)

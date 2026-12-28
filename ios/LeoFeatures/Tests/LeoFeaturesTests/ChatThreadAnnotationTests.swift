@@ -194,6 +194,56 @@ struct ChatThreadAnnotationTests {
         #expect(store.state.annotator?.editing.annotation.marks.count == 1)
     }
 
+    enum Request: CaseIterable { case upload, send }
+
+    /// A thread whose direct send is stuck in `request`.
+    private static func stuck(
+        in request: Request, gate: Gate, traffic: Traffic, isAsking: Bool = false
+    ) async -> TestStoreOf<ChatThread> {
+        var state = editing(phase: .sending)
+        state.annotator?.caption = "Too low"
+        // As a notification for another thread does.
+        if isAsking { state.annotator?.discardPrompt = ImageAnnotator.discardPrompt }
+        let store = store(state, traffic: traffic)
+        let (upload, send) = (store.dependencies.chatClient.upload, store.dependencies.chatClient.send)
+        store.dependencies.chatClient.upload = { connection, file in
+            if request == .upload { await gate.wait() }
+            return try await upload(connection, file)
+        }
+        store.dependencies.chatClient.send = { connection, agent, draft in
+            if request == .send { await gate.wait() }
+            return try await send(connection, agent, draft)
+        }
+        await store.send(.annotator(.presented(.delegate(.send(export, caption: "Too low")))))
+        await gate.reached()
+        return store
+    }
+
+    @Test(arguments: Request.allCases)
+    func aCancelledSendThatFinishesLateChangesNothing(request: Request) async {
+        let (gate, traffic) = (Gate(), Traffic())
+        let store = await Self.stuck(in: request, gate: gate, traffic: traffic)
+        await store.send(\.annotator.cancelTapped) { $0.annotator?.phase = .editing }
+        gate.open()
+        await store.finish()
+        #expect(store.state.annotator?.caption == "Too low")
+        #expect(store.state.annotator?.editing.annotation.marks.count == 1)
+        #expect(traffic.drafts.value.count == (request == .upload ? 0 : 1), "a message not posted yet never is")
+        #expect(traffic.discarded.value == [Self.export.url])
+    }
+
+    @Test func discardingWhileSendingStopsTheSend() async {
+        let (gate, traffic) = (Gate(), Traffic())
+        let store = await Self.stuck(in: .upload, gate: gate, traffic: traffic, isAsking: true)
+        store.exhaustivity = .off
+        await store.send(\.annotator.discardPrompt.discard)
+        #expect(store.state.annotator == nil)
+        gate.open()
+        await store.finish()
+        #expect(traffic.drafts.value.isEmpty)
+        #expect(store.state.annotatorExit == .toOrigin)
+    }
+
     // MARK: What the composer sends
 
     @Test func aMessageOfOnlyAnnotatedImagesSaysSo() async {

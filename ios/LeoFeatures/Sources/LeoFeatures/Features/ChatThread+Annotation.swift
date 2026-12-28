@@ -45,6 +45,11 @@ extension ChatThread {
                 await imageAnnotation.discard(export.url)
                 await send(.annotationSendResponse(result))
             }
+            .cancellable(id: CancelID.annotationSend)
+
+        case .annotator(.presented(.cancelTapped)):
+            // The editor is back to editing; without a send this does nothing.
+            return .cancel(id: CancelID.annotationSend)
 
         case .annotationSendResponse(.success(let message)):
             state.closeAnnotator(.toThread)
@@ -57,7 +62,7 @@ extension ChatThread {
 
         case .annotator(.presented(.delegate(.closed))), .annotator(.presented(.discardPrompt(.presented(.discard)))):
             state.closeAnnotator(.toOrigin)
-            return .none
+            return .cancel(id: CancelID.annotationSend)
 
         default:
             return .none

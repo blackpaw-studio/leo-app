@@ -9,12 +9,14 @@ import UIKit
 /// full-screen image viewer. Layered on `-navFixture`.
 ///
 /// `-annotateFixture` makes the single image a phone screenshot to mark up, and
-/// a send succeed; `-annotateSendFails` makes it fail.
+/// a send succeed; `-annotateSendFails` makes it fail and `-annotateSendHangs`
+/// never answer.
 enum ChatImagesFixture {
     static var isRequested: Bool { ProcessInfo.processInfo.arguments.contains("-chatImagesFixture") }
 
     private static var isAnnotating: Bool { ProcessInfo.processInfo.arguments.contains("-annotateFixture") }
     private static var sendFails: Bool { ProcessInfo.processInfo.arguments.contains("-annotateSendFails") }
+    private static var sendHangs: Bool { ProcessInfo.processInfo.arguments.contains("-annotateSendHangs") }
     private struct Offline: LocalizedError { let errorDescription: String? = "The connection was lost." }
 
     static let agent = "agent-0"
@@ -84,7 +86,7 @@ enum ChatImagesFixture {
         }
         guard isAnnotating else { return }
         values.chatClient.upload = { _, file in
-            try await Task.sleep(for: .milliseconds(500))
+            try await Task.sleep(for: sendHangs ? .seconds(3_600) : .milliseconds(500))
             if sendFails { throw Offline() }
             return LeoChatAttachment(id: file.id.uuidString, filename: file.filename, mime: file.mime, bytes: 1_000)
         }

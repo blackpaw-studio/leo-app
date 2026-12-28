@@ -15,6 +15,8 @@ extension ChatThread {
                 let connection = try secrets.connection(for: daemon)
                 var ids: [String] = []
                 for file in outgoing.files { ids.append(try await chatClient.upload(connection, file).id) }
+                // A cancelled send never posts its message.
+                try Task.checkCancellation()
                 let draft = LeoChatDraft(text: outgoing.messageText, replyTo: replyTo, attachmentIDs: ids)
                 return try await chatClient.send(connection, agent, draft)
             }

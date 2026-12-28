@@ -33,6 +33,21 @@ extension ImageAnnotator.State {
     }
 }
 
+/// Holds a request until the test lets it go, cancelled or not.
+final class Gate: Sendable {
+    private let waiting = LockIsolated<CheckedContinuation<Void, Never>?>(nil)
+
+    func wait() async {
+        await withCheckedContinuation { continuation in waiting.setValue(continuation) }
+    }
+
+    func reached() async {
+        while waiting.value == nil { await Task.yield() }
+    }
+
+    func open() { waiting.value?.resume() }
+}
+
 @MainActor
 struct ImageAnnotatorTests {
     static let box = ImageMark.Shape.box(CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4))
@@ -121,12 +136,40 @@ struct ImageAnnotatorTests {
         #expect(exports.value == 1)
     }
 
-    @Test func nothingChangesWhileBusy() async {
+    @Test func theMarksCannotChangeWhileBusy() async {
         var state = ImageAnnotator.State.make(marks: 1)
         state.phase = .sending
         let store = Self.store(state)
         await store.send(.edit(.clearAll))
-        await store.send(.cancelTapped)
+    }
+
+    @Test(arguments: [ImageAnnotator.State.Phase.exporting(.add), .exporting(.send), .sending])
+    func closingWhileBusyGoesBackToEditingAndThenAsks(phase: ImageAnnotator.State.Phase) async {
+        var state = ImageAnnotator.State.make()
+        state.editing = state.editing.adding(Self.box, id: UUID(0))
+        state.caption = "Move it up"
+        state.phase = phase
+        let store = Self.store(state)
+        await store.send(.cancelTapped) { $0.phase = .editing }
+        #expect(store.state.canFinish)
+        await store.send(.cancelTapped) { $0.discardPrompt = ImageAnnotator.discardPrompt }
+    }
+
+    @Test(arguments: [ImageAnnotator.Finish.add, .send])
+    func aCancelledExportThatFinishesLateIsDeletedAndChangesNothing(finish: ImageAnnotator.Finish) async {
+        let gate = Gate()
+        let discarded = LockIsolated<[URL]>([])
+        let store = Self.store(.make(marks: 1)) { attachment in
+            await gate.wait()
+            return .make(attachment)
+        }
+        store.dependencies.imageAnnotation.discard = { url in discarded.withValue { $0.append(url) } }
+        await store.send(finish == .send ? .sendTapped : .addTapped) { $0.phase = .exporting(finish) }
+        await gate.reached()
+        await store.send(.cancelTapped) { $0.phase = .editing }
+        gate.open()
+        await store.finish()
+        #expect(discarded.value == [ImageAnnotationExport.make(.make()).url])
     }
 
     @Test func aFailedExportKeepsEverythingAndCanBeRetried() async {

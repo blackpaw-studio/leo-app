@@ -180,6 +180,32 @@ final class LeoChatAnnotateTests: XCTestCase {
         snapshot("11-zoomed")
     }
 
+    func testClosingDuringAStuckSendGoesBackToEditing() {
+        let app = openEditor(["-annotateSendHangs"])
+        drag(app, "box", (0.03, 0.88), (0.97, 0.97))
+        tap(app, "chat.annotate.caption")
+        app.typeText("Move the button up\n")
+        waitUntil(element(app, "chat.annotate.send"), "enabled == false", "it is sending")
+        waitUntil(app.keyboards.firstMatch, "exists == false", "the keyboard leaves with the send")
+        XCTAssertTrue(element(app, "chat.annotate.close").isEnabled)
+        let sendingFrame = element(app, "chat.annotate.canvas").frame
+        snapshot("12-sending")
+
+        tap(app, "chat.annotate.close")
+        waitUntil(element(app, "chat.annotate.send"), "label == 'Send' AND enabled == true", "it can be sent again")
+        // The title's line height can round the bar a pixel taller than the
+        // spinner does; nobody sees less than a point.
+        let unseen: CGFloat = 1
+        let editingFrame = element(app, "chat.annotate.canvas").frame
+        XCTAssertEqual(editingFrame.height, sendingFrame.height, accuracy: unseen, "sending doesn't move the image")
+        XCTAssertFalse(element(app, "chat.annotate.error").exists)
+        XCTAssertEqual(element(app, "chat.annotate.caption").value as? String, "Move the button up")
+        XCTAssertTrue(element(app, "chat.annotate.canvas").label.contains("1"), "the mark is still there")
+
+        tap(app, "chat.annotate.close")
+        XCTAssertTrue(app.alerts.buttons["Discard"].waitForExistence(timeout: 5), "leaving asks as usual")
+    }
+
     func testSendingGoesBackToTheThread() {
         let app = openEditor()
         drag(app, "box", (0.03, 0.88), (0.97, 0.97))

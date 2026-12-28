@@ -213,7 +213,7 @@ public struct ChatThread {
         case terminalButtonTapped
     }
 
-    enum CancelID { case page }
+    enum CancelID { case annotationSend, page }
 
     @Dependency(\.backgroundTask) var backgroundTask
     @Dependency(\.chatClient) var chatClient

@@ -118,8 +118,9 @@ extension AppFeature.State {
     }
 
     /// Opening another thread drops this one's editor, so a tapped
-    /// notification first closes it, or asks when there are marks to lose. A
-    /// send in flight finishes before that; this runs after every action.
+    /// notification first closes it, or asks when there are marks to lose, also
+    /// while they are being sent: the send goes on unless they are discarded.
+    /// This runs after every action.
     mutating func leaveAnnotatorForPendingChat() {
         guard let ref = pendingChat, ref != chat?.ref, fleet.sessions[id: ref.daemonID] != nil,
               chat?.annotator?.requestLeave() == true else { return }

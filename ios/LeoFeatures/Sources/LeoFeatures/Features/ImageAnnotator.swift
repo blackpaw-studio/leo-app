@@ -40,7 +40,8 @@ public struct ImageAnnotator {
             editing = ImageAnnotationEditing(annotation: annotation)
         }
 
-        /// An export or a send is running: nothing can change until it ends.
+        /// An export or a send is running: the marks can't change until it
+        /// ends or is cancelled.
         public var isBusy: Bool {
             switch phase {
             case .exporting, .sending: true
@@ -56,10 +57,12 @@ public struct ImageAnnotator {
             ImageAnnotationAttachment(source: source, annotation: editing.annotation)
         }
 
-        /// Asks before losing marks. Returns whether the editor can close now.
+        /// Asks before losing marks, a send in flight or not. Returns whether
+        /// the editor can close now.
         mutating func requestLeave() -> Bool {
-            guard !isBusy, discardPrompt == nil else { return false }
-            guard editing.hasUnsavedMarks else { return true }
+            guard discardPrompt == nil else { return false }
+            // Nothing to lose, but an Update still exporting is about to close it.
+            guard editing.hasUnsavedMarks else { return !isBusy }
             discardPrompt = ImageAnnotator.discardPrompt
             return false
         }
@@ -106,6 +109,7 @@ public struct ImageAnnotator {
         /// Add to Message, or Update for a composer attachment.
         case addTapped
         case binding(BindingAction<State>)
+        /// Close: while busy, stops the export or send and goes back to editing.
         case cancelTapped
         case delegate(Delegate)
         case discardPrompt(PresentationAction<DiscardPrompt>)
@@ -125,6 +129,8 @@ public struct ImageAnnotator {
         public enum DiscardPrompt: Equatable, Sendable { case discard, keepEditing }
     }
 
+    enum CancelID { case export }
+
     @Dependency(\.imageAnnotation) var imageAnnotation
     @Dependency(\.uuid) var uuid
 
@@ -141,6 +147,11 @@ public struct ImageAnnotator {
                 return .none
 
             case .cancelTapped:
+                guard !state.isBusy else {
+                    // The thread stops the send itself, on this same action.
+                    state.phase = .editing
+                    return .cancel(id: CancelID.export)
+                }
                 return state.requestLeave() ? .send(.delegate(.closed)) : .none
 
             case .edit(let edit):
@@ -179,8 +190,12 @@ public struct ImageAnnotator {
         state.phase = .exporting(finish)
         let (attachment, id) = (state.attachment, uuid())
         return .run { [imageAnnotation] send in
-            await send(.exportResponse(finish, Result { try await imageAnnotation.export(attachment, id) }))
+            let result = await Result { try await imageAnnotation.export(attachment, id) }
+            // Cancelled while it was drawing: nobody is going to use the file.
+            if Task.isCancelled, case .success(let export) = result { await imageAnnotation.discard(export.url) }
+            await send(.exportResponse(finish, result))
         }
+        .cancellable(id: CancelID.export)
     }
 
     static let discardPrompt = AlertState<Action.DiscardPrompt> {
