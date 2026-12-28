@@ -56,7 +56,7 @@ import LeoKit
     private var clients: [LeoHostID: any LeoChatClient]
     private let recorder: any LeoChatVoiceRecording
     let attachmentDirectory: URL
-    private let maximumUploadBytes: Int
+    let maximumUploadBytes: Int
     private let readFile: FileReader
     private let onRead: @MainActor (LeoAgentID) -> Void
     /// Identifies the page request whose answer still counts.
@@ -548,28 +548,34 @@ import LeoKit
         sending[agent] = outgoing
         notice = nil
         defer { sending[agent] = nil }
-        let readFile = readFile
         do {
-            let client = try connectedClient(for: agent.host)
-            var ids: [String] = []
-            for file in outgoing.files {
-                ids.append(try await client.upload(try await readFile(file)).id)
-            }
-            let message = try await client.send(
-                agent: agent.name, LeoChatDraft(text: outgoing.text, replyTo: outgoing.replyTo, attachmentIDs: ids)
-            )
+            try await deliver(outgoing, to: agent)
             drafts[agent] = draft(for: agent).finishing(outgoing)
-            Self.deleteVoiceNotes(outgoing.files)
-            // The live event may have brought it (newer) already.
-            if agent == self.agent, timeline.message(id: message.id) == nil, timeline.admits(message, agent: agent.name) {
-                timeline.merge([message])
-            }
+            deleteOwnedFiles(outgoing.files)
         } catch {
             notice = "Couldn't send: \(error.localizedDescription)"
         }
     }
 
-    private func updateDraft(_ agent: LeoAgentID, _ change: (inout LeoChatComposerDraft) -> Void) {
+    /// Uploads the files, sends the message and adds it to the thread if that
+    /// is on screen. Touches no draft and no `sending` state.
+    func deliver(_ outgoing: LeoChatOutgoing, to agent: LeoAgentID) async throws {
+        let client = try connectedClient(for: agent.host)
+        let readFile = readFile
+        var ids: [String] = []
+        for file in outgoing.files {
+            ids.append(try await client.upload(try await readFile(file)).id)
+        }
+        let message = try await client.send(
+            agent: agent.name, LeoChatDraft(text: outgoing.messageText, replyTo: outgoing.replyTo, attachmentIDs: ids)
+        )
+        // The live event may have brought it (newer) already.
+        if agent == self.agent, timeline.message(id: message.id) == nil, timeline.admits(message, agent: agent.name) {
+            timeline.merge([message])
+        }
+    }
+
+    func updateDraft(_ agent: LeoAgentID, _ change: (inout LeoChatComposerDraft) -> Void) {
         var draft = draft(for: agent)
         change(&draft)
         drafts[agent] = draft == .empty ? nil : draft
@@ -646,8 +652,13 @@ import LeoKit
         await send(agent, refusal: refusal)
     }
 
-    private static func deleteVoiceNotes(_ files: [LeoChatOutgoingFile]) {
-        for file in files where file.isVoiceNote { try? FileManager.default.removeItem(at: file.url) }
+    /// Deletes what Leo made for a message that has been sent: voice notes
+    /// and annotated images. The user's own files stay.
+    func deleteOwnedFiles(_ files: [LeoChatOutgoingFile]) {
+        for file in files {
+            if file.isVoiceNote { try? FileManager.default.removeItem(at: file.url) }
+            if file.annotated != nil { deleteAnnotationFolder(file.url.deletingLastPathComponent()) }
+        }
     }
 
     nonisolated static func readFromDisk(_ file: LeoChatOutgoingFile) async throws -> LeoChatUpload {

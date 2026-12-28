@@ -8,6 +8,8 @@ struct LeoChatOutgoingFile: Equatable, Identifiable, Sendable {
     let filename: String
     let mime: String
     let isVoiceNote: Bool
+    /// Set for a marked-up image: what reopening it in the editor needs.
+    var annotated: ImageAnnotationAttachment?
 }
 
 /// What one send carries: a snapshot of the draft when Send was pressed.
@@ -15,6 +17,10 @@ struct LeoChatOutgoing: Equatable, Sendable {
     let text: String
     let files: [LeoChatOutgoingFile]
     let replyTo: String?
+
+    /// What the agent is sent: the typed text, or what was marked up when a
+    /// send of only annotated images has none.
+    var messageText: String { ImageAnnotationMessage.text(text, originals: files.map { $0.annotated?.source.filename }) }
 }
 
 /// One agent's unsent message.
