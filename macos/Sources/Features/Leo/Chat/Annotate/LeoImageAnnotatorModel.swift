@@ -29,6 +29,14 @@ import LeoKit
         /// Adds to the composer, or replaces the attachment being re-edited.
         let addToMessage: (ImageAnnotationExport, _ caption: String) -> Void
         let send: (ImageAnnotationExport, _ caption: String, _ refusal: String?) async throws -> Void
+        /// Deletes an export that was cancelled before it went anywhere.
+        let discardExport: (ImageAnnotationExport) -> Void
+    }
+
+    /// One export or send. The id tells its late result from a newer one's.
+    private struct Attempt {
+        let id = UUID()
+        let task: Task<Outcome, any Error>
     }
 
     let source: ImageAnnotationSource
@@ -40,6 +48,8 @@ import LeoKit
     /// Called once, when the editor is done.
     var onFinish: (Outcome) -> Void = { _ in }
     private let actions: Actions
+    /// The export or send in progress; nil once it ends or is cancelled.
+    private var attempt: Attempt?
 
     init(attachment: ImageAnnotationAttachment, origin: Origin, actions: Actions) {
         source = attachment.source
@@ -59,16 +69,18 @@ import LeoKit
         if changed != editing { editing = changed }
     }
 
-    /// Escape ends text entry, then the selection, then the editor.
+    /// Escape stops an export or send. Otherwise it ends text entry, then the
+    /// selection, then the editor.
     func escape() {
-        guard !isBusy else { return }
+        guard !isBusy else { return cancel() }
         guard let next = editing.escaping(newID: UUID()) else { return cancel() }
         editing = next
     }
 
-    /// Asks first when marks would be lost.
+    /// While busy, stops the export or send and goes back to editing.
+    /// Otherwise leaves the editor, asking first when marks would be lost.
     func cancel() {
-        guard !isBusy else { return }
+        guard !isBusy else { return stop() }
         if editing.hasUnsavedMarks {
             isConfirmingDiscard = true
         } else {
@@ -82,9 +94,15 @@ import LeoKit
         onFinish(.cancelled)
     }
 
+    private func stop() {
+        attempt?.task.cancel()
+        attempt = nil
+        phase = .editing
+    }
+
     /// Add to Message, or Update for a re-edited attachment.
     func addToMessage() async {
-        await finish(.addToMessage) { export in
+        await finish(.addToMessage) { [self] export in
             actions.addToMessage(export, caption)
             return .addedToMessage
         }
@@ -93,24 +111,39 @@ import LeoKit
     /// `refusal` is why the agent can't take a message now, if it can't.
     func send(refusal: String?) async {
         guard offersSend else { return }
-        await finish(.send) { export in
+        await finish(.send) { [self] export in
             phase = .sending
             try await actions.send(export, caption, refusal)
             return .sent
         }
     }
 
-    /// One at a time: everything is off from the first press until this ends.
-    private func finish(_ action: Action, deliver: (ImageAnnotationExport) async throws -> Outcome) async {
+    /// One at a time: only Cancel is on from the first press until this ends.
+    /// Once cancelled, however it ends changes nothing here.
+    private func finish(
+        _ action: Action, deliver: @escaping @MainActor (ImageAnnotationExport) async throws -> Outcome
+    ) async {
         guard canFinish else { return }
         editing = editing.committingText(newID: UUID())
         phase = .exporting
-        do {
-            let marked = ImageAnnotationAttachment(source: source, annotation: editing.annotation)
-            let outcome = try await deliver(try await actions.export(marked))
+        let marked = ImageAnnotationAttachment(source: source, annotation: editing.annotation)
+        let current = Attempt(task: Task { [actions] in
+            let export = try await actions.export(marked)
+            guard !Task.isCancelled else {
+                actions.discardExport(export)
+                throw CancellationError()
+            }
+            return try await deliver(export)
+        })
+        attempt = current
+        let result = await current.task.result
+        guard attempt?.id == current.id else { return }
+        attempt = nil
+        switch result {
+        case .success(let outcome):
             phase = .editing
             onFinish(outcome)
-        } catch {
+        case .failure(let error):
             phase = .failed(Self.message(for: error, while: phase), action)
         }
     }

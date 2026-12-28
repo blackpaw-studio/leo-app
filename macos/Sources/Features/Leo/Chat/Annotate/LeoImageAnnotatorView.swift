@@ -34,7 +34,8 @@ struct LeoImageAnnotatorView: View {
         .onAppear(perform: takeFocus)
         .onChange(of: session.chatFocusRequest) { _ in takeFocus() }
         .onChange(of: model.phase) { phase in
-            if case .failed = phase { restoreFocus() }
+            // The canvas has the keys while busy, so Escape can stop it.
+            if phase == .exporting { canvasFocusRequest += 1 } else if !model.isBusy { restoreFocus() }
         }
         // A question left up when its agent goes away isn't asked on return.
         .onDisappear { model.isConfirmingDiscard = false }
@@ -67,12 +68,13 @@ struct LeoImageAnnotatorView: View {
         if session.takeChatFocusRequest() { canvasFocusRequest += 1 }
     }
 
-    /// After a failure the keyboard goes back to the caption or the canvas,
+    /// After a failure or a cancel the keyboard goes back to the caption or the canvas,
     /// unless the user has put it somewhere else since.
     private func restoreFocus() {
         // The caption can take it only once this update has turned it on again.
         DispatchQueue.main.async {
-            if let window = session.window, window.firstResponder !== window { return }
+            if let window = session.window, window.firstResponder !== window,
+               !(window.firstResponder is LeoImageAnnotationOverlayView) { return }
             let canType = Self.canFocusText(in: session.window, keyWindow: NSApp.keyWindow)
             if captionHadFocus, canType { isCaptionFocused = true } else { canvasFocusRequest += 1 }
         }

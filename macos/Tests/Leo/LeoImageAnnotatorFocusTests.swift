@@ -113,6 +113,61 @@ import Testing
         }
     }
 
+    /// Escape has to reach the editor though the caption that had the keys is
+    /// off, and what the cancelled send does later must not show.
+    @Test func escapeStopsASendStartedFromTheCaption() async throws {
+        defer { window.close() }
+        await client.holdSends()
+        let model = try await openEditor()
+        model.edit { $0.adding(AnnotationFixture.boxShape, id: UUID()) }
+        let content = try #require(window.contentView)
+        let caption = try #require(field(placeholder: "Caption (optional)", in: content))
+        window.makeFirstResponder(caption)
+        try #require(window.firstResponder as? NSTextView).insertNewline(nil)
+        try await waitForHeldSend()
+        try await wait { self.window.firstResponder is LeoImageAnnotationOverlayView }
+        window.focusedFields = []
+        window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #expect(model.phase == .editing)
+        try await wait { self.window.focusedFields.last === caption }
+
+        await client.releaseSend()
+        try await wait { self.exportFolders.isEmpty }
+        #expect(session.chatViewer.editorOnScreen?.model === model)
+        #expect(model.phase == .editing)
+        #expect(chat.notice == nil)
+        #expect(!chat.isSending(Self.alpha))
+    }
+
+    /// A cancelled send deletes its own export, not the one added since.
+    @Test func aCancelledSendsCleanupSparesALaterExport() async throws {
+        defer { window.close() }
+        await client.holdSends()
+        let model = try await openEditor()
+        model.edit { $0.adding(AnnotationFixture.boxShape, id: UUID()) }
+        let sending = Task { await model.send(refusal: nil) }
+        try await waitForHeldSend()
+        model.cancel()
+        await model.addToMessage()
+        await client.releaseSend()
+        await sending.value
+        try await wait { self.exportFolders.count == 1 }
+        let added = try #require(chat.draft(for: Self.alpha).files.first)
+        #expect(FileManager.default.fileExists(atPath: added.url.path))
+    }
+
+    private func waitForHeldSend() async throws {
+        for _ in 0..<500 where await client.sent.isEmpty {
+            await Task.yield()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        try #require(await !client.sent.isEmpty)
+    }
+
+    private var exportFolders: [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "annotated").path)) ?? []
+    }
+
     @Test func aFailedSendLeavesTypingInAnotherWindowAlone() {
         let other = NSWindow()
         #expect(!LeoImageAnnotatorView.canFocusText(in: window, keyWindow: other))

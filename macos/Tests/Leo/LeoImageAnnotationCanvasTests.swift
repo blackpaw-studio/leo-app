@@ -38,7 +38,7 @@ import Testing
                 origin: .thread,
                 actions: .init(
                     export: { ImageAnnotationExport(url: URL(filePath: "/nowhere/b.png"), filename: "b.png", mime: "image/png", attachment: $0) },
-                    addToMessage: { _, _ in }, send: { _, _, _ in }))
+                    addToMessage: { _, _ in }, send: { _, _, _ in }, discardExport: { _ in }))
             model.onFinish = { outlet.finished($0) }
             canvas = LeoImageAnnotationCanvasView(model: model, image: image)
             window = KeyableWindow(

@@ -16,10 +16,23 @@ import Testing
         private(set) var added: [(marks: Int, caption: String)] = []
         private(set) var sent: [(marks: Int, caption: String)] = []
         private(set) var outcomes: [LeoImageAnnotatorModel.Outcome] = []
+        /// Exports by number, as they started and as they were thrown away.
+        private(set) var exported: [Int] = []
+        private(set) var discarded: [Int] = []
         private var isHoldingSends = false
         private var held: [CheckedContinuation<Void, Never>] = []
+        private var isHoldingExports = false
+        private var heldExports: [CheckedContinuation<Void, Never>] = []
 
+        /// Held work ignores being cancelled, as a request already answered does.
         func holdSends() { isHoldingSends = true }
+        func holdExports() { isHoldingExports = true }
+
+        func releaseExports() {
+            isHoldingExports = false
+            heldExports.forEach { $0.resume() }
+            heldExports = []
+        }
 
         func finished(_ outcome: LeoImageAnnotatorModel.Outcome) { outcomes.append(outcome) }
 
@@ -37,9 +50,12 @@ import Testing
                 attachment: ImageAnnotationAttachment(source: source, annotation: annotation), origin: origin,
                 actions: .init(
                     export: { [self] in
+                        let number = exported.count + 1
+                        exported.append(number)
+                        if isHoldingExports { await withCheckedContinuation { heldExports.append($0) } }
                         if !exportFailures.isEmpty { throw Failure(errorDescription: exportFailures.removeFirst()) }
                         return ImageAnnotationExport(
-                            url: source.url, filename: "page-annotated.png", mime: "image/png", attachment: $0)
+                            url: URL(filePath: "/nowhere/\(number)"), filename: "page-annotated.png", mime: "image/png", attachment: $0)
                     },
                     addToMessage: { [self] in added.append(($0.attachment.annotation.marks.count, $1)) },
                     send: { [self] export, caption, refusal in
@@ -47,7 +63,8 @@ import Testing
                         if isHoldingSends { await withCheckedContinuation { held.append($0) } }
                         if let refusal { throw Failure(errorDescription: refusal) }
                         if !sendFailures.isEmpty { throw Failure(errorDescription: sendFailures.removeFirst()) }
-                    }))
+                    },
+                    discardExport: { [self] in discarded.append(Int($0.url.lastPathComponent) ?? 0) }))
             model.onFinish = { [self] in finished($0) }
             return model
         }
@@ -78,7 +95,6 @@ import Testing
         #expect(model.isBusy)
         await model.send(refusal: nil)
         await model.addToMessage()
-        model.cancel()
         draw(model)
         outlet.releaseSends()
         await first.value
@@ -109,9 +125,81 @@ import Testing
             actions: .init(
                 export: { ImageAnnotationExport(url: model.source.url, filename: "a.png", mime: "image/png", attachment: $0) },
                 addToMessage: { _, _ in },
-                send: { throw LeoChatPaneModel.SendRefused(reason: $2 ?? "") }))
+                send: { throw LeoChatPaneModel.SendRefused(reason: $2 ?? "") }, discardExport: { _ in }))
         await refusing.send(refusal: "alpha isn\u{2019}t running.")
         #expect(refusing.phase == .failed("alpha isn\u{2019}t running.", .send))
+    }
+
+    // MARK: Cancelling while busy
+
+    /// An unreachable machine can hold a send for minutes.
+    @Test(arguments: [false, true])
+    func cancellingASendGoesBackToEditingWhateverTheSendDoesLater(failsLate: Bool) async {
+        if failsLate { outlet.sendFailures = ["The request timed out."] }
+        outlet.holdSends()
+        let model = outlet.model()
+        draw(model)
+        model.caption = "Fix this"
+        let sending = Task { await model.send(refusal: nil) }
+        while outlet.sent.isEmpty { await Task.yield() }
+        model.cancel()
+        #expect(model.phase == .editing)
+        #expect(!model.isConfirmingDiscard)
+        outlet.releaseSends()
+        await sending.value
+        #expect(model.phase == .editing)
+        #expect(outlet.outcomes.isEmpty)
+        #expect(model.caption == "Fix this")
+        #expect(model.editing.annotation.marks.count == 1)
+        // Only now does Cancel ask to leave.
+        model.cancel()
+        #expect(model.isConfirmingDiscard)
+    }
+
+    @Test func aCancelledExportIsThrownAwayAndGoesNowhere() async {
+        outlet.holdExports()
+        let model = outlet.model(boxes: 1)
+        let adding = Task { await model.addToMessage() }
+        while outlet.exported.isEmpty { await Task.yield() }
+        model.cancel()
+        #expect(model.phase == .editing)
+        outlet.releaseExports()
+        await adding.value
+        #expect(outlet.discarded == [1])
+        #expect(outlet.added.isEmpty && outlet.outcomes.isEmpty)
+    }
+
+    @Test func aCancelledSendEndingLateLeavesTheNextOneAlone() async {
+        outlet.sendFailures = ["The request timed out."]
+        outlet.holdSends()
+        let model = outlet.model(boxes: 1)
+        let first = Task { await model.send(refusal: nil) }
+        while outlet.sent.isEmpty { await Task.yield() }
+        model.cancel()
+        outlet.holdExports()
+        let second = Task { await model.send(refusal: nil) }
+        for _ in 0..<100 where outlet.exported.count < 2 { await Task.yield() }
+        outlet.releaseSends()
+        await first.value
+        #expect(model.phase == .exporting)
+        outlet.releaseExports()
+        await second.value
+        #expect(outlet.outcomes == [.sent])
+        #expect(outlet.discarded.isEmpty)
+    }
+
+    @Test func escapeStopsASendAndTouchesNothingElse() async {
+        outlet.holdSends()
+        let model = outlet.model(boxes: 1)
+        model.edit { $0.selecting(at: CGPoint(x: 0.4, y: 0.4), tolerance: 4) }
+        let sending = Task { await model.send(refusal: nil) }
+        while outlet.sent.isEmpty { await Task.yield() }
+        model.escape()
+        #expect(model.phase == .editing)
+        #expect(model.editing.selection != nil)
+        outlet.releaseSends()
+        await sending.value
+        #expect(outlet.outcomes.isEmpty)
     }
 
     @Test func aFailedExportKeepsTheEditorOpen() async {

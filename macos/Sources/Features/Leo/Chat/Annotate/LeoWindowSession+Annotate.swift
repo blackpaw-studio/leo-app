@@ -80,7 +80,8 @@ extension LeoWindowSession {
                     chat.deleteAnnotationFolder(export.url.deletingLastPathComponent())
                     throw error
                 }
-            }))
+            },
+            discardExport: { chat.deleteAnnotationFolder($0.url.deletingLastPathComponent()) }))
         model.onFinish = { [weak self] _ in
             workingFolder.map(chat.deleteAnnotationFolder)
             // Back at the thread, the composer gets the keys. A viewer that

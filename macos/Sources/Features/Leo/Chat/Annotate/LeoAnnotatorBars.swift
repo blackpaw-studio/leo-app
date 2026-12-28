@@ -2,6 +2,7 @@ import LeoKit
 import SwiftUI
 
 /// Tools and colors over the image, with Cancel and the history buttons.
+/// Cancel stays on during an export or send, to stop it.
 struct LeoAnnotatorToolBar: View {
     @ObservedObject var model: LeoImageAnnotatorModel
     @Environment(\.colorScheme) private var colorScheme
@@ -12,12 +13,11 @@ struct LeoAnnotatorToolBar: View {
     var body: some View {
         LeoAnnotatorToolBarLayout {
             Button("Cancel") { model.cancel() }
-            HStack(spacing: 14) { tools; colors }
-            history
+            HStack(spacing: 14) { tools; colors }.disabled(model.isBusy)
+            history.disabled(model.isBusy)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .disabled(model.isBusy)
         .background(.bar)
     }
 
