@@ -107,13 +107,23 @@ extension AppFeature.State {
         parkedQuestionsDrafts[thread.ref] = thread.questionsDrafts
     }
 
-    /// The tapped chat notification's thread, once its daemon is known; gives
-    /// up when the paired daemons are loaded and it isn't one.
+    /// The tapped chat notification's thread, once its daemon is known and
+    /// the annotation editor isn't open over another thread; gives up when the
+    /// paired daemons are loaded and it isn't one.
     mutating func readyPendingChat() -> AgentRef? {
         guard let ref = pendingChat else { return nil }
-        if fleet.sessions[id: ref.daemonID] != nil { return ref }
+        if fleet.sessions[id: ref.daemonID] != nil { return chat?.annotator == nil || chat?.ref == ref ? ref : nil }
         if hasLoadedDaemons { pendingChat = nil }
         return nil
+    }
+
+    /// Opening another thread drops this one's editor, so a tapped
+    /// notification first closes it, or asks when there are marks to lose. A
+    /// send in flight finishes before that; this runs after every action.
+    mutating func leaveAnnotatorForPendingChat() {
+        guard let ref = pendingChat, ref != chat?.ref, fleet.sessions[id: ref.daemonID] != nil,
+              chat?.annotator?.requestLeave() == true else { return }
+        chat?.closeAnnotator(.toThread)
     }
 
     /// Picks the inbox's first chip once the fleet has settled: Needs you when
