@@ -194,13 +194,92 @@ struct ImageAnnotationExporterTests {
         #expect(ImageAnnotationSource.maximumPixels == 100_000_000)
     }
 
-    @Test func theDisplayImageIsUprightAndNoLargerThanAsked() async throws {
+    @Test func theDisplayImageIsUprightAndKeepsToTheAskedArea() async throws {
         let source = try fixtures.image(
             "a.jpg", type: .jpeg, width: 40, height: 20, properties: [kCGImagePropertyOrientation: 6]
         )
         let full = try #require(await ImageAnnotationSource.displayImage(source))
         let small = try #require(await ImageAnnotationSource.displayImage(source, maxSide: 10))
         #expect(CGSize(width: full.width, height: full.height) == CGSize(width: 20, height: 40))
-        #expect(CGSize(width: small.width, height: small.height) == CGSize(width: 5, height: 10))
+        #expect(small.width < small.height)
+        #expect(small.width * small.height <= 100)
+        // Near the budget, not merely under it.
+        #expect(small.width * small.height > 70)
+    }
+
+    @Test func aTallDisplayImageKeepsItsShortSide() async throws {
+        let tall = try fixtures.image("tall.png", type: .png, width: 16, height: 200)
+        let shown = try #require(await ImageAnnotationSource.displayImage(tall, maxSide: 64))
+        #expect(CGSize(width: shown.width, height: shown.height) == CGSize(width: 16, height: 200))
+    }
+
+    @Test func theDisplayImagesLongerSideIsStillCapped() async throws {
+        let strip = try fixtures.image("strip.png", type: .png, width: 4, height: 600)
+        let shown = try #require(await ImageAnnotationSource.displayImage(strip, maxSide: 64))
+        #expect(shown.height == 256)
+    }
+
+    @Test func thereIsNoDisplayImageOverThePixelLimit() async throws {
+        let source = try fixtures.image("a.png", type: .png, width: 40, height: 20)
+        #expect(await ImageAnnotationSource.displayImage(source, maxSide: 64, maximumPixels: 800) != nil)
+        #expect(await ImageAnnotationSource.displayImage(source, maxSide: 64, maximumPixels: 799) == nil)
+    }
+
+    // MARK: Safety of the export folder
+
+    @Test func theExporterRefusesImagesOverThePixelLimit() async throws {
+        let source = try fixtures.image("a.png", type: .png, width: 40, height: 20)
+        let attachment = ImageAnnotationAttachment(
+            source: ImageAnnotationSource(url: source, filename: "a.png"),
+            annotation: ImageAnnotation(pixelSize: CGSize(width: 40, height: 20))
+        )
+        await #expect(throws: ImageAnnotationExporter.Failure.unreadable) {
+            try await ImageAnnotationExporter.export(
+                attachment, into: fixtures.url.appending(path: "out"),
+                maximumBytes: LeoChatUpload.maximumBytes, maximumPixels: 799
+            )
+        }
+    }
+
+    @Test(arguments: [UTType.png, .jpeg])
+    func aFailedReExportKeepsTheFileAlreadyThere(type: UTType) async throws {
+        let first = try await export(try fixtures.image("in", type: type), in: fixtures)
+        let folder = first.url.deletingLastPathComponent()
+        let before = try Data(contentsOf: first.url)
+
+        await #expect(throws: LeoChatUpload.Failure.self) {
+            try await ImageAnnotationExporter.export(first.attachment, into: folder, maximumBytes: 10)
+        }
+
+        #expect(try Data(contentsOf: first.url) == before)
+        #expect(try contents(of: folder) == [first.url.lastPathComponent, "source"])
+    }
+
+    @Test func aReExportThatChangesFormatLeavesOnlyTheNewFile() async throws {
+        let source = try fixtures.noise("in.png", side: 64, clearCorner: false)
+        let first = try await export(source, in: fixtures)
+        let folder = first.url.deletingLastPathComponent()
+        let limit = try Data(contentsOf: first.url).count - 1
+
+        let second = try await ImageAnnotationExporter.export(first.attachment, into: folder, maximumBytes: limit)
+
+        #expect(second.mime == "image/jpeg")
+        #expect(try contents(of: folder) == ["annotated.jpg", "source"])
+    }
+
+    @Test(arguments: ["a", "é", "写", "👩‍👩‍👧"])
+    func aLongNameIsCutBeforeTheSuffixToFitTheDaemonsLimit(character: String) {
+        let original = String(repeating: character, count: 200) + ".png"
+        let name = ImageAnnotationExporter.filename(original: original, isPNG: true)
+        let stem = name.dropLast("-annotated.png".count)
+        #expect(name.hasSuffix("-annotated.png"))
+        #expect(name.utf8.count <= 128)
+        // As much of the name as fits, in whole characters.
+        #expect(stem.allSatisfy { String($0) == character })
+        #expect(name.utf8.count + character.utf8.count > 128)
+    }
+
+    private func contents(of folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
     }
 }

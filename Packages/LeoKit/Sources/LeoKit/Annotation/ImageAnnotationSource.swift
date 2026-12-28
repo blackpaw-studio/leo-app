@@ -25,7 +25,7 @@ public struct ImageAnnotationSource: Equatable, Sendable {
         if CGImageSourceGetCount(file.source) > 1, animatable.contains(where: { file.type.conforms(to: $0) }) {
             return false
         }
-        return file.storedWidth <= maximumPixels / file.storedHeight
+        return file.isWithin(maximumPixels)
     }
 
     /// The size with the orientation applied.
@@ -33,16 +33,22 @@ public struct ImageAnnotationSource: Equatable, Sendable {
         ImageAnnotationFile(url)?.uprightSize
     }
 
-    /// The image upright, decoded off the calling actor at no more than
-    /// `maxSide` pixels on its longer side.
+    /// The image upright, decoded off the calling actor. It is never upscaled,
+    /// holds at most about `maxSide`² pixels, so a tall screenshot keeps a
+    /// readable width, and its longer side is at most 4 × `maxSide`. nil over
+    /// `maximumPixels`.
     public static func displayImage(_ url: URL, maxSide: Int = 4096) async -> CGImage? {
+        await displayImage(url, maxSide: maxSide, maximumPixels: maximumPixels)
+    }
+
+    static func displayImage(_ url: URL, maxSide: Int, maximumPixels: Int) async -> CGImage? {
         await Task.detached(priority: .userInitiated) { () -> CGImage? in
-            guard let file = ImageAnnotationFile(url) else { return nil }
+            guard let file = ImageAnnotationFile(url), file.isWithin(maximumPixels) else { return nil }
             let options = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxSide,
+                kCGImageSourceThumbnailMaxPixelSize: file.displaySide(maxSide: maxSide),
             ] as CFDictionary
             return CGImageSourceCreateThumbnailAtIndex(file.source, file.index, options)
         }.value
@@ -74,6 +80,19 @@ struct ImageAnnotationFile {
         case .left, .leftMirrored, .right, .rightMirrored: CGSize(width: storedHeight, height: storedWidth)
         case .up, .upMirrored, .down, .downMirrored: CGSize(width: storedWidth, height: storedHeight)
         }
+    }
+
+    /// Divides, so a crafted header can't overflow the product.
+    func isWithin(_ maximumPixels: Int) -> Bool {
+        storedWidth <= maximumPixels / storedHeight
+    }
+
+    /// The longer side to decode at for display.
+    func displaySide(maxSide: Int) -> Int {
+        let longer = Double(max(storedWidth, storedHeight))
+        let area = Double(storedWidth) * Double(storedHeight)
+        let scale = min(1, Double(maxSide) / area.squareRoot(), 4 * Double(maxSide) / longer)
+        return max(Int(longer * scale), 1)
     }
 
     init?(_ url: URL) {
