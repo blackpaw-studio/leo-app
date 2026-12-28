@@ -23,16 +23,22 @@ enum LeoPresenceSystemEvent: Equatable {
 @MainActor
 final class LeoSystemPresenceSources: LeoPresenceSystem {
     private static let anyInput = CGEventType(rawValue: ~0)!
-    private static let lockedKey = "CGSSessionScreenIsLocked"
+    private nonisolated static let lockedKey = "CGSSessionScreenIsLocked"
+    nonisolated static let screenUnlockedNotification = Notification.Name("com.apple.screenIsUnlocked")
 
-    /// Assumed unlocked at launch if the (undocumented) session key is absent;
-    /// the distributed notifications keep it right afterwards.
+    /// The session's lock state now; unlocked if the (undocumented) key is absent.
+    nonisolated static func isSessionLocked() -> Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return (session?[lockedKey] as? Bool) ?? false
+    }
+
+    /// Read once at launch; the distributed notifications keep it right
+    /// afterwards.
     private(set) var isScreenLocked: Bool
 
     /// Stateless to build, so usable as a default argument anywhere.
     nonisolated init() {
-        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-        isScreenLocked = (session?[Self.lockedKey] as? Bool) ?? false
+        isScreenLocked = Self.isSessionLocked()
     }
 
     func idleSeconds() -> TimeInterval {
@@ -45,7 +51,7 @@ final class LeoSystemPresenceSources: LeoPresenceSystem {
         let observation = LeoPresenceObservation()
         let sources: [(NotificationCenter, Notification.Name, LeoPresenceSystemEvent)] = [
             (distributed, Notification.Name("com.apple.screenIsLocked"), .locked),
-            (distributed, Notification.Name("com.apple.screenIsUnlocked"), .unlocked),
+            (distributed, Self.screenUnlockedNotification, .unlocked),
             (workspace, NSWorkspace.willSleepNotification, .willSleep),
             (workspace, NSWorkspace.didWakeNotification, .didWake),
             (workspace, NSWorkspace.screensDidSleepNotification, .willSleep),

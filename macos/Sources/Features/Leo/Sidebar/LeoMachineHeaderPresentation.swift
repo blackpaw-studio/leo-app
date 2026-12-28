@@ -58,7 +58,7 @@ struct LeoMachineHeaderPresentation: Equatable {
     let isOffline: Bool
     /// Sanitized failure reason for the offline card.
     let reason: String?
-    /// A Reconnect already in flight shows no button.
+    /// A retry is in flight. Reconnect stays offered: the attempt may be stuck.
     let isRetrying: Bool
     /// Header chevron and the section's rows: an offline section is
     /// always folded.
@@ -69,8 +69,7 @@ struct LeoMachineHeaderPresentation: Equatable {
     var isDimmed: Bool { isOffline }
     var canToggleCollapse: Bool { !isOffline }
     var canNewAgentHere: Bool { dot == .connected }
-    var canReconnect: Bool { !isRetrying }
-    var showsReconnectButton: Bool { isOffline && canReconnect }
+    var showsReconnectButton: Bool { isOffline }
     /// A folded machine with agents needing you reads their count in orange
     /// instead of the plain agent count. An offline machine's rows are
     /// stale, so it shows no count.

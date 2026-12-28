@@ -13,7 +13,8 @@ import OSLog
 /// one whose daemon stopped answering while its tunnel stayed up. The
 /// backoff starts over only after a connection stayed up 30s, so a link
 /// that connects and drops again keeps climbing instead of redialing at
-/// the initial rate forever.
+/// the initial rate forever. Coming back to Leo also restarts an attempt
+/// that started while the user was away (see `recover(because:)`).
 @MainActor final class LeoMachineRegistry: ObservableObject {
     /// Blocks until `teardown` finishes or `bound` elapses; true if it finished.
     typealias TeardownWait = @Sendable (_ teardown: Task<Void, Never>, _ bound: Duration) -> Bool
@@ -37,6 +38,7 @@ import OSLog
     private let sleep: @Sendable (Duration) async throws -> Void
     private let teardownBound: Duration
     private let waitForTeardown: TeardownWait
+    private let attention: LeoUserAttention
     private let connectionTarget: (LeoHostID, Int, LeoHostConnectionState) -> Void
     /// A monotonic clock in nanoseconds: how long a connection stayed up.
     private let uptime: @Sendable () -> UInt64
@@ -73,7 +75,7 @@ import OSLog
     /// the machine's sockets: its next connection (after an edit, a rename,
     /// or a remove and re-add) launches only once the old tunnel is gone.
     private var retiredTeardowns: [UUID: Task<Void, Never>] = [:]
-    /// Keeps the wake, network and activation reports coming.
+    /// Keeps the wake, network, activation and unlock reports coming.
     private var recoveryObservation: AnyObject?
     private var isStarted = false
     private var isShutDown = false
@@ -85,6 +87,7 @@ import OSLog
         environment: LeoMachineConnectionEnvironment,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         recoveryTriggers: any LeoRecoveryTriggerSource = LeoSystemRecoveryTriggers(),
+        attention: LeoUserAttention = .system,
         teardownBound: Duration = LeoMachineRegistry.defaultTeardownBound,
         waitForTeardown: @escaping TeardownWait = LeoMachineRegistry.blockingWait,
         uptime: @escaping @Sendable () -> UInt64 = { DispatchTime.now().uptimeNanoseconds },
@@ -98,6 +101,7 @@ import OSLog
         self.sleep = sleep
         self.teardownBound = teardownBound
         self.waitForTeardown = waitForTeardown
+        self.attention = attention
         self.connectionTarget = connectionTarget
         loadConfigurations()
         // Sources report off the main actor without waiting on it (see the
@@ -337,6 +341,7 @@ import OSLog
             target: target,
             environment: environment,
             previousTeardown: target.configurationID.flatMap { retiredTeardowns.removeValue(forKey: $0) },
+            attention: attention,
             nextGeneration: { [weak self] in self?.nextGeneration() ?? 0 },
             onState: { [weak self] generation, state in self?.receive(state, generation: generation, for: host) }
         )
@@ -417,16 +422,26 @@ import OSLog
     /// again now instead of waiting out its backoff, which keeps counting so
     /// a machine that is still down waits longer next time. This Mac keeps
     /// its own wake liveness check.
+    ///
+    /// Activation, or an unlock while Leo is active, also means the user is
+    /// back: an attempt that started while they were away is cancelled and
+    /// started over, with its backoff. One that started while they were here
+    /// is left alone, since its own signature prompt takes and returns focus.
+    /// An unlock probes nothing, and says nothing while Leo is inactive.
     func recover(because trigger: LeoRecoveryTrigger) {
         guard !isShutDown else { return }
         Self.logger.log("recover trigger=\(String(describing: trigger), privacy: .public)")
+        guard trigger != .unlock || attention.isAppActive() else { return }
         for (host, connection) in connections {
             switch connection.state {
-            case .connected(let socketPath) where host != .local:
+            case .connected(let socketPath) where host != .local && trigger != .unlock:
                 probeHealth(of: host, generation: connection.generation, socketPath: socketPath)
             case .failed:
                 cancelRetry(for: host)
                 connection.connect()
+            case .connecting where trigger.isUserReturning && !connection.startedWithUserPresent:
+                Self.logger.log("restart host=\(host.displayName, privacy: .public) reason=started-while-away")
+                reconnect(host)
             case .connected, .connecting:
                 break
             }

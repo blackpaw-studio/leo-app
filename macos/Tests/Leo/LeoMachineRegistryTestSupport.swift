@@ -206,27 +206,67 @@ final class LeoManualSleeper: @unchecked Sendable {
     }
 }
 
-/// Resolves `~/` for every machine but `hangingTarget`, whose ssh never
-/// answers until `release()`.
+/// Resolves `~/` for every machine but `hangingTarget`, whose first
+/// `immediateFailures` ssh calls fail at once and whose later ones never
+/// answer until `release()`, or until cancelled (as the real runner's child
+/// is terminated) when `honorsCancellation`.
 actor LeoHangingHomeRunner: LeoProcessRunning {
     let hangingTarget: String
-    private var parked: [CheckedContinuation<Void, Never>] = []
+    let honorsCancellation: Bool
+    private var immediateFailures: Int
+    private var parked: [Int: CheckedContinuation<LeoProcessResult, Error>] = [:]
     private(set) var hungCalls = 0
+    private(set) var cancelledCalls = 0
 
-    init(hangingTarget: String) { self.hangingTarget = hangingTarget }
+    init(hangingTarget: String, honorsCancellation: Bool = true, immediateFailures: Int = 0) {
+        self.hangingTarget = hangingTarget
+        self.honorsCancellation = honorsCancellation
+        self.immediateFailures = immediateFailures
+    }
+
+    /// Calls still waiting for an answer: ssh children that would be alive.
+    var pendingCalls: Int { parked.count }
 
     func run(executable _: String, arguments: [String], timeout _: TimeInterval) async throws -> LeoProcessResult {
         guard arguments.contains(hangingTarget) else {
             return LeoProcessResult(stdout: Data("/home/evan".utf8), stderr: Data(), status: 0)
         }
+        if immediateFailures > 0 {
+            immediateFailures -= 1
+            return Self.failure
+        }
         hungCalls += 1
-        await withCheckedContinuation { parked.append($0) }
-        return LeoProcessResult(stdout: Data(), stderr: Data("timed out".utf8), status: 255)
+        let id = hungCalls
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { parked[id] = $0 }
+        } onCancel: {
+            Task { await self.cancel(id) }
+        }
     }
 
     func release() {
-        parked.forEach { $0.resume() }
-        parked = []
+        parked.values.forEach { $0.resume(returning: Self.failure) }
+        parked = [:]
+    }
+
+    private func cancel(_ id: Int) {
+        cancelledCalls += 1
+        guard honorsCancellation else { return }
+        parked.removeValue(forKey: id)?.resume(throwing: CancellationError())
+    }
+
+    private static let failure = LeoProcessResult(stdout: Data(), stderr: Data("timed out".utf8), status: 255)
+}
+
+/// Whether the test's user is at Leo: active and unlocked until told otherwise.
+@MainActor final class LeoFakeAttention {
+    var isAppActive = true
+    var isScreenLocked = false
+
+    nonisolated init() {}
+
+    var value: LeoUserAttention {
+        LeoUserAttention(isAppActive: { self.isAppActive }, isScreenLocked: { self.isScreenLocked })
     }
 }
 
@@ -317,6 +357,7 @@ extension LeoMachineRegistry {
         sleeper: LeoManualSleeper = LeoManualSleeper(),
         activationCenter: NotificationCenter = NotificationCenter(),
         recoveryTriggers: (any LeoRecoveryTriggerSource)? = nil,
+        attention: LeoFakeAttention? = nil,
         transport: any LeoDaemonTransport = LeoAlwaysHealthyTransport(),
         waitForTeardown: @escaping TeardownWait = LeoMachineRegistry.blockingWait,
         uptime: LeoManualUptime = LeoManualUptime(),
@@ -324,13 +365,17 @@ extension LeoMachineRegistry {
         connectionTarget: @escaping (LeoHostID, Int, LeoHostConnectionState) -> Void = { _, _, _ in }
     ) -> LeoMachineRegistry {
         let defaults = defaults ?? LeoInMemoryDefaults()
+        let attention = attention ?? LeoFakeAttention()
         return LeoMachineRegistry(
             store: LeoHostStore(defaults: defaults),
             environment: LeoMachineRegistryTestSupport.environment(
                 defaults: defaults, tunnels: tunnels, runner: runner, orphanStore: orphanStore, transport: transport
             ),
             sleep: { try await sleeper.sleep($0) },
-            recoveryTriggers: recoveryTriggers ?? LeoSystemRecoveryTriggers(wakeCenter: NotificationCenter(), activationCenter: activationCenter),
+            recoveryTriggers: recoveryTriggers ?? LeoSystemRecoveryTriggers(
+                wakeCenter: NotificationCenter(), activationCenter: activationCenter, unlockCenter: NotificationCenter()
+            ),
+            attention: attention.value,
             waitForTeardown: waitForTeardown,
             uptime: { uptime.now },
             now: now,

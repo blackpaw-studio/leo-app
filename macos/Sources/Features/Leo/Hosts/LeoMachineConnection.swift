@@ -12,8 +12,9 @@ import LeoKit
 /// dead tunnel publishes `.failed` and the registry decides when to retry.
 ///
 /// Every teardown chains onto one barrier (`retiring`), and a connect
-/// attempt awaits that barrier before it builds a tunnel: a rapid
-/// reconnect can never have two children alive at once.
+/// attempt awaits that barrier before it launches ssh (the home lookup or the
+/// tunnel): a rapid reconnect can never have two children alive at once, so
+/// never two signature requests pending.
 @MainActor final class LeoMachineConnection {
     enum Target: Equatable {
         case local
@@ -40,6 +41,12 @@ import LeoKit
     private let environment: LeoMachineConnectionEnvironment
     private let nextGeneration: () -> Int
     private let publishState: (Int, LeoHostConnectionState) -> Void
+    /// Whether the user was at Leo when the current attempt started. One
+    /// that wasn't may be waiting on a signature prompt nobody was shown.
+    private(set) var startedWithUserPresent = true
+    private let attention: LeoUserAttention
+    /// The current attempt's home lookup, which runs an ssh of its own.
+    private var currentLookup: Task<String, Error>?
     private var currentTunnel: (any LeoTunnelProcess)?
     /// The reap record of the newest tunnel launched, filled in (off the main
     /// actor) the moment it launches.
@@ -58,11 +65,13 @@ import LeoKit
         target: Target,
         environment: LeoMachineConnectionEnvironment,
         previousTeardown: Task<Void, Never>? = nil,
+        attention: LeoUserAttention = .system,
         nextGeneration: @escaping () -> Int,
         onState: @escaping (_ generation: Int, _ state: LeoHostConnectionState) -> Void
     ) {
         self.target = target
         self.environment = environment
+        self.attention = attention
         retiring = previousTeardown
         self.nextGeneration = nextGeneration
         publishState = onState
@@ -77,6 +86,7 @@ import LeoKit
     func connect() {
         guard !isShutDown else { return }
         generation = nextGeneration()
+        startedWithUserPresent = attention.isUserPresent
         let myGeneration = generation
         let barrier = beginTeardown()
         guard case .remote(let configuration) = target else {
@@ -115,14 +125,18 @@ import LeoKit
         environment.orphanStore.clear(matching: record)
     }
 
-    /// Chains a teardown of the current tunnel onto any teardown already in
-    /// flight and returns it as the new barrier.
+    /// Cancels the running attempt and chains its teardown (home lookup and
+    /// tunnel) onto any teardown already in flight, returning the new barrier.
     private func beginTeardown() -> Task<Void, Never> {
         let previousTunnel = currentTunnel
         currentTunnel = nil
+        let previousLookup = currentLookup
+        currentLookup = nil
+        previousLookup?.cancel()
         let awaited = retiring
         let barrier = Task.detached(priority: .userInitiated) {
             await awaited?.value
+            _ = await previousLookup?.result
             if let previousTunnel { await previousTunnel.terminateOffCooperativePool() }
         }
         retiring = barrier
@@ -139,7 +153,12 @@ import LeoKit
 
         var launchedTunnel: (any LeoTunnelProcess)?
         do {
-            let remoteSocketPath = try await environment.resolveRemoteSocketPath(for: configuration)
+            // Detached: the quit hook blocks the main actor until this ends.
+            let lookup = Task.detached(priority: .userInitiated) { [environment] in
+                try await environment.resolveRemoteSocketPath(for: configuration)
+            }
+            currentLookup = lookup
+            let remoteSocketPath = try await lookup.value
             let localPath = try environment.prepareTunnelSocketPath(for: configuration)
             // A newer connect() or shutdown() may have run while the work
             // above was in flight: check again before building a tunnel.

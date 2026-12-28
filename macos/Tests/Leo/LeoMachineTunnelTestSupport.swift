@@ -73,7 +73,7 @@ enum LeoMachineTunnelTestSupport {
                 makeTunnel: LeoMachineConnectionEnvironment.tunnelFactory(readinessTimeout: LeoTunnelTestSupport.readinessTimeout)
             ),
             sleep: { try await sleeper.sleep($0) },
-            recoveryTriggers: LeoSystemRecoveryTriggers(wakeCenter: NotificationCenter(), activationCenter: NotificationCenter())
+            recoveryTriggers: LeoSystemRecoveryTriggers(wakeCenter: NotificationCenter(), activationCenter: NotificationCenter(), unlockCenter: NotificationCenter())
         )
     }
 

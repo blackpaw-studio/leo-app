@@ -96,6 +96,48 @@ import Testing
         await runner.release()
     }
 
+    /// Reconnect cancels the running ssh, and waits for it to be gone before
+    /// starting another. What it answers late changes nothing.
+    @Test func reconnectCancelsTheRunningAttemptAndIgnoresItsLateResult() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("b", remoteSocketPath: "~/leo.sock")], to: defaults)
+        let runner = LeoHangingHomeRunner(hangingTarget: "evan@b", honorsCancellation: false)
+        let tunnels = LeoFakeTunnels()
+        let published = LeoLockedLog<LeoHostConnectionState>()
+        let registry = LeoMachineRegistry.isolatedForTesting(
+            defaults: defaults, tunnels: tunnels, runner: runner,
+            connectionTarget: { host, _, state in if host == .remote("b") { published.append(state) } }
+        )
+        registry.start(flavor: .socketEvents)
+        try await until("b's ssh never ran") { await runner.hungCalls == 1 }
+
+        registry.reconnect(.remote("b"))
+
+        try await until("the running ssh was never cancelled") { await runner.cancelledCalls == 1 }
+        for _ in 0..<200 { await Task.yield() }
+        #expect(await runner.hungCalls == 1, "a second ssh started while the first was still running")
+        await runner.release()
+        try await until("the new attempt never ran ssh") { await runner.hungCalls == 2 }
+        #expect(published.values.allSatisfy { $0 == .connecting }, "the cancelled attempt's answer was published")
+        #expect(tunnels.tunnels("evan@b").isEmpty)
+        await runner.release()
+        registry.shutdown()
+    }
+
+    /// Quit must not leave an ssh asking for a signature behind.
+    @Test func shutdownCancelsARunningHomeLookup() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Support.host("b", remoteSocketPath: "~/leo.sock")], to: defaults)
+        let runner = LeoHangingHomeRunner(hangingTarget: "evan@b")
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, runner: runner)
+        registry.start(flavor: .socketEvents)
+        try await until("b's ssh never ran") { await runner.hungCalls == 1 }
+
+        #expect(registry.shutdown(), "shutdown did not finish within its bound")
+
+        #expect(await runner.pendingCalls == 0)
+    }
+
     @Test func aTunnelThatDiesFailsOnlyItsOwnMachine() async throws {
         let defaults = LeoInMemoryDefaults()
         try Support.save([Support.host("a"), Support.host("b")], to: defaults)

@@ -7,6 +7,26 @@ enum LeoRecoveryTrigger: Equatable, Sendable {
     case wake
     case pathChange
     case activation
+    case unlock
+
+    /// The user may have just come back to Leo.
+    var isUserReturning: Bool { self == .activation || self == .unlock }
+}
+
+/// Whether the user is at Leo, which an ssh signature prompt likely needs:
+/// the 1Password agent appears to hold its prompt while Leo is in the
+/// background. Both answers are read live, never tracked from notifications,
+/// so a missed one can't leave a stale answer.
+struct LeoUserAttention: Sendable {
+    let isAppActive: @MainActor @Sendable () -> Bool
+    let isScreenLocked: @MainActor @Sendable () -> Bool
+
+    @MainActor var isUserPresent: Bool { isAppActive() && !isScreenLocked() }
+
+    static let system = LeoUserAttention(
+        isAppActive: { NSApplication.shared.isActive },
+        isScreenLocked: { LeoSystemPresenceSources.isSessionLocked() }
+    )
 }
 
 /// Reports `LeoRecoveryTrigger`s to the registry. The returned token scopes
@@ -53,21 +73,24 @@ private final class LeoPathMonitorToken {
     deinit { monitor.cancel() }
 }
 
-/// System wake, app activation and (when given a monitor) a meaningful
-/// network change. Observers use `queue: nil` and hop to the caller, never
+/// System wake, app activation, screen unlock and (when given a monitor) a
+/// meaningful network change. Observers use `queue: nil` and hop to the caller, never
 /// `queue: .main` (see the quit-deadlock notes).
 struct LeoSystemRecoveryTriggers: LeoRecoveryTriggerSource {
     let wakeCenter: NotificationCenter
     let activationCenter: NotificationCenter
+    let unlockCenter: NotificationCenter
     let pathMonitor: (any LeoNetworkPathMonitoring)?
 
     init(
         wakeCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
         activationCenter: NotificationCenter = .default,
+        unlockCenter: NotificationCenter = DistributedNotificationCenter.default(),
         pathMonitor: (any LeoNetworkPathMonitoring)? = nil
     ) {
         self.wakeCenter = wakeCenter
         self.activationCenter = activationCenter
+        self.unlockCenter = unlockCenter
         self.pathMonitor = pathMonitor
     }
 
@@ -75,6 +98,7 @@ struct LeoSystemRecoveryTriggers: LeoRecoveryTriggerSource {
         var tokens: [AnyObject] = [
             LeoNotificationObservation(center: wakeCenter, name: NSWorkspace.didWakeNotification) { fire(.wake) },
             LeoNotificationObservation(center: activationCenter, name: NSApplication.didBecomeActiveNotification) { fire(.activation) },
+            LeoNotificationObservation(center: unlockCenter, name: LeoSystemPresenceSources.screenUnlockedNotification) { fire(.unlock) },
         ]
         if let pathMonitor {
             let last = LeoLastPath()

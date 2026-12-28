@@ -113,14 +113,16 @@ import Testing
         #expect(!header.canNewAgentHere)
     }
 
-    @Test func aDroppedMachineIsOfflineButOneRetryingShowsNoReconnectButton() {
+    /// A retry can be stuck waiting on a signature prompt, so it keeps the
+    /// way to start over.
+    @Test func aDroppedMachineOffersReconnectWhileRetryingToo() {
         let dropped = presentation(connectivity: .disconnected(reason: "tunnel exited", isRetrying: false))
         let retrying = presentation(connectivity: .disconnected(reason: "tunnel exited", isRetrying: true))
 
         #expect(dropped.isOffline && dropped.showsReconnectButton)
-        #expect(retrying.isOffline && !retrying.showsReconnectButton)
+        #expect(retrying.isOffline && retrying.showsReconnectButton)
+        #expect(retrying.isRetrying)
         #expect(retrying.dot == .connecting)
-        #expect(!retrying.canReconnect)
     }
 
     @Test func aMachineStillConnectingIsNeitherOfflineNorOpenToNewAgents() {
@@ -129,7 +131,6 @@ import Testing
         #expect(header.dot == .connecting)
         #expect(!header.isOffline)
         #expect(!header.canNewAgentHere)
-        #expect(header.canReconnect)
         #expect(header.meters == .hidden)
     }
 

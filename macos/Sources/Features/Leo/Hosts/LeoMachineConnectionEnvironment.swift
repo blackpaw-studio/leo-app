@@ -120,13 +120,15 @@ struct LeoMachineConnectionEnvironment {
     }
 
     /// The remote daemon socket, with a leading `~/` resolved by one ssh
-    /// round trip to the machine.
+    /// round trip to the machine. Cancelling the task terminates that ssh.
     func resolveRemoteSocketPath(for configuration: LeoHostConfiguration) async throws -> String {
         let command = LeoSSHCommand(configuration: configuration)
         guard configuration.remoteSocketPath.hasPrefix("~/") else {
             return try command.resolvedRemoteSocketPath(home: "")
         }
-        let result = try await runner.run(executable: sshExecutable.path, arguments: try command.remoteHomeCommand(), timeout: 15)
+        let result = try await runner.runTerminatingOnCancel(
+            executable: sshExecutable.path, arguments: try command.remoteHomeCommand(), timeout: 15
+        )
         guard result.status == 0 else {
             throw LeoHostSelectionError.homeResolutionFailed(String(data: result.stderr, encoding: .utf8) ?? "")
         }

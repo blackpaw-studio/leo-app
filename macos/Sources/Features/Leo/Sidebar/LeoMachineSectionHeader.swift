@@ -82,7 +82,7 @@ struct LeoMachineSectionHeader: View {
 
     @ViewBuilder private var menu: some View {
         Button("New Agent Here…", action: actions.newAgentHere).disabled(!presentation.canNewAgentHere)
-        Button("Reconnect", action: actions.reconnect).disabled(!presentation.canReconnect)
+        Button("Reconnect", action: actions.reconnect)
         if host != .local {
             Divider()
             Button("Edit Machine…", action: actions.editMachine)

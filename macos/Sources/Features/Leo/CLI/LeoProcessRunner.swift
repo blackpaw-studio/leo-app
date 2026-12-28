@@ -12,9 +12,17 @@ protocol LeoProcessRunning: Sendable {
     func run(executable: String, arguments: [String], timeout: TimeInterval) async throws -> LeoProcessResult
     /// `environment` entries override the inherited environment for the child.
     func run(executable: String, arguments: [String], environment: [String: String], timeout: TimeInterval) async throws -> LeoProcessResult
+    /// `run` for a child that must not outlive its caller: cancelling the task
+    /// terminates it, and the call throws `CancellationError` once it is gone.
+    func runTerminatingOnCancel(executable: String, arguments: [String], timeout: TimeInterval) async throws -> LeoProcessResult
 }
 
 extension LeoProcessRunning {
+    /// Runners with no child of their own (test fakes) just run.
+    func runTerminatingOnCancel(executable: String, arguments: [String], timeout: TimeInterval) async throws -> LeoProcessResult {
+        try await run(executable: executable, arguments: arguments, timeout: timeout)
+    }
+
     /// Runners that can't set a child environment ignore it.
     func run(executable: String, arguments: [String], environment _: [String: String], timeout: TimeInterval) async throws -> LeoProcessResult {
         try await run(executable: executable, arguments: arguments, timeout: timeout)
@@ -44,7 +52,26 @@ struct LeoProcessRunner: LeoProcessRunning {
     }
 
     func run(executable: String, arguments: [String], environment: [String: String], timeout: TimeInterval) async throws -> LeoProcessResult {
+        try await run(
+            executable: executable, arguments: arguments, environment: environment, timeout: timeout,
+            state: LeoProcessRunState(scheduler: scheduler)
+        )
+    }
+
+    func runTerminatingOnCancel(executable: String, arguments: [String], timeout: TimeInterval) async throws -> LeoProcessResult {
+        let state = LeoProcessRunState(scheduler: scheduler)
+        return try await withTaskCancellationHandler {
+            try await run(executable: executable, arguments: arguments, environment: [:], timeout: timeout, state: state)
+        } onCancel: {
+            state.cancel()
+        }
+    }
+
+    private func run(
+        executable: String, arguments: [String], environment: [String: String], timeout: TimeInterval, state: LeoProcessRunState
+    ) async throws -> LeoProcessResult {
         try await withCheckedThrowingContinuation { continuation in
+            state.begin(continuation)
             DispatchQueue.global(qos: .userInitiated).async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
@@ -56,21 +83,24 @@ struct LeoProcessRunner: LeoProcessRunning {
             let stderr = Pipe()
             process.standardOutput = stdout
             process.standardError = stderr
-            let state = LeoProcessRunState(continuation: continuation, scheduler: scheduler)
             process.terminationHandler = { process in
                 state.finished(status: process.terminationStatus)
             }
             state.startTimeout(after: timeout, process: process)
+            do {
+                try state.launch(process)
+            } catch is CancellationError {
+                state.failed(CancellationError())
+                return
+            } catch {
+                state.failed(LeoDaemonError.transport("Cannot run \(executable): \(error.localizedDescription)"))
+                return
+            }
             DispatchQueue.global(qos: .userInitiated).async {
                 state.read(stdout.fileHandleForReading, isStandardOutput: true)
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 state.read(stderr.fileHandleForReading, isStandardOutput: false)
-            }
-            do {
-                try process.run()
-            } catch {
-                state.failed(LeoDaemonError.transport("Cannot run \(executable): \(error.localizedDescription)"))
             }
             }
         }
@@ -86,7 +116,7 @@ struct LeoProcessRunner: LeoProcessRunning {
 /// forced completion just stops waiting on them.
 private final class LeoProcessRunState: @unchecked Sendable {
     private let lock = NSLock()
-    private let continuation: CheckedContinuation<LeoProcessResult, Error>
+    private var continuation: CheckedContinuation<LeoProcessResult, Error>?
     private let scheduler: LeoProcessScheduler
     private var stdout = Data()
     private var stderr = Data()
@@ -94,10 +124,39 @@ private final class LeoProcessRunState: @unchecked Sendable {
     private var status: Int32?
     private var timedOut = false
     private var completed = false
+    private var cancelled = false
+    private var launched: Process?
 
-    init(continuation: CheckedContinuation<LeoProcessResult, Error>, scheduler: LeoProcessScheduler) {
-        self.continuation = continuation
+    init(scheduler: LeoProcessScheduler) {
         self.scheduler = scheduler
+    }
+
+    func begin(_ continuation: CheckedContinuation<LeoProcessResult, Error>) {
+        lock.withLock { self.continuation = continuation }
+    }
+
+    /// Under the lock, so a cancel lands either before (nothing is launched)
+    /// or after (the child is terminated).
+    func launch(_ process: Process) throws {
+        try lock.withLock {
+            guard !cancelled else { throw CancellationError() }
+            try process.run()
+            launched = process
+        }
+    }
+
+    /// Terminates the child, escalating like a timeout. The call then ends as
+    /// soon as the child has exited, without waiting on its pipes.
+    func cancel() {
+        let running = lock.withLock { () -> Process? in
+            guard !completed, !cancelled else { return nil }
+            cancelled = true
+            return launched
+        }
+        guard let running else { return }
+        running.terminate()
+        escalateAfterGracePeriod(process: running)
+        lock.withLock { completeIfReady() }
     }
 
     func startTimeout(after timeout: TimeInterval, process: Process) {
@@ -145,32 +204,31 @@ private final class LeoProcessRunState: @unchecked Sendable {
     }
 
     func failed(_ error: Error) {
-        lock.lock()
-        guard !completed else { lock.unlock(); return }
-        completed = true
-        lock.unlock()
-        continuation.resume(throwing: error)
+        lock.withLock { complete(.failure(error)) }
     }
 
-    /// Forces completion (always as `.timeout`) once the post-SIGKILL drain
+    /// Forces completion (as `.timeout`, or cancelled) once the post-SIGKILL drain
     /// grace period has elapsed, regardless of whether the pipe readers
     /// have reached EOF -- a lingering grandchild holding a pipe open must
     /// never hang the caller forever.
     private func forceComplete() {
-        lock.lock()
-        guard !completed else { lock.unlock(); return }
-        completed = true
-        lock.unlock()
-        continuation.resume(throwing: LeoDaemonError.timeout)
+        lock.withLock { complete(.failure(cancelled ? CancellationError() : LeoDaemonError.timeout)) }
     }
 
     /// Called with the lock held.
     private func completeIfReady() {
-        guard !completed, readersRemaining == 0, let status else { return }
-        completed = true
-        let result: Result<LeoProcessResult, Error> = timedOut
+        guard let status, cancelled || readersRemaining == 0 else { return }
+        if cancelled { return complete(.failure(CancellationError())) }
+        complete(timedOut
             ? .failure(LeoDaemonError.timeout)
-            : .success(LeoProcessResult(stdout: stdout, stderr: stderr, status: status))
-        continuation.resume(with: result)
+            : .success(LeoProcessResult(stdout: stdout, stderr: stderr, status: status)))
+    }
+
+    /// Called with the lock held. Only the first completion counts.
+    private func complete(_ result: Result<LeoProcessResult, Error>) {
+        guard !completed else { return }
+        completed = true
+        launched = nil
+        continuation?.resume(with: result)
     }
 }
