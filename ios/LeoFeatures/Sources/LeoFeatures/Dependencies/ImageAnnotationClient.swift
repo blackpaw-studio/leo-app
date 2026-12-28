@@ -33,9 +33,11 @@ extension ImageAnnotationClient: DependencyKey {
             }
         },
         discard: { file in
-            let folder = file.deletingLastPathComponent()
+            let folder = file.deletingLastPathComponent().standardizedFileURL
+            let name = folder.lastPathComponent
             // Only ever a folder `export` made.
-            guard folder.lastPathComponent.hasPrefix(folderPrefix) else { return }
+            guard name.hasPrefix(folderPrefix), UUID(uuidString: String(name.dropFirst(folderPrefix.count))) != nil,
+                  folder.deletingLastPathComponent().path == URL.temporaryDirectory.standardizedFileURL.path else { return }
             try? FileManager.default.removeItem(at: folder)
         }
     )

@@ -320,6 +320,9 @@ public struct ChatThread {
                 let deliver = delivery(outgoing, replyTo: state.replyTo, state: state)
                 return .run { send in await send(.sendResponse(Result { try await deliver() })) }
 
+            case .composer(.delegate(.removed(let file))):
+                return discardExports(of: [file], state: state)
+
             case .composer, .infoButtonTapped, .strip, .terminal:
                 return .none
 
@@ -428,9 +431,11 @@ public struct ChatThread {
                 return discardExports(of: sent, state: state)
 
             case .sendResponse(.failure(let error)):
+                let files = state.composer.sending?.files ?? []
                 state.composer.sending = nil
                 state.alert = Self.failureAlert(title: String(localized: "Couldn't Send"), message: error.localizedDescription)
-                return .none
+                // Those removed while it was sending; the rest are still attached.
+                return discardExports(of: files, state: state)
 
             case .taskFilterChanged(let task):
                 guard task != state.taskFilter else { return .none }

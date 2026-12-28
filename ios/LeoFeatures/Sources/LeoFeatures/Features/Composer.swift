@@ -122,6 +122,8 @@ public struct Composer {
 
         @CasePathable
         public enum Delegate {
+            /// An annotated image was taken out; its file may have no use now.
+            case removed(ChatFile)
             case send(Outgoing)
         }
     }
@@ -235,8 +237,8 @@ public struct Composer {
                 return .none
 
             case .removeAttachmentTapped(let id):
-                state.attachments.remove(id: id)
-                return .none
+                guard let file = state.attachments.remove(id: id), file.annotated != nil else { return .none }
+                return .send(.delegate(.removed(file)))
 
             case .sendButtonTapped:
                 guard let outgoing = state.beginSend() else { return .none }

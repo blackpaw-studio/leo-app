@@ -244,6 +244,92 @@ struct ChatThreadAnnotationTests {
         #expect(store.state.annotatorExit == .toOrigin)
     }
 
+    // MARK: Deleting exports
+
+    @Test func removingAnAnnotatedImageDeletesItsExportAndNothingOfTheUsers() async {
+        let traffic = Traffic()
+        var state = ChatThreadTests.state()
+        state.composer.attachments = [Self.annotated(1), Self.log]
+        let store = Self.store(state, traffic: traffic)
+        store.exhaustivity = .off
+        await store.send(\.composer.removeAttachmentTapped, UUID(1))
+        await store.send(\.composer.removeAttachmentTapped, Self.log.id)
+        await store.finish()
+        #expect(store.state.composer.attachments.isEmpty)
+        #expect(traffic.discarded.value == [Self.annotated(1).url])
+    }
+
+    @Test(arguments: [false, true])
+    func anImageRemovedWhileItIsSendingIsDeletedWhenTheSendEnds(sendFails: Bool) async {
+        let (gate, traffic) = (Gate(), Traffic())
+        var state = ChatThreadTests.state()
+        state.composer.attachments = [Self.annotated(1)]
+        let store = Self.store(state, traffic: traffic, sendFails: sendFails)
+        store.exhaustivity = .off
+        let upload = store.dependencies.chatClient.upload
+        store.dependencies.chatClient.upload = { connection, file in
+            await gate.wait()
+            return try await upload(connection, file)
+        }
+        await store.send(.composer(.sendButtonTapped))
+        await gate.reached()
+        await store.send(\.composer.removeAttachmentTapped, UUID(1))
+        #expect(traffic.discarded.value.isEmpty)
+        gate.open()
+        await store.receive(\.sendResponse)
+        await store.finish()
+        #expect(traffic.discarded.value == [Self.annotated(1).url])
+    }
+
+    @Test func aFailedMessageKeepsItsImages() async {
+        let traffic = Traffic()
+        var state = ChatThreadTests.state()
+        state.composer.attachments = [Self.annotated(1)]
+        let store = Self.store(state, traffic: traffic, sendFails: true)
+        store.exhaustivity = .off
+        await store.send(.composer(.sendButtonTapped))
+        await store.receive(\.sendResponse.failure)
+        await store.finish()
+        #expect(store.state.composer.attachments == [Self.annotated(1)])
+        #expect(traffic.discarded.value.isEmpty)
+    }
+
+    @Test func anImageRemovedWhileItIsEditedAgainIsDeletedWhenTheEditorCloses() async {
+        let traffic = Traffic()
+        var state = Self.editing(origin: .composer(UUID(1)))
+        state.composer.attachments = [Self.annotated(1)]
+        let store = Self.store(state, traffic: traffic)
+        store.exhaustivity = .off
+        await store.send(\.composer.removeAttachmentTapped, UUID(1))
+        await store.finish()
+        #expect(traffic.discarded.value.isEmpty)
+
+        await store.send(\.annotator.cancelTapped)
+        await store.receive(\.annotator.delegate.closed)
+        await store.finish()
+        #expect(store.state.annotator == nil)
+        #expect(traffic.discarded.value.map { $0.deletingLastPathComponent() } == [ImageAnnotationAttachment.make().source.url.deletingLastPathComponent()])
+    }
+
+    @Test func onlyAFolderAnExportMadeIsEverDeleted() async throws {
+        let files = FileManager.default
+        let root = URL.temporaryDirectory.appending(path: "discard-\(UUID().uuidString)")
+        let own = URL.temporaryDirectory.appending(path: "annotated-\(UUID().uuidString)/annotated.png")
+        // The user's: beside the exports, and in folders that only look like one.
+        let others = [
+            root.appending(path: "page.png"), root.appending(path: "annotated-\(UUID().uuidString)/page.png"),
+            URL.temporaryDirectory.appending(path: "annotated-trip-\(UUID().uuidString)/page.png")
+        ]
+        defer { for url in others { try? files.removeItem(at: url.deletingLastPathComponent()) } }
+        for url in [own] + others {
+            try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([1]).write(to: url)
+        }
+        for url in [own] + others { await ImageAnnotationClient.liveValue.discard(url) }
+        #expect(!files.fileExists(atPath: own.deletingLastPathComponent().path))
+        #expect(others.allSatisfy { files.fileExists(atPath: $0.path) })
+    }
+
     // MARK: What the composer sends
 
     @Test func aMessageOfOnlyAnnotatedImagesSaysSo() async {

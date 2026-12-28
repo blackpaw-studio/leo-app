@@ -29,10 +29,11 @@ extension ChatThread {
             return .none
 
         case .annotator(.presented(.delegate(.update(let id, let export)))):
+            let editor = state.annotator
             let replaced = state.composer.updateAnnotated(id, with: ChatFile(id: uuid(), export: export))
             state.composerFocusRequests += 1
             state.closeAnnotator(.toThread)
-            return discardExports(of: replaced.map { [$0] } ?? [], state: state)
+            return replaced.map { discardExports(of: [$0], state: state) } ?? discardReedited(editor, state: state)
 
         case .annotator(.presented(.delegate(.send(let export, let caption)))):
             let outgoing = Composer.Outgoing(
@@ -61,19 +62,29 @@ extension ChatThread {
             return .none
 
         case .annotator(.presented(.delegate(.closed))), .annotator(.presented(.discardPrompt(.presented(.discard)))):
+            let editor = state.annotator
             state.closeAnnotator(.toOrigin)
-            return .cancel(id: CancelID.annotationSend)
+            return .merge(.cancel(id: CancelID.annotationSend), discardReedited(editor, state: state))
 
         default:
             return .none
         }
     }
 
-    /// Deletes exported files that left the composer, except any a send in
-    /// flight still needs.
+    /// Deletes those exports of `files` nothing needs any more; whatever
+    /// still does asks again when it is done.
     func discardExports(of files: [ChatFile], state: State) -> Effect<Action> {
-        let inUse = Set((state.composer.sending?.files ?? []).map(\.id))
-        let urls = files.filter { $0.annotated != nil && !inUse.contains($0.id) }.map(\.url)
+        discard(files.filter { $0.annotated != nil && !state.isInUse($0.id) }.map(\.url))
+    }
+
+    /// Deletes the export a closed editor was opened on, if its attachment
+    /// has left the composer meanwhile.
+    private func discardReedited(_ editor: ImageAnnotator.State?, state: State) -> Effect<Action> {
+        guard let editor, case .composer(let id) = editor.origin, !state.isInUse(id) else { return .none }
+        return discard([editor.source.url])
+    }
+
+    private func discard(_ urls: [URL]) -> Effect<Action> {
         guard !urls.isEmpty else { return .none }
         return .run { [imageAnnotation] _ in
             for url in urls { await imageAnnotation.discard(url) }
@@ -85,6 +96,12 @@ extension ChatThread.State {
     fileprivate mutating func open(_ editor: ImageAnnotator.State) {
         annotatorExit = .toOrigin
         annotator = editor
+    }
+
+    /// Whether the draft, a send in flight or an open re-edit has the file.
+    fileprivate func isInUse(_ id: ChatFile.ID) -> Bool {
+        composer.attachments[id: id] != nil || composer.sending?.files.contains { $0.id == id } == true
+            || annotator?.origin == .composer(id)
     }
 
     mutating func closeAnnotator(_ exit: ChatThread.AnnotatorExit) {
