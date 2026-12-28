@@ -29,7 +29,27 @@ import LeoKit
         let count: Int
     }
 
+    /// An image being annotated. It takes the viewer's place.
+    struct Editor {
+        let model: LeoImageAnnotatorModel
+        let isFullWindow: Bool
+        /// The open file it took over from, which Cancel brings back; nil
+        /// when it was opened from the thread or the composer.
+        fileprivate let cameFrom: Viewed?
+    }
+
+    /// An open file with the means to step through its gallery.
+    fileprivate struct Viewed {
+        let shown: Shown
+        let downloadGalleryItem: ((LeoChatAttachment) async -> URL?)?
+    }
+
     @Published private(set) var shown: Shown?
+    /// Each agent's open editor. One stays here, out of sight, while another
+    /// agent or the terminal is on screen, so no marks are lost.
+    @Published private(set) var editors: [LeoAgentID: Editor] = [:]
+    /// The agent whose chat is on screen; nil while there is only a terminal.
+    @Published private var chatOnScreen: LeoAgentID?
 
     private let access: any LeoFileAccess
     private let openExternally: @MainActor (URL) -> Void
@@ -127,13 +147,12 @@ import LeoKit
         return shown.document
     }
 
-    var isFullWindow: Bool {
-        if case .fullWindow = shown?.presentation { return true }
-        return false
-    }
+    /// Whether a file or an editor covers the window.
+    var isFullWindow: Bool { fullWindowDocument != nil || editorOnScreen?.isFullWindow == true }
 
     var fullWindowDocument: LeoChatViewerDocument? {
-        isFullWindow ? shown?.document : nil
+        guard case .fullWindow = shown?.presentation else { return nil }
+        return shown?.document
     }
 
     /// Expands the in-pane viewer over the window.
@@ -156,6 +175,7 @@ import LeoKit
         return true
     }
 
+    /// Closes the open file. An open editor is not a file: it stays with its agent.
     func close() {
         token += 1
         pendingAgent = nil
@@ -170,6 +190,50 @@ import LeoKit
     func agentChanged(to agent: LeoAgentID?) {
         guard let owner = pendingAgent ?? shown?.agent, owner != agent else { return }
         close()
+    }
+
+    // MARK: Image editor
+
+    func editor(for agent: LeoAgentID?) -> Editor? { agent.flatMap { editors[$0] } }
+
+    var editorOnScreen: Editor? { editor(for: chatOnScreen) }
+
+    func isChatOnScreen(_ agent: LeoAgentID) -> Bool { chatOnScreen == agent }
+
+    /// `agent`'s chat is on screen now (nil: none is). Only its editor shows.
+    func chatOnScreenChanged(to agent: LeoAgentID?) {
+        if chatOnScreen != agent { chatOnScreen = agent }
+    }
+
+    /// Opens the editor `prepare` makes in place of the open file, or over
+    /// the thread when there is none. Closing, an agent switch or a later
+    /// open while `prepare` runs cancels it; an agent has one editor at a time.
+    func annotate(for agent: LeoAgentID, prepare: () async -> LeoImageAnnotatorModel?) async {
+        guard editors[agent] == nil else { return }
+        token += 1
+        let mine = token
+        pendingAgent = agent
+        pendingIndex = nil
+        guard let model = await prepare(), mine == token, editors[agent] == nil else { return settle(mine) }
+        let cameFrom = shown.map { Viewed(shown: $0, downloadGalleryItem: downloadGalleryItem) }
+        let fullWindow = cameFrom == nil ? opensImagesFullWindow() : isFullWindow
+        let finished = model.onFinish
+        model.onFinish = { [weak self, weak model] outcome in
+            if let self, let model { remove(model, of: agent, outcome: outcome) }
+            finished(outcome)
+        }
+        close()
+        editors[agent] = Editor(model: model, isFullWindow: fullWindow, cameFrom: cameFrom)
+    }
+
+    /// Cancel goes back to the file the editor was opened from. Finishing
+    /// closes that too, so the thread shows the result.
+    private func remove(_ model: LeoImageAnnotatorModel, of agent: LeoAgentID, outcome: LeoImageAnnotatorModel.Outcome) {
+        guard let editor = editors[agent], editor.model === model else { return }
+        editors[agent] = nil
+        guard outcome == .cancelled, let viewed = editor.cameFrom, chatOnScreen == agent else { return }
+        downloadGalleryItem = viewed.downloadGalleryItem
+        shown = viewed.shown
     }
 
     /// Open `mine` has finished waiting; a newer open keeps its own claim.

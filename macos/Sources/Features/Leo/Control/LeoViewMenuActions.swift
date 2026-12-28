@@ -26,9 +26,10 @@ enum LeoViewMenuActions {
         session.choose(.chat, for: agent)
     }
 
-    /// Message Agent works whenever an agent is shown.
+    /// Message Agent works whenever an agent is shown, unless a full-window
+    /// image editor covers the composer it would focus.
     static func canMessage(in session: LeoWindowSession) -> Bool {
-        session.shownAgent != nil
+        session.shownAgent != nil && session.chatViewer.editorOnScreen?.isFullWindow != true
     }
 
     /// What the toolbar's switch shows for the agent on screen (nothing lit

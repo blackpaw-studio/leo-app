@@ -407,7 +407,9 @@ struct LeoWindowVisibilityState: Equatable {
     }
 
     /// Agents ▸ Find Agent…: show the sidebar if hidden and focus its filter.
+    /// A full-window image editor covers the sidebar and isn't closed for it.
     func requestSearchFocus() {
+        if chatViewer.editorOnScreen?.isFullWindow == true { return NSSound.beep() }
         chatViewer.exitFullWindow()
         if !isSidebarVisible { setSidebarVisible(true) }
         searchFocusRequest += 1
