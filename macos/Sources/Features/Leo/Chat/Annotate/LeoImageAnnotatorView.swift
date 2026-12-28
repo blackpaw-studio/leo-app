@@ -10,6 +10,9 @@ struct LeoImageAnnotatorView: View {
     let refusal: () -> String?
     @State private var loaded: Loaded?
     @State private var canvasFocusRequest = 0
+    @FocusState private var isCaptionFocused: Bool
+    /// Whether the caption had the keyboard when the export or send began.
+    @State private var captionHadFocus = false
 
     private enum Loaded {
         case image(CGImage)
@@ -22,12 +25,17 @@ struct LeoImageAnnotatorView: View {
             Divider()
             canvas
             Divider()
-            LeoAnnotatorFinishBar(model: model, refusal: refusal)
+            LeoAnnotatorFinishBar(
+                model: model, refusal: refusal, isCaptionFocused: $isCaptionFocused,
+                willFinish: { captionHadFocus = $0 })
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onExitCommand { model.escape() }
         .onAppear(perform: takeFocus)
         .onChange(of: session.chatFocusRequest) { _ in takeFocus() }
+        .onChange(of: model.phase) { phase in
+            if case .failed = phase { restoreFocus() }
+        }
         // A question left up when its agent goes away isn't asked on return.
         .onDisappear { model.isConfirmingDiscard = false }
         .task(id: model.source.url) { loaded = await Self.load(model.source.url) }
@@ -57,6 +65,23 @@ struct LeoImageAnnotatorView: View {
 
     private func takeFocus() {
         if session.takeChatFocusRequest() { canvasFocusRequest += 1 }
+    }
+
+    /// After a failure the keyboard goes back to the caption or the canvas,
+    /// unless the user has put it somewhere else since.
+    private func restoreFocus() {
+        // The caption can take it only once this update has turned it on again.
+        DispatchQueue.main.async {
+            if let window = session.window, window.firstResponder !== window { return }
+            let canType = Self.canFocusText(in: session.window, keyWindow: NSApp.keyWindow)
+            if captionHadFocus, canType { isCaptionFocused = true } else { canvasFocusRequest += 1 }
+        }
+    }
+
+    /// SwiftUI's text fields share one field editor across windows, so
+    /// focusing one here would stop typing in the window the user went to.
+    static func canFocusText(in window: NSWindow?, keyWindow: NSWindow?) -> Bool {
+        keyWindow == nil || keyWindow === window
     }
 
     /// The limits are checked again here: the file may have changed since it

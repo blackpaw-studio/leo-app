@@ -4,6 +4,7 @@ import SwiftUI
 /// Tools and colors over the image, with Cancel and the history buttons.
 struct LeoAnnotatorToolBar: View {
     @ObservedObject var model: LeoImageAnnotatorModel
+    @Environment(\.colorScheme) private var colorScheme
 
     private var editing: ImageAnnotationEditing { model.editing }
     private var pickedColor: ImageAnnotationColor { editing.textEntry?.color ?? editing.color }
@@ -50,7 +51,7 @@ struct LeoAnnotatorToolBar: View {
                 let isPicked = pickedColor == color
                 Button { model.edit { $0.picking(color) } } label: {
                     Circle().fill(Color(cgColor: color.cgColor))
-                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 0.5))
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(rimOpacity(of: color)), lineWidth: 0.5))
                         .frame(width: 13, height: 13)
                         .padding(2.5)
                         .overlay(Circle().strokeBorder(isPicked ? Color.accentColor : Color.clear, lineWidth: 2))
@@ -65,6 +66,11 @@ struct LeoAnnotatorToolBar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Colors")
+    }
+
+    /// Black needs a brighter rim to show on a dark bar.
+    private func rimOpacity(of color: ImageAnnotationColor) -> Double {
+        color == .black && colorScheme == .dark ? 0.7 : 0.25
     }
 
     private var history: some View {
@@ -84,6 +90,10 @@ struct LeoAnnotatorFinishBar: View {
     @ObservedObject var model: LeoImageAnnotatorModel
     /// Why the agent can't take a message now, if it can't.
     let refusal: () -> String?
+    let isCaptionFocused: FocusState<Bool>.Binding
+    /// Called just before an export or send turns the bar off, which takes
+    /// the keyboard from the caption, with whether the caption has it.
+    let willFinish: (_ captionHasFocus: Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -113,7 +123,7 @@ struct LeoAnnotatorFinishBar: View {
 
     private var addToMessage: some View {
         HStack(spacing: 8) {
-            Button("Add to Message") { Task { await model.addToMessage() } }
+            Button("Add to Message", action: add)
                 .disabled(!model.canFinish)
                 .fixedSize()
             Text("Keep writing in the chat").font(.callout).foregroundStyle(.secondary).lineLimit(1)
@@ -124,8 +134,9 @@ struct LeoAnnotatorFinishBar: View {
         HStack(spacing: 8) {
             TextField("Caption (optional)", text: $model.caption)
                 .textFieldStyle(.roundedBorder)
-                .onSubmit(send)
-            Button(action: send) {
+                .focused(isCaptionFocused)
+                .onSubmit { send(captionHasFocus: true) }
+            Button { send(captionHasFocus: isCaptionFocused.wrappedValue) } label: {
                 Text(sendTitle).opacity(model.phase == .sending ? 0 : 1)
                     .overlay { if model.phase == .sending { ProgressView().controlSize(.small) } }
             }
@@ -146,13 +157,19 @@ struct LeoAnnotatorFinishBar: View {
         HStack(spacing: 8) {
             Text("Updates the attachment").font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 8)
-            Button("Update") { Task { await model.addToMessage() } }
+            Button("Update", action: add)
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.canFinish)
         }
     }
 
-    private func send() {
+    private func add() {
+        willFinish(isCaptionFocused.wrappedValue)
+        Task { await model.addToMessage() }
+    }
+
+    private func send(captionHasFocus: Bool) {
+        willFinish(captionHasFocus)
         let refusal = refusal()
         Task { await model.send(refusal: refusal) }
     }
@@ -238,7 +255,7 @@ extension ImageAnnotationTool {
     var symbol: String {
         switch self {
         case .select: "cursorarrow"
-        case .pen: "pencil"
+        case .pen: "pencil.tip"
         case .arrow: "arrow.up.right"
         case .box: "rectangle"
         case .text: "textformat"

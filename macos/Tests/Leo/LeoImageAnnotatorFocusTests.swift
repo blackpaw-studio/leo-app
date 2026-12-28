@@ -6,24 +6,39 @@ import Testing
 @testable import LeoKit
 
 /// Where the keyboard goes as the image editor opens and closes in the chat
-/// pane, and Escape from the caption.
-@MainActor final class LeoImageAnnotatorFocusTests {
+/// pane, and Escape from the caption. Serialized, and focus is checked as it
+/// is given: SwiftUI's text fields share one field editor in the app, so a
+/// field focused by another test takes it away again.
+@MainActor @Suite(.serialized) final class LeoImageAnnotatorFocusTests {
     private static let alpha = LeoAgentID(host: .local, name: "alpha")
 
     private final class KeyableWindow: NSWindow {
         override var canBecomeKey: Bool { true }
+        var focusedFields: [NSTextField] = []
+
+        override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+            let isTaken = super.makeFirstResponder(responder)
+            if isTaken, let field = responder as? NSTextField { focusedFields.append(field) }
+            return isTaken
+        }
     }
 
     private let folder = FileManager.default.temporaryDirectory.appending(path: "leo-annotator-focus-\(UUID().uuidString)")
-    private let session = LeoWindowSession(defaults: LeoInMemoryDefaults())
+    private let client = FakeChatClient()
+    private let chat: LeoChatPaneModel
+    private let session: LeoWindowSession
     private let window = KeyableWindow(
         contentRect: NSRect(x: -6000, y: -6000, width: 360, height: 520), styleMask: .borderless, backing: .buffered, defer: false)
+
+    init() {
+        session = LeoWindowSession(window: window, defaults: LeoInMemoryDefaults())
+        chat = LeoChatPaneModel(clients: [.local: client], recorder: FakeVoiceRecorder(), attachmentDirectory: folder)
+    }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
     /// The pane with the editor open on a small image.
     private func openEditor() async throws -> LeoImageAnnotatorModel {
-        let chat = LeoChatPaneModel(clients: [.local: FakeChatClient()], recorder: FakeVoiceRecorder(), attachmentDirectory: folder)
         let row = LeoAgentRow(host: .local, name: "alpha", template: nil, status: .running, activity: .idle, actionDetail: nil)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(
@@ -47,10 +62,6 @@ import Testing
         try #require(condition())
     }
 
-    private var focusedField: NSTextField? {
-        (window.firstResponder as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSTextField : nil }
-    }
-
     private func field(placeholder: String, in view: NSView) -> NSTextField? {
         if let field = view as? NSTextField, field.isEditable, field.placeholderString == placeholder { return field }
         return view.subviews.lazy.compactMap { self.field(placeholder: placeholder, in: $0) }.first
@@ -61,7 +72,7 @@ import Testing
         let model = try await openEditor()
         model.edit { $0.adding(AnnotationFixture.boxShape, id: UUID()) }
         await model.addToMessage()
-        try await wait { self.focusedField != nil }
+        try await wait { !self.window.focusedFields.isEmpty }
         #expect(session.chatViewer.editorOnScreen == nil)
         #expect(session.chatViewer.shown == nil)
     }
@@ -76,5 +87,51 @@ import Testing
         try #require(window.firstResponder as? NSTextView).doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         #expect(model.isConfirmingDiscard)
         model.isConfirmingDiscard = false
+    }
+
+    /// The bar is off while it sends, which takes the keyboard away.
+    @Test(arguments: [false, true])
+    func aFailedSendGivesTheKeyboardBackToWhatHadIt(fromCaption: Bool) async throws {
+        defer { window.close() }
+        await client.failUploads("Check the connection.")
+        let model = try await openEditor()
+        model.edit { $0.adding(AnnotationFixture.boxShape, id: UUID()) }
+        let content = try #require(window.contentView)
+        let caption = try #require(field(placeholder: "Caption (optional)", in: content))
+        if fromCaption {
+            window.makeFirstResponder(caption)
+            try #require(window.firstResponder as? NSTextView).insertNewline(nil)
+            window.focusedFields = []
+        } else {
+            await model.send(refusal: nil)
+        }
+        try await wait { if case .failed = model.phase { true } else { false } }
+        if fromCaption {
+            try await wait { self.window.focusedFields.last === caption }
+        } else {
+            try await wait { self.window.firstResponder is LeoImageAnnotationOverlayView }
+        }
+    }
+
+    @Test func aFailedSendLeavesTypingInAnotherWindowAlone() {
+        let other = NSWindow()
+        #expect(!LeoImageAnnotatorView.canFocusText(in: window, keyWindow: other))
+        #expect(LeoImageAnnotatorView.canFocusText(in: window, keyWindow: window))
+    }
+
+    @Test func removingAnImageBeingReEditedLeavesTheEditorItsOwnCopy() async throws {
+        defer { window.close() }
+        let first = try await openEditor()
+        first.edit { $0.adding(AnnotationFixture.boxShape, id: UUID()) }
+        await first.addToMessage()
+        let file = try #require(chat.draft(for: Self.alpha).files.first)
+        session.reopenAnnotated(file, for: Self.alpha, in: chat)
+        chat.removeFile(file.id)
+        #expect(!FileManager.default.fileExists(atPath: file.url.path))
+        try await wait { self.session.chatViewer.editorOnScreen != nil }
+        let second = try #require(session.chatViewer.editorOnScreen).model
+        #expect(FileManager.default.fileExists(atPath: second.source.url.path))
+        await second.addToMessage()
+        #expect(chat.draft(for: Self.alpha).files.count == 1)
     }
 }
