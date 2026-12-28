@@ -125,12 +125,11 @@ enum LeoMenuCommands {
     static func canJumpToNextNeedingAttention(hasLeoSession: Bool, hasTarget: Bool) -> Bool { hasLeoSession && hasTarget }
 
     /// Agents ▸ Reconnect (⇧⌘R): the sidebar's Retry, whenever the
-    /// sidebar offers one and it isn't already running.
+    /// sidebar offers one, a retry in flight included (it may be stuck).
     static func canReconnect(hasLeoSession: Bool, connectivity: LeoConnectivity) -> Bool {
         guard hasLeoSession else { return false }
         switch connectivity {
-        case .disconnected(_, let isRetrying): return !isRetrying
-        case .failed: return true
+        case .disconnected, .failed: return true
         case .loading, .connected: return false
         }
     }
@@ -141,13 +140,10 @@ enum LeoMenuCommands {
         hasLeoSession && !machinesToReconnect(machines).isEmpty
     }
 
-    /// The machines ⇧⌘R reconnects: every one that isn't connected, in
-    /// order, including one still connecting -- but not one whose Retry is
-    /// already in flight.
+    /// The machines ⇧⌘R reconnects: every one that is down, in order. A first
+    /// connect is left alone: its ssh may be waiting on a signature prompt.
     static func machinesToReconnect(_ machines: [(host: LeoHostID, connectivity: LeoConnectivity)]) -> [LeoHostID] {
-        machines.filter { machine in
-            machine.connectivity == .loading || canReconnect(hasLeoSession: true, connectivity: machine.connectivity)
-        }.map(\.host)
+        machines.filter { canReconnect(hasLeoSession: true, connectivity: $0.connectivity) }.map(\.host)
     }
 
     private static func enabled(_ context: AgentContext, _ pick: (LeoRowActionAvailability) -> Bool) -> Bool {

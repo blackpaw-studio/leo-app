@@ -187,10 +187,8 @@ private struct LeoAgentPaletteRowView: View {
                 .accessibilityLabel(banner.reasonHelp)
         }
         Spacer(minLength: 8)
-        if !banner.isRetrying {
-            Button("Retry", action: retry)
-                .buttonStyle(.borderless)
-        }
+        Button("Retry", action: retry)
+            .buttonStyle(.borderless)
     }
 
     @ViewBuilder private func statusContent(text: String, hint: String?, canRetry: Bool, retry: @escaping () -> Void) -> some View {

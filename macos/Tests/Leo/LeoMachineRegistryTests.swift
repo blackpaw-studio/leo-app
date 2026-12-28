@@ -425,27 +425,37 @@ import Testing
         registry.shutdown()
     }
 
-    @Test func reconnectUnavailableRetriesEveryMachineThatIsNotConnected() async throws {
+    /// ⇧⌘R and a banner's Retry: every machine that is down, including one
+    /// whose retry is in flight, but neither a connected one nor one still on
+    /// its first connect.
+    @Test func reconnectUnavailableRetriesOnlyMachinesThatHaveFailed() async throws {
         let defaults = LeoInMemoryDefaults()
-        try Support.save([Support.host("a"), Support.host("b"), Support.host("c")], to: defaults)
+        try Support.save([Support.host("a"), Support.host("b"), Support.host("c"), Support.host("d")], to: defaults)
         let tunnels = LeoFakeTunnels()
-        tunnels.script("evan@b", .fails("refused"))
-        tunnels.script("evan@c", .hangs, .ready)
-        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels)
+        tunnels.script("evan@b", .fails("refused"), .hangs, .ready)
+        tunnels.script("evan@c", .hangs)
+        tunnels.script("evan@d", .fails("refused"))
+        let sleeper = LeoManualSleeper()
+        let registry = LeoMachineRegistry.isolatedForTesting(defaults: defaults, tunnels: tunnels, sleeper: sleeper)
         registry.start(flavor: .socketEvents)
         try await until { @MainActor in
-            registry.status(for: .remote("a")) == .connected
-                && registry.status(for: .remote("b")) == .failed("refused")
+            registry.status(for: .remote("a")) == .connected && sleeper.pendingCount == 2
                 && tunnels.tunnels("evan@c").count == 1
         }
+        sleeper.fireAll()
+        try await until("b's retry never hung") { @MainActor in
+            tunnels.tunnels("evan@b").count == 2 && sleeper.pendingCount == 1
+        }
+        let untouched = [LeoHostID.local, .remote("a"), .remote("c")].map(registry.generation(for:))
+        let dTunnels = tunnels.tunnels("evan@d").count
 
         registry.reconnectUnavailable()
 
-        try await until("b and c were never retried") {
-            tunnels.tunnels("evan@b").count == 2 && tunnels.tunnels("evan@c").count == 2
+        #expect([LeoHostID.local, .remote("a"), .remote("c")].map(registry.generation(for:)) == untouched)
+        try await until("b and d were never restarted") {
+            tunnels.tunnels("evan@b").count == 3 && tunnels.tunnels("evan@d").count == dTunnels + 1
         }
-        try await until { @MainActor in registry.status(for: .remote("c")) == .connected }
-        #expect(tunnels.tunnels("evan@a").count == 1)
+        try await until { @MainActor in registry.status(for: .remote("b")) == .connected }
         registry.shutdown()
     }
 

@@ -13,8 +13,11 @@ import LeoKit
 ///
 /// Every teardown chains onto one barrier (`retiring`), and a connect
 /// attempt awaits that barrier before it launches ssh (the home lookup or the
-/// tunnel): a rapid reconnect can never have two children alive at once, so
-/// never two signature requests pending.
+/// tunnel): a rapid reconnect never has two of this connection's ssh children
+/// alive at once. That is not quite "never two signature requests pending".
+/// `Process.terminate()` signals ssh's process group, a ProxyJump/ProxyCommand
+/// child included, but a proxy child that ignores SIGTERM or leaves the group
+/// outlives ssh (SIGKILL reaches ssh alone) and may still be asking. Accepted.
 @MainActor final class LeoMachineConnection {
     enum Target: Equatable {
         case local
@@ -83,10 +86,12 @@ import LeoKit
     /// Starts a fresh attempt, replacing any in flight. This Mac publishes
     /// `.connected` at once; a remote tears its previous tunnel down (off
     /// the main actor) and then connects. Never blocks the caller.
-    func connect() {
+    /// `userPresent` is true for an attempt the user's own action started
+    /// (Reconnect, or coming back to Leo); nil reads the attention state.
+    func connect(userPresent: Bool? = nil) {
         guard !isShutDown else { return }
         generation = nextGeneration()
-        startedWithUserPresent = attention.isUserPresent
+        startedWithUserPresent = userPresent ?? attention.isUserPresent
         let myGeneration = generation
         let barrier = beginTeardown()
         guard case .remote(let configuration) = target else {

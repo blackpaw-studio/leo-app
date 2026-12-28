@@ -77,6 +77,76 @@ struct LeoProcessRunnerTests {
         scheduler.fireNext()
     }
 
+    /// Cancelling escalates like a timeout does, on the same scheduler.
+    @Test func cancellingEscalatesToSIGKILLWhenTheProcessIgnoresSIGTERM() async throws {
+        let scheduler = ManualScheduler()
+        let pidFile = FileManager.default.temporaryDirectory.appendingPathComponent("leo-cancel-kill-\(UUID().uuidString).pid")
+        defer { try? FileManager.default.removeItem(at: pidFile) }
+        let script = "trap '' TERM; echo $$ > '\(pidFile.path)'; exec sleep \(Int(Self.hangGuard * 2))"
+        let outcome = Outcome()
+        let run = cancellableRun(scheduler: scheduler, script: script, outcome: outcome)
+
+        do {
+            await awaitCondition(timeout: Self.hangGuard, message: "Process never started") { Self.pid(in: pidFile) != nil }
+            let child = try #require(Self.pid(in: pidFile))
+            run.cancel() // SIGTERM, ignored
+            #expect(kill(child, 0) == 0, "The process should have ignored SIGTERM")
+            #expect(scheduler.delays == [Self.cancelTimeout, 1])
+
+            scheduler.fire(delay: 1) // the grace period: SIGKILL
+            await awaitCondition(timeout: Self.hangGuard, message: "SIGKILL never ended the run") { await outcome.value != nil }
+            let result = await outcome.value
+            #expect(throws: CancellationError.self) { try result?.get() }
+            #expect(kill(child, 0) == -1 && errno == ESRCH, "the child outlived its cancelled call")
+        } catch {
+            await endChild(scheduler: scheduler, pidFile: pidFile, outcome: outcome)
+            throw error
+        }
+        await endChild(scheduler: scheduler, pidFile: pidFile, outcome: outcome)
+    }
+
+    /// A grandchild that keeps the pipes open (one that ignores the SIGTERM
+    /// `terminate()` sends the whole process group) must not hold up a
+    /// cancelled call: it ends once the child itself has exited.
+    @Test func cancellingDoesNotWaitForAGrandchildHoldingThePipes() async throws {
+        let scheduler = ManualScheduler()
+        let pidFile = FileManager.default.temporaryDirectory.appendingPathComponent("leo-grandchild-\(UUID().uuidString).pid")
+        // The grandchild is not ours to reap, and is killed here; its sleep
+        // is bounded in case that never runs.
+        defer {
+            if let grandchild = Self.pid(in: pidFile) { kill(grandchild, SIGKILL) }
+            try? FileManager.default.removeItem(at: pidFile)
+        }
+        // The grandchild inherits the ignored SIGTERM; the child restores it
+        // before reporting that everything is running.
+        let script = "trap '' TERM; sleep \(Int(Self.hangGuard * 2)) & trap - TERM; echo $! > '\(pidFile.path)'; wait"
+        let outcome = Outcome()
+        let run = cancellableRun(scheduler: scheduler, script: script, outcome: outcome)
+        await awaitCondition(timeout: Self.hangGuard, message: "Process never started") { Self.pid(in: pidFile) != nil }
+        let grandchild = try #require(Self.pid(in: pidFile))
+
+        run.cancel()
+
+        await awaitCondition(timeout: Self.hangGuard, message: "The cancelled run never ended") { await outcome.value != nil }
+        let result = await outcome.value
+        #expect(throws: CancellationError.self) { try result?.get() }
+        #expect(kill(grandchild, 0) == 0, "the grandchild should still be holding the pipes")
+    }
+
+    private static let cancelTimeout: TimeInterval = 30
+
+    private func cancellableRun(scheduler: ManualScheduler, script: String, outcome: Outcome) -> Task<Void, Never> {
+        Task {
+            do {
+                let result = try await LeoProcessRunner(scheduler: scheduler.scheduler)
+                    .runTerminatingOnCancel(executable: "/bin/sh", arguments: ["-c", script], timeout: Self.cancelTimeout)
+                await outcome.set(.success(result))
+            } catch {
+                await outcome.set(.failure(error))
+            }
+        }
+    }
+
     private func stepEscalation(scheduler: ManualScheduler, pidFile: URL, outcome: Outcome) async throws {
         await awaitCondition(timeout: Self.hangGuard, message: "Process never started") { Self.pid(in: pidFile) != nil }
         let child = try #require(Self.pid(in: pidFile))
@@ -155,6 +225,12 @@ private final class ManualScheduler: @unchecked Sendable {
     /// Fires everything, including what firing schedules.
     func fireAll() {
         while !delays.isEmpty { fireNext() }
+    }
+
+    /// Fires the oldest pending action scheduled after `delay`.
+    func fire(delay: TimeInterval) {
+        let next = lock.withLock { pending.firstIndex { $0.delay == delay }.map { pending.remove(at: $0) } }
+        next?.action()
     }
 
     func fireNext() {

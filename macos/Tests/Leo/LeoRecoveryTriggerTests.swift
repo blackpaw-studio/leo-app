@@ -147,12 +147,63 @@ import Testing
         triggers.fire(.activation)
 
         try await until("the stuck attempt was not restarted") { await runner.hungCalls == 2 }
+        // The signature dialog hands focus back, with the lock state
+        // possibly still stale: the restarted attempt must survive it.
+        triggers.fire(.activation)
+        await settle()
         #expect(await runner.cancelledCalls == 1)
         #expect(await runner.pendingCalls == 1, "two signature requests pending for one machine")
         await runner.release()
         try await until("the restarted attempt never failed") { sleeper.requested.count == 2 }
         #expect(sleeper.requested == [.seconds(1), .seconds(1)], "the restart did not start the backoff over")
         registry.shutdown()
+    }
+
+    @Test func aRetryMadeBecauseTheUserReturnedSurvivesTheNextActivation() async throws {
+        let defaults = LeoInMemoryDefaults()
+        try Support.save([Self.homeHost], to: defaults)
+        let runner = LeoHangingHomeRunner(hangingTarget: "evan@b", immediateFailures: 1)
+        let attention = LeoFakeAttention()
+        attention.isScreenLocked = true
+        let sleeper = LeoManualSleeper()
+        let triggers = LeoManualRecoveryTriggers()
+        let registry = LeoMachineRegistry.isolatedForTesting(
+            defaults: defaults, runner: runner, sleeper: sleeper, recoveryTriggers: triggers, attention: attention
+        )
+        registry.start(flavor: .socketEvents)
+        try await until("the first failure was never scheduled") { sleeper.pendingCount == 1 }
+        triggers.fire(.activation)
+        try await until("activation never retried") { await runner.hungCalls == 1 }
+
+        triggers.fire(.activation)
+
+        await settle()
+        #expect(await runner.cancelledCalls == 0)
+        registry.shutdown()
+    }
+
+    @Test func aManualReconnectCountsAsTheUserBeingThere() async throws {
+        let hanging = try await hangingRegistry(isScreenLocked: true)
+        hanging.registry.reconnect(.remote("b"))
+        try await until("Reconnect never ran ssh") { await hanging.runner.hungCalls == 2 }
+
+        hanging.triggers.fire(.activation)
+
+        await settle()
+        #expect(await hanging.runner.cancelledCalls == 1, "only Reconnect's own cancel")
+        hanging.registry.shutdown()
+    }
+
+    /// The report arrives a hop later: if Leo is already in the background
+    /// again, the next activation is the one that restarts.
+    @Test func anActivationThatNoLongerFindsLeoActiveRestartsNothing() async throws {
+        let hanging = try await hangingRegistry(isAppActive: false)
+
+        hanging.triggers.fire(.activation)
+
+        await settle()
+        #expect(await hanging.runner.cancelledCalls == 0)
+        hanging.registry.shutdown()
     }
 
     /// The 1Password dialog takes focus from Leo and gives it back: the

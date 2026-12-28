@@ -32,6 +32,9 @@ import OSLog
     @Published private var states: [LeoHostID: LeoHostConnectionState] = [:]
     /// Machines whose stream is being redialed past the quiet attempts.
     @Published private var redialing: Set<LeoHostID> = []
+    /// Machines that have failed since they were last connected, whether
+    /// waiting out a backoff or retrying now.
+    private var downMachines: Set<LeoHostID> = []
 
     let environment: LeoMachineConnectionEnvironment
     private let store: LeoHostStore
@@ -238,7 +241,7 @@ import OSLog
         guard !isShutDown, let connection = connections[host] else { return }
         cancelRetry(for: host)
         backoffs[host] = nil
-        connection.connect()
+        connection.connect(userPresent: true)
     }
 
     /// `host`'s daemon stopped answering while its connection stayed up
@@ -286,10 +289,11 @@ import OSLog
         if isRedialing { redialing.insert(host) } else { redialing.remove(host) }
     }
 
-    /// Reconnects every enabled machine that isn't connected, including one
-    /// still trying (Agents ▸ Reconnect).
+    /// Reconnects every machine that is down, including one whose retry is in
+    /// flight (Agents ▸ Reconnect, a banner's Retry). A connected machine and
+    /// a first connect are left alone.
     func reconnectUnavailable() {
-        connections.filter { !Self.isConnected($0.value.state) }.keys.forEach(reconnect)
+        downMachines.forEach(reconnect)
     }
 
     /// The quit hook: tears every tunnel down at once (and waits on any
@@ -357,6 +361,7 @@ import OSLog
         commandLimiters[host] = nil
         gitVersionCaches[host] = nil
         redialing.remove(host)
+        downMachines.remove(host)
         stampIfLeavingConnected(host, to: nil)
         states[host] = nil
         guard let connection = connections.removeValue(forKey: host) else { return }
@@ -379,9 +384,11 @@ import OSLog
         redialing.remove(host)
         switch state {
         case .connected:
+            downMachines.remove(host)
             backoffs[host, default: Self.makeBackoff()].connected(at: uptime())
             cancelRetry(for: host)
         case .failed:
+            downMachines.insert(host)
             scheduleRetry(for: host)
         case .connecting:
             break
@@ -423,23 +430,27 @@ import OSLog
     /// a machine that is still down waits longer next time. This Mac keeps
     /// its own wake liveness check.
     ///
-    /// Activation, or an unlock while Leo is active, also means the user is
+    /// Activation or an unlock, with Leo still active, also means the user is
     /// back: an attempt that started while they were away is cancelled and
-    /// started over, with its backoff. One that started while they were here
-    /// is left alone, since its own signature prompt takes and returns focus.
-    /// An unlock probes nothing, and says nothing while Leo is inactive.
+    /// started over, with its backoff, and every attempt started now counts
+    /// as theirs, however stale the lock state reads. One that started while
+    /// they were here is left alone, since its own signature prompt takes and
+    /// returns focus. An unlock probes nothing, and says nothing while Leo is
+    /// inactive.
     func recover(because trigger: LeoRecoveryTrigger) {
         guard !isShutDown else { return }
         Self.logger.log("recover trigger=\(String(describing: trigger), privacy: .public)")
-        guard trigger != .unlock || attention.isAppActive() else { return }
+        // The report arrives a hop after the event, so ask whether Leo is active now.
+        let isUserBack = trigger.isUserReturning && attention.isAppActive()
+        guard trigger != .unlock || isUserBack else { return }
         for (host, connection) in connections {
             switch connection.state {
             case .connected(let socketPath) where host != .local && trigger != .unlock:
                 probeHealth(of: host, generation: connection.generation, socketPath: socketPath)
             case .failed:
                 cancelRetry(for: host)
-                connection.connect()
-            case .connecting where trigger.isUserReturning && !connection.startedWithUserPresent:
+                connection.connect(userPresent: isUserBack ? true : nil)
+            case .connecting where isUserBack && !connection.startedWithUserPresent:
                 Self.logger.log("restart host=\(host.displayName, privacy: .public) reason=started-while-away")
                 reconnect(host)
             case .connected, .connecting:

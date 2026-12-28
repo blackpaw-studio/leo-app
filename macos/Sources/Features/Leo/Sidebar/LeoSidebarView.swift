@@ -760,9 +760,8 @@ struct LeoDisconnectedBannerView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if banner.isRetrying {
                 ProgressView().controlSize(.small).accessibilityLabel("Reconnecting")
-            } else {
-                Button("Retry", action: retry).controlSize(.small)
             }
+            Button("Retry", action: retry).controlSize(.small)
         }
         .padding(8)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
