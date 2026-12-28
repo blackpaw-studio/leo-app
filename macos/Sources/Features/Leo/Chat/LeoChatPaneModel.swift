@@ -525,7 +525,9 @@ import LeoKit
 
     func removeFile(_ id: UUID) {
         guard let agent else { return }
+        let removed = draft(for: agent).files.filter { $0.id == id && $0.annotated != nil }
         updateDraft(agent) { $0.files.removeAll { $0.id == id } }
+        deleteUnused(removed, of: agent)
     }
 
     /// A non-nil `refusal` (see `LeoChatSendGate`) means the caller knows the
@@ -547,14 +549,14 @@ import LeoKit
         }
         sending[agent] = outgoing
         notice = nil
-        defer { sending[agent] = nil }
         do {
             try await deliver(outgoing, to: agent)
             drafts[agent] = draft(for: agent).finishing(outgoing)
-            deleteOwnedFiles(outgoing.files)
         } catch {
             notice = "Couldn't send: \(error.localizedDescription)"
         }
+        sending[agent] = nil
+        deleteUnused(outgoing.files, of: agent)
     }
 
     /// Uploads the files, sends the message and adds it to the thread if that
@@ -650,6 +652,14 @@ import LeoKit
         let note = LeoChatOutgoingFile(id: UUID(), url: url, filename: "Voice note.m4a", mime: "audio/mp4", isVoiceNote: true)
         updateDraft(agent) { $0.files.append(note) }
         await send(agent, refusal: refusal)
+    }
+
+    /// Deletes what Leo made for those of `files` that neither `agent`'s
+    /// draft nor its send in flight still has; the send asks again when it
+    /// ends. An image open for re-editing is the editor's own copy.
+    func deleteUnused(_ files: [LeoChatOutgoingFile], of agent: LeoAgentID) {
+        let used = Set((draft(for: agent).files + (sending[agent]?.files ?? [])).map(\.id))
+        deleteOwnedFiles(files.filter { !used.contains($0.id) })
     }
 
     /// Deletes what Leo made for a message that has been sent: voice notes

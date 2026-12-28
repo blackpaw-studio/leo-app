@@ -41,9 +41,7 @@ extension LeoChatPaneModel {
                 draft.files.append(file)
             }
         }
-        // A send already carrying the old version deletes it when it is done.
-        guard let old, sending[agent]?.files.contains(where: { $0.id == id }) != true else { return }
-        deleteOwnedFiles([old])
+        if let old { deleteUnused([old], of: agent) }
     }
 
     /// Sends one marked-up image on its own. The composer's draft, reply

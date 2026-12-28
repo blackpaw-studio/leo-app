@@ -76,6 +76,33 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: updated.url.path))
     }
 
+    @Test func removingAnImageDeletesItsExportAndNothingOfTheUsers() async throws {
+        let model = await shownModel()
+        let own = try plainFile("log.txt")
+        model.addAnnotated(try await export(for: model), caption: "", to: Self.alpha)
+        try model.addFiles([own], to: Self.alpha)
+        let files = model.draft(for: Self.alpha).files
+        files.forEach { model.removeFile($0.id) }
+        #expect(!FileManager.default.fileExists(atPath: files[0].url.path))
+        #expect(FileManager.default.fileExists(atPath: own.path))
+    }
+
+    @Test(arguments: [false, true])
+    func anImageRemovedWhileItIsSendingIsDeletedWhenTheSendEnds(sendFails: Bool) async throws {
+        let model = await shownModel()
+        if sendFails { await client.enqueueSend(.failure(.init(message: "offline"))) }
+        model.addAnnotated(try await export(for: model), caption: "", to: Self.alpha)
+        let file = try #require(model.draft(for: Self.alpha).files.first)
+        await client.holdSends()
+        let sending = Task { await model.send() }
+        while await client.sent.isEmpty { await Task.yield() }
+        model.removeFile(file.id)
+        #expect(FileManager.default.fileExists(atPath: file.url.path))
+        await client.releaseSend()
+        await sending.value
+        #expect(!FileManager.default.fileExists(atPath: file.url.path))
+    }
+
     @Test func updatingAFileThatHasGoneAddsItInstead() async throws {
         let model = await shownModel()
         try model.addFiles([try plainFile("log.txt")], to: Self.alpha)

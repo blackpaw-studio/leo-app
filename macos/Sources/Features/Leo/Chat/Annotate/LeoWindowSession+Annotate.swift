@@ -20,11 +20,14 @@ extension LeoWindowSession {
 
     /// Reopens an annotated attachment of the composer with its marks.
     func reopenAnnotated(_ file: LeoChatOutgoingFile, for agent: LeoAgentID, in chat: LeoChatPaneModel) {
-        guard let annotated = file.annotated, !chat.isSending(agent) else { return }
-        // Its own copy: a send from another window deletes the attachment's.
+        guard let annotated = file.annotated, !chat.isSending(agent), chatViewer.editor(for: agent) == nil else { return }
+        // Its own copy, made before anything can remove the attachment (its
+        // ×, or a send from another window). A clone, so it is quick.
         let folder = chat.newAnnotationFolder()
+        let copy = Self.copy(annotated.source, into: folder)
         openAnnotator(for: agent, origin: .composer(fileID: file.id), in: chat, workingFolder: folder) {
-            await Self.copy(annotated, into: folder)
+            guard let copy, await Self.isAnnotatable(copy) else { return nil }
+            return ImageAnnotationAttachment(source: copy, annotation: annotated.annotation)
         }
     }
 
@@ -33,13 +36,17 @@ extension LeoWindowSession {
         attachment: @escaping () async -> ImageAnnotationAttachment?
     ) {
         Task {
+            var opened: LeoImageAnnotatorModel?
             await chatViewer.annotate(for: agent) {
                 guard let attachment = await attachment() else {
                     chat.showNotice(ImageAnnotationExporter.Failure.unreadable.localizedDescription)
                     return nil
                 }
-                return makeAnnotator(attachment, for: agent, origin: origin, in: chat, workingFolder: workingFolder)
+                opened = makeAnnotator(attachment, for: agent, origin: origin, in: chat, workingFolder: workingFolder)
+                return opened
             }
+            // Unreadable, or closed or switched away before it was ready.
+            if opened == nil || chatViewer.editor(for: agent)?.model !== opened { workingFolder.map(chat.deleteAnnotationFolder) }
             if chatViewer.editorOnScreen != nil { requestChatFocus() }
         }
     }
@@ -93,20 +100,18 @@ extension LeoWindowSession {
         }.value
     }
 
-    private nonisolated static func copy(
-        _ annotated: ImageAnnotationAttachment, into folder: URL
-    ) async -> ImageAnnotationAttachment? {
-        await Task.detached(priority: .userInitiated) {
-            let copy = folder.appending(path: "source")
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try FileManager.default.copyItem(at: annotated.source.url, to: copy)
-            } catch {
-                return nil
-            }
-            guard ImageAnnotationSource.isAnnotatable(copy) else { return nil }
-            return ImageAnnotationAttachment(
-                source: ImageAnnotationSource(url: copy, filename: annotated.source.filename), annotation: annotated.annotation)
-        }.value
+    private nonisolated static func isAnnotatable(_ source: ImageAnnotationSource) async -> Bool {
+        await Task.detached(priority: .userInitiated) { ImageAnnotationSource.isAnnotatable(source.url) }.value
+    }
+
+    private static func copy(_ source: ImageAnnotationSource, into folder: URL) -> ImageAnnotationSource? {
+        let copy = folder.appending(path: "source")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source.url, to: copy)
+        } catch {
+            return nil
+        }
+        return ImageAnnotationSource(url: copy, filename: source.filename)
     }
 }
