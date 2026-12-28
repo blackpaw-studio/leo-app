@@ -28,63 +28,85 @@ public enum ImageAnnotationExporter {
     }
 
     private static let jpegQuality = 0.9
+    /// The daemon cuts stored names to this, which would drop the suffix.
+    private static let maximumNameBytes = 128
 
     /// Writes `source` and `annotated.<ext>` into `folder`, off the calling
-    /// actor. A PNG over `maximumBytes` is written as a JPEG instead.
+    /// actor. A PNG over `maximumBytes` is written as a JPEG instead. A failed
+    /// export leaves an earlier `annotated.<ext>` as it was.
     public static func export(
         _ attachment: ImageAnnotationAttachment, into folder: URL,
         maximumBytes: Int = LeoChatUpload.maximumBytes
     ) async throws -> ImageAnnotationExport {
+        try await export(
+            attachment, into: folder, maximumBytes: maximumBytes,
+            maximumPixels: ImageAnnotationSource.maximumPixels
+        )
+    }
+
+    static func export(
+        _ attachment: ImageAnnotationAttachment, into folder: URL, maximumBytes: Int, maximumPixels: Int
+    ) async throws -> ImageAnnotationExport {
         try await Task.detached(priority: .userInitiated) {
-            try write(attachment, into: folder, maximumBytes: maximumBytes)
+            try write(attachment, into: folder, maximumBytes: maximumBytes, maximumPixels: maximumPixels)
         }.value
     }
 
-    /// `<original name>-annotated.<ext>`, from the last path component only.
+    /// `<original name>-annotated.<ext>`, from the last path component only,
+    /// with the name cut so the whole fits in 128 UTF-8 bytes.
     public static func filename(original: String, isPNG: Bool) -> String {
         let last = original.split { $0 == "/" || $0 == "\\" }.last.map(String.init) ?? ""
+        // Not `CharacterSet.controlCharacters`, which also takes the joiners
+        // that hold an emoji together.
         let printable = String(String.UnicodeScalarView(last.unicodeScalars.filter {
-            !CharacterSet.controlCharacters.contains($0)
+            $0.properties.generalCategory != .control
         }))
-        let stem = (printable as NSString).deletingPathExtension
-        let name = stem.allSatisfy { $0 == "." } ? "image" : stem
-        return "\(name)-annotated.\(isPNG ? "png" : "jpg")"
+        let suffix = "-annotated.\(isPNG ? "png" : "jpg")"
+        var stem = Substring((printable as NSString).deletingPathExtension)
+        while stem.utf8.count > maximumNameBytes - suffix.utf8.count {
+            stem = stem.dropLast()
+        }
+        return (stem.allSatisfy { $0 == "." } ? "image" : String(stem)) + suffix
     }
 
     private static func write(
-        _ attachment: ImageAnnotationAttachment, into folder: URL, maximumBytes: Int
+        _ attachment: ImageAnnotationAttachment, into folder: URL, maximumBytes: Int, maximumPixels: Int
     ) throws -> ImageAnnotationExport {
-        guard ImageAnnotationSource.isAnnotatable(attachment.source.url) else { throw Failure.unreadable }
+        guard ImageAnnotationSource.isAnnotatable(attachment.source.url, maximumPixels: maximumPixels) else {
+            throw Failure.unreadable
+        }
         let copy = try copySource(attachment.source.url, into: folder)
         guard let file = ImageAnnotationFile(copy) else { throw Failure.unreadable }
-        let outputs = [true, false].map { folder.appending(path: "annotated.\($0 ? "png" : "jpg")") }
-        for stale in outputs { try? FileManager.default.removeItem(at: stale) }
+        let marks = attachment.annotation.marks
 
-        let kept = ImageAnnotationAttachment(
-            source: ImageAnnotationSource(url: copy, filename: attachment.source.filename),
-            annotation: attachment.annotation
-        )
-        func result(_ url: URL, isPNG: Bool) -> ImageAnnotationExport {
-            protect(url)
-            return ImageAnnotationExport(
-                url: url,
-                filename: filename(original: attachment.source.filename, isPNG: isPNG),
-                mime: isPNG ? "image/png" : "image/jpeg",
-                attachment: kept
+        // Encode beside the target, so a failure can't damage an earlier export.
+        let temporary = folder.appending(path: "annotating-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        var isPNG = file.type.conforms(to: .png)
+        if isPNG {
+            isPNG = try encode(file, marks: marks, as: .png, to: temporary) <= maximumBytes
+        }
+        if !isPNG {
+            let bytes = try encode(file, marks: marks, as: .jpeg, to: temporary)
+            guard bytes <= maximumBytes else {
+                throw LeoChatUpload.Failure.tooLarge(bytes: bytes, limit: maximumBytes)
+            }
+        }
+
+        let url = folder.appending(path: "annotated.\(isPNG ? "png" : "jpg")")
+        // `rename` replaces an existing file in one step.
+        guard rename(temporary.path, url.path) == 0 else { throw Failure.writeFailed }
+        protect(url)
+        try? FileManager.default.removeItem(at: folder.appending(path: "annotated.\(isPNG ? "jpg" : "png")"))
+        return ImageAnnotationExport(
+            url: url,
+            filename: filename(original: attachment.source.filename, isPNG: isPNG),
+            mime: isPNG ? "image/png" : "image/jpeg",
+            attachment: ImageAnnotationAttachment(
+                source: ImageAnnotationSource(url: copy, filename: attachment.source.filename),
+                annotation: attachment.annotation
             )
-        }
-
-        if file.type.conforms(to: .png) {
-            let bytes = try encode(file, marks: kept.annotation.marks, as: .png, to: outputs[0])
-            if bytes <= maximumBytes { return result(outputs[0], isPNG: true) }
-            try FileManager.default.removeItem(at: outputs[0])
-        }
-        let bytes = try encode(file, marks: kept.annotation.marks, as: .jpeg, to: outputs[1])
-        guard bytes <= maximumBytes else {
-            try FileManager.default.removeItem(at: outputs[1])
-            throw LeoChatUpload.Failure.tooLarge(bytes: bytes, limit: maximumBytes)
-        }
-        return result(outputs[1], isPNG: false)
+        )
     }
 
     private static func copySource(_ source: URL, into folder: URL) throws -> URL {
@@ -119,8 +141,10 @@ public enum ImageAnnotationExporter {
             ) else { throw Failure.writeFailed }
             let options = isJPEG ? [kCGImageDestinationLossyCompressionQuality: jpegQuality] : [:]
             CGImageDestinationAddImage(destination, image, options as CFDictionary)
+            // Not `URL.resourceValues`, which caches: the same file may be
+            // written twice.
             guard CGImageDestinationFinalize(destination),
-                  let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+                  let bytes = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int else {
                 throw Failure.writeFailed
             }
             return bytes
