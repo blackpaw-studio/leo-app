@@ -70,6 +70,16 @@ enum LeoWhatsNewRegistry {
                 title: "Mark up images in Leo Chat",
                 body: "Open an image from the chat, or right-click it, and choose Annotate. Draw, add arrows, boxes or text, then send it back to the agent or add it to your message.",
                 action: nil,
+                isSatisfied: nil),
+            LeoWhatsNewCard(
+                id: "back-forward",
+                // The version this ships in; check it against the tag at release.
+                // swiftlint:disable:next force_unwrapping
+                introducedIn: LeoAppVersion("0.41.16")!,
+                symbol: "arrow.left.arrow.right",
+                title: "Back and Forward",
+                body: "Step through what you had open with ‹ and › above the agent list, Window ▸ Back and Forward, or ⌃⌘[ and ⌃⌘].",
+                action: nil,
                 isSatisfied: nil)
         ]
     }
