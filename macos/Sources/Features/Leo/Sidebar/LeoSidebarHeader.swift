@@ -15,6 +15,8 @@ enum LeoSidebarChromeMetrics {
     static let itemSpacing: CGFloat = 10
     /// The least room between a header's title and its trailing accessory.
     static let titleAccessoryMinSpacing: CGFloat = 8
+    /// Between a header accessory's buttons.
+    static let headerButtonSpacing: CGFloat = 8
     /// A header row's exact height (B-152; not a minimum, so the row never
     /// grows and moves its centre): the title's `.headline` line, with the
     /// accessory centred on it. In the hidden titlebar style the side
@@ -40,7 +42,10 @@ struct LeoSidebarHeader<Accessory: View>: View {
                 .lineLimit(1)
                 .leoSidebarHeaderFrame(.title)
             Spacer(minLength: LeoSidebarChromeMetrics.titleAccessoryMinSpacing)
+            // The title truncates before the buttons shrink.
             accessory
+                .fixedSize()
+                .layoutPriority(1)
                 .leoSidebarHeaderFrame(.accessory)
         }
         .frame(height: LeoSidebarChromeMetrics.headerRowHeight)
@@ -54,6 +59,10 @@ struct LeoSidebarHeader<Accessory: View>: View {
 enum LeoSidebarHeaderPart: Hashable {
     case title
     case accessory
+    /// The accessory's buttons in the Agents header.
+    case back
+    case forward
+    case newAgent
     /// The whole header row (B-152).
     case row
     case searchField

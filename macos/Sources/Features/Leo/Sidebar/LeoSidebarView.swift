@@ -153,6 +153,10 @@ struct LeoSidebarView: View {
     /// (B-438); read so a change re-renders the list.
     @State private var pluginRowCounts: [String: Int] = [:]
 
+    /// This window's Back / Forward; nil hides the buttons (tests). Not
+    /// observed here: only the buttons redraw when it changes.
+    private let history: LeoWindowHistory?
+
     /// This window's dispatch popover over the grid sections; nil has none.
     private let dispatchPopover: LeoDispatchPopoverController?
 
@@ -169,7 +173,8 @@ struct LeoSidebarView: View {
         buttonActions: LeoSidebarButtonActions = .none,
         revealScheduler: LeoRevealScheduler = .nextTurn,
         toolbarInset: LeoToolbarInset? = nil,
-        dispatchPopover: LeoDispatchPopoverController? = nil
+        dispatchPopover: LeoDispatchPopoverController? = nil,
+        history: LeoWindowHistory? = nil
     ) {
         self.model = model
         self.windowID = windowID
@@ -182,22 +187,35 @@ struct LeoSidebarView: View {
         self.buttonActions = buttonActions
         self.revealScheduler = revealScheduler
         self.dispatchPopover = dispatchPopover
+        self.history = history
         _toolbarInset = ObservedObject(wrappedValue: toolbarInset ?? LeoToolbarInset())
+    }
+
+    private var newAgentButton: some View {
+        Button {
+            showingSpawn = true
+        } label: {
+            Image(systemName: "plus")
+        }
+        .buttonStyle(.borderless)
+        .help("New Agent…")
+        .accessibilityLabel("New Agent…")
+        .disabled(!model.hasConnectedMachine)
+        .leoTip(.newAgent)
     }
 
     var body: some View {
         VStack(spacing: LeoSidebarChromeMetrics.itemSpacing) {
             LeoSidebarHeader("Agents") {
-                Button {
-                    showingSpawn = true
-                } label: {
-                    Image(systemName: "plus")
+                HStack(spacing: LeoSidebarChromeMetrics.headerButtonSpacing) {
+                    if let history {
+                        LeoHistoryButtonsView(history: history) { direction in
+                            LeoHistoryCommands.go(direction, history: history, model: model, terminals: terminals, from: windowID)
+                        }
+                    }
+                    newAgentButton
+                        .leoSidebarHeaderFrame(.newAgent)
                 }
-                .buttonStyle(.borderless)
-                .help("New Agent…")
-                .accessibilityLabel("New Agent…")
-                .disabled(!model.hasConnectedMachine)
-                .leoTip(.newAgent)
             }
 
             if let banner = model.appLocationBanner {

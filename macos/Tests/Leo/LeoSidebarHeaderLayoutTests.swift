@@ -122,10 +122,28 @@ struct LeoSidebarHeaderLayoutTests {
         #expect(button.minX - title.maxX >= LeoSidebarChromeMetrics.titleAccessoryMinSpacing, "title \(title) and button \(button) keep a gap")
     }
 
+    @Test func titleAndTheThreeButtonsFitAtTheMinimumWidth() async throws {
+        let width = Self.minimumSidebarWidth
+        let (window, frames) = makeWindow(width: width, history: LeoWindowHistory(window: LeoWindowID()))
+        defer { window.close() }
+        let title = try #require(await frames.settled(.title), "\(frames)")
+        let back = try #require(await frames.settled(.back), "\(frames)")
+        let forward = try #require(await frames.settled(.forward), "\(frames)")
+        let newAgent = try #require(await frames.settled(.newAgent), "\(frames)")
+
+        #expect(title.minX >= 0)
+        #expect(back.minX - title.maxX >= LeoSidebarChromeMetrics.titleAccessoryMinSpacing, "title \(title) and back \(back) keep a gap")
+        #expect(forward.minX >= back.maxX, "back \(back) then forward \(forward)")
+        #expect(newAgent.minX >= forward.maxX, "forward \(forward) then new agent \(newAgent)")
+        #expect(newAgent.maxX <= width, "new agent \(newAgent) is inside the \(width) pt sidebar")
+    }
+
     // MARK: - Harness
 
     /// Two running agents when connected; no rows in any other state.
-    private func makeWindow(width: CGFloat, connectivity: LeoConnectivity = .connected) -> (NSWindow, HeaderFrames) {
+    private func makeWindow(
+        width: CGFloat, connectivity: LeoConnectivity = .connected, history: LeoWindowHistory? = nil
+    ) -> (NSWindow, HeaderFrames) {
         let agents = connectivity == .connected ? (0 ..< 2).map {
             LeoAgentRow(host: .local, name: "agent-\($0)", template: nil, status: .running, activity: .idle, actionDetail: nil)
         } : []
@@ -140,7 +158,8 @@ struct LeoSidebarHeaderLayoutTests {
         )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(
-            rootView: LeoSidebarView(model: model, windowID: LeoWindowID(), actions: actions, terminals: LeoWindowTerminals())
+            rootView: LeoSidebarView(
+                model: model, windowID: LeoWindowID(), actions: actions, terminals: LeoWindowTerminals(), history: history)
                 .environment(\.leoSidebarHeaderFrameSink) { part, frame in frames.record(part, frame) }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.recordSidebar($0) }
         )
