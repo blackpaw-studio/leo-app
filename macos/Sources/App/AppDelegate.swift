@@ -1645,6 +1645,11 @@ extension AppDelegate {
     @MainActor func performLeoFixedMenuShortcut(with event: NSEvent) -> Bool {
         menuShortcutManager.performFixedShortcutMenuKeyEquivalent(with: event)
     }
+
+    /// Leo: a key that stays the menu's even while its item is dimmed (Back / Forward).
+    @MainActor func isLeoReservedShortcut(_ event: NSEvent) -> Bool {
+        menuShortcutManager.isReservedShortcut(event)
+    }
 }
 
 // MARK: Floating Windows

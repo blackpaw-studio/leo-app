@@ -3,10 +3,10 @@ import Carbon.HIToolbox
 
 /// Window ▸ Back and Forward (⌃⌘[ / ⌃⌘]).
 enum LeoHistoryMenu {
-    /// Their shortcuts are fixed ones, so they win over the terminal.
+    /// Their shortcuts are fixed ones, so they win over the terminal, dimmed or not.
     @MainActor static func sync(back: NSMenuItem?, forward: NSMenuItem?, manager: Ghostty.MenuShortcutManager) {
-        if let back { manager.registerFixedShortcut(back, physicalKeyCode: UInt16(kVK_ANSI_LeftBracket)) }
-        if let forward { manager.registerFixedShortcut(forward, physicalKeyCode: UInt16(kVK_ANSI_RightBracket)) }
+        if let back { manager.registerFixedShortcut(back, physicalKeyCode: UInt16(kVK_ANSI_LeftBracket), reserved: true) }
+        if let forward { manager.registerFixedShortcut(forward, physicalKeyCode: UInt16(kVK_ANSI_RightBracket), reserved: true) }
     }
 
     /// Enabled exactly when the sidebar's button is. Nil for other items.

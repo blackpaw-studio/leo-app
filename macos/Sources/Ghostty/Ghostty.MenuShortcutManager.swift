@@ -18,11 +18,15 @@ extension Ghostty {
         func reset() {
             menuItemsByShortcut.removeAll(keepingCapacity: true)
             fixedShortcuts.removeAll(keepingCapacity: true)
+            reservedShortcuts.removeAll(keepingCapacity: true)
         }
 
         /// Leo: the shortcuts registered with `registerFixedShortcut`. They win over any terminal
         /// binding, `performable` ones included (see `performFixedShortcutMenuKeyEquivalent`).
         private var fixedShortcuts: Set<MenuShortcutKey> = []
+
+        /// Leo: the fixed shortcuts that stay the menu's while their item is dimmed.
+        private var reservedShortcuts: Set<MenuShortcutKey> = []
 
         /// Syncs a single menu shortcut for the given action. The action string is the same
         /// action string used for the Ghostty configuration.
@@ -43,10 +47,12 @@ extension Ghostty {
         /// `physicalKeyCode`, so a Ghostty binding on that key (⌃Tab's `next_tab`) goes
         /// to the menu item before it becomes an action. Like the synced shortcuts it
         /// is dropped by `reset()`, so it must be registered again after every sync.
-        func registerFixedShortcut(_ item: NSMenuItem, physicalKeyCode: UInt16) {
+        /// `reserved` keeps the key from the terminal even while the item is dimmed.
+        func registerFixedShortcut(_ item: NSMenuItem, physicalKeyCode: UInt16, reserved: Bool = false) {
             let key = MenuShortcutKey(physicalKeyCode: physicalKeyCode, modifiers: item.keyEquivalentModifierMask)
             menuItemsByShortcut[key] = .init(item)
             fixedShortcuts.insert(key)
+            if reserved { reservedShortcuts.insert(key) }
         }
 
         /// Leo: performs the menu item a fixed shortcut stands for, if `event` is one. A surface
@@ -57,6 +63,10 @@ extension Ghostty {
             let key = MenuShortcutKey(physicalKeyCode: event.keyCode, modifiers: event.modifierFlags)
             guard fixedShortcuts.contains(key) else { return false }
             return performMenuItem(for: key) ?? false
+        }
+
+        func isReservedShortcut(_ event: NSEvent) -> Bool {
+            reservedShortcuts.contains(MenuShortcutKey(physicalKeyCode: event.keyCode, modifiers: event.modifierFlags))
         }
 
         /// Attempts to perform a menu key equivalent only for menu items that represent

@@ -235,6 +235,10 @@ extension Ghostty {
         var leoFixedShortcuts: @MainActor (NSEvent) -> Bool = { event in
             (NSApp.delegate as? AppDelegate)?.performLeoFixedMenuShortcut(with: event) ?? false
         }
+        /// Leo: whether a key belongs to a menu item even while it is dimmed (injected in tests).
+        var leoReservedShortcuts: @MainActor (NSEvent) -> Bool = { event in
+            (NSApp.delegate as? AppDelegate)?.isLeoReservedShortcut(event) ?? false
+        }
         /// Leo (B-288): the dispatch was attached read-only (an older leo),
         /// so the "watching · read-only" indicator says why typing does
         /// nothing. A writable attach shows none.
@@ -1374,6 +1378,13 @@ extension Ghostty {
             // uploaded instead. Key equivalents reach this view before the main
             // menu, so this catches both the menu's paste route and a binding.
             if leoPerformImagePaste(for: event) { return true }
+
+            // Leo: Back / Forward keep their keys while dimmed. Passed on, ⌃⌘[ comes back
+            // round and reaches the terminal as Escape.
+            if keySequence.isEmpty, keyTables.isEmpty, leoReservedShortcuts(event) {
+                _ = leoFixedShortcuts(event)
+                return true
+            }
 
             // Get information about if this is a binding.
             let bindingFlags = surfaceModel.flatMap { surface in

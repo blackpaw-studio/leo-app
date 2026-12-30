@@ -82,4 +82,36 @@ private final class Recorder: NSObject {
 
         #expect(recorder.fired == ["back"])
     }
+
+    /// ⌃⌘[ is no Ghostty binding, so a dimmed item would leave the key to come
+    /// back to the terminal, where it is Escape.
+    @Test func aDimmedBackKeepsTheKeyFromTheTerminal() throws {
+        let app = try #require((NSApp.delegate as? AppDelegate)?.ghostty.app, "needs the app's Ghostty.App")
+        var configuration = Ghostty.SurfaceConfiguration()
+        configuration.command = "/bin/cat"
+        let surface = Ghostty.SurfaceView(app, baseConfig: configuration)
+        let recorder = Recorder()
+        let item = NSMenuItem(title: "Back", action: #selector(Recorder.back(_:)), keyEquivalent: "[")
+        item.keyEquivalentModifierMask = [.control, .command]
+        item.target = recorder
+        item.isEnabled = false
+        let menu = NSMenu(title: "Window")
+        menu.autoenablesItems = false
+        menu.addItem(item)
+        let manager = Ghostty.MenuShortcutManager()
+        manager.reset()
+        LeoHistoryMenu.sync(back: item, forward: nil, manager: manager)
+        surface.leoFixedShortcuts = { [manager] event in manager.performFixedShortcutMenuKeyEquivalent(with: event) }
+        surface.leoReservedShortcuts = { [manager] event in manager.isReservedShortcut(event) }
+        let event = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [.control, .command], timestamp: 1, windowNumber: 0,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "[", isARepeat: false,
+            keyCode: UInt16(kVK_ANSI_LeftBracket)
+        ))
+
+        // Claimed on the first pass, so AppKit never sends it round again.
+        #expect(surface.performKeyEquivalent(with: event))
+
+        #expect(recorder.fired.isEmpty)
+    }
 }
