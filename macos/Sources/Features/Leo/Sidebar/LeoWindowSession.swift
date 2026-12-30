@@ -743,6 +743,11 @@ struct LeoWindowVisibilityState: Equatable {
         session?.history.didShow(LeoSidebarItemID(key), cause: .current)
     }
 
+    /// A drag left `window` showing `key`'s row: only its history follows.
+    func rowMoved(_ window: LeoWindowID, _ key: LeoRowKey) {
+        session(for: window)?.history.didShow(LeoSidebarItemID(key), cause: .current)
+    }
+
     var sessions: [LeoWindowSession] { entries.values.compactMap(\.session) }
 
     private func report() {

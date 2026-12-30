@@ -733,6 +733,9 @@ import LeoKit
         attachCoordinator.onRowShown = { [weak registry] windowID, key in
             registry?.rowShown(windowID, key)
         }
+        attachCoordinator.onRowMoved = { [weak registry] windowID, key in
+            registry?.rowMoved(windowID, key)
+        }
         actions.closePanes = { [weak registry] row in
             for session in registry?.sessions ?? [] {
                 guard await session.panes.close(.agent(row.identity)) else { return false }

@@ -97,6 +97,9 @@ private enum LeoAttachCoordinatorError: Error, LocalizedError {
     /// B-274: the window now shows this row (a navigation, never a split):
     /// its editor and browser follow. Wired by `LeoRuntime`.
     var onRowShown: (LeoWindowID, LeoRowKey) -> Void = { _, _ in }
+    /// A dragged pane left the window showing this row. History only: its
+    /// editor and browser stay put, so a drag never hides unsaved edits.
+    var onRowMoved: (LeoWindowID, LeoRowKey) -> Void = { _, _ in }
 
     init(
         host: any AttachContentHost,
@@ -458,8 +461,16 @@ private enum LeoAttachCoordinatorError: Error, LocalizedError {
     private func reportShownRow(in window: LeoWindowID) {
         // Nobody asked for what takes over: it adds no step to Back.
         LeoShowCause.$current.withValue(.automatic) {
-            onRowShown(window, host.shownHandle(in: window).map(rowKey(of:)) ?? .startScreen)
+            onRowShown(window, shownRow(in: window))
         }
+    }
+
+    private func reportMovedRow(in window: LeoWindowID) {
+        LeoShowCause.$current.withValue(.automatic) { onRowMoved(window, shownRow(in: window)) }
+    }
+
+    private func shownRow(in window: LeoWindowID) -> LeoRowKey {
+        host.shownHandle(in: window).map(rowKey(of:)) ?? .startScreen
     }
 
     private func rowKey(of handle: AttachmentHandle) -> LeoRowKey {
@@ -542,8 +553,8 @@ private enum LeoAttachCoordinatorError: Error, LocalizedError {
         case .moved(let from, let to):
             rekey(from, to: to)
             // The pane left one window and landed in another: each now shows something.
-            reportShownRow(in: from.windowID)
-            reportShownRow(in: to.windowID)
+            reportMovedRow(in: from.windowID)
+            reportMovedRow(in: to.windowID)
         case .processExited(let reported):
             // Untracked handles (e.g. a plain shell, which has no identity
             // to key attach bookkeeping on) never enter `inactive` -- there

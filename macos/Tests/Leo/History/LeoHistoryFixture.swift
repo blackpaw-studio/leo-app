@@ -24,6 +24,7 @@ import Foundation
             lifecycleEventHandled: { [host] in host.acknowledge($0) },
             linkStateChanged: { [model] in model.receiveAttachLinks($0) })
         coordinator.onRowShown = { [registry] window, key in registry.rowShown(window, key) }
+        coordinator.onRowMoved = { [registry] window, key in registry.rowMoved(window, key) }
         model.attachRequested = { [model, coordinator] row, origin, disposition in
             model.selectAgentRow(row.id)
             Task { await coordinator.attach(identity: row.identity, from: origin, disposition: disposition) }
@@ -32,8 +33,11 @@ import Foundation
         model.focusExistingRequested = { [coordinator] row, origin in coordinator.focusExisting(row.identity, from: origin) }
     }
 
-    func openWindow() -> LeoWindowSession {
-        let session = registry.makeSession(defaults: LeoInMemoryDefaults())
+    func openWindow(files: (any LeoFileAccess)? = nil) -> LeoWindowSession {
+        let session = registry.makeSession(defaults: LeoInMemoryDefaults(), makeFileAccess: { host in
+            guard let files else { return try LeoWindowSession.noFileAccess(host) }
+            return files
+        })
         session.history.title = { [model, weak session] item in
             model.historyTitle(of: item, terminals: session?.terminals)
         }

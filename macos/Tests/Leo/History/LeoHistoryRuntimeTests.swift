@@ -45,6 +45,17 @@ import Testing
         #expect(fixture.history.buttons == LeoHistoryButtons())
     }
 
+    @Test func aRowADragLeftOnScreenIsWhereBackReturns() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.close() }
+        fixture.show(Self.agent("a"))
+
+        fixture.runtime.attachCoordinator.onRowMoved(fixture.session.id, .agent(LeoAgentIdentity(host: .local, name: "b")))
+        fixture.show(Self.agent("c"))
+
+        #expect(fixture.history.buttons.back?.item == Self.agent("b"))
+    }
+
     @Test func aLiveDispatchSurvivesADaemonRestartsBaselineGap() async throws {
         let fixture = try await Fixture()
         defer { fixture.close() }
@@ -102,6 +113,8 @@ import Testing
             runtime = LeoRuntime(
                 daemon: daemon, cli: .recordingForTests(), activitySource: activity.source, defaults: LeoInMemoryDefaults(),
                 templateFetchRunner: LeoRecordingTemplateRunner(), machineRunner: LeoRecordingTemplateRunner(),
+                // A dropped daemon stays dropped: the reconnect never comes due.
+                machineRetrySleep: { _ in try await Task.sleep(for: .seconds(3600)) },
                 chatClient: FakeChatClient())
             controller = TerminalController(ghostty, withSurfaceTree: .init(), leoIsPlaceholder: true)
             session = runtime.makeWindowSession(for: controller)
