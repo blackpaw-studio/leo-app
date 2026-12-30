@@ -179,7 +179,7 @@ Quit by pid, then delete the scratch app, its defaults domain and the scratch di
 - **Agent selection is app-wide.** Selecting an agent in one window can change the chat another window shows. History keeps what each window deliberately showed.
 - **A lost cause.** If a show path later hops through `DispatchQueue.async`, Back would record itself. The late-attach test in step 4 guards today's paths.
 - **`openPlainShell` fix.** The start-screen shell's editor and browser pane will now follow its row, as ⌘T already does.
-- **User bindings.** If the user's Ghostty config binds ⌃⌘[, that binding runs when Back is dimmed. Without one, the dimmed menu item swallows the key; I checked this in AppKit.
+- **User bindings.** A user's own ⌃⌘[ or ⌃⌘] binding never runs in a focused terminal: Back and Forward keep those keys, dimmed or not. Without that, a dimmed item let ⌃⌘[ reach the terminal as Escape (found in the live check).
 - **Stale terminal names.** A tooltip for a retitled terminal updates at the next snapshot or navigation.
 
 ## Decided: the starting row
