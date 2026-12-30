@@ -18,6 +18,18 @@ enum LeoSidebarItemID: Hashable, Sendable {
     case inbox
 }
 
+extension LeoSidebarItemID {
+    /// The row a window shows as `key`; nil for the start screen.
+    init?(_ key: LeoRowKey) {
+        switch key {
+        case .agent(let host, let name, let dispatchID):
+            self = dispatchID.map { .dispatch(LeoDispatchRef(host: host, id: $0)) } ?? .agent(LeoAgentID(host: host, name: name))
+        case .terminal(let id): self = .terminal(id)
+        case .startScreen: return nil
+        }
+    }
+}
+
 /// B-057: one window's sidebar selection, composed from the app-wide agent
 /// selection (`LeoSidebarModel.selection`, shared by every window) and the
 /// window's own terminal selection (`LeoWindowTerminals.selection`). The

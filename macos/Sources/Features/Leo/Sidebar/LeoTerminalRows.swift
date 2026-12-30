@@ -105,6 +105,8 @@ struct LeoTerminalList: Equatable, Sendable {
     /// B-332: the rows, a title or the selection changed -- what the
     /// window saves for restoring at launch (wired by `LeoRuntime`).
     var changed: () -> Void = {}
+    /// The Inbox was shown here: a step in the window's history.
+    var inboxShown: () -> Void = {}
     /// Shows the row in the window's content area (wired by `LeoRuntime`).
     var showRequested: (UUID) -> Void = { _ in }
     /// Closes the shown row: its neighbour shows instead, or the start
@@ -170,6 +172,7 @@ struct LeoTerminalList: Equatable, Sendable {
     func selectInbox() {
         isInboxSelected = true
         if selection != nil { selection = nil }
+        inboxShown()
     }
 
     /// A click on the row, or Return with it selected: select and show it.

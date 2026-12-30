@@ -71,6 +71,7 @@ extension LeoRuntime {
             // Its agents' drawer shells are ssh sessions into it.
             registry.sessions.forEach { $0.drawerEnvironment?.pool.closeAll(on: host) }
         }
+        refreshHistories()
     }
 
     /// A removed machine's token and daemon id go with it. Nothing is revoked on the daemon.

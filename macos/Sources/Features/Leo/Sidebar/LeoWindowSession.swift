@@ -29,6 +29,8 @@ struct LeoWindowVisibilityState: Equatable {
     /// same way; absent means the default formula.
     static let chatWidthKey = "leo.chatWidth"
     let id: LeoWindowID
+    /// This window's Back / Forward.
+    let history: LeoWindowHistory
     @Published var isSidebarVisible: Bool { didSet { changed() } }
     /// True while this window's agent palette is on screen. The sidebar can
     /// be hidden (the default) and still need live agent data for the
@@ -318,6 +320,7 @@ struct LeoWindowVisibilityState: Equatable {
         onPollabilityChanged: @escaping () -> Void = {}
     ) {
         self.id = id
+        history = LeoWindowHistory(window: id)
         self.defaults = defaults
         paneDock = LeoPaneDockStore(defaults: defaults)
         ideLayout = LeoIDELayoutStore(defaults: defaults)
@@ -349,8 +352,15 @@ struct LeoWindowVisibilityState: Equatable {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in self?.reloadPreferredChatWidth() }
         }
-        terminals.rowRemoved = { [weak panes] id in panes?.rowRemoved(.terminal(id)) }
-        terminals.rowReplaced = { [weak panes] old, new in panes?.rekey(.terminal(old), to: .terminal(new)) }
+        terminals.rowRemoved = { [weak panes, weak history] id in
+            panes?.rowRemoved(.terminal(id))
+            history?.prune { $0 == .terminal(id) }
+        }
+        terminals.rowReplaced = { [weak panes, weak history] old, new in
+            panes?.rekey(.terminal(old), to: .terminal(new))
+            history?.replace(.terminal(old), with: .terminal(new))
+        }
+        terminals.inboxShown = { [weak history] in history?.didShow(.inbox, cause: .current) }
         panes.rowName = { [weak terminals] key in
             switch key {
             case .agent(_, let name, _): name
@@ -723,6 +733,14 @@ struct LeoWindowVisibilityState: Equatable {
         let session = session(for: window)
         session?.terminals.select(nil)
         session?.choose(.chat, for: row.id)
+        session?.history.didShow(.agent(row.id), cause: .current)
+    }
+
+    /// `window` now shows `key`'s row: its panes and history follow.
+    func rowShown(_ window: LeoWindowID, _ key: LeoRowKey) {
+        let session = session(for: window)
+        session?.panes.activate(key)
+        session?.history.didShow(LeoSidebarItemID(key), cause: .current)
     }
 
     var sessions: [LeoWindowSession] { entries.values.compactMap(\.session) }

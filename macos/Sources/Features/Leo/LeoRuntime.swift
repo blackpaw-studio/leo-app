@@ -731,7 +731,7 @@ import LeoKit
         machineStatusesSubscription = machines.machineStatuses.sink { [weak self] in self?.machineStatusesChanged($0) }
         // B-274: a window's editor and browser follow the row it shows.
         attachCoordinator.onRowShown = { [weak registry] windowID, key in
-            registry?.session(for: windowID)?.panes.activate(key)
+            registry?.rowShown(windowID, key)
         }
         actions.closePanes = { [weak registry] row in
             for session in registry?.sessions ?? [] {
@@ -761,9 +761,16 @@ import LeoKit
         #endif
     }
 
+    /// What Back and Forward can show, and what they call it, moves with
+    /// the machines and their agents.
+    func refreshHistories() {
+        for session in registry.sessions { session.history.refresh() }
+    }
+
     /// Every snapshot the model receives.
     private func snapshotLanded(_ snapshot: LeoSidebarSnapshot) {
         prunePanes(for: snapshot)
+        refreshHistories()
     }
 
     /// B-274: agents (and dispatches) a connected host no longer lists lose
@@ -783,6 +790,13 @@ import LeoKit
             session.panes.pruneAgents(on: host) { name, dispatchID in
                 guard let dispatchID else { return names.contains(name) }
                 return !knowsDispatches || dispatches.contains(dispatchID)
+            }
+            session.history.prune { item in
+                switch item {
+                case .agent(let id): id.host == host && !names.contains(id.name)
+                case .dispatch(let ref): ref.host == host && knowsDispatches && !dispatches.contains(ref.id)
+                case .terminal, .inbox: false
+                }
             }
         }
     }
@@ -877,6 +891,9 @@ import LeoKit
         // reference cycle (session -> closure -> session) that keeps the
         // window session, and everything it holds, alive forever.
         let sessionID = session.id
+        session.history.title = { [weak model, weak terminals = session.terminals] item in
+            model?.historyTitle(of: item, terminals: terminals)
+        }
         session.builtInPanes = builtInPanes
         session.paneDock = paneDock
         session.ideLayout = ideLayout
@@ -988,7 +1005,10 @@ import LeoKit
     /// (B-274). `false` when no row could be restored.
     func restoreTerminalRows(_ state: LeoTerminalsRestorableState, in controller: TerminalController) -> Bool {
         guard let shown = attachHost.restoreTerminalRows(state.rows, selecting: state.selectedRow, in: controller) else { return false }
-        controller.leoSession?.panes.activate(.terminal(shown))
+        // The row a window opens on adds no step to Back.
+        if let window = controller.leoSession?.id {
+            LeoShowCause.$current.withValue(.automatic) { registry.rowShown(window, .terminal(shown)) }
+        }
         return true
     }
 

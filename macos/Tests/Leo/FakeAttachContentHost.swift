@@ -140,11 +140,16 @@ struct FakeOpenCall {
     /// As the real host does: a surface hidden in the live pool is the
     /// pool's, so `closeTerminal` leaves it (only `release` lets it go).
     var closeTerminalLeavesPooledSurfaces = false
+    /// The hidden shell shown in a closed one's place, as the real host shows a neighbour.
+    var neighbourOnClose: AttachmentHandle?
     func closeTerminal(_ handle: AttachmentHandle) {
         closedTerminals.append(handle)
         if closeTerminalLeavesPooledSurfaces, pools[handle.windowID]?.entries.contains(handle) == true { return }
         keptShells[handle.windowID]?.removeAll { $0 == handle }
-        if shownInContent[handle.windowID] == handle { shownInContent[handle.windowID] = nil }
+        if shownInContent[handle.windowID] == handle {
+            shownInContent[handle.windowID] = nil
+            if let neighbour = neighbourOnClose { _ = reveal(neighbour) }
+        }
         terminalRows.remove(handle)
         guard openHandles.remove(handle) != nil else { return }
         emit(.closed(handle))

@@ -388,9 +388,15 @@ private enum LeoAttachCoordinatorError: Error, LocalizedError {
         }
         do {
             let handle = try createHandle(command: "", workingDirectory: nil, request: request)
-            if request.disposition == .content {
+            switch request.disposition {
+            case .content:
                 contentReplaced(in: request.origin)
                 onRowShown(request.origin, .terminal(handle.surfaceID))
+            // The start screen's Plain Shell.
+            case .placeholder(surfaceID: nil):
+                onRowShown(request.origin, .terminal(handle.surfaceID))
+            case .placeholder, .split, .window:
+                break
             }
             return .success(handle)
         } catch {
@@ -450,7 +456,10 @@ private enum LeoAttachCoordinatorError: Error, LocalizedError {
     /// What `window` shows now that something on screen closed: its row,
     /// or the start screen.
     private func reportShownRow(in window: LeoWindowID) {
-        onRowShown(window, host.shownHandle(in: window).map(rowKey(of:)) ?? .startScreen)
+        // Nobody asked for what takes over: it adds no step to Back.
+        LeoShowCause.$current.withValue(.automatic) {
+            onRowShown(window, host.shownHandle(in: window).map(rowKey(of:)) ?? .startScreen)
+        }
     }
 
     private func rowKey(of handle: AttachmentHandle) -> LeoRowKey {
