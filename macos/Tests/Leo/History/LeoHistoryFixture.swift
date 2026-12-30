@@ -37,6 +37,7 @@ import Foundation
         session.history.title = { [model, weak session] item in
             model.historyTitle(of: item, terminals: session?.terminals)
         }
+        session.selectedAgent = { [model] in model.actionableSelection?.id }
         session.terminals.showRequested = { [coordinator, id = session.id] surface in
             Task { await coordinator.showTerminal(AttachmentHandle(surfaceID: surface, windowID: id)) }
         }

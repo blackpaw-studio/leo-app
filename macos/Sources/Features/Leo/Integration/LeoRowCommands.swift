@@ -30,7 +30,14 @@ import GhosttyKit
         guard let target = LeoRowNavigation.target(move, in: items(model: model, terminals: terminals), selected: current) else {
             return false
         }
-        go(to: target, model: model, terminals: terminals, from: windowID)
+        // Rows stepped through quickly aren't kept in Back's history.
+        let cause: LeoShowCause = switch move {
+        case .next, .previous: .rowStep
+        case .number, .last: .user
+        }
+        LeoShowCause.$current.withValue(cause) {
+            go(to: target, model: model, terminals: terminals, from: windowID)
+        }
         return true
     }
 
@@ -52,7 +59,7 @@ import GhosttyKit
     }
 
     /// Selects the row the way the list does, then clicks it.
-    private static func go(to item: LeoSidebarItemID, model: LeoSidebarModel, terminals: LeoWindowTerminals, from windowID: LeoWindowID) {
+    static func go(to item: LeoSidebarItemID, model: LeoSidebarModel, terminals: LeoWindowTerminals, from windowID: LeoWindowID) {
         LeoSidebarSelection.select(item, model: model, terminals: terminals)
         switch item {
         case .agent(let id):
