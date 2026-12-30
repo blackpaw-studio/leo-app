@@ -25,6 +25,8 @@ history type stays in the Mac app, not LeoKit.
 - Arrowing through the list only highlights rows, so it adds nothing.
 - Automatic changes add nothing: launch, reconnect, an agent disappearing, a
   dispatch falling back to its parent, or focus reports.
+- The row a window opens on is the starting point: it adds no step by itself, but
+  after your first move Back returns to it.
 - ⌃Tab / ⌃⇧Tab: rows left within 1 second are passed over; only the row you
   stop on is kept.
 - Showing what is already shown adds nothing.
