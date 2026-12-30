@@ -92,6 +92,10 @@ struct FakeOpenCall {
 
     func shownHandle(in window: LeoWindowID) -> AttachmentHandle? { shownInContent[window] }
 
+    /// What `window` shows after the host rearranged it on its own, as a
+    /// pane dragged to another window does.
+    func showByHost(_ handle: AttachmentHandle?, in window: LeoWindowID) { shownInContent[window] = handle }
+
     /// Makes `reveal` answer `false`, as the real host does when it let
     /// the hidden surface go meanwhile.
     var refusesReveal = false

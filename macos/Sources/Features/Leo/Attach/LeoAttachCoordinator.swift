@@ -539,7 +539,11 @@ private enum LeoAttachCoordinatorError: Error, LocalizedError {
         }
         switch event {
         case .closed(let handle): remove(handle)
-        case .moved(let from, let to): rekey(from, to: to)
+        case .moved(let from, let to):
+            rekey(from, to: to)
+            // The pane left one window and landed in another: each now shows something.
+            reportShownRow(in: from.windowID)
+            reportShownRow(in: to.windowID)
         case .processExited(let reported):
             // Untracked handles (e.g. a plain shell, which has no identity
             // to key attach bookkeeping on) never enter `inactive` -- there
