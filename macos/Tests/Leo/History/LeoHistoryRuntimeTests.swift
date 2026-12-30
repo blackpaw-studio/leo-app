@@ -14,6 +14,37 @@ import Testing
 
     private static func agent(_ name: String) -> LeoSidebarItemID { .agent(LeoAgentRow.ID(host: .local, name: name)) }
 
+    @Test func anEntryIsNamedFromTheRuntimesModel() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.close() }
+
+        fixture.show(Self.agent("a"), Self.agent("b"))
+
+        #expect(fixture.history.buttons.back == LeoHistoryDestination(item: Self.agent("a"), title: "a"))
+    }
+
+    @Test func aDeletedAgentStaysGoneWhenItsNameReturns() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.close() }
+        fixture.show(Self.agent("a"), Self.agent("b"), Self.agent("c"))
+
+        await fixture.relist(["a", "c"])
+        await fixture.relist(["a", "b", "c"])
+
+        #expect(fixture.history.buttons.back?.item == Self.agent("a"))
+    }
+
+    @Test func aDroppedDaemonDimsTheButtons() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.close() }
+        fixture.show(Self.agent("a"), Self.agent("b"))
+
+        fixture.activity.send(.disconnected(reason: "gone"))
+        await fixture.until("the daemon never dropped") { $0.connectivity.isOffline }
+
+        #expect(fixture.history.buttons == LeoHistoryButtons())
+    }
+
     @Test func aLiveDispatchSurvivesADaemonRestartsBaselineGap() async throws {
         let fixture = try await Fixture()
         defer { fixture.close() }
@@ -33,6 +64,27 @@ import Testing
         fixture.show(Self.agent("b"))
 
         #expect(fixture.history.buttons.back?.item == .dispatch(Self.dispatch))
+    }
+
+    @Test func aLaunchRestoredRowIsWhereBackReturns() throws {
+        let restore = try Restore()
+        defer { restore.close() }
+
+        try restore.run()
+        restore.session.history.didShow(.inbox, cause: .user)
+
+        #expect(restore.session.history.buttons.back?.item == .terminal(restore.surface.id))
+    }
+
+    @Test func aLaunchRestoreAddsNoStep() throws {
+        let restore = try Restore()
+        defer { restore.close() }
+        restore.session.history.didShow(.inbox, cause: .user)
+
+        try restore.run()
+
+        // A step would put the Inbox behind the restored row.
+        #expect(restore.session.history.buttons.back == nil)
     }
 
     // MARK: A runtime whose daemon the test drives
@@ -77,6 +129,14 @@ import Testing
             }
         }
 
+        /// The daemon now lists `names`, and the stream reconnects.
+        func relist(_ names: [String]) async {
+            await daemon.list(names)
+            activity.send(.hello(seq: 1, at: nil, version: "1", serverTime: nil, bootID: "one", features: LeoHistoryRuntimeTests.features))
+            // Only a list changes the rows, and the prune runs as it lands.
+            await until("never listed \(names)") { Set($0.rows.map(\.name)) == Set(names) }
+        }
+
         /// A new boot: the list lands while connected, and only later the
         /// `/state` baseline naming the dispatches the daemon adopted.
         func restartDaemon() async {
@@ -89,6 +149,41 @@ import Testing
             await until("the baseline never landed") { !$0.dispatchChildren.isEmpty }
         }
     }
+
+    // MARK: A launch restore, on the app's own runtime
+
+    /// The app's runtime: a restored window's session is the one its
+    /// controller made, and only that runtime knows it.
+    @MainActor private struct Restore {
+        let runtime: LeoRuntime
+        let controller: TerminalController
+        let session: LeoWindowSession
+        let surface: Ghostty.SurfaceView
+
+        init() throws {
+            let delegate = try #require(NSApp.delegate as? AppDelegate)
+            let app = try #require(delegate.ghostty.app, "needs the app's Ghostty.App")
+            runtime = delegate.leoRuntime
+            controller = TerminalController(delegate.ghostty, withSurfaceTree: .init(), leoIsPlaceholder: true)
+            session = try #require(controller.leoSession)
+            surface = Ghostty.SurfaceView(app, baseConfig: .leoStandIn())
+        }
+
+        func run() throws {
+            let state = LeoTerminalsRestorableState(.init(
+                rows: [.init(id: surface.id, layout: SplitTree(view: surface), focusedPane: surface.id)],
+                selectedRow: surface.id))
+            try #require(runtime.restoreTerminalRows(state, in: controller), "nothing restored")
+        }
+
+        func close() {
+            let undoManager = controller.undoManager
+            undoManager?.disableUndoRegistration()
+            defer { undoManager?.enableUndoRegistration() }
+            controller.closeWindowImmediately()
+        }
+    }
+}
 
 /// A daemon that lists whatever the test last named.
 private actor HistoryDaemon: LeoDaemonClient {
