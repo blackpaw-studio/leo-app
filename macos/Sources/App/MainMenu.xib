@@ -54,6 +54,8 @@
                 <outlet property="menuReloadConfig" destination="KKH-XX-5py" id="Wvp-7J-wqX"/>
                 <outlet property="menuResetFontSize" destination="Jah-MY-aLX" id="ger-qM-wrm"/>
                 <outlet property="menuReturnToDefaultSize" destination="Gbx-Vi-OGC" id="po9-qC-Iz6"/>
+                <outlet property="menuLeoBack" destination="Leo-Window-Back" id="Leo-Window-Back-Outlet"/>
+                <outlet property="menuLeoForward" destination="Leo-Window-Forward" id="Leo-Window-Forward-Outlet"/>
                 <outlet property="menuScrollToSelection" destination="1rN-4k-Dz3" id="aRr-aT-oe3"/>
                 <outlet property="menuSecureInput" destination="oC6-w4-qI7" id="PCc-pe-Mda"/>
                 <outlet property="menuSelectAll" destination="q2h-lq-e4r" id="s98-r1-Jcv"/>
@@ -1111,6 +1113,18 @@ CA
                                         </menuItem>
                                     </items>
                                 </menu>
+                            </menuItem>
+                            <menuItem title="Back" keyEquivalent="[" id="Leo-Window-Back">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
+                                <connections>
+                                    <action selector="goBackInLeoHistory:" target="-1" id="Leo-Window-Back-Action"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Forward" keyEquivalent="]" id="Leo-Window-Forward">
+                                <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
+                                <connections>
+                                    <action selector="goForwardInLeoHistory:" target="-1" id="Leo-Window-Forward-Action"/>
+                                </connections>
                             </menuItem>
                             <menuItem title="Jump to Next Needing Attention" keyEquivalent="j" id="Leo-Agents-JumpAttention">
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" option="YES" command="YES"/>

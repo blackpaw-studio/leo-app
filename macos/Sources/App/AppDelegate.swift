@@ -66,6 +66,8 @@ class AppDelegate: NSObject,
     @IBOutlet private var menuSelectNextRow: NSMenuItem?
     @IBOutlet private var menuSelectPreviousRow: NSMenuItem?
     @IBOutlet private var menuSelectRow: NSMenuItem?
+    @IBOutlet private var menuLeoBack: NSMenuItem?
+    @IBOutlet private var menuLeoForward: NSMenuItem?
     @IBOutlet private var menuReturnToDefaultSize: NSMenuItem?
     @IBOutlet private var menuFloatOnTop: NSMenuItem?
     @IBOutlet private var menuUseAsDefault: NSMenuItem?
@@ -1616,6 +1618,7 @@ extension AppDelegate {
             config, selectRow: self.menuSelectRow, next: self.menuSelectNextRow, previous: self.menuSelectPreviousRow,
             manager: menuShortcutManager
         )
+        LeoHistoryMenu.sync(back: self.menuLeoBack, forward: self.menuLeoForward, manager: menuShortcutManager)
 
         // This menu item is NOT synced with the configuration because it disables macOS
         // global fullscreen keyboard shortcut. The shortcut in the Ghostty config will continue

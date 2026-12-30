@@ -2104,6 +2104,7 @@ extension TerminalController {
         if let enabled = validateLeoEditorMenuItem(item) { return enabled }
         if let enabled = validateLeoEditorTabMenuItem(item) { return enabled }
         if let enabled = validateLeoRowMenuItem(item) { return enabled }
+        if let enabled = validateLeoHistoryMenuItem(item) { return enabled }
         if let enabled = validateLeoBrowserMenuItem(item) { return enabled }
         if let enabled = validateLeoWorkspaceMenuItem(item) { return enabled }
         if let enabled = validateLeoToolMenuItem(item) { return enabled }
