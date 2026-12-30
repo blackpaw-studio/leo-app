@@ -791,11 +791,12 @@ import LeoKit
                 guard let dispatchID else { return names.contains(name) }
                 return !knowsDispatches || dispatches.contains(dispatchID)
             }
+            // Dispatch entries stay: a restarted daemon lists its agents before its
+            // dispatch baseline. A gone one is skipped for want of a name.
             session.history.prune { item in
                 switch item {
                 case .agent(let id): id.host == host && !names.contains(id.name)
-                case .dispatch(let ref): ref.host == host && knowsDispatches && !dispatches.contains(ref.id)
-                case .terminal, .inbox: false
+                case .dispatch, .terminal, .inbox: false
                 }
             }
         }

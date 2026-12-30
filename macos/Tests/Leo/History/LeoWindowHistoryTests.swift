@@ -170,6 +170,25 @@ import Testing
         #expect(window.back == b)
     }
 
+    /// A finished dispatch stays in history: neither way may offer a step
+    /// that would show what is already on screen.
+    @Test func aGoneEntryBetweenTwoCopiesOfOneAgentIsNotAStep() {
+        let window = Fixture()
+        window.show(b)
+        window.show(a)
+        window.show(d)
+        window.show(a)
+        window.unavailable = [d]
+        window.history.refresh()
+
+        #expect(window.back == b)
+        window.goBack()
+        #expect(window.forward == a)
+        window.show(window.forward, .history(origin: window.window, .forward))
+        #expect(window.forward == nil)
+        #expect(window.back == b)
+    }
+
     @Test func aRefreshThatChangesNothingPublishesNothing() {
         let window = Fixture()
         window.show(a)

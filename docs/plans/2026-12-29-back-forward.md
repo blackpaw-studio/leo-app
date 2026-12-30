@@ -69,7 +69,7 @@ struct LeoHistoryButtons: Equatable { let back, forward: LeoHistoryDestination? 
    - On Back/Forward, `didShow` moves the position only if `origin == window`, so neither history changes.
 5. **Availability, pruning and cost**
    - `title(item)` returns nil for an offline host, a missing row, a non-selectable dispatch or an unlisted terminal. `nearest` skips those entries and whatever is already `shown`. They stay in the history.
-   - Pruning extends `LeoRuntime.prunePanes(for:)`, which already acts only on a successful connected list. Terminals prune through `rowRemoved` and carry over through `rowReplaced`. Pruning also clears `shown` if that item is gone.
+   - Pruning extends `LeoRuntime.prunePanes(for:)`, which already acts only on a successful connected list. Agent entries only: dispatch entries are never pruned from a snapshot (a restarted daemon lists agents before its dispatch baseline), just skipped while unlisted. Terminals prune through `rowRemoved` and carry over through `rowReplaced`. Pruning also clears `shown` if that item is gone.
    - `refresh()` runs after each snapshot. It does two short scans that stop at the first hit, looks in that host's rows only, and publishes only on change.
    - `LeoSidebarView` holds the history as a plain `let`. Only the small `LeoHistoryButtonsView` observes it, so a change never redraws the list.
 
@@ -93,7 +93,7 @@ struct LeoHistoryButtons: Equatable { let back, forward: LeoHistoryDestination? 
 | Back / Forward | 1, 2 or 3 | moves the position only |
 | Arrow keys, list selection writes | `LeoSidebarSelection.select` | no |
 | Focus reports, `reapplyFocusedRow` | `receiveAttachLinks` | no |
-| Agent gone, dispatch falls back to its parent | model selection only | no; entry pruned |
+| Agent gone, dispatch falls back to its parent | model selection only | no; agent entry pruned, dispatch entry skipped |
 | Shown row closed, neighbour takes over | `reportShownRow` → 1 | no, `.automatic` |
 | Launch restore | `restoreTerminalRows` | no, `.automatic` |
 | Reconnect (`reattachInPlace`), split panes, exited-pane refill from the picker | none | no |

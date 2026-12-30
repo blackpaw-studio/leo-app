@@ -42,8 +42,11 @@ history type stays in the Mac app, not LeoKit.
   click, and neither window's history changes.
 - The target's row is revealed if its section is collapsed. A stopped agent opens
   its chat, as a click does.
-- Entries for deleted agents, finished dispatches and closed terminals are
-  removed. Neighbouring duplicates left behind are merged.
+- Entries for deleted agents and closed terminals are removed. Neighbouring
+  duplicates left behind are merged.
+- A finished dispatch is skipped rather than removed: after a daemon restart the
+  list arrives before the dispatches it adopted, so a missing one proves nothing.
+  The 50-entry cap bounds what is left.
 - An agent on an offline machine stays in history but is skipped, so Back never
   does nothing. It is available again when the machine reconnects.
 - Going back or forward never adds an entry or drops the forward ones, including
